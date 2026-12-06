@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """aevora-home: the commands behind the Aevora Home launcher.
 
-  aevora-home info                      name=<first name>, echo=native|android|missing
+  aevora-home info                      name=<first name>, echo=android|missing
   aevora-home apps                      one app per line: id<TAB>name<TAB>icon<TAB>favourite(0|1)
   aevora-home favourites                favourite app ids, in order, one per line
   aevora-home favourite add|remove ID   change the favourites (kept in ~/.config/aevora)
   aevora-home launch ID                 open an app by its desktop id
-  aevora-home ask [QUESTION]            open ECHO (the question is copied for pasting)
+  aevora-home ask [QUESTION]            open ECHO, setting it up first if needed (the question
+                                        is copied for pasting)
   aevora-home power lock|sleep|logout|restart|shutdown
 
 Apps are read from the standard application folders, the same ones the rest of the
@@ -22,7 +23,7 @@ import shutil
 import subprocess
 import sys
 
-ECHO_ANDROID = "org.aevora.pocket"
+ECHO_ANDROID = "org.aevora.pocket"  # until aevora-echo has remembered the installed package id
 DEFAULT_FAVOURITES = [
     "org.kde.dolphin.desktop",
     "org.mozilla.firefox.desktop",
@@ -152,12 +153,23 @@ def run_quietly(argv, timeout=5):
         return None
 
 
+def echo_package():
+    """The Android package id aevora-echo found when it installed ECHO."""
+    base = os.environ.get("XDG_CONFIG_HOME") or str(pathlib.Path.home() / ".config")
+    try:
+        lines = (pathlib.Path(base) / "aevora" / "echo.conf").read_text(encoding="utf-8").splitlines()
+    except OSError:
+        lines = []
+    ids = [line[len("package="):].strip() for line in lines if line.startswith("package=")]
+    return ids[-1] if ids and ids[-1] else ECHO_ANDROID
+
+
 def echo_kind():
-    if shutil.which("aevora-echo"):
-        return "native"
+    # aevora-echo (the ECHO launcher) is always there; ECHO itself is the Android app.
     if shutil.which("waydroid"):
         listing = run_quietly(["waydroid", "app", "list"], timeout=3)
-        if listing and listing.returncode == 0 and ECHO_ANDROID in listing.stdout:
+        if listing and listing.returncode == 0 and \
+                f"packageName: {echo_package()}" in listing.stdout.splitlines():
             return "android"
     return "missing"
 
@@ -182,13 +194,15 @@ def detach(argv):
 
 
 def cmd_ask(question):
+    if shutil.which("aevora-echo"):
+        # Sets ECHO up on first use (asking first), opens it and copies the question.
+        detach(["aevora-echo"] + ([question] if question else []))
+        return 0
     kind = echo_kind()
     if question and shutil.which("wl-copy") and kind == "android":
         run_quietly(["wl-copy", "--", question])
-    if kind == "native":
-        detach(["aevora-echo"] + ([question] if question else []))
-    elif kind == "android":
-        detach(["waydroid", "app", "launch", ECHO_ANDROID])
+    if kind == "android":
+        detach(["waydroid", "app", "launch", echo_package()])
         if question:
             notify("ECHO is opening", "Your question is copied: paste it into ECHO.")
     else:

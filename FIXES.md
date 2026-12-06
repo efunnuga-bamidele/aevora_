@@ -50,7 +50,7 @@ Status: **done** = in this tree and covered by a test; **built** = also seen in 
 | # | Item | Status |
 |---|------|--------|
 | E1 | ECHO launcher in the dock, Home favourites and AI menu (`org.aevora.echo.desktop`) | done, not built |
-| E2 | Android ECHO via Waydroid: add Waydroid to the image, first-run setup, install the APK | open (needs the APK) |
+| E2 | Android ECHO via Waydroid: add Waydroid to the image, first-run setup, install the APK | done, not built; needs a check on the Chuwi |
 | E3 | Native ECHO for the desktop (`aevora-echo`): Linux build of the engine | open (needs the engine source) |
 | E4 | Aevora Agent: ECHO and Claude Code can see and act on the desktop | open |
 

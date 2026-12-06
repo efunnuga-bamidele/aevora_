@@ -61,6 +61,9 @@ jobs:
       - name: ECHO launcher (Waydroid setup and install)
         run: bash tools/tests/test-aevora-echo.sh
 
+      - name: Claude Desktop launcher (Ubuntu Distrobox setup)
+        run: bash tools/tests/test-claude-desktop.sh
+
       - name: Snap layouts and snap assist (KWin script)
         run: bash tools/tests/test-snap-layouts.sh
 
@@ -89,6 +92,7 @@ jobs:
           desktop/shell/runtime/bin/aevora-welcome tools/tests/test-setup-screen.sh tools/tests/test-aevora-welcome.sh
           desktop/shell/runtime/bin/aevora-echo tools/tests/test-aevora-echo.sh
           tools/tests/test-everyday-tools.sh desktop/shell/runtime/bin/aevora-claude-code
+          desktop/shell/runtime/bin/aevora-claude-desktop tools/tests/test-claude-desktop.sh
 
   smoke-build:
     name: Unprivileged smoke build (no push)

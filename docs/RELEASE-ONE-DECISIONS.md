@@ -60,6 +60,27 @@ Anthropic's software in a public image, which needs Anthropic's permission.
   unsupported and breaks on every library mismatch.
 - C. Put it in the image. Not without written permission from Anthropic.
 
+**Prototype of A** (branch `feat/claude-desktop`, not merged): `aevora-claude-desktop` and the
+"Claude Desktop" launcher. Tried for real on 6 Dec 2026: Ubuntu 24.04 box created, claude-desktop
+18.35363.2 installed from Anthropic's repository, `claude-desktop --version` ran. Choices made:
+
+- Image `docker.io/library/ubuntu:24.04` by tag, not digest: it is only the starting point, and
+  apt installs current packages anyway, so a digest would make nothing reproducible and would
+  start new boxes from an ever older base.
+- Key and repository exactly as Anthropic's guide; the key's fingerprint is checked
+  (`31DDDE24…1A7ECACE`) with a throwaway gpg home (the box shares the person's home).
+- Installed without Recommends, keeping sound, tray, certificates and Claude Code's tools: about
+  500 MB to download, 1.7 GB on disk. Left out: gnome-keyring (conflicts with KDE Wallet; the
+  app reaches the host's wallet, notifications, tray and portal over the shared session bus, all
+  checked) and QEMU for Cowork (about 400 MB; Cowork untested in a container).
+- Updates: at most once a day, when opened, `apt-get update && apt-get upgrade` in the box in the
+  background (Anthropic's documented update), with a notification when the app changed.
+- Electron 45 picks Wayland by itself; no extra flags. The host system bus is not in the box
+  (a harmless log line). Sign-in staying saved in KDE Wallet: check at the first real sign-in.
+- Removal: `distrobox enter aevora-claude -- distrobox-export --app
+  /usr/share/applications/com.anthropic.Claude.desktop --delete`, then
+  `distrobox rm --force aevora-claude`.
+
 ## 4. Aevora Agent (item 8)
 
 Local screen control for Claude Desktop and Claude Code (screenshot portal, ydotool, KWin

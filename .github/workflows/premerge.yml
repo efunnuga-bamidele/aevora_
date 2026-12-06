@@ -82,6 +82,9 @@ jobs:
       - name: Aevora browser (Chromium policies, offline start page, default browser, ECHO side panel and its link handler)
         run: bash tools/tests/test-aevora-browser.sh
 
+      - name: AI web apps and GitHub Copilot (Chromium app windows, checked Copilot CLI install)
+        run: bash tools/tests/test-ai-web-apps.sh
+
       - name: Shell lint
         run: >-
           shellcheck desktop/image/build_files/build.sh desktop/image/build_files/initramfs.sh tools/check-parent-pin.sh
@@ -97,6 +100,7 @@ jobs:
           tools/tests/test-everyday-tools.sh desktop/shell/runtime/bin/aevora-claude-code
           desktop/shell/runtime/bin/aevora-claude-desktop tools/tests/test-claude-desktop.sh
           tools/tests/test-aevora-browser.sh desktop/shell/runtime/bin/aevora-open-web
+          tools/tests/test-ai-web-apps.sh desktop/shell/runtime/bin/aevora-web-app desktop/shell/runtime/bin/aevora-github-copilot
 
   smoke-build:
     name: Unprivileged smoke build (no push)

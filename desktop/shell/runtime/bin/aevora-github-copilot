@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+# aevora-github-copilot: the "GitHub Copilot" launcher. Run in Konsole as a login shell. Starts
+# GitHub's Copilot CLI from ~/.local/bin/copilot; when it is not there, explains what it is and,
+# if the user agrees, installs the latest release from GitHub: the release named by the
+# "latest" redirect, downloaded over HTTPS only, checked against the release's SHA256SUMS.txt,
+# and only if the archive holds the single "copilot" program. Nothing is installed for the
+# whole system and nothing runs as root.
+set -uo pipefail
+
+BIN_DIR="${HOME}/.local/bin"
+COPILOT="${BIN_DIR}/copilot"
+RELEASES=https://github.com/github/copilot-cli/releases
+[[ -d "${BIN_DIR}" ]] && PATH="${BIN_DIR}:${PATH}"
+
+WORK=""
+cleanup() { [[ -n "${WORK}" ]] && rm -rf "${WORK}"; WORK=""; }
+trap cleanup EXIT
+# read -p prints nothing without a terminal, so the prompts are echoed first.
+fail() {
+    cleanup
+    echo "$1"
+    echo "Press Enter to close this window."
+    read -r _ || true
+    exit 1
+}
+fetch() {  # fetch URL FILE: HTTPS only, also after redirects; fails on an HTTP error
+    curl --proto =https --proto-redir =https -fL -o "$2" "$1"
+}
+
+if [[ ! -x "${COPILOT}" ]]; then
+    echo "GitHub Copilot is not installed yet."
+    echo
+    echo "This installs GitHub's Copilot CLI, an AI assistant for your terminal, from GitHub"
+    echo "into ${BIN_DIR}. It needs a GitHub Copilot subscription. The first time it starts,"
+    echo "type /login to sign in with your GitHub account."
+    echo
+    echo "Install GitHub Copilot now? [y/N]"
+    read -r answer || answer=""
+    if [[ ! "${answer}" =~ ^[Yy]([Ee][Ss])?$ ]]; then
+        echo "Not installed."
+        exit 0
+    fi
+
+    case "$(uname -m)" in
+        x86_64) asset=copilot-linux-x64.tar.gz ;;
+        aarch64) asset=copilot-linux-arm64.tar.gz ;;
+        *) fail "GitHub Copilot has no version for this computer's processor ($(uname -m))." ;;
+    esac
+
+    # The latest release is the one GitHub's "latest" link redirects to.
+    redirect="$(curl --proto =https --proto-redir =https -fsS -o /dev/null -w '%{redirect_url}' "${RELEASES}/latest")" \
+        || fail "Could not reach GitHub. Check the internet connection and try again."
+    tag="${redirect#"${RELEASES}/tag/"}"
+    if [[ "${tag}" == "${redirect}" || ! "${tag}" =~ ^v[0-9.]+$ ]]; then
+        fail "GitHub did not name a release that can be installed, so nothing was installed."
+    fi
+
+    WORK="$(mktemp -d)" || fail "Could not make a temporary folder."
+    echo "Downloading GitHub Copilot ${tag}..."
+    if ! { fetch "${RELEASES}/download/${tag}/${asset}" "${WORK}/${asset}" \
+           && fetch "${RELEASES}/download/${tag}/SHA256SUMS.txt" "${WORK}/SHA256SUMS.txt"; }; then
+        fail "The download from GitHub failed. Check the internet connection and try again."
+    fi
+
+    # The release's checksum for this archive must be listed, once, and must match.
+    expected=""; found=0
+    while read -r sum name rest || [[ -n "${sum:-}" ]]; do
+        if [[ "${name:-}" == "${asset}" ]]; then
+            found=$((found + 1))
+            [[ -z "${rest:-}" && "${sum}" =~ ^[0-9a-f]{64}$ ]] && expected="${sum}"
+        fi
+    done < "${WORK}/SHA256SUMS.txt"
+    [[ "${found}" -eq 1 && -n "${expected}" ]] \
+        || fail "GitHub's list of checksums does not include ${asset}, so the download cannot be checked. Nothing was installed."
+    actual="$(sha256sum "${WORK}/${asset}")" || fail "Could not check the download."
+    [[ "${actual%% *}" == "${expected}" ]] \
+        || fail "The download does not match GitHub's checksum, so it was deleted. Nothing was installed."
+
+    # The archive must hold the single program "copilot" and nothing else.
+    members="$(tar -tzf "${WORK}/${asset}" 2>/dev/null)" || fail "The download is not a readable archive. Nothing was installed."
+    [[ "${members}" == copilot ]] \
+        || fail "The download holds something other than the copilot program, so it was deleted. Nothing was installed."
+    if ! { mkdir "${WORK}/x" && tar -xzf "${WORK}/${asset}" -C "${WORK}/x" --no-same-owner --no-same-permissions copilot; }; then
+        fail "Could not unpack the download. Nothing was installed."
+    fi
+    [[ "$(ls -A "${WORK}/x")" == copilot && -f "${WORK}/x/copilot" && ! -L "${WORK}/x/copilot" ]] \
+        || fail "The download holds something other than the copilot program, so it was deleted. Nothing was installed."
+
+    # Install under a temporary name next to the target, then rename: never half a program.
+    mkdir -p "${BIN_DIR}" || fail "Could not make ${BIN_DIR}."
+    partial="$(mktemp "${BIN_DIR}/.copilot.XXXXXX")" || fail "Could not write to ${BIN_DIR}."
+    if ! { cp "${WORK}/x/copilot" "${partial}" && chmod 0755 "${partial}" && mv -f "${partial}" "${COPILOT}"; }; then
+        rm -f "${partial}"
+        fail "Could not install GitHub Copilot into ${BIN_DIR}."
+    fi
+    cleanup
+    PATH="${BIN_DIR}:${PATH}"
+    echo "GitHub Copilot ${tag} is installed. Type /login to sign in."
+fi
+
+exec "${COPILOT}" "$@"

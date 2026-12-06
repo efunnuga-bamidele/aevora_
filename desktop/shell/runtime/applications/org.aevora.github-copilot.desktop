@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=GitHub Copilot
+GenericName=AI assistant in the terminal
+Comment=GitHub's Copilot CLI. Installs from GitHub on first start if you agree; needs a GitHub Copilot subscription
+Icon=org.aevora.ai.github-copilot
+Exec=konsole -e bash -l /usr/bin/aevora-github-copilot
+Terminal=false
+Categories=Development;X-Aevora-AI;
+Keywords=AI;assistant;copilot;github;terminal;

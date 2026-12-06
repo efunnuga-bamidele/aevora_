@@ -80,6 +80,14 @@ def tile(hue, glyph_svg):
     return svg(base + glyph_svg, defs)
 
 
+def letter_tile(hue, letters):
+    """AI service icon: an app tile with the service's initial(s) in white. Aevora artwork,
+    not the company's logo; each service has its own hue so they tell apart in the menu."""
+    size, baseline = (30, 43) if len(letters) == 1 else (24, 40.5)
+    return tile(hue, f'<text x="32" y="{f(baseline)}" text-anchor="middle" font-family="Inter, sans-serif" '
+                     f'font-size="{size}" font-weight="700" fill="#ffffff">{letters}</text>')
+
+
 def page(hue, label=None, glyph_svg=""):
     """File-type icon: a white page with a folded corner and a coloured band with a label."""
     defs = SHADOW + grad("g", hue)
@@ -205,6 +213,13 @@ ICONS = {
     "apps/io.github.kolunmi.Bazaar.svg": lambda: tile("teal", APP_GLYPHS["store"]),
     "apps/org.kde.plasma-systemmonitor.svg": lambda: tile("green", APP_GLYPHS["monitor"]),
     "apps/help-browser.svg": lambda: tile("sky", APP_GLYPHS["help"]),
+    # AI assistants (also installed in hicolor by build.sh, so they show under other icon themes)
+    "apps/org.aevora.ai.chatgpt.svg": lambda: letter_tile("teal", "C"),
+    "apps/org.aevora.ai.claude.svg": lambda: letter_tile("coral", "C"),
+    "apps/org.aevora.ai.gemini.svg": lambda: letter_tile("blue", "G"),
+    "apps/org.aevora.ai.deepseek.svg": lambda: letter_tile("violet", "D"),
+    "apps/org.aevora.ai.copilot.svg": lambda: letter_tile("amber", "M"),
+    "apps/org.aevora.ai.github-copilot.svg": lambda: letter_tile("ink", "GH"),
 }
 
 INDEX = """[Icon Theme]

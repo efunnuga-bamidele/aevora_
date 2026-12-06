@@ -1,0 +1,11 @@
+[Unit]
+Description=Move a look that is no longer installed to Aevora Dawn, once
+Documentation=file:///usr/libexec/aevora/aevora-looks-fallback
+After=plasma-plasmashell.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/aevora/aevora-looks-fallback
+
+[Install]
+WantedBy=plasma-workspace.target

@@ -6,10 +6,10 @@
                 "Name": "Aevora project"
             }
         ],
-        "Description": "Aevora Mac: macOS-like icons (WhiteSur) and window buttons, with the Aevora top bar and dock",
+        "Description": "Aevora Mac Dawn: light macOS-like look with WhiteSur icons and window buttons, Aevora Dawn colours, top bar and dock",
         "Id": "org.aevora.mac.desktop",
         "License": "GPL-2.0-or-later",
-        "Name": "Aevora Mac",
+        "Name": "Aevora Mac Dawn",
         "Version": "0.1"
     },
     "X-Plasma-MainScript": "defaults",

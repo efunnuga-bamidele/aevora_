@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# aevora-looks-fallback: once per person, after the stock (Fedora, Aurora, KDE) looks left the
+# image (FIXES R5-looks), move anyone whose Global Theme, colours, icons, Plasma style, window
+# style or cursor names one that is no longer installed to Aevora Dawn. Plasma itself would
+# fall back to Breeze, which is now only a hidden fallback. The panels and dock stay as they
+# are (no --resetLayout). Runs at login, after the desktop has started.
+set -uo pipefail
+STAMP="${XDG_STATE_HOME:-${HOME}/.local/state}/aevora/looks-fallback-r5"
+DATA_HOME="${XDG_DATA_HOME:-${HOME}/.local/share}"
+IFS=: read -r -a DATA_DIRS <<< "${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+FALLBACK=org.aevora.dawn.desktop
+
+[[ -e "${STAMP}" ]] && exit 0
+
+installed() {  # installed RELATIVE-PATH...: true if any data folder has one of them
+    local d rel
+    for d in "${DATA_HOME}" "${DATA_DIRS[@]}"; do
+        for rel in "$@"; do
+            [[ -e "${d}/${rel}" ]] && return 0
+        done
+    done
+    return 1
+}
+
+read_key() {  # read_key FILE GROUP KEY
+    timeout 5 kreadconfig6 --file "$1" --group "$2" --key "$3" 2>/dev/null
+}
+
+missing=()
+lnf="$(read_key kdeglobals KDE LookAndFeelPackage)"
+[[ -z "${lnf}" ]] || installed "plasma/look-and-feel/${lnf}/metadata.json" "plasma/look-and-feel/${lnf}/metadata.desktop" \
+    || missing+=("Global Theme ${lnf}")
+scheme="$(read_key kdeglobals General ColorScheme)"
+[[ -z "${scheme}" ]] || installed "color-schemes/${scheme}.colors" || missing+=("colours ${scheme}")
+icons="$(read_key kdeglobals Icons Theme)"
+[[ -z "${icons}" ]] || [[ -e "${HOME}/.icons/${icons}/index.theme" ]] || installed "icons/${icons}/index.theme" \
+    || missing+=("icons ${icons}")
+style="$(read_key plasmarc Theme name)"
+[[ -z "${style}" ]] || installed "plasma/desktoptheme/${style}" || missing+=("Plasma style ${style}")
+deco="$(read_key kwinrc org.kde.kdecoration2 theme)"
+if [[ "${deco}" == __aurorae__svg__* ]]; then
+    installed "aurorae/themes/${deco#__aurorae__svg__}" || missing+=("window style ${deco#__aurorae__svg__}")
+fi
+cursor="$(read_key kcminputrc Mouse cursorTheme)"
+[[ -z "${cursor}" ]] || [[ -e "${HOME}/.icons/${cursor}/cursors" ]] || installed "icons/${cursor}/cursors" \
+    || missing+=("cursor ${cursor}")
+
+if (( ${#missing[@]} )); then
+    echo "aevora-looks-fallback: no longer installed: ${missing[*]}; switching to ${FALLBACK}"
+    plasma-apply-lookandfeel -a "${FALLBACK}" || exit 1
+fi
+mkdir -p "$(dirname "${STAMP}")"
+: > "${STAMP}"

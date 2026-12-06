@@ -70,6 +70,9 @@ jobs:
       - name: Snap layouts and snap assist (KWin script)
         run: bash tools/tests/test-snap-layouts.sh
 
+      - name: macOS-like motion (Magic Lamp, Scale, Overview, Slide, popups, launch feedback)
+        run: bash tools/tests/test-macos-motion.sh
+
       - name: Boot splash (Aevora mark in Plymouth and the initramfs)
         run: bash tools/tests/test-boot-logo.sh
 
@@ -129,6 +132,7 @@ jobs:
           desktop/shell/runtime/lib/aevora/distrobox-app.sh desktop/shell/runtime/bin/aevora-chatgpt-desktop tools/tests/test-chatgpt-desktop.sh
           tools/tests/test-ai-web-apps.sh desktop/shell/runtime/bin/aevora-web-app desktop/shell/runtime/bin/aevora-github-copilot
           desktop/shell/runtime/bin/aevora-vscode tools/tests/test-vscode-copilot.sh
+          tools/tests/test-macos-motion.sh
 
   smoke-build:
     name: Unprivileged smoke build (no push)

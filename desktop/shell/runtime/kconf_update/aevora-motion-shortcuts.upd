@@ -1,0 +1,5 @@
+# Aevora R5-motion: Meta+Tab opens Overview (Mission Control). Runs once per user (kconf_update).
+Version=6
+
+Id=aevora-2026-12-meta-tab-overview
+Script=aevora-motion-shortcuts.py,python3

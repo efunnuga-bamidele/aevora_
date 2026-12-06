@@ -577,12 +577,16 @@ for variant in Fluent-round Fluent-round-dark; do
     cp -R "${LOOKS_SRC}/Fluent-kde/aurorae/${variant}" "${AURORAE_DIR}/${variant}"
 done
 rm -rf "${LOOKS_SRC}"
-# Window manager, decoration and named workspaces (Work, Personal, Studio).
-for cfg in kwinrc breezerc; do
+# Window manager, decoration and named workspaces (Work, Personal, Studio); launch feedback (klaunchrc).
+for cfg in kwinrc breezerc klaunchrc; do
     require_file "${RUNTIME}/look/${cfg}"
     python3 /ctx/merge-ini.py "${PROFILE}/${cfg}" "${RUNTIME}/look/${cfg}"
     python3 /ctx/merge-ini.py "/etc/xdg/${cfg}" "${RUNTIME}/look/${cfg}"
 done
+
+# R5-motion: Meta+Tab opens Overview, once per user (kconf_update; kglobalacceld has no /etc/xdg layer).
+put "${RUNTIME}/kconf_update/aevora-motion-shortcuts.upd" /usr/share/kconf_update/aevora-motion-shortcuts.upd
+put "${RUNTIME}/kconf_update/aevora-motion-shortcuts.py" /usr/share/kconf_update/aevora-motion-shortcuts.py
 
 # Defaults for new users: Aevora Dawn (light) and Aevora Dusk (dark) Global Themes.
 # Written to /etc/xdg and to the kde-settings profile so they apply whichever is read.
@@ -718,6 +722,18 @@ assert_line "${PROFILE}/kwinrc" 'Name_1=Work'
 assert_line "${PROFILE}/kwinrc" 'BottomRight=ShowDesktop'
 assert_line "${PROFILE}/kwinrc" 'LayoutName=thumbnail_grid'
 assert_line "${PROFILE}/kwinrc" 'org.aevora.snaplayoutsEnabled=true'
+# R5-motion: macOS-like motion (Magic Lamp, Scale, Overview, Slide, popups, launch feedback).
+for line in magiclampEnabled=true squashEnabled=false scaleEnabled=true fadeEnabled=false overviewEnabled=true \
+    slideEnabled=true slidingpopupsEnabled=true fadingpopupsEnabled=true startupfeedbackEnabled=true; do
+    assert_line "${PROFILE}/kwinrc" "${line}"
+    assert_line /etc/xdg/kwinrc "${line}"
+done
+assert_line "${PROFILE}/kwinrc" 'BorderActivate=7'
+for f in "${PROFILE}/klaunchrc" /etc/xdg/klaunchrc; do
+    for line in Bouncing=true BusyCursor=true TaskbarButton=true; do assert_line "${f}" "${line}"; done
+done
+assert_line /usr/share/kconf_update/aevora-motion-shortcuts.upd 'Script=aevora-motion-shortcuts.py,python3'
+[[ -f /usr/share/kconf_update/aevora-motion-shortcuts.py ]] || { echo "Meta+Tab update script missing" >&2; exit 1; }
 assert_line /etc/xdg/kwinrc 'org.aevora.snaplayoutsEnabled=true'
 [[ -f /usr/share/kwin/scripts/org.aevora.snaplayouts/metadata.json ]] || { echo "Snap Layouts script missing" >&2; exit 1; }
 assert_line "${PROFILE}/kdeglobals" 'font=Inter,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1'

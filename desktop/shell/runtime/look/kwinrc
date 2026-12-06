@@ -12,6 +12,26 @@ kwin4_effect_shapecornersEnabled=true
 # Snap layouts and snap assist (Aevora KWin script, D10/D11).
 org.aevora.snaplayoutsEnabled=true
 
+# R5-motion: macOS-like motion, on for every look. Keys are KWin effect ids + "Enabled"
+# (KWin: src/effect/effectloader.cpp readConfig). The global animation speed is left alone
+# (no AnimationDurationFactor here), so "reduce motion" in System Settings still applies.
+# Genie minimise (Magic Lamp; off in KWin by default). Squash is the default minimise
+# animation and is turned off so the two do not both play.
+magiclampEnabled=true
+squashEnabled=false
+# Windows zoom in and out when opened or closed (Scale). Fade, the other open/close
+# animation, is off by default and kept off so it does not compete.
+scaleEnabled=true
+fadeEnabled=false
+# Mission Control (Overview) and sliding between workspaces.
+overviewEnabled=true
+slideEnabled=true
+# Menus, tooltips and notifications slide and fade in and out.
+slidingpopupsEnabled=true
+fadingpopupsEnabled=true
+# Launch feedback drawn by KWin (the bouncing cursor, with klaunchrc).
+startupfeedbackEnabled=true
+
 [Effect-blur]
 BlurStrength=10
 NoiseStrength=0
@@ -43,7 +63,9 @@ BorderSizeAuto=false
 
 # Screen corners (changeable in System Settings > Screen Edges). Edge numbers are KWin's:
 # 3 bottom right, 5 bottom left, 7 top left.
-# Top left: Overview (all open windows spread out, workspaces along the top).
+# Top left: Overview (Mission Control: all open windows spread out, workspaces along the top).
+# 7 is ElectricTopLeft, KWin's own default for this effect; written out so it is kept.
+# Meta+Tab opens it too: see kconf_update/aevora-motion-shortcuts.py.
 [Effect-overview]
 BorderActivate=7
 

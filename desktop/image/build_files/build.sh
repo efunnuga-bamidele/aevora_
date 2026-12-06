@@ -867,7 +867,7 @@ grep -q 'ports: 1714-1764/tcp 1714-1764/udp' <<<"$(firewall-offline-cmd --info-s
 grep -q 'aevora-quick phone' /usr/share/plasma/plasmoids/org.aevora.controlcentre/contents/ui/main.qml || { echo "Phone tile missing" >&2; exit 1; }
 # Aevora Agent: server and switch installed, the Control Centre tile present, the Python modules
 # they use in the image, and no device rule of Aevora's (input waits for the owner's yes).
-test -x /usr/bin/aevora-agent-mcp && test -x /usr/bin/aevora-agent || { echo "Aevora Agent missing" >&2; exit 1; }
+{ test -x /usr/bin/aevora-agent-mcp && test -x /usr/bin/aevora-agent; } || { echo "Aevora Agent missing" >&2; exit 1; }
 grep -q 'aevora-agent status' /usr/share/plasma/plasmoids/org.aevora.controlcentre/contents/ui/main.qml || { echo "Aevora Agent tile missing" >&2; exit 1; }
 python3 -I -c 'import dbus, dbus.service, dbus.mainloop.glib; from gi.repository import GLib' \
     || { echo "python3-dbus or python3-gobject missing: Aevora Agent needs them" >&2; exit 1; }

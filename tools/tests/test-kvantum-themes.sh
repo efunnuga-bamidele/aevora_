@@ -3,7 +3,7 @@
 #  1. The committed themes are exactly what make-kvantum-themes.py produces.
 #  2. Each SVG is well-formed XML with unique element ids and no byte-order mark.
 #  3. Every element the kvconfig points at exists, in all nine pieces where it is a frame.
-#  4. Every theme defines the same elements.
+#  4. Every theme defines the same elements (Aevora, the accent families, Mac and Eleven).
 # Usage: bash tools/tests/test-kvantum-themes.sh
 set -uo pipefail
 
@@ -52,8 +52,12 @@ SINGLE = ["checkbox-normal", "checkbox-focused", "checkbox-checked-normal", "che
 failures = []
 id_sets = {}
 themes = sorted(d.name for d in root.iterdir() if d.is_dir() and d.name.startswith("Aevora"))
-if len(themes) != 10:
-    failures.append(f"expected 10 themes, found {len(themes)}")
+# Aevora, four accent families and the Mac and Eleven styles, each light and dark.
+WANT = {"Aevora", "AevoraDark"} | {f + v for f in ("AevoraCoast", "AevoraEmber", "AevoraSage", "AevoraGraphite")
+                                   for v in ("", "Dark")} \
+       | {f + v for f in ("AevoraMac", "AevoraEleven") for v in ("Dawn", "Dusk")}
+if set(themes) != WANT:
+    failures.append(f"expected themes {sorted(WANT)}, found {themes}")
 for theme in themes:
     svg = root / theme / f"{theme}.svg"
     data = svg.read_bytes()
@@ -65,7 +69,9 @@ for theme in themes:
     if dupes:
         failures.append(f"{theme}.svg duplicate ids: {sorted(dupes)[:5]}")
     have = set(ids)
-    id_sets[theme] = have
+    # Parity is over the drawable elements; gradient ids in <defs> depend on the cell layout,
+    # which differs between the Aevora, Mac and Eleven shapes.
+    id_sets[theme] = {e.get("id") for e in tree.iter() if e.get("id") and e.tag.endswith("}g")}
     for name in FRAMED:
         for piece in ("",) + tuple("-" + p for p in PIECES):
             if name + piece not in have:

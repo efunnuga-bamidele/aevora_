@@ -6,8 +6,13 @@ Usage: make-kvantum-themes.py <output-dir>
 Source of values: design/components/application-style/README.md (ChatGPT, message 044,
 governance commit 33cee15). Every shape here is original Aevora geometry written for this
 script; no artwork from any Kvantum theme is used. Kvantum itself is GPL-3.0-or-later (D20).
-The output is two folders, <Name>/<Name>.kvconfig and <Name>/<Name>.svg, ready for
+The output is two folders per theme, <Name>/<Name>.kvconfig and <Name>/<Name>.svg, ready for
 /usr/share/Kvantum. Re-run this script rather than editing the output by hand.
+
+Control shapes come from SHAPES: "aevora" (the original values, used by Aevora and every accent
+family), "mac" (AevoraMacDawn/AevoraMacDusk: pill buttons with a soft vertical gradient, 6 px
+fields with a wide focus ring, accent-filled menu rows, overlay scroll bars) and "eleven"
+(AevoraElevenDawn/AevoraElevenDusk: flat, 4 px corners, an accent underline on focused fields).
 """
 import pathlib
 import sys
@@ -68,12 +73,19 @@ def family_palette(mode, accent):
     return p
 
 
+# Shaped styles: one Dawn and one Dusk theme each, on the Aevora (blue) palettes.
+SHAPED = {"AevoraMac": "mac", "AevoraEleven": "eleven"}
+
+
 def all_themes():
-    """(name, palette, is_dark) for every theme this script writes, in a fixed order."""
-    out = [(THEME_NAMES[mode], PALETTES[mode], mode == "Dusk") for mode in ("Dawn", "Dusk")]
+    """(name, palette, is_dark, shape) for every theme this script writes, in a fixed order."""
+    out = [(THEME_NAMES[mode], PALETTES[mode], mode == "Dusk", "aevora") for mode in ("Dawn", "Dusk")]
     for family, accents in FAMILIES.items():
-        out.append((family, family_palette("Dawn", accents["light"]), False))
-        out.append((family + "Dark", family_palette("Dusk", accents["dark"]), True))
+        out.append((family, family_palette("Dawn", accents["light"]), False, "aevora"))
+        out.append((family + "Dark", family_palette("Dusk", accents["dark"]), True, "aevora"))
+    for family, shape in SHAPED.items():
+        for mode in ("Dawn", "Dusk"):
+            out.append((family + mode, PALETTES[mode], mode == "Dusk", shape))
     return out
 SEG = 8  # length of a stretchable edge or interior piece (it is scaled to fit)
 
@@ -153,37 +165,63 @@ def corner(kind, r, ox, oy):
     return fill, stroke
 
 
-def rounded_box(sheet, name, r, fill=None, layers=(), fill_opacity=1.0):
+def rounded_box(sheet, name, r, fill=None, layers=(), fill_opacity=1.0, grad=None, bottom=()):
     """A rounded rectangle of radius r as the nine pieces Kvantum stretches to any size.
 
     `layers` are (colour, width, inset) strokes drawn from the outer edge inwards.
+    `grad` (top colour, bottom colour) shades `fill` vertically: the top row runs from the top
+    colour to `fill`, the middle row and interior are `fill`, and the bottom row runs from `fill`
+    to the bottom colour. A fully rounded (frame-expanded) control, whose middle row has no
+    height, therefore still gets one smooth gradient.
+    `bottom` are (colour, width) strokes along the bottom edge and bottom corners only.
     Frame width on every side equals r, so set frame.* = r in the kvconfig.
     """
-    def paint_fill(ox, oy, w, h):
-        if not fill:
+    if grad:
+        for row, (a, b) in (("top", (grad[0], fill)), ("bottom", (fill, grad[1]))):
+            sheet.defs.append(
+                f'<linearGradient id="{name}-grad-{row}" x1="0" y1="0" x2="0" y2="1">'
+                f'<stop offset="0" stop-color="{a}"/><stop offset="1" stop-color="{b}"/>'
+                '</linearGradient>')
+
+    def fill_for(row):
+        if not grad or row not in ("top", "bottom"):
+            return fill
+        return f"url(#{name}-grad-{row})"
+
+    def paint_fill(ox, oy, w, h, row="middle"):
+        colour = fill_for(row)
+        if not colour:
             return ""
         op = "" if fill_opacity >= 1 else f' fill-opacity="{fill_opacity:g}"'
-        return f'<rect x="{ox}" y="{oy}" width="{w}" height="{h}" fill="{fill}"{op}/>'
+        return f'<rect x="{ox}" y="{oy}" width="{w}" height="{h}" fill="{colour}"{op}/>'
 
     sheet.cell(name, SEG, SEG, lambda ox, oy: paint_fill(ox, oy, SEG, SEG))
     for kind, suffix in (("tl", "topleft"), ("tr", "topright"), ("bl", "bottomleft"),
                          ("br", "bottomright")):
         def body(ox, oy, kind=kind):
             fill_d, stroke_d = corner(kind, r, ox, oy)
-            out = path(fill_d(), fill=fill) if fill else ""
-            if fill and fill_opacity < 1:
-                out = path(fill_d(), fill=fill, extra=f' fill-opacity="{fill_opacity:g}"')
+            colour = fill_for("top" if kind[0] == "t" else "bottom")
+            out = path(fill_d(), fill=colour) if colour else ""
+            if colour and fill_opacity < 1:
+                out = path(fill_d(), fill=colour, extra=f' fill-opacity="{fill_opacity:g}"')
             for colour, width, inset in layers:
                 out += path(stroke_d(inset + width / 2, width), fill=colour)
+            if kind[0] == "b":
+                for colour, width in bottom:
+                    out += path(stroke_d(width / 2, width), fill=colour)
             return out
         sheet.cell(f"{name}-{suffix}", r, r, body)
 
     def edge(suffix, w, h, rect):
         def body(ox, oy):
-            out = paint_fill(ox, oy, w, h)
+            out = paint_fill(ox, oy, w, h, suffix)
             for colour, width, inset in layers:
                 x, y, rw, rh = rect(ox, oy, inset, width)
                 out += f'<rect x="{fmt(x)}" y="{fmt(y)}" width="{fmt(rw)}" height="{fmt(rh)}" fill="{colour}"/>'
+            if suffix == "bottom":
+                for colour, width in bottom:
+                    x, y, rw, rh = rect(ox, oy, 0, width)
+                    out += f'<rect x="{fmt(x)}" y="{fmt(y)}" width="{fmt(rw)}" height="{fmt(rh)}" fill="{colour}"/>'
             return out
         sheet.cell(f"{name}-{suffix}", w, h, body)
 
@@ -266,47 +304,87 @@ def shadow_pieces(sheet, name, depth, colour, alpha):
 R_BUTTON, R_FIELD, R_TAB, R_MENU, R_ITEM, R_GROUP = 8, 8, 8, 12, 6, 8
 SCROLL_LANE = 14
 
+# Control shapes per style. "aevora" holds the values above and draws exactly what it always
+# did. Keys: radii (button, tbutton, field, tab, menu, item, group, check_rx), button_frame
+# (kvconfig frame width of push buttons), expansion (Kvantum frame.expansion of push buttons:
+# a button no taller than this is drawn fully rounded), gradient (how far the bottom of a
+# button darkens, 0 = flat), soft_edge (button outline mixed towards the fill), ring (focus
+# ring width), underline (accent line under a focused field, 0 = none), menu_row (the selected
+# menu row: "ring" hover fill with a focus ring, "accent" accent fill, "flat" hover fill only),
+# transient (overlay scroll bars).
+SHAPES = {
+    "aevora": dict(button=R_BUTTON, tbutton=R_ITEM + 2, field=R_FIELD, tab=R_TAB, menu=R_MENU,
+                   item=R_ITEM, group=R_GROUP, check_rx=3.5, button_frame=R_BUTTON, expansion=0,
+                   gradient=0, soft_edge=0, ring=2, underline=0, menu_row="ring",
+                   transient=False),
+    "mac": dict(button=16, tbutton=6, field=6, tab=6, menu=10, item=5, group=8, check_rx=3.5,
+                button_frame=6, expansion=48, gradient=0.05, soft_edge=0.45, ring=3, underline=0,
+                menu_row="accent", transient=True),
+    "eleven": dict(button=4, tbutton=4, field=4, tab=4, menu=8, item=4, group=4, check_rx=4,
+                   button_frame=4, expansion=0, gradient=0, soft_edge=0.55, ring=2, underline=2,
+                   menu_row="flat", transient=False),
+}
 
-def build_svg(p):
+
+def build_svg(p, shape="aevora"):
+    sh = SHAPES[shape]
     s = Sheet()
-    ring = (p["focus"], 2, 0)
+    ring = (p["focus"], sh["ring"], 0)
     edge = (p["edge"], 1, 0)
+    # Push buttons: a softer outline and an optional gradient where the shape asks for them.
+    bedge = (_mix(p["edge"], p["surface"], sh["soft_edge"]), 1, 0) if sh["soft_edge"] else edge
+    rb = sh["button"]
+
+    def btn(name, colour, layers):
+        g = sh["gradient"]
+        grad = (_mix(colour, "#FFFFFF", g), _mix(colour, "#000000", g)) if g else None
+        rounded_box(s, name, rb, colour, layers, grad=grad)
 
     # Push buttons. "focused" is what Kvantum paints for hover and for keyboard focus.
-    rounded_box(s, "button-normal", R_BUTTON, p["surface"], [edge])
-    rounded_box(s, "button-focused", R_BUTTON, p["hover"], [edge])
-    rounded_box(s, "button-focus", R_BUTTON, None, [ring])
-    rounded_box(s, "button-pressed", R_BUTTON, p["pressed"], [edge])
-    rounded_box(s, "button-toggled", R_BUTTON, p["accent"], [(p["accent"], 1, 0)])
+    btn("button-normal", p["surface"], [bedge])
+    btn("button-focused", p["hover"], [bedge])
+    rounded_box(s, "button-focus", rb, None, [ring])
+    btn("button-pressed", p["pressed"], [bedge])
+    btn("button-toggled", p["accent"], [(p["accent"], 1, 0)])
     # Tool buttons are flat until used.
-    rounded_box(s, "tbutton-normal", R_ITEM + 2, None, [])
-    rounded_box(s, "tbutton-focused", R_ITEM + 2, p["hover"], [])
-    rounded_box(s, "tbutton-focus", R_ITEM + 2, None, [ring])
-    rounded_box(s, "tbutton-pressed", R_ITEM + 2, p["pressed"], [])
-    rounded_box(s, "tbutton-toggled", R_ITEM + 2, p["accent"], [])
-    # Text fields (also combo boxes and spin boxes).
-    rounded_box(s, "lineedit-normal", R_FIELD, p["surface"], [edge])
-    rounded_box(s, "lineedit-focused", R_FIELD, p["surface"], [ring])
+    rt = sh["tbutton"]
+    rounded_box(s, "tbutton-normal", rt, None, [])
+    rounded_box(s, "tbutton-focused", rt, p["hover"], [])
+    rounded_box(s, "tbutton-focus", rt, None, [ring])
+    rounded_box(s, "tbutton-pressed", rt, p["pressed"], [])
+    rounded_box(s, "tbutton-toggled", rt, p["accent"], [])
+    # Text fields (also combo boxes and spin boxes). With an underline the focused field keeps
+    # its outline and gains an accent line along the bottom instead of a ring.
+    rf = sh["field"]
+    rounded_box(s, "lineedit-normal", rf, p["surface"], [bedge if sh["underline"] else edge])
+    if sh["underline"]:
+        rounded_box(s, "lineedit-focused", rf, p["surface"], [bedge],
+                    bottom=[(p["accent"], sh["underline"])])
+    else:
+        rounded_box(s, "lineedit-focused", rf, p["surface"], [ring])
     # Tabs (selected = accent), and the page frame beneath them.
     for kind in ("tab", "floating-tab"):
-        rounded_box(s, f"{kind}-normal", R_TAB, None, [])
-        rounded_box(s, f"{kind}-focused", R_TAB, p["hover"], [])
-        rounded_box(s, f"{kind}-focus", R_TAB, None, [ring])
-        rounded_box(s, f"{kind}-toggled", R_TAB, p["accent"], [])
-    frame_only(s, "tabframe-normal", R_GROUP, [(p["divider"], 1, 0)])
-    frame_only(s, "group-normal", R_GROUP, [(p["divider"], 1, 0)])
-    frame_only(s, "common-normal", R_GROUP, [(p["divider"], 1, 0)])
-    frame_only(s, "common-focused", R_GROUP, [(p["divider"], 1, 0)])
-    # Menus: opaque surface, 1 px edge; rows with a 6 px radius.
-    rounded_box(s, "menu-normal", R_MENU, p["surface"], [edge])
-    rounded_box(s, "menuitem-pressed", R_ITEM, p["hover"], [ring])
-    rounded_box(s, "menuitem-toggled", R_ITEM, None, [])
+        rounded_box(s, f"{kind}-normal", sh["tab"], None, [])
+        rounded_box(s, f"{kind}-focused", sh["tab"], p["hover"], [])
+        rounded_box(s, f"{kind}-focus", sh["tab"], None, [ring])
+        rounded_box(s, f"{kind}-toggled", sh["tab"], p["accent"], [])
+    rg = sh["group"]
+    frame_only(s, "tabframe-normal", rg, [(p["divider"], 1, 0)])
+    frame_only(s, "group-normal", rg, [(p["divider"], 1, 0)])
+    frame_only(s, "common-normal", rg, [(p["divider"], 1, 0)])
+    frame_only(s, "common-focused", rg, [(p["divider"], 1, 0)])
+    # Menus: opaque surface, 1 px edge; rows with a small radius.
+    rounded_box(s, "menu-normal", sh["menu"], p["surface"], [edge])
+    row_fill, row_layers = {"ring": (p["hover"], [ring]), "accent": (p["accent"], []),
+                            "flat": (p["hover"], [])}[sh["menu_row"]]
+    rounded_box(s, "menuitem-pressed", sh["item"], row_fill, row_layers)
+    rounded_box(s, "menuitem-toggled", sh["item"], None, [])
     shadow_pieces(s, "menu-shadow", 9, p["shadow"], p["menuShadowAlpha"])
-    rounded_box(s, "tooltip-normal", R_FIELD, p["surface"], [edge])
+    rounded_box(s, "tooltip-normal", rf, p["surface"], [edge])
     # Item views (sidebar rows, lists): hover, press and selected.
-    rounded_box(s, "itemview-focused", R_FIELD, p["hover"], [])
-    rounded_box(s, "itemview-pressed", R_FIELD, p["pressed"], [])
-    rounded_box(s, "itemview-toggled", R_FIELD, p["accent"], [])
+    rounded_box(s, "itemview-focused", rf, p["hover"], [])
+    rounded_box(s, "itemview-pressed", rf, p["pressed"], [])
+    rounded_box(s, "itemview-toggled", rf, p["accent"], [])
     # Table headers.
     rounded_box(s, "header-normal", 2, None, [])
     rounded_box(s, "header-focused", 2, p["hover"], [])
@@ -348,7 +426,7 @@ def build_svg(p):
     # Check boxes (16 px, radius 4) and radio buttons.
     def box_body(fill, stroke, mark=None, ringed=False):
         def body(ox, oy):
-            out = (f'<rect x="{ox + 0.5}" y="{oy + 0.5}" width="15" height="15" rx="3.5" '
+            out = (f'<rect x="{ox + 0.5}" y="{oy + 0.5}" width="15" height="15" rx="{fmt(sh["check_rx"])}" '
                    f'fill="{fill}" stroke="{stroke}" stroke-width="1"/>')
             if ringed:
                 out = (f'<rect x="{ox + 1}" y="{oy + 1}" width="14" height="14" rx="3" '
@@ -441,13 +519,31 @@ def only_buttons_focus_frame(text):
     return "\n".join(out)
 
 
-def build_kvconfig(name, p, dark):
-    return only_buttons_focus_frame(_kvconfig(name, p, dark))
+KEEP_EXPANSION = ("PanelButtonCommand", "DropDownButton", "ComboBox")
 
 
-def _kvconfig(name, p, dark):
+def only_buttons_expand(text):
+    """Every section that inherits a frame expansion and is not a push button resets it."""
+    out = []
+    section = None
+    for line in text.split("\n"):
+        out.append(line)
+        if line.startswith("["):
+            section = line.strip("[]")
+        elif line.startswith("inherits=") and section not in KEEP_EXPANSION:
+            out.append("frame.expansion=0")
+    return "\n".join(out)
+
+
+def build_kvconfig(name, p, dark, shape="aevora"):
+    text = only_buttons_focus_frame(_kvconfig(name, p, dark, SHAPES[shape]))
+    return only_buttons_expand(text) if SHAPES[shape]["expansion"] else text
+
+
+def _kvconfig(name, p, dark, sh=SHAPES["aevora"]):
     fg, on = p["foreground"], p["onAccent"]
     frame = lambda r: f"frame.top={r}\nframe.bottom={r}\nframe.left={r}\nframe.right={r}\n"
+    expansion = f"frame.expansion={sh['expansion']}\n" if sh["expansion"] else ""
     return f"""[%General]
 author=Aevora
 comment=Aevora application style, {name} ({"Dusk" if dark else "Dawn"}); generated by make-kvantum-themes.py. Do not edit.
@@ -475,7 +571,7 @@ check_size=16
 toolbar_icon_size=16
 animate_states=true
 transient_groove=false
-transient_scrollbar=false
+transient_scrollbar={"true" if sh["transient"] else "false"}
 reduce_window_opacity=0
 reduce_menu_opacity=0
 layout_spacing=8
@@ -510,7 +606,7 @@ transparent_ktitle_label=true
 focusFrame=true
 frame=true
 frame.element=button
-{frame(R_BUTTON)}interior=true
+{frame(sh["button_frame"])}{expansion}interior=true
 interior.element=button
 indicator.size=9
 indicator.element=arrow
@@ -534,7 +630,7 @@ interior.element=tbutton
 text.margin.left=6
 text.margin.right=6
 min_width=0
-{frame(R_ITEM + 2)}
+{frame(sh["tbutton"])}
 [Dock]
 inherits=PanelButtonCommand
 frame=true
@@ -549,7 +645,7 @@ text.bold=true
 [IndicatorSpinBox]
 inherits=PanelButtonCommand
 indicator.element=arrow
-{frame(R_FIELD)}indicator.size=9
+{frame(sh["field"])}indicator.size=9
 
 [RadioButton]
 inherits=PanelButtonCommand
@@ -567,12 +663,12 @@ frame=true
 interior=false
 frame.element=common
 interior.element=common
-{frame(R_GROUP)}
+{frame(sh["group"])}
 [LineEdit]
 inherits=PanelButtonCommand
 frame.element=lineedit
 interior.element=lineedit
-{frame(R_FIELD)}text.margin.left=2
+{frame(sh["field"])}text.margin.left=2
 text.margin.right=2
 
 [DropDownButton]
@@ -591,7 +687,7 @@ inherits=PanelButtonCommand
 interior.element=tab
 frame.element=tab
 indicator.element=tab
-{frame(R_TAB)}text.margin.left=4
+{frame(sh["tab"])}text.margin.left=4
 text.margin.right=4
 text.toggle.color={on}
 
@@ -599,7 +695,7 @@ text.toggle.color={on}
 inherits=PanelButtonCommand
 frame.element=tabframe
 interior=false
-{frame(R_GROUP)}
+{frame(sh["group"])}
 [TreeExpander]
 inherits=PanelButtonCommand
 frame=false
@@ -665,7 +761,7 @@ text.margin.right=8
 min_width=0
 frame.element=itemview
 interior.element=itemview
-{frame(R_FIELD)}text.toggle.color={on}
+{frame(sh["field"])}text.toggle.color={on}
 
 [Splitter]
 inherits=PanelButtonCommand
@@ -703,17 +799,17 @@ frame=true
 frame.element=menuitem
 interior.element=menuitem
 indicator.element=menuitem
-text.focus.color={fg}
+text.focus.color={on if sh["menu_row"] == "accent" else fg}
 text.margin.top=2
 text.margin.bottom=2
 text.margin.left=4
 text.margin.right=4
-{frame(R_ITEM)}
+{frame(sh["item"])}
 [MenuBarItem]
 inherits=PanelButtonCommand
 interior.element=menuitem
 frame.element=menuitem
-{frame(R_ITEM)}text.margin.left=6
+{frame(sh["item"])}text.margin.left=6
 text.margin.right=6
 
 [TitleBar]
@@ -729,14 +825,14 @@ inherits=PanelButtonCommand
 inherits=PanelButtonCommand
 frame.element=menu
 interior.element=menu
-{frame(R_MENU)}
+{frame(sh["menu"])}
 [GroupBox]
 inherits=GenericFrame
 frame=true
 frame.element=group
 text.shadow=0
 text.margin=0
-{frame(R_GROUP)}
+{frame(sh["group"])}
 [TabBarFrame]
 inherits=GenericFrame
 frame=false
@@ -744,7 +840,7 @@ interior=false
 
 [ToolTip]
 inherits=GenericFrame
-{frame(R_FIELD)}interior=true
+{frame(sh["field"])}interior=true
 text.shadow=0
 text.margin=0
 interior.element=tooltip
@@ -764,13 +860,13 @@ def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
     out = pathlib.Path(sys.argv[1])
-    for name, palette, dark in all_themes():
-        sheet = build_svg(palette)
+    for name, palette, dark, shape in all_themes():
+        sheet = build_svg(palette, shape)
         folder = out / name
         folder.mkdir(parents=True, exist_ok=True)
         (folder / f"{name}.svg").write_text(sheet.svg(), encoding="utf-8", newline="\n")
         (folder / f"{name}.kvconfig").write_text(
-            build_kvconfig(name, palette, dark), encoding="utf-8", newline="\n")
+            build_kvconfig(name, palette, dark, shape), encoding="utf-8", newline="\n")
         print(f"{name}: {len(sheet.ids)} elements")
 
 

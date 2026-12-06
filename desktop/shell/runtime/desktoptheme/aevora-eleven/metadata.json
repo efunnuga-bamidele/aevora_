@@ -1,0 +1,15 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Aevora project"
+            }
+        ],
+        "Description": "Aevora frosted, flat panels and pop-ups with small corners, for Dawn and Dusk",
+        "Id": "aevora-eleven",
+        "License": "GPL-2.0-or-later",
+        "Name": "Aevora Eleven",
+        "Version": "0.1"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

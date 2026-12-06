@@ -78,6 +78,13 @@ python3 "${SCRIPT}" favourite add kde-okular.desktop && python3 "${SCRIPT}" favo
 same "adding and removing a favourite is kept" \
     "$(python3 "${SCRIPT}" favourites | paste -sd,)" "org.kde.dolphin.desktop,systemsettings.desktop,kde-okular.desktop"
 
+saved="$(cat "${FAVS}")"
+app "${SYS}" org.aevora.claude-desktop.desktop "Name=Claude Desktop"
+printf '%s\n' org.kde.dolphin.desktop org.aevora.ai.claude.desktop > "${FAVS}"
+same "a saved favourite for a replaced launcher shows its replacement" \
+    "$(python3 "${SCRIPT}" favourites | paste -sd,)" "org.kde.dolphin.desktop,org.aevora.claude-desktop.desktop"
+rm "${SYS}/org.aevora.claude-desktop.desktop"; printf '%s\n' "${saved}" > "${FAVS}"
+
 before="$(cat "${FAVS}")"
 python3 "${SCRIPT}" favourite add no-such.desktop 2>/dev/null; rc=$?
 if [[ ${rc} -eq 2 && "$(cat "${FAVS}")" == "${before}" ]]; then ok=0; else ok=1; fi; result "an unknown app is refused and the favourites stay as they were" "${ok}"

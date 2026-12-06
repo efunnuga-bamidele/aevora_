@@ -126,11 +126,19 @@ def visible_apps():
     return apps
 
 
+# Launchers replaced since a person saved their favourites: the new entry takes the old one's place.
+RENAMED = {
+    "org.aevora.ai.claude.desktop": "org.aevora.claude-desktop.desktop",
+    "org.aevora.ai.chatgpt.desktop": "org.aevora.chatgpt-desktop.desktop",
+}
+
+
 def favourites(apps=None):
     apps = visible_apps() if apps is None else apps
     file = config_file()
     if file.exists():
         wanted = [line.strip() for line in file.read_text(encoding="utf-8").splitlines() if line.strip()]
+        wanted = [RENAMED.get(i, i) for i in wanted]
     else:
         wanted = DEFAULT_FAVOURITES
     seen, out = set(), []

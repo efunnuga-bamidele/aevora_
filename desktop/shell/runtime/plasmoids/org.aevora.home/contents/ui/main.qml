@@ -12,7 +12,6 @@ import org.kde.plasma.components as PlasmaComponents3
 import org.kde.plasma.plasma5support as P5Support
 import org.kde.kirigami as Kirigami
 import org.kde.taskmanager as TaskManager
-import plasma.applet.org.kde.plasma.pager as Pager
 
 PlasmoidItem {
     id: root
@@ -55,8 +54,15 @@ PlasmoidItem {
 
     TaskManager.VirtualDesktopInfo { id: desktops }
     // VirtualDesktopInfo.requestActivate is not Q_INVOKABLE (plasma-workspace 6.8), so QML cannot
-    // call it. Plasma's own Pager switches with PagerModel.changePage(row), which we do too.
-    Pager.PagerModel { id: pager; enabled: true; pagerType: Pager.PagerModel.VirtualDesktops }
+    // call it. Switching goes through PagerModel.changePage, loaded in isolation: if the import
+    // fails the UI stays up and clicks do nothing.
+    Loader {
+        id: switcher
+        source: "DesktopSwitcher.qml"
+        onStatusChanged: if (status === Loader.Error)
+            console.warn("Aevora: import plasma.applet.org.kde.plasma.pager failed; workspace switching disabled")
+    }
+    function switchTo(index) { if (switcher.status === Loader.Ready) switcher.item.switchTo(index); }
 
     P5Support.DataSource {
         id: shell
@@ -423,7 +429,7 @@ PlasmoidItem {
                                     Accessible.name: desktops.desktopNames[space.index] || ""
                                     Keys.onPressed: event => {
                                         if (event.key === Qt.Key_Space || event.key === Qt.Key_Return) {
-                                            pager.changePage(space.index); root.expanded = false; event.accepted = true;
+                                            root.switchTo(space.index); root.expanded = false; event.accepted = true;
                                         }
                                     }
                                 }
@@ -432,7 +438,7 @@ PlasmoidItem {
                                     anchors.fill: parent
                                     hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
-                                    onClicked: { pager.changePage(space.index); root.expanded = false; }
+                                    onClicked: { root.switchTo(space.index); root.expanded = false; }
                                 }
                             }
                         }

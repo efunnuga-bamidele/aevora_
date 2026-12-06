@@ -17,11 +17,15 @@ while IFS= read -r f; do
 done < <(grep -rl 'VirtualDesktopInfo' "${RUNTIME}" --include=*.qml)
 [[ -z "${bad}" ]]; result "no QML calls requestActivate on a VirtualDesktopInfo" $?
 
-# 2. Both plasmoids import the pager module and switch with changePage.
+# 2. The pager import lives only in DesktopSwitcher.qml (loaded through a Loader), so a failed
+#    import cannot break main.qml; main.qml switches via switchTo.
 for p in org.aevora.workspaces org.aevora.home; do
-    f="${RUNTIME}/plasmoids/${p}/contents/ui/main.qml"
-    grep -q '^import plasma\.applet\.org\.kde\.plasma\.pager' "$f"; result "${p} imports the pager module" $?
-    grep -q 'changePage(' "$f"; result "${p} calls changePage" $?
+    d="${RUNTIME}/plasmoids/${p}/contents/ui"
+    ! grep -q '^import plasma\.applet\.org\.kde\.plasma\.pager' "${d}/main.qml"; result "${p} main.qml does not import the pager module" $?
+    grep -q '^import plasma\.applet\.org\.kde\.plasma\.pager' "${d}/DesktopSwitcher.qml"; result "${p} DesktopSwitcher.qml imports the pager module" $?
+    grep -q 'changePage(' "${d}/DesktopSwitcher.qml"; result "${p} DesktopSwitcher.qml calls changePage" $?
+    grep -q 'source: "DesktopSwitcher.qml"' "${d}/main.qml"; result "${p} loads DesktopSwitcher through a Loader" $?
+    grep -q 'switchTo(' "${d}/main.qml"; result "${p} main.qml switches via switchTo" $?
 done
 echo "${pass} passed, ${fail} failed"
 [[ "${fail}" -eq 0 ]]

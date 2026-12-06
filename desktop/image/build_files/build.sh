@@ -690,11 +690,13 @@ put_exec "${RUNTIME}/bin/aevora-home" /usr/bin/aevora-home
 # Aevora Dock (Release five, Dele 6 Dec): the Signature layout's dock, with macOS-style
 # magnification and bounce and the trash built in; `aevora-dock classic|aevora` switches between it
 # and Plasma's own dock (the one-time update in plasma-updates/ moves existing docks over).
+# Every file of the plasmoid (R8-1: a fixed list here missed release seven's reorder.js, and the
+# dock failed to load on the Chuwi); AEVORA_DOCK_FILES below names the ones the checks assert.
+while IFS= read -r -d '' src; do
+    put "${src}" "/usr/share/plasma/plasmoids/org.aevora.dock/${src#"${RUNTIME}/plasmoids/org.aevora.dock/"}"
+done < <(find "${RUNTIME}/plasmoids/org.aevora.dock" -type f -print0)
 AEVORA_DOCK_FILES=(metadata.json contents/config/main.xml contents/code/magnify.js contents/code/dock.js
-                   contents/ui/main.qml contents/ui/DockIcon.qml)
-for f in "${AEVORA_DOCK_FILES[@]}"; do
-    put "${RUNTIME}/plasmoids/org.aevora.dock/${f}" "/usr/share/plasma/plasmoids/org.aevora.dock/${f}"
-done
+                   contents/code/reorder.js contents/ui/main.qml contents/ui/DockIcon.qml)
 put_exec "${RUNTIME}/bin/aevora-dock" /usr/bin/aevora-dock
 # ECHO (Android), the phone app through Waydroid, kept as a backup to the native ECHO: its
 # launcher, and the helper behind it that sets up the Android layer and installs ECHO on first
@@ -1080,6 +1082,12 @@ for lnf in org.aevora.dawn.desktop org.aevora.dusk.desktop; do
 done
 # Aevora Dock: every file of the plasmoid, its helper and one-time update, and the Signature
 # layouts (Dawn, Dusk) use it rather than Plasma's Icons-only Task Manager.
+# Every script main.qml imports must be installed (R8-1), and the installed tree must be the source tree.
+grep -o 'import "\.\./code/[^"]*"' /usr/share/plasma/plasmoids/org.aevora.dock/contents/ui/main.qml | sed 's/import "\.\.\///; s/"$//' | while read -r js; do
+    test -s "/usr/share/plasma/plasmoids/org.aevora.dock/contents/${js}" || { echo "dock main.qml imports ${js}, not installed" >&2; exit 1; }
+done
+[[ "$(cd "${RUNTIME}/plasmoids/org.aevora.dock" && find . -type f | sort)" == "$(cd /usr/share/plasma/plasmoids/org.aevora.dock && find . -type f | sort)" ]] \
+    || { echo "installed Aevora Dock differs from the source tree" >&2; exit 1; }
 for f in "${AEVORA_DOCK_FILES[@]}"; do
     test -s "/usr/share/plasma/plasmoids/org.aevora.dock/${f}" || { echo "Aevora Dock missing ${f}" >&2; exit 1; }
 done

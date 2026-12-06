@@ -47,6 +47,10 @@ PlasmoidItem {
         : { blue: "#007AFF", green: "#34C759", orange: "#FF9500", redOrange: "#FF3B30" }
     function themeLabel(id) {
         for (let i = 0; i < themes.length; i++) if (themes[i].id === id) return themes[i].name;
+        // Looks chosen in System Settings, not in the six-dot picker (Release five).
+        if (id === "mac") return i18n("Mac Dawn");
+        if (id === "macdusk") return i18n("Mac Dusk");
+        if (id === "eleven") return i18n("Eleven");
         return i18n("Dawn");
     }
 
@@ -214,7 +218,7 @@ PlasmoidItem {
             Tile {
                 Layout.fillWidth: true
                 Layout.columnSpan: root.bluetooth === "" ? 2 : 1
-                readonly property bool dark: root.theme === "dusk" || root.theme === "ember" || root.theme === "graphite"
+                readonly property bool dark: root.theme === "dusk" || root.theme === "ember" || root.theme === "graphite" || root.theme === "macdusk"
                 iconName: dark ? "weather-clear-night-symbolic" : "weather-clear-symbolic"
                 title: dark ? i18n("Dark") : i18n("Light")
                 onColor: root.tileColours.orange

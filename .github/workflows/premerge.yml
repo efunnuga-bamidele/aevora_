@@ -107,6 +107,12 @@ jobs:
       - name: Theme and icon caches are refreshed once after each update
         run: bash tools/tests/test-aevora-theme-cache.sh
 
+      - name: Aevora Dock (magnification maths, one-time dock update, aevora-dock helper)
+        run: |
+          node tools/tests/test-dock-magnify.js
+          node tools/tests/test-plasma-update-dock.js
+          bash tools/tests/test-aevora-dock.sh
+
       - name: Shell lint
         run: >-
           shellcheck desktop/image/build_files/build.sh desktop/image/build_files/initramfs.sh tools/check-parent-pin.sh
@@ -129,6 +135,7 @@ jobs:
           desktop/shell/runtime/lib/aevora/distrobox-app.sh desktop/shell/runtime/bin/aevora-chatgpt-desktop tools/tests/test-chatgpt-desktop.sh
           tools/tests/test-ai-web-apps.sh desktop/shell/runtime/bin/aevora-web-app desktop/shell/runtime/bin/aevora-github-copilot
           desktop/shell/runtime/bin/aevora-vscode tools/tests/test-vscode-copilot.sh
+          desktop/shell/runtime/bin/aevora-dock tools/tests/test-aevora-dock.sh
 
   smoke-build:
     name: Unprivileged smoke build (no push)

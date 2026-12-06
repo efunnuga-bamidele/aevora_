@@ -4,9 +4,8 @@
 The pin's id stays org.aevora.echo.desktop; only the system launcher behind it changed (it now
 runs aevora-echo-native). Earlier versions of aevora-echo copied that launcher into
 ~/.local/share/applications/ to give it the Android app's icon, and that copy (Exec=aevora-echo)
-would hide the new one. It is removed, once, by kconf_update; aevora-echo now writes its icon
-copy as org.aevora.echo-android.desktop instead. A copy the person made themselves (any other
-Exec line) is left alone.
+would hide the new one. It is removed, once, by kconf_update (aevora-echo itself was removed in
+R8-9). A copy the person made themselves (any other Exec line) is left alone.
 """
 import os
 import sys

@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
 """aevora-home: the commands behind the Aevora Home launcher.
 
-  aevora-home info                      name=<first name>, echo=native|android|missing
+  aevora-home info                      name=<first name>, echo=native|missing
   aevora-home apps                      one app per line: id<TAB>name<TAB>icon<TAB>favourite(0|1)
   aevora-home favourites                favourite app ids, in order, one per line
   aevora-home favourite add|remove ID   change the favourites (kept in ~/.config/aevora)
   aevora-home launch ID                 open an app by its desktop id
-  aevora-home ask [QUESTION]            open ECHO with the question in its composer (the native
-                                        ECHO; without it, the Android one, set up first if
-                                        needed, with the question copied for pasting)
+  aevora-home ask [QUESTION]            open ECHO (the native app) with the question in its
+                                        composer
   aevora-home ask-url URL               the aevora-echo: link handler (the browser's ECHO side
                                         panel): only aevora-echo:ask?q=QUESTION is accepted
   aevora-home power lock|sleep|logout|restart|shutdown
@@ -22,15 +21,15 @@ import locale
 import os
 import pathlib
 import pwd
-import re
 import shutil
 import subprocess
 import sys
 import unicodedata
 import urllib.parse
 
-ECHO_ANDROID = "org.aevora.pocket"  # until aevora-echo has remembered the installed package id
-PACKAGE_RE = re.compile(r"[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+")  # as in aevora-echo
+# The ECHO phone app's id. It may still be installed in Waydroid from before R8-9, when ECHO
+# ran there; Waydroid's launcher for it is not shown (see visible_apps).
+ECHO_ANDROID_PACKAGE = "org.aevora.pocket"
 DEFAULT_FAVOURITES = [
     "org.kde.dolphin.desktop",
     "org.chromium.Chromium.desktop",
@@ -41,10 +40,6 @@ DEFAULT_FAVOURITES = [
     "org.aevora.chatgpt-desktop.desktop",
     "systemsettings.desktop",
 ]
-RENAMED_FAVOURITES = {  # the web launchers that the desktop apps replaced, as saved by earlier versions
-    "org.aevora.ai.claude.desktop": "org.aevora.claude-desktop.desktop",
-    "org.aevora.ai.chatgpt.desktop": "org.aevora.chatgpt-desktop.desktop",
-}
 QDBUS_NAMES = ("qdbus-qt6", "qdbus6", "qdbus")
 QUESTION_LIMIT = 2000  # characters taken from an aevora-echo: link
 
@@ -121,9 +116,9 @@ def all_entries():
 def visible_apps():
     apps = {}
     langs = languages()
-    # Waydroid writes its own launcher for each Android app; ECHO's would be a third ECHO next to
-    # ECHO and ECHO (Android), and opens the same Android app as the latter (R8-8).
-    waydroid_echo = f"waydroid.{echo_package()}.desktop"
+    # Waydroid writes its own launcher for each Android app; the old ECHO phone app's would be a
+    # second ECHO next to the native one (R8-8, R8-9). Other Android apps are listed.
+    waydroid_echo = f"waydroid.{ECHO_ANDROID_PACKAGE}.desktop"
     for desktop_id, path in all_entries().items():
         if desktop_id == waydroid_echo:
             continue
@@ -137,32 +132,15 @@ def visible_apps():
     return apps
 
 
-def add_chatgpt_once(file, wanted):
-    """Release three: favourites saved before ChatGPT's desktop app came get it next to Claude,
-    once; removing it afterwards sticks (a marker beside the file records the step)."""
-    marker = file.with_name(file.name + ".chatgpt-added")
-    if marker.exists():
-        return wanted
-    claude, chatgpt = "org.aevora.claude-desktop.desktop", "org.aevora.chatgpt-desktop.desktop"
-    ids = [RENAMED_FAVOURITES.get(i, i) for i in wanted]
-    if claude in ids and chatgpt not in ids:
-        wanted = wanted[:ids.index(claude) + 1] + [chatgpt] + wanted[ids.index(claude) + 1:]
-        save_favourites(wanted)
-    marker.touch()
-    return wanted
-
-
 def favourites(apps=None):
     apps = visible_apps() if apps is None else apps
     file = config_file()
     if file.exists():
         wanted = [line.strip() for line in file.read_text(encoding="utf-8").splitlines() if line.strip()]
-        wanted = add_chatgpt_once(file, wanted)
     else:
         wanted = DEFAULT_FAVOURITES
     seen, out = set(), []
     for desktop_id in wanted:
-        desktop_id = RENAMED_FAVOURITES.get(desktop_id, desktop_id)
         if desktop_id in apps and desktop_id not in seen:
             seen.add(desktop_id)
             out.append(desktop_id)
@@ -188,37 +166,9 @@ def run_quietly(argv, timeout=5):
         return None
 
 
-def remembered_echo_package():
-    """The Android package id aevora-echo found when it installed ECHO, if it is a valid one."""
-    base = os.environ.get("XDG_CONFIG_HOME") or str(pathlib.Path.home() / ".config")
-    try:
-        lines = (pathlib.Path(base) / "aevora" / "echo.conf").read_text(encoding="utf-8").splitlines()
-    except OSError:
-        lines = []
-    ids = [line[len("package="):] for line in lines if line.startswith("package=")]
-    return ids[-1] if ids and PACKAGE_RE.fullmatch(ids[-1]) else None
-
-
-def echo_package():
-    return remembered_echo_package() or ECHO_ANDROID
-
-
 def echo_kind():
-    if shutil.which("aevora-echo-native"):
-        return "native"
-    # aevora-echo (the ECHO (Android) launcher) is always there; ECHO itself is the Android app.
-    if not shutil.which("waydroid"):
-        return "missing"
-    status = run_quietly(["waydroid", "status"], timeout=3)
-    running = bool(status and re.search(r"^Session:\s*RUNNING", status.stdout, re.MULTILINE))
-    if running:
-        # Android is up: ask it. If it doesn't answer in time, go by what was remembered.
-        listing = run_quietly(["waydroid", "app", "list"], timeout=3)
-        if listing and listing.returncode == 0:
-            installed = f"packageName: {echo_package()}" in listing.stdout.splitlines()
-            return "android" if installed else "missing"
-    # Android is stopped (as after a restart): aevora-echo starts it when ECHO is opened.
-    return "android" if remembered_echo_package() else "missing"
+    """The native ECHO is the only ECHO (R8-9): it is there or it is not."""
+    return "native" if shutil.which("aevora-echo-native") else "missing"
 
 
 def first_name():
@@ -245,22 +195,9 @@ def cmd_ask(question):
         # The question is one argument, after --ask, and is never seen by a shell.
         detach(["aevora-echo-native"] + (["--ask", question] if question else []))
         return 0
-    if shutil.which("aevora-echo"):
-        # Sets ECHO up on first use (asking first), opens it and copies the question.
-        detach(["aevora-echo"] + ([question] if question else []))
-        return 0
-    kind = echo_kind()
-    if question and shutil.which("wl-copy") and kind == "android":
-        run_quietly(["wl-copy", "--", question])
-    if kind == "android":
-        detach(["waydroid", "app", "launch", echo_package()])
-        if question:
-            notify("ECHO is opening", "Your question is copied: paste it into ECHO.")
-    else:
-        notify("ECHO isn't installed yet",
-               "Install ECHO on this computer to ask it questions offline.")
-        return 1
-    return 0
+    notify("ECHO isn't installed yet",
+           "Install ECHO on this computer to ask it questions offline.")
+    return 1
 
 
 def echo_link_question(url):

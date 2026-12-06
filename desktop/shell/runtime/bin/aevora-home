@@ -131,11 +131,27 @@ def visible_apps():
     return apps
 
 
+def add_chatgpt_once(file, wanted):
+    """Release three: favourites saved before ChatGPT's desktop app came get it next to Claude,
+    once; removing it afterwards sticks (a marker beside the file records the step)."""
+    marker = file.with_name(file.name + ".chatgpt-added")
+    if marker.exists():
+        return wanted
+    claude, chatgpt = "org.aevora.claude-desktop.desktop", "org.aevora.chatgpt-desktop.desktop"
+    ids = [RENAMED_FAVOURITES.get(i, i) for i in wanted]
+    if claude in ids and chatgpt not in ids:
+        wanted = wanted[:ids.index(claude) + 1] + [chatgpt] + wanted[ids.index(claude) + 1:]
+        save_favourites(wanted)
+    marker.touch()
+    return wanted
+
+
 def favourites(apps=None):
     apps = visible_apps() if apps is None else apps
     file = config_file()
     if file.exists():
         wanted = [line.strip() for line in file.read_text(encoding="utf-8").splitlines() if line.strip()]
+        wanted = add_chatgpt_once(file, wanted)
     else:
         wanted = DEFAULT_FAVOURITES
     seen, out = set(), []

@@ -101,6 +101,9 @@ jobs:
       - name: Pinned apps exist (dock layouts and Home favourites)
         run: bash tools/tests/test-pinned-apps.sh
 
+      - name: Dock update moves exported Claude and ChatGPT pins to Aevora's launchers
+        run: node tools/tests/test-plasma-update-ai-pins.js
+
       - name: Shell lint
         run: >-
           shellcheck desktop/image/build_files/build.sh desktop/image/build_files/initramfs.sh tools/check-parent-pin.sh

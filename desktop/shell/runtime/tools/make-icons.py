@@ -120,6 +120,12 @@ def drive(hue, removable):
     return svg(body, defs)
 
 
+def initial(letter):
+    """A white capital centred on an app tile (AI service tiles)."""
+    return (f'<text x="32" y="43" text-anchor="middle" font-family="Inter, sans-serif" font-size="30" '
+            f'font-weight="700" fill="#ffffff">{letter}</text>')
+
+
 APP_GLYPHS = {
     "files": f'<path {LINE} d="M19 24h9l3 4h14v14a3 3 0 0 1-3 3H22a3 3 0 0 1-3-3z"/>',
     "terminal": f'<path {LINE} d="M19 25l8 7-8 7M31 41h13"/>',
@@ -190,6 +196,15 @@ ICONS = {
     "mimetypes/application-octet-stream.svg": lambda: page("slate"),
     "mimetypes/unknown.svg": lambda: page("slate"),
     # apps
+    # AI services (web and desktop apps): an Aevora tile in the service's own colour with its
+    # initial. Deliberately not the companies' logos.
+    "apps/aevora-ai-claude.svg": lambda: tile("coral", initial("C")),
+    "apps/aevora-ai-chatgpt.svg": lambda: tile("teal", initial("G")),
+    "apps/aevora-ai-gemini.svg": lambda: tile("blue", initial("G")),
+    "apps/aevora-ai-deepseek.svg": lambda: tile("sky", initial("D")),
+    "apps/aevora-ai-copilot.svg": lambda: tile("violet", initial("C")),
+    "apps/aevora-ai-github-copilot.svg": lambda: tile("ink", initial("C")),
+    "apps/aevora-ai-perplexity.svg": lambda: tile("green", initial("P")),
     "apps/org.aevora.files.svg": lambda: tile("blue", APP_GLYPHS["files"]),
     "apps/system-file-manager.svg": lambda: tile("blue", APP_GLYPHS["files"]),
     "apps/org.kde.dolphin.svg": lambda: tile("blue", APP_GLYPHS["files"]),

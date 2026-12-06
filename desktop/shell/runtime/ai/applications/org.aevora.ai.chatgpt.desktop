@@ -4,6 +4,6 @@ Name=ChatGPT
 GenericName=AI assistant (web)
 Comment=OpenAI's assistant. Opens in your web browser; third-party service with its own terms
 Exec=aevora-open-web https://chatgpt.com/
-Icon=internet-web-browser
+Icon=aevora-ai-chatgpt
 Categories=Network;X-Aevora-AI;
 Keywords=AI;assistant;chat;

@@ -4,6 +4,6 @@ Name=Microsoft Copilot
 GenericName=AI assistant (web)
 Comment=Microsoft's assistant. Opens in your web browser; third-party service with its own terms
 Exec=aevora-open-web https://copilot.microsoft.com/
-Icon=internet-web-browser
+Icon=aevora-ai-copilot
 Categories=Network;X-Aevora-AI;
 Keywords=AI;assistant;chat;

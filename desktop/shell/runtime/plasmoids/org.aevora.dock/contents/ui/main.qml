@@ -28,6 +28,18 @@ PlasmoidItem {
     id: root
 
     preferredRepresentation: fullRepresentation
+    // Plasma builds the dock's view only once this widget has a size (libplasma
+    // AppletQuickItemPrivate::compactRepresentationCheck ignores 0 sizes), and in a panel the widget
+    // is sized from this item's own Layout. So the widget asks for room for its icons at rest, as
+    // Plasma's own task manager does; once the view exists, its exact Layout takes over (the panel
+    // stayed empty on the Chuwi without this, 6 Dec).
+    readonly property int restingCount: (Plasmoid.configuration.launchers || []).length
+    Layout.minimumWidth: Magnify.length(restingCount + (Plasmoid.configuration.showTrash ? 1 : 0),
+                                        Plasmoid.configuration.showTrash && restingCount > 0 ? restingCount : -1,
+                                        Magnify.options({ iconSize: Plasmoid.configuration.iconSize,
+                                                          maxScale: Plasmoid.configuration.maxScale }))
+    Layout.preferredWidth: Layout.minimumWidth
+    Layout.fillHeight: true
     Plasmoid.backgroundHints: PlasmaCore.Types.NoBackground
     Plasmoid.constraintHints: Plasmoid.CanFillArea
 

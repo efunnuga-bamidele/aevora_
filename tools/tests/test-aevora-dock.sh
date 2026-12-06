@@ -57,5 +57,12 @@ if command -v node >/dev/null; then
     result "the script sent runs and reports" $?
 fi
 
+# Release six (Chuwi, 6 Dec): in a panel the widget is sized from its own root Layout, and Plasma
+# builds the dock's view only once the widget has a size; without a root width the dock never showed.
+QML="$(dirname "$0")/../../desktop/shell/runtime/plasmoids/org.aevora.dock/contents/ui/main.qml"
+root_block="$(awk '/^PlasmoidItem \{/{f=1} f&&/^    [A-Za-z]+[A-Za-z.]*:/{print} /^    TaskManager\.TasksModel/{exit}' "${QML}")"
+grep -q '^    Layout.minimumWidth: Magnify.length(' <<< "${root_block}" && grep -q '^    Layout.fillHeight: true' <<< "${root_block}"
+result "the widget asks for its resting width on its root item, so Plasma builds the dock" $?
+
 echo "aevora-dock: ${pass} passed, ${fail} failed"
 exit $(( fail > 0 ))

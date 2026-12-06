@@ -162,6 +162,18 @@ printf '[Formats]\nLANG=en_GB.UTF-8\n' > "${PROFILE}/plasma-localerc"
 put_exec "${RUNTIME}/bin/aevora-run-exe" /usr/bin/aevora-run-exe
 put "${RUNTIME}/applications/org.aevora.windows-app.desktop" /usr/share/applications/org.aevora.windows-app.desktop
 put "${RUNTIME}/kde-mimeapps.list" /etc/xdg/kde-mimeapps.list
+# First start: the browser and app store arrive from Flathub a few minutes after login. Until
+# then their dock icons would be blank; these stand-ins show the icon and say "still installing".
+# Flatpak's exports come earlier in XDG_DATA_DIRS (its environment generator), so the real
+# entries replace these as soon as they are installed.
+test -x /usr/lib/systemd/user-environment-generators/60-flatpak \
+    || { echo "flatpak environment generator missing: stand-ins would not be replaced" >&2; exit 1; }
+for app in org.mozilla.firefox io.github.kolunmi.Bazaar; do
+    put "${RUNTIME}/applications/first-boot/${app}.desktop" "/usr/share/applications/${app}.desktop"
+done
+# Fingerprint sign-in (login, lock screen, sudo) once a finger is enrolled in Settings > Users.
+authselect enable-feature with-fingerprint
+authselect apply-changes
 
 # --- Step B: Aurora branding no longer default -----------------------------------
 rm -rf /usr/share/plasma/look-and-feel/dev.getaurora.aurora.desktop \
@@ -521,4 +533,9 @@ test -L /etc/systemd/user/timers.target.wants/aevora-update-notify.timer
 test -x /usr/bin/aevora-update
 test -s /usr/share/polkit-1/rules.d/49-aevora-updates.rules
 command -v notify-send >/dev/null || { echo "notify-send missing" >&2; exit 1; }
+authselect current | grep -qx -- '- with-fingerprint' || { echo "fingerprint sign-in not enabled" >&2; exit 1; }
+grep -q pam_fprintd /etc/pam.d/fingerprint-auth || { echo "fingerprint PAM missing" >&2; exit 1; }
+for app in org.mozilla.firefox io.github.kolunmi.Bazaar; do
+    test -s "/usr/share/applications/${app}.desktop" || { echo "first-boot stand-in ${app} missing" >&2; exit 1; }
+done
 echo "Aevora defaults verified"

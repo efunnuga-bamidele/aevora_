@@ -64,6 +64,27 @@ sudo or a VM:
 - L5 Installer guard I1-I4 (decision 2A), tested in a VM with a fake Windows disk.
 - Also on the Chuwi: snap layouts TESTING.md, Ctrl+Shift+Esc, ECHO with the APK.
 
+**Laptop session state (6 Dec 2026, evening): L1-L5 and L3b merged into `release/two`**, each after an
+independent review and a fix round; all test suites and ShellCheck pass; the full image builds
+(`localhost/aevora:release-two`, "Aevora defaults verified", bootc lint 12 passed).
+- L1 H16 shadow: done, checked live with notify-send.
+- L2 browser: Chromium default with Firefox as fallback until Chromium is installed; ECHO side panel
+  force-installed (extension id changes per image build: key is generated and deleted at build time;
+  a fixed id needs a build secret, Dele's call). Chuwi checks: "Ask ECHO" end to end, web-page prompt,
+  `flatpak info --show-metadata org.chromium.Chromium` still shows the Policy extension `version=1`.
+- L3 Claude Desktop: installed on the Chuwi (container `aevora-claude`, claude-desktop 18.35363.2);
+  Dele signed in. L3b: ChatGPT installed on the Chuwi (container `aevora-chatgpt`, 26.1201.41126,
+  .deb signature and repo key pinned to 3BFA0E4AE8B8CC16A2D9BA684A3B4A566C4660E4); Gemini, DeepSeek,
+  Microsoft Copilot as Chromium app windows; GitHub Copilot CLI launcher (checksum-verified download,
+  not installed); letter-tile icons; one-time update script moves old dock pins to the desktop apps.
+  Open: VS Code + Copilot extension (ask Dele); ChatGPT window class `ChatGPT` unverified on a live window.
+- L4 Aevora Agent: built and checked live (window list; refuses when off). Input is NOT enabled:
+  the parent image's udev rules already give the seat user /dev/uinput, so adding `ydotool` to the
+  image is the real yes; waiting for Dele.
+- L5 installer guard: I1-I3 done, VM-tested against disk-image files only. WARNING: ISOs built by the
+  old build-installer.sh (no kickstart) wipe every disk unattended; never use them. Owed before any
+  ISO ships: rootful ISO build and an in-Anaconda VM run (see FIXES.md). I4 rescue entry open.
+
 Rules for both: rebase on `release/two` before merging into it; never merge to `main` without
 Dele's word; nothing that erases a disk is automated.
 

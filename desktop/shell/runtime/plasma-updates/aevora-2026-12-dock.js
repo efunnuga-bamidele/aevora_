@@ -6,9 +6,14 @@
 // Plasma's Icons-only Task Manager with the same pins, a separator and the trash widget.
 // Nothing changes unless the dock to switch to is installed (Plasma's knownWidgetTypes) and was
 // really added: Plasma adds a placeholder ("Could not find requested component") for a missing one.
+// Release eight (R8-3): going to the Aevora Dock also lets windows go below its panel and adds the
+// strut panel (Aevora Dock Space) that keeps them clear of the resting dock; classic takes it away.
 var AEVORA_DOCK_TO = (typeof AEVORA_DOCK_TO === "undefined") ? "aevora" : AEVORA_DOCK_TO;
 // Tall enough for a 64 px icon magnified 1.75 times (magnify.js thickness(); the test checks it).
 var AEVORA_DOCK_HEIGHT = 130;
+// R8-3: the dock's panel lets windows go below it; a thin invisible panel holding the Aevora Dock
+// Space widget reserves the resting dock plus a small gap (magnify.js strutThickness()).
+var AEVORA_DOCK_STRUT = 94;
 
 function aevoraDockLaunchers(widget) {
     widget.currentConfigGroup = ["General"];
@@ -26,6 +31,31 @@ function aevoraIsWidget(w, type) {
 }
 function aevoraIsDockPanel(panel) {
     return panel.location === "bottom" && panel.floating === true && panel.lengthMode !== "fill";
+}
+function aevoraStrutPanels() {
+    return panels().filter(function (p) { return p.widgets("org.aevora.dockstrut").length > 0; });
+}
+// True once a strut panel is there (already, or added now beside the dock's panel).
+function aevoraEnsureStrut(dockPanel) {
+    if (aevoraStrutPanels().length > 0) return true;
+    if (knownWidgetTypes.indexOf("org.aevora.dockstrut") < 0) return false;
+    var strut = new Panel;
+    if (typeof dockPanel.screen === "number") strut.screen = dockPanel.screen;
+    strut.location = "bottom";
+    strut.height = AEVORA_DOCK_STRUT;
+    strut.hiding = "none";
+    strut.floating = false;
+    strut.lengthMode = "fit";
+    strut.alignment = "left";
+    var w = strut.addWidget("org.aevora.dockstrut");
+    if (!aevoraIsWidget(w, "org.aevora.dockstrut")) {
+        strut.remove();
+        return false;
+    }
+    return true;
+}
+function aevoraRemoveStruts() {
+    aevoraStrutPanels().forEach(function (p) { p.remove(); });
 }
 function aevoraDockSwap(panel, to) {
     var from = to === "aevora" ? "org.kde.plasma.icontasks" : "org.aevora.dock";
@@ -51,6 +81,8 @@ function aevoraDockSwap(panel, to) {
             panel.widgets(t).forEach(function (w) { w.remove(); });
         });
         panel.height = AEVORA_DOCK_HEIGHT;
+        // Windows go below the tall panel only while a strut panel keeps them clear of the dock.
+        panel.hiding = aevoraEnsureStrut(panel) ? "windowsgobelow" : "none";
     } else {
         aevoraDockSet(main, {"launchers": launchers, "iconSpacing": 2, "maxStripes": 1});
         added.push(main);
@@ -58,6 +90,8 @@ function aevoraDockSwap(panel, to) {
             added.push(panel.addWidget("org.kde.plasma.marginsseparator"), panel.addWidget("org.kde.plasma.trash"));
         }
         panel.height = Math.round(gridUnit * 3.6);
+        panel.hiding = "none";
+        aevoraRemoveStruts();
         // The Aevora Dock gives its panel's own background back (main.qml releasePanel).
         aevoraDockSet(old[0], {"releasePanel": true});
     }

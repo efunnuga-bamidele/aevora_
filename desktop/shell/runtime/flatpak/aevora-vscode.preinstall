@@ -1,0 +1,5 @@
+# VS Code (closed source, so never in the image) comes from Flathub on first start like the
+# browser; aevora-vscode adds GitHub Copilot to it the first time it opens through Aevora.
+[Flatpak Preinstall com.visualstudio.code]
+Branch=stable
+IsRuntime=false

@@ -92,8 +92,11 @@ jobs:
           sudo apt-get install -y --no-install-recommends python3-dbus python3-gi dbus-daemon
           bash tools/tests/test-aevora-agent.sh
 
-      - name: AI web apps and GitHub Copilot (Chromium app windows, checked Copilot CLI install)
+      - name: AI web apps and GitHub Copilot (Chromium app windows, Copilot CLI through Homebrew)
         run: bash tools/tests/test-ai-web-apps.sh
+
+      - name: VS Code with GitHub Copilot (Flathub on first start, Copilot extensions once)
+        run: bash tools/tests/test-vscode-copilot.sh
 
       - name: Shell lint
         run: >-
@@ -114,6 +117,7 @@ jobs:
           tools/tests/test-aevora-agent.sh
           desktop/shell/runtime/lib/aevora/distrobox-app.sh desktop/shell/runtime/bin/aevora-chatgpt-desktop tools/tests/test-chatgpt-desktop.sh
           tools/tests/test-ai-web-apps.sh desktop/shell/runtime/bin/aevora-web-app desktop/shell/runtime/bin/aevora-github-copilot
+          desktop/shell/runtime/bin/aevora-vscode tools/tests/test-vscode-copilot.sh
 
   smoke-build:
     name: Unprivileged smoke build (no push)

@@ -1,0 +1,114 @@
+"""The window's projects, attachments, regenerate and rename (needs PySide6)."""
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+try:
+    from PySide6.QtCore import QCoreApplication
+except ImportError:  # the CI runner has no PySide6; the image build imports the bridge
+    QCoreApplication = None
+
+from echo_core.history import HistoryStore
+from echo_core.library import Settings
+
+
+class FakeEngine:
+    running, context, threads = True, 4096, 4
+
+    def __init__(self):
+        self.asked = []
+        self.answers = iter(["first answer", "second answer"])
+
+    def start(self, path):
+        pass
+
+    def stream_chat(self, messages, temperature=None):
+        self.asked.append((messages, temperature))
+        yield next(self.answers)
+
+    def stop(self):
+        pass
+
+
+class FakeLibrary:
+    def __init__(self, settings):
+        self.settings = settings
+
+    def active_id(self):
+        return "m"
+
+    def path(self, model_id):
+        return "/models/m.gguf"
+
+
+@unittest.skipIf(QCoreApplication is None, "PySide6 not installed")
+class BridgeProjectsTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QCoreApplication.instance() or QCoreApplication([])
+
+    def setUp(self):
+        from echo_ui.bridge import EchoBridge
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = Path(tmp.name)
+        self.history = HistoryStore(":memory:")
+        self.addCleanup(self.history.close)
+        self.engine = FakeEngine()
+        settings = Settings(self.dir / "settings.json")
+        settings.set(engine={"context": 4096, "threads": 0, "temperature": 0.3})
+        self.bridge = EchoBridge(library=FakeLibrary(settings), engine=self.engine, history=self.history)
+
+    def wait(self, condition):
+        deadline = time.monotonic() + 5
+        while not condition() and time.monotonic() < deadline:
+            self.app.processEvents()
+            time.sleep(0.01)
+        self.assertTrue(condition())
+
+    def test_project_instructions_and_attachment_reach_the_model(self):
+        project = self.bridge.createProject("Home")
+        self.bridge.setProjectInstructions(project, "Answer in British English.")
+        notes = self.dir / "notes.md"
+        notes.write_text("# Boiler\nService due in May.")
+        self.bridge.attach(notes.as_uri())
+        self.wait(lambda: self.bridge.pendingAttachments)
+        self.bridge.send("When is the service?")
+        self.wait(lambda: not self.bridge.busy)
+        messages, temperature = self.engine.asked[0]
+        self.assertEqual(temperature, 0.3)
+        self.assertTrue(messages[0]["content"].startswith("Answer in British English."))
+        self.assertIn('<<DATA source="notes.md">>\n# Boiler', messages[1]["content"])
+        self.assertTrue(messages[1]["content"].endswith("When is the service?"))
+        [chat] = self.bridge.conversations
+        self.assertEqual(chat["projectId"], project)
+        self.assertEqual(self.bridge.pendingAttachments, [])
+        model = self.bridge.messages
+        self.assertEqual(model.data(model.index(0), model.ATTACHMENTS), ["notes.md"])
+
+    def test_refused_attachment_shows_why(self):
+        photo = self.dir / "cat.jpg"
+        photo.write_bytes(b"\xff\xd8")
+        self.bridge.attach(str(photo))
+        self.wait(lambda: "later ECHO update" in self.bridge.status)
+        self.assertEqual(self.bridge.pendingAttachments, [])
+
+    def test_regenerate_replaces_the_last_answer_and_rename_sticks(self):
+        self.bridge.send("Why does the burner trip?")
+        self.wait(lambda: not self.bridge.busy)
+        self.bridge.regenerate()
+        self.wait(lambda: not self.bridge.busy)
+        chat = self.bridge.currentConversation
+        self.assertEqual([(m.role, m.text) for m in self.history.messages(chat)],
+                         [("user", "Why does the burner trip?"), ("assistant", "second answer")])
+        self.assertEqual(self.bridge.messages.rowCount(), 2)
+        self.assertEqual(self.engine.asked[1][0][-1]["role"], "user")  # the old answer was not sent
+        self.bridge.renameChat(chat, "Burner")
+        self.bridge.pinChat(chat, True)
+        self.assertEqual(self.bridge.conversations[0]["title"], "Burner")
+        self.assertTrue(self.bridge.conversations[0]["pinned"])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -12,11 +12,17 @@ Kirigami.ApplicationWindow {
 
     pageStack.initialPage: ChatPage {
         onOpenLibrary: root.pageStack.layers.push(libraryPage)
+        onOpenSettings: root.pageStack.layers.push(settingsPage)  // E14
     }
 
     Component {
         id: libraryPage
         LibraryPage {}
+    }
+
+    Component {  // E14
+        id: settingsPage
+        SettingsPage {}
     }
 
     Component {

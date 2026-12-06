@@ -1,11 +1,13 @@
 import QtQuick
 import QtQuick.Controls as QQC2
+import QtQuick.Dialogs
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 
 Kirigami.Page {
     id: page
     signal openLibrary()
+    signal openSettings()  // E14
     title: "ECHO"
     padding: 0
 
@@ -20,6 +22,11 @@ Kirigami.Page {
             text: qsTr("Models")
             icon.name: "view-list-details"
             onTriggered: page.openLibrary()
+        },
+        Kirigami.Action {  // E14
+            text: qsTr("Settings")
+            icon.name: "configure"
+            onTriggered: page.openSettings()
         }
     ]
 
@@ -34,20 +41,102 @@ Kirigami.Page {
             Layout.fillHeight: true
             clip: true
             model: echo.conversations
-            header: Kirigami.Heading {
-                level: 5
-                text: qsTr("Chats")
-                opacity: 0.7
-                leftPadding: Kirigami.Units.largeSpacing * 2
-                topPadding: Kirigami.Units.largeSpacing * 2
-                bottomPadding: Kirigami.Units.smallSpacing
+            // --- projects (E13): which chats are shown; new chats start in that project ---
+            header: RowLayout {
+                width: ListView.view.width
+                spacing: Kirigami.Units.smallSpacing
+                QQC2.ComboBox {
+                    id: projectBox
+                    Layout.fillWidth: true
+                    Layout.margins: Kirigami.Units.largeSpacing
+                    Layout.rightMargin: 0
+                    textRole: "name"
+                    model: [{ id: -1, name: qsTr("All chats") }].concat(echo.projects)
+                    currentIndex: Math.max(0, model.findIndex(p => p.id === echo.currentProject))
+                    onActivated: index => echo.showProject(model[index].id)
+                }
+                QQC2.ToolButton {
+                    Layout.rightMargin: Kirigami.Units.largeSpacing
+                    icon.name: "overflow-menu"
+                    QQC2.ToolTip.text: qsTr("Projects")
+                    QQC2.ToolTip.visible: hovered
+                    onClicked: projectMenu.popup()
+                    QQC2.Menu {
+                        id: projectMenu
+                        QQC2.MenuItem {
+                            text: qsTr("New project…")
+                            icon.name: "folder-new"
+                            onTriggered: nameDialog.ask("newProject", -1, "")
+                        }
+                        QQC2.MenuItem {
+                            enabled: echo.currentProject >= 0
+                            text: qsTr("Project instructions…")
+                            icon.name: "document-edit"
+                            onTriggered: instructionsDialog.open()
+                        }
+                        QQC2.MenuItem {
+                            enabled: echo.currentProject >= 0
+                            text: qsTr("Rename project…")
+                            icon.name: "edit-rename"
+                            onTriggered: nameDialog.ask("renameProject", echo.currentProject, page.currentProjectName())
+                        }
+                        QQC2.MenuItem {
+                            enabled: echo.currentProject >= 0
+                            text: qsTr("Delete project")
+                            icon.name: "edit-delete"
+                            onTriggered: deleteProjectDialog.open()
+                        }
+                    }
+                }
             }
             delegate: QQC2.ItemDelegate {
+                id: chatRow
                 required property var modelData
                 width: ListView.view.width
                 text: modelData.title
+                icon.name: modelData.pinned ? "pin" : ""
                 highlighted: modelData.id === echo.currentConversation
                 onClicked: echo.openChat(modelData.id)
+                TapHandler {
+                    acceptedButtons: Qt.RightButton
+                    onTapped: chatMenu.popup()
+                }
+                QQC2.Menu {
+                    id: chatMenu
+                    QQC2.MenuItem {
+                        text: qsTr("Rename…")
+                        icon.name: "edit-rename"
+                        onTriggered: nameDialog.ask("renameChat", chatRow.modelData.id, chatRow.modelData.title)
+                    }
+                    QQC2.MenuItem {
+                        text: chatRow.modelData.pinned ? qsTr("Unpin") : qsTr("Pin")
+                        icon.name: "pin"
+                        onTriggered: echo.pinChat(chatRow.modelData.id, !chatRow.modelData.pinned)
+                    }
+                    QQC2.Menu {
+                        title: qsTr("Move to project")
+                        QQC2.MenuItem {
+                            text: qsTr("No project")
+                            enabled: chatRow.modelData.projectId !== -1
+                            onTriggered: echo.moveChat(chatRow.modelData.id, -1)
+                        }
+                        Repeater {
+                            model: echo.projects
+                            QQC2.MenuItem {
+                                required property var modelData
+                                text: modelData.name
+                                enabled: chatRow.modelData.projectId !== modelData.id
+                                onTriggered: echo.moveChat(chatRow.modelData.id, modelData.id)
+                            }
+                        }
+                    }
+                    QQC2.MenuItem {
+                        text: qsTr("Delete")
+                        icon.name: "edit-delete"
+                        enabled: !(echo.busy && chatRow.highlighted)
+                        onTriggered: echo.deleteChat(chatRow.modelData.id)
+                    }
+                }
             }
             QQC2.Label {
                 anchors.centerIn: parent
@@ -77,6 +166,7 @@ Kirigami.Page {
                 onCountChanged: positionViewAtEnd()
                 delegate: MessageBubble {
                     width: ListView.view.width
+                    last: index === conversation.count - 1  // E13: "Answer again" on the last answer
                     onTextChanged: if (pending) conversation.positionViewAtEnd()
                 }
 
@@ -116,6 +206,27 @@ Kirigami.Page {
                 opacity: 0.75
             }
 
+            // --- attachments (E13): chips for the files going with the next question ---
+            Flow {
+                Layout.fillWidth: true
+                Layout.leftMargin: Kirigami.Units.largeSpacing * 2
+                Layout.rightMargin: Kirigami.Units.largeSpacing * 2
+                visible: echo.pendingAttachments.length > 0
+                spacing: Kirigami.Units.smallSpacing
+                Repeater {
+                    model: echo.pendingAttachments
+                    Kirigami.Chip {
+                        required property var modelData
+                        required property int index
+                        text: modelData.name
+                        icon.name: "mail-attachment"
+                        checkable: false
+                        closable: true
+                        onRemoved: echo.removeAttachment(index)
+                    }
+                }
+            }
+
             // Composer
             RowLayout {
                 Layout.fillWidth: true
@@ -136,10 +247,17 @@ Kirigami.Page {
                         Keys.onEscapePressed: echo.stop()
                     }
                 }
+                QQC2.ToolButton {  // E13
+                    icon.name: "mail-attachment"
+                    enabled: !echo.busy
+                    QQC2.ToolTip.text: qsTr("Attach a text, Markdown, code or PDF file")
+                    QQC2.ToolTip.visible: hovered
+                    onClicked: fileDialog.open()
+                }
                 QQC2.Button {
                     icon.name: echo.busy ? "media-playback-stop" : "document-send"
                     text: echo.busy ? qsTr("Stop") : qsTr("Send")
-                    enabled: echo.busy || composer.text.trim() !== ""
+                    enabled: echo.busy || composer.text.trim() !== "" || echo.pendingAttachments.length > 0
                     onClicked: echo.busy ? echo.stop() : page.submit()
                 }
             }
@@ -157,8 +275,79 @@ Kirigami.Page {
         }
     }
 
+    // --- projects, rename, attachments (E13) -------------------------------------------
+    function currentProjectName() {
+        const p = echo.projects.find(p => p.id === echo.currentProject)
+        return p ? p.name : ""
+    }
+
+    FileDialog {  // the desktop portal's file chooser
+        id: fileDialog
+        title: qsTr("Attach a file")
+        nameFilters: [qsTr("Text, Markdown, code and PDF (*.txt *.md *.markdown *.pdf *.py *.js *.ts *.qml *.c *.h *.cpp *.rs *.go *.java *.sh *.json *.yaml *.yml *.toml *.csv *.html *.css *.xml)"),
+                      qsTr("All files (*)")]
+        onAccepted: echo.attach(selectedFile.toString())
+    }
+
+    Kirigami.PromptDialog {  // a name: new project, rename project, rename chat
+        id: nameDialog
+        property string mode
+        property int target: -1
+        title: mode === "newProject" ? qsTr("New project") : mode === "renameProject" ? qsTr("Rename project") : qsTr("Rename chat")
+        standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
+        function ask(newMode, id, current) {
+            mode = newMode; target = id; nameField.text = current
+            open(); nameField.forceActiveFocus(); nameField.selectAll()
+        }
+        onAccepted: {
+            if (mode === "newProject") echo.createProject(nameField.text)
+            else if (mode === "renameProject") echo.renameProject(target, nameField.text)
+            else echo.renameChat(target, nameField.text)
+        }
+        QQC2.TextField {
+            id: nameField
+            onAccepted: nameDialog.accept()
+        }
+    }
+
+    Kirigami.Dialog {
+        id: instructionsDialog
+        title: qsTr("Instructions for %1").arg(page.currentProjectName())
+        standardButtons: Kirigami.Dialog.Save | Kirigami.Dialog.Cancel
+        preferredWidth: Kirigami.Units.gridUnit * 28
+        padding: Kirigami.Units.largeSpacing
+        onOpened: {
+            const p = echo.projects.find(p => p.id === echo.currentProject)
+            instructionsField.text = p ? p.instructions : ""
+        }
+        onAccepted: echo.setProjectInstructions(echo.currentProject, instructionsField.text)
+        ColumnLayout {
+            QQC2.Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                opacity: 0.75
+                text: qsTr("ECHO reads these before every question in this project's chats.")
+            }
+            QQC2.TextArea {
+                id: instructionsField
+                Layout.fillWidth: true
+                Layout.preferredHeight: Kirigami.Units.gridUnit * 10
+                wrapMode: TextEdit.Wrap
+                placeholderText: qsTr("For example: answer in British English and keep it short.")
+            }
+        }
+    }
+
+    Kirigami.PromptDialog {
+        id: deleteProjectDialog
+        title: qsTr("Delete %1?").arg(page.currentProjectName())
+        subtitle: qsTr("Its chats stay, outside any project. Its instructions are deleted.")
+        standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
+        onAccepted: echo.deleteProject(echo.currentProject)
+    }
+
     function submit() {
-        if (echo.busy || composer.text.trim() === "") return
+        if (echo.busy || (composer.text.trim() === "" && echo.pendingAttachments.length === 0)) return
         echo.send(composer.text)
         composer.clear()
     }

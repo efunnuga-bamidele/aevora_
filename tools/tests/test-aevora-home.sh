@@ -66,7 +66,7 @@ same "apps are sorted by name and a tab inside a name cannot break the columns" 
     "$(cut -f2 <<< "${out}" | paste -sd,)" "Dolphin,Konsole,Okular,System Settings,Tab Name"
 
 # Waydroid's own launcher for the old ECHO phone app (still installed in Waydroid from before
-# R8-9) is left out: the native ECHO is the only ECHO. Its launchers for other Android apps stay.
+# E15) is left out: the native ECHO is the only ECHO. Its launchers for other Android apps stay.
 app "${USR}" waydroid.org.aevora.pocket.desktop "Name=Aevora ECHO" "Categories=X-WayDroid-App;"
 app "${USR}" waydroid.com.example.notes.desktop "Name=Notes" "Categories=X-WayDroid-App;"
 wids="$(python3 "${SCRIPT}" apps | cut -f1 | grep '^waydroid' | paste -sd,)"
@@ -110,7 +110,7 @@ python3 "${SCRIPT}" ask "what is the boiler pressure"; rc=$?
 result "ask without ECHO says so plainly" $?
 grep -qx 'echo=missing' <<< "$(python3 "${SCRIPT}" info)"; result "info reports ECHO as missing" $?
 
-# R8-9: the Android ECHO is gone. Waydroid with the old ECHO phone app still in it, or a stray
+# E15: the Android ECHO is gone. Waydroid with the old ECHO phone app still in it, or a stray
 # aevora-echo, is not ECHO: Home says ECHO is missing and opens neither.
 fake waydroid <<'BODY'
 [[ "$1" == status ]] && printf 'Session:\tRUNNING\n'

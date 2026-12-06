@@ -523,7 +523,7 @@ done
 # Waydroid: Android apps on the desktop. Fedora's package (GPL-3.0-only), installed so that
 # nothing already in the image changes. The Android system is not in the image: Waydroid
 # downloads it (waydroid init, about 1 GB) when the person sets it up. Fedora's preset enables
-# waydroid-container.service. (R8-9: ECHO no longer runs here; it is the native app below.)
+# waydroid-container.service. (E15: ECHO no longer runs here; it is the native app below.)
 rpm -qa --qf '%{NAME}\n' | sort -u > /tmp/rpms-before
 rpm -qa --qf '%{NAME}-%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\n' | sort > /tmp/nevra-before
 printf '%s\n' waydroid | sort -u > /tmp/rpms-wanted
@@ -646,7 +646,7 @@ done < <(find "${RUNTIME}/echo/echo_core" "${RUNTIME}/echo/echo_ui" -type f \( -
 put "${RUNTIME}/echo/catalogue.json" /usr/share/aevora/echo/catalogue.json
 put_exec "${RUNTIME}/bin/aevora-echo-native" /usr/bin/aevora-echo-native
 # Release seven: the native ECHO is "the" ECHO, under the id the dock and Home already pin
-# (org.aevora.echo.desktop) and, since R8-9, the only ECHO. Its icon is Dele's
+# (org.aevora.echo.desktop) and, since E15, the only ECHO. Its icon is Dele's
 # companion avatar (tools/make-echo-icon.py), and the 16 companion characters are installed for
 # the window (Dele's own art from the ECHO app's assets, Dele's go-ahead 6 Dec).
 put "${RUNTIME}/applications/org.aevora.echo.desktop" /usr/share/applications/org.aevora.echo.desktop
@@ -849,7 +849,7 @@ put "${RUNTIME}/kconf_update/aevora-motion-shortcuts.py" /usr/share/kconf_update
 # user, so the dock's ECHO pin opens the native ECHO (kconf_update/aevora-echo-native-launcher.py).
 put "${RUNTIME}/kconf_update/aevora-echo-native-launcher.upd" /usr/share/kconf_update/aevora-echo-native-launcher.upd
 put "${RUNTIME}/kconf_update/aevora-echo-native-launcher.py" /usr/share/kconf_update/aevora-echo-native-launcher.py
-# R8-9: the Android ECHO is gone; drop its launcher copy and state files, once per user
+# E15: the Android ECHO is gone; drop its launcher copy and state files, once per user
 # (kconf_update/aevora-echo-android-cleanup.py). Native ECHO's own folders are not touched.
 put "${RUNTIME}/kconf_update/aevora-echo-android-cleanup.upd" /usr/share/kconf_update/aevora-echo-android-cleanup.upd
 put "${RUNTIME}/kconf_update/aevora-echo-android-cleanup.py" /usr/share/kconf_update/aevora-echo-android-cleanup.py
@@ -1060,7 +1060,7 @@ test -x /usr/bin/aevora-quick
 test -s /usr/share/applications/org.aevora.echo.desktop
 [[ ! -e /usr/share/applications/org.aevora.echo-native.desktop ]] || { echo "a second native ECHO launcher" >&2; exit 1; }
 [[ ! -e /usr/share/applications/org.aevora.echo-android.desktop && ! -e /usr/bin/aevora-echo ]] \
-    || { echo "the Android ECHO (R8-9: removed) is still installed" >&2; exit 1; }
+    || { echo "the Android ECHO (E15: removed) is still installed" >&2; exit 1; }
 for f in aevora-echo-native-launcher aevora-echo-android-cleanup; do
     { test -s "/usr/share/kconf_update/${f}.upd" && test -s "/usr/share/kconf_update/${f}.py"; } \
         || { echo "one-time ECHO update ${f} missing" >&2; exit 1; }

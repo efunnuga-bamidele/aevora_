@@ -27,7 +27,7 @@ import sys
 import unicodedata
 import urllib.parse
 
-# The ECHO phone app's id. It may still be installed in Waydroid from before R8-9, when ECHO
+# The ECHO phone app's id. It may still be installed in Waydroid from before E15, when ECHO
 # ran there; Waydroid's launcher for it is not shown (see visible_apps).
 ECHO_ANDROID_PACKAGE = "org.aevora.pocket"
 DEFAULT_FAVOURITES = [
@@ -117,7 +117,7 @@ def visible_apps():
     apps = {}
     langs = languages()
     # Waydroid writes its own launcher for each Android app; the old ECHO phone app's would be a
-    # second ECHO next to the native one (R8-8, R8-9). Other Android apps are listed.
+    # second ECHO next to the native one (R8-8, E15). Other Android apps are listed.
     waydroid_echo = f"waydroid.{ECHO_ANDROID_PACKAGE}.desktop"
     for desktop_id, path in all_entries().items():
         if desktop_id == waydroid_echo:
@@ -167,7 +167,7 @@ def run_quietly(argv, timeout=5):
 
 
 def echo_kind():
-    """The native ECHO is the only ECHO (R8-9): it is there or it is not."""
+    """The native ECHO is the only ECHO (E15): it is there or it is not."""
     return "native" if shutil.which("aevora-echo-native") else "missing"
 
 

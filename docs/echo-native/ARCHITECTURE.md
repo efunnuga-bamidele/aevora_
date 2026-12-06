@@ -3,7 +3,7 @@
 ## In plain words
 
 Native ECHO (`aevora-echo-native`) is the ECHO on Aevora; the Android "phone" copy was removed in
-R8-9. It is a proper Aevora app that looks and behaves like the rest of the desktop and does what the phone app
+E15. It is a proper Aevora app that looks and behaves like the rest of the desktop and does what the phone app
 does (see `INVENTORY.md`), written fresh because the original source code is lost.
 
 - **What you see:** an ECHO window in the Aevora style, opened from the dock, from Home's
@@ -149,7 +149,7 @@ catalogue, cloud), `echo_ui/` (QML + bridge), `tests/`, packaging files.
 | Download staging, thumbnails | `$XDG_CACHE_HOME/aevora/echo/` |
 | Logs (no prompt text) | `$XDG_STATE_HOME/aevora/echo/` |
 
-The existing `~/.config/aevora/echo.conf` belonged to the Android launcher and is removed by the R8-9 cleanup (kconf_update `aevora-echo-android-cleanup`).
+The existing `~/.config/aevora/echo.conf` belonged to the Android launcher and is removed by the E15 cleanup (kconf_update `aevora-echo-android-cleanup`).
 
 ## 8. Encryption
 
@@ -209,7 +209,7 @@ Desktop specifics:
 **Recommendation: A.** `aevora-home echo_kind` returns `native` when `/usr/bin/aevora-echo-native`
 exists, else `missing`. The phone (POCO X7) keeps the Android app.
 
-**Outcome:** option A was followed, and the Android ECHO was then removed from the image in R8-9
+**Outcome:** option A was followed, and the Android ECHO was then removed from the image in E15
 (launcher `aevora-echo`, its desktop entry and the Waydroid helper; a one-time cleanup removes
 leftovers from a person's home). Waydroid stays installed for other Android apps.
 
@@ -302,7 +302,7 @@ for semantic memory search (the Android `Embedder` interface was never implement
 3. Seal chat history too (recommended), even though the phone app keeps it plain?
 4. ~~When the native app reaches MVP, should the dock's ECHO open the native one by default and
    Waydroid ECHO become optional?~~ Answered: the dock's ECHO opens the native one (E6), and the
-   Android ECHO was removed from the image (R8-9).
+   Android ECHO was removed from the image (E15).
 5. Keep the three cloud providers at all on the desktop, given Claude Desktop and the other AI
    apps are already installed?
 6. Is KDE PIM (Akonadi/Merkuro) wanted on Aevora for the calendar, or should the briefing read a

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Aevora R8-9: the Android ECHO (ECHO through Waydroid) was removed; the native ECHO is the only one.
+"""Aevora E15: the Android ECHO (ECHO through Waydroid) was removed; the native ECHO is the only one.
 
 The Android launcher (aevora-echo) left files in the person's home that nothing reads any more:
 its icon copy of its launcher, ~/.local/share/applications/org.aevora.echo-android.desktop

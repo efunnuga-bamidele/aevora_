@@ -364,7 +364,7 @@ result "each build makes its own key (a new id each time)" "${st}"
 
 # --- ECHO side panel: the aevora-echo: link handler --------------------------------------
 mkdir -p "${WORK}/bin" "${WORK}/home"
-# Stand-in for the native ECHO (aevora-echo-native, R8-9: the only ECHO): records each argument
+# Stand-in for the native ECHO (aevora-echo-native, E15: the only ECHO): records each argument
 # it was given, NUL-terminated. The question comes after --ask, as one argument.
 cat > "${WORK}/bin/aevora-echo-native" <<'SH'
 #!/usr/bin/bash

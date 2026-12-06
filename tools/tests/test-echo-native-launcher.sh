@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Release seven: the native ECHO is "the" ECHO. Its launcher keeps the id the dock and Home pin
 # (org.aevora.echo.desktop), the icon is Dele's companion avatar, and the old Android icon copy of
-# org.aevora.echo.desktop is dropped once per user. R8-9: the Android ECHO (Waydroid) is removed,
+# org.aevora.echo.desktop is dropped once per user. E15: the Android ECHO (Waydroid) is removed,
 # and its launcher copy and state files are dropped once per user too.
 # Usage: bash tools/tests/test-echo-native-launcher.sh
 set -uo pipefail
@@ -24,7 +24,7 @@ NATIVE="${RT}/applications/org.aevora.echo.desktop"
 result "org.aevora.echo.desktop is ECHO: the native window, with the avatar icon" $?
 { [[ ! -e "${RT}/applications/org.aevora.echo-android.desktop" && ! -e "${RT}/bin/aevora-echo" \
      && ! -e "${RT}/libexec/aevora-echo-arm" ]]; }
-result "the Android ECHO (launcher, aevora-echo, aevora-echo-arm) is gone (R8-9)" $?
+result "the Android ECHO (launcher, aevora-echo, aevora-echo-arm) is gone (E15)" $?
 [[ ! -e "${RT}/applications/org.aevora.echo-native.desktop" ]]
 result "no second native launcher (ECHO (native) is gone)" $?
 grep -q 'app.setDesktopFileName("org.aevora.echo")' "${RT}/echo/echo_ui/main.py"
@@ -96,7 +96,7 @@ result "a copy the person made themselves is left alone" $?
 XDG_DATA_HOME="${WORK}/nothing-here" python3 -I "${UPD}.py"
 result "no copy at all: nothing to do, no error" $?
 
-# R8-9, the one-time cleanup (kconf_update): the Android ECHO's launcher copy (only aevora-echo's
+# E15, the one-time cleanup (kconf_update): the Android ECHO's launcher copy (only aevora-echo's
 # own) and its state files go; the native ECHO's folders and anything else stay.
 CLEAN="${RT}/kconf_update/aevora-echo-android-cleanup"
 { has "${CLEAN}.upd" 'Version=6' && has "${CLEAN}.upd" 'Id=aevora-2026-12-echo-android-cleanup' \

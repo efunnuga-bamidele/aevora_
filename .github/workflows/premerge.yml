@@ -58,6 +58,9 @@ jobs:
       - name: Updates helper
         run: bash tools/tests/test-aevora-update.sh
 
+      - name: First-run setup screen (Aevora background, H5)
+        run: bash tools/tests/test-setup-screen.sh
+
       - name: Shell lint
         run: >-
           shellcheck desktop/image/build_files/build.sh tools/check-parent-pin.sh
@@ -68,7 +71,7 @@ jobs:
           desktop/shell/runtime/bin/aevora-update tools/tests/test-aevora-update.sh
           desktop/shell/runtime/bin/aevora-quick
           desktop/shell/runtime/bin/aevora-layout desktop/shell/runtime/bin/aevora-bundle
-          desktop/shell/runtime/bin/aevora-welcome
+          desktop/shell/runtime/bin/aevora-welcome tools/tests/test-setup-screen.sh
 
   smoke-build:
     name: Unprivileged smoke build (no push)

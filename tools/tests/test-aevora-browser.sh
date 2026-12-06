@@ -48,6 +48,13 @@ want = {
     "RestoreOnStartup": 4,                # open the listed pages
     "RestoreOnStartupURLs": [start],
     "NewTabPageLocation": start,
+    # Privacy defaults (round two), names and values checked against Chromium's policy_definitions
+    # (each has can_be_recommended: true and supports chrome.* well before Flathub's 158).
+    "BlockThirdPartyCookies": True,
+    "HttpsOnlyMode": "force_balanced_enabled",   # HTTPS-First, balanced; recommendable from 129
+    "MetricsReportingEnabled": False,             # usage and crash reports
+    "SearchSuggestEnabled": False,
+    "SafeBrowsingProtectionLevel": 1,             # standard protection
 }
 for key, value in want.items():
     if p.get(key) != value:
@@ -63,8 +70,27 @@ p = json.load(open(sys.argv[1], encoding="utf-8"))
 sys.exit(1 if any(k.startswith("DefaultSearchProvider") for k in p) else 0)
 PY
 result "no search provider is chosen for the person" $?
-managed=0; [[ -e "${RT}/browser/chromium/policies/managed" ]] && managed=1
-result "the person's settings are suggestions: no managed policies in the repository (only ECHO's, made at build time)" "${managed}"
+python3 -I - "${POLICY}" <<'PY'
+import json, sys
+p = json.load(open(sys.argv[1], encoding="utf-8"))
+want = {"BlockThirdPartyCookies": True, "HttpsOnlyMode": "force_balanced_enabled", "MetricsReportingEnabled": False,
+        "SearchSuggestEnabled": False, "SafeBrowsingProtectionLevel": 1}
+sys.exit(0 if all(p.get(k) == v for k, v in want.items()) else 1)
+PY
+result "privacy defaults (recommended): third-party cookies blocked, HTTPS-First, no reports, no suggestions, standard Safe Browsing" $?
+# The person's settings are suggestions. Managed (enforced) in the repository: only the two quiet
+# policies Chromium cannot take as recommended and that have no setting of their own.
+managed="$(cd "${RT}/browser/chromium/policies/managed" 2>/dev/null && ls -A)"
+python3 -I - "${RT}/browser/chromium/policies/managed/aevora-quiet.json" <<'PY'
+import json, sys
+try:
+    p = json.load(open(sys.argv[1], encoding="utf-8"))
+except (OSError, ValueError) as e:
+    sys.exit(f"quiet policies unreadable: {e}")
+sys.exit(0 if p == {"PromotionsEnabled": False, "SigninInterceptionEnabled": False} else f"unexpected: {p}")
+PY
+st=$?; [[ "${st}" -eq 0 && "${managed}" == aevora-quiet.json ]]; st=$?
+result "managed in the repository: only no promotions or welcome pages, no sign-in interception (cannot be recommended)" "${st}"
 
 # The start page address must be where the sandbox sees the shipped file: the extension named
 # org.chromium.Chromium.Policy.aevora is mounted at /app/chromium/policies/aevora.
@@ -93,6 +119,10 @@ grep -qF "content=\"default-src 'none';" "${START}"
 result "start page content policy blocks every load by default" $?
 grep -qF 'url.protocol === "https:" || url.protocol === "http:"' "${START}"
 result "shortcuts accept web addresses only" $?
+grep -qF '<meta name="color-scheme" content="light dark">' "${START}" && grep -qF '@media (prefers-color-scheme: dark)' "${START}"
+result "start page follows the system: Dawn when light, Dusk when dark" $?
+grep -qF '<div id="wordmark" aria-hidden="true">AEVORA</div>' "${START}" && grep -qF 'badge.style.setProperty("--hue", hueFor(' "${START}"
+result "start page: a quiet Aevora wordmark, shortcuts in a grid with a colour of their own" $?
 
 # --- Install, default browser, dock -------------------------------------------------------
 has "${PREINSTALL}" '[Flatpak Preinstall org.chromium.Chromium]' && has "${PREINSTALL}" '[Flatpak Preinstall org.mozilla.firefox]'
@@ -157,6 +187,54 @@ builds "build.sh asserts the default browser" \
 grep -qF '"browser policies do not point at the Aevora start page and colour"' "${BUILD}"
 result "build.sh checks the installed policies" $?
 
+# --- Aevora Browser: the name and icon in the menu, dock and Home -----------------------------
+ENTRY="${RT}/browser/org.chromium.Chromium.desktop"
+LAUNCHER="${RT}/libexec/aevora-browser-launcher"
+FLATHUB_EXEC='/usr/bin/flatpak run --branch=stable --arch=x86_64 --command=/app/bin/chromium --file-forwarding org.chromium.Chromium @@u %U @@'
+ok=0
+for line in 'Name=Aevora Browser' 'Icon=org.aevora.browser' "Exec=${FLATHUB_EXEC}" \
+            'TryExec=/var/lib/flatpak/exports/bin/org.chromium.Chromium' 'StartupWMClass=chromium-browser' \
+            'Categories=Network;WebBrowser;' 'X-Flatpak=org.chromium.Chromium' 'X-Aevora-Managed=browser'; do
+    has "${ENTRY}" "${line}" || { ok=1; echo "     missing: ${line}"; }
+done
+mimes="$(sed -n 's/^MimeType=//p' "${ENTRY}")"
+for t in text/html application/xhtml+xml x-scheme-handler/http x-scheme-handler/https; do
+    [[ ";${mimes}" == *";${t};"* ]] || { ok=1; echo "     MimeType lacks ${t}"; }
+done
+result "Aevora Browser entry: Chromium's id, Aevora name and icon, Flathub's own command, hidden until installed" "${ok}"
+[[ -s "${RT}/icons/Aevora/scalable/apps/org.aevora.browser.svg" && -s "${RT}/icons/AevoraDark/scalable/apps/org.aevora.browser.svg" ]] \
+    && grep -qF '"apps/org.aevora.browser.svg": lambda: letter_tile(' "${RT}/tools/make-icons.py"
+result "Aevora Browser has its own letter-tile icon in both icon themes" $?
+# The login step, run against a scratch home: written once, refreshed while it is Aevora's copy,
+# never over the person's own file or a link, and not brought back after the person deletes it.
+launch() {  # launch: run the login step with a scratch home
+    env HOME="${WORK}/lh" XDG_DATA_HOME="${WORK}/lh/data" XDG_STATE_HOME="${WORK}/lh/state" \
+        AEVORA_BROWSER_ENTRY="${WORK}/entry.desktop" bash "${LAUNCHER}"
+}
+mkdir -p "${WORK}/lh"
+cp "${ENTRY}" "${WORK}/entry.desktop"
+dest="${WORK}/lh/data/applications/org.chromium.Chromium.desktop"
+st=0
+launch && cmp -s "${ENTRY}" "${dest}" || st=1
+echo 'Comment=newer image' >> "${WORK}/entry.desktop"
+launch && cmp -s "${WORK}/entry.desktop" "${dest}" || st=1
+rm -f "${dest}"; launch && [[ ! -e "${dest}" ]] || st=1
+printf '[Desktop Entry]\nName=Mine\n' > "${dest}"; launch && [[ "$(cat "${dest}")" == $'[Desktop Entry]\nName=Mine' ]] || st=1
+rm -f "${dest}"; rm -rf "${WORK}/lh/state"; printf 'X-Aevora-Managed=browser\n' > "${WORK}/target"
+ln -s "${WORK}/target" "${dest}"; launch && [[ -L "${dest}" && "$(cat "${WORK}/target")" == X-Aevora-Managed=browser ]] || st=1
+result "login step writes the entry once, refreshes Aevora's copy, never touches the person's own file or a link" "${st}"
+builds "build.sh installs the Aevora Browser entry" \
+    "put \"\${RUNTIME}/browser/org.chromium.Chromium.desktop\" /usr/share/aevora/browser/org.chromium.Chromium.desktop"
+builds "build.sh installs the login step" \
+    "put_exec \"\${RUNTIME}/libexec/aevora-browser-launcher\" /usr/libexec/aevora/aevora-browser-launcher"
+builds "build.sh enables the login step" "systemctl --global enable aevora-browser-launcher.service"
+has "${RT}/systemd/aevora-browser-launcher.service" 'ExecStart=/usr/libexec/aevora/aevora-browser-launcher' \
+    && has "${RT}/systemd/aevora-browser-launcher.service" 'WantedBy=plasma-workspace.target' \
+    && has "${RT}/systemd/aevora-browser-launcher.service" 'Before=plasma-plasmashell.service'
+result "login step runs before the desktop starts" $?
+builds "build.sh installs the managed quiet policies" \
+    "put \"\${RUNTIME}/browser/chromium/policies/managed/aevora-quiet.json\" /usr/share/aevora/chromium/policies/managed/aevora-quiet.json"
+
 # --- ECHO side panel: the extension -----------------------------------------------------
 python3 -I - "${EXT}" <<'PY'
 import json, pathlib, re, sys
@@ -169,7 +247,8 @@ checks = {
     "Manifest V3": m.get("manifest_version") == 3,
     "named ECHO": m.get("name") == "ECHO",
     "plain version": re.fullmatch(r"\d+(\.\d+){0,3}", str(m.get("version", ""))) is not None,
-    "side panel permission only": m.get("permissions") == ["sidePanel"],
+    # activeTab + scripting: read the page in front only when the person asks (no host access)
+    "side panel, activeTab and scripting only": m.get("permissions") == ["sidePanel", "activeTab", "scripting"],
     "side panel page exists": (ext / m.get("side_panel", {}).get("default_path", "-")).is_file(),
     "service worker exists": (ext / m.get("background", {}).get("service_worker", "-")).is_file(),
     "no site access": not {"host_permissions", "content_scripts", "optional_permissions",
@@ -178,11 +257,19 @@ checks = {
 failed = [name for name, ok in checks.items() if not ok]
 sys.exit(f"manifest: {failed}" if failed else 0)
 PY
-result "ECHO extension manifest: valid MV3, a side panel and nothing else" $?
-grep -qF 'window.location.href = "aevora-echo:ask?q=" + encodeURIComponent(question);' "${EXT}/panel.js"
+result "ECHO extension manifest: valid MV3, a side panel and the page in front on request, nothing else" $?
+grep -qF 'return "aevora-echo:ask?q=" + encodeURIComponent(question);' "${EXT}/echo-link.js" \
+    && grep -qF 'window.location.href = askLink(question);' "${EXT}/panel.js"
 result "the panel sends the question as an encoded aevora-echo:ask link" $?
+ok=0
+for a in summarise explain translate; do
+    [[ "$(grep -c "data-action=\"${a}\"" "${EXT}/panel.html")" -eq 1 ]] || ok=1
+done
+grep -qF '>Summarise this page</button>' "${EXT}/panel.html" && grep -qF '>Explain selection</button>' "${EXT}/panel.html" \
+    && grep -qF '>Translate selection</button>' "${EXT}/panel.html" || ok=1
+result "the panel has Summarise this page, Explain selection and Translate selection" "${ok}"
 ! grep -Eiq '(https?|wss?|ftp)://|<(iframe|object|embed|link)[[:space:]>]' "${EXT}"/*.html "${EXT}"/*.js \
-    && [[ "$(grep -o '<script[^>]*>' "${EXT}/panel.html")" == '<script src="panel.js">' ]]; st=$?
+    && [[ "$(grep -o '<script[^>]*>' "${EXT}/panel.html")" == $'<script src="echo-link.js">\n<script src="panel.js">' ]]; st=$?
 result "the panel loads nothing from the network and runs only its own script" "${st}"
 
 # --- ECHO side panel: packed and named in policy at build time ----------------------------
@@ -228,15 +315,23 @@ z = zipfile.ZipFile(io.BytesIO(archive))
 want = {p.relative_to(src).as_posix(): p.read_bytes() for p in src.rglob("*") if p.is_file()}
 if {n: z.read(n) for n in z.namelist()} != want: sys.exit("CRX does not hold exactly the extension's files")
 policy = json.loads((out / "policies" / "managed" / "aevora-echo.json").read_text(encoding="utf-8"))
-if policy != {"ExtensionInstallForcelist": [f"{ext_id};file:///app/chromium/policies/aevora/echo/update.xml"],
+if policy != {"ExtensionInstallForcelist": [f"{ext_id};file:///app/chromium/policies/aevora/echo/update.xml",
+                                            "ddkjiahejlhfcafbddmgiahcphecmpfh;https://clients2.google.com/service/update2/crx"],
               "AutoLaunchProtocolsFromOrigins": [{"protocol": "aevora-echo",
                                                   "allowed_origins": [f"chrome-extension://{ext_id}"]}]}:
     sys.exit(f"unexpected ECHO policies: {policy}")
 xml = (out / "echo" / "update.xml").read_text(encoding="utf-8")
-if f"<app appid='{ext_id}'>" not in xml or "codebase='file:///app/chromium/policies/aevora/echo/echo.crx' version='1.0'" not in xml:
+version = json.loads((src / "manifest.json").read_text(encoding="utf-8"))["version"]
+if f"<app appid='{ext_id}'>" not in xml or f"codebase='file:///app/chromium/policies/aevora/echo/echo.crx' version='{version}'" not in xml:
     sys.exit("update manifest does not point at the CRX")
 PY
 result "pack-echo.py: signed CRX3 of exactly the extension, id from its key, update manifest, policies naming that id" $?
+# uBlock Origin Lite: id from its project page (github.com/uBlockOrigin/uBOL-home, Chrome Web Store
+# link), installed from the Web Store's update service. In ECHO's list because Chromium takes one
+# file's value per policy (config_dir_policy_loader.cc), so a second forcelist file would drop one.
+python3 -I -c 'import json, sys; l = json.load(open(sys.argv[1]))["ExtensionInstallForcelist"]; sys.exit(0 if "ddkjiahejlhfcafbddmgiahcphecmpfh;https://clients2.google.com/service/update2/crx" in l and len(l) == 2 else 1)' \
+    "${WORK}/chromium/policies/managed/aevora-echo.json"
+result "uBlock Origin Lite is force-installed from the Chrome Web Store, in the one forcelist" $?
 ! grep -rqa 'PRIVATE KEY' "${WORK}/chromium" && [[ -z "$(ls -A "${WORK}/tmp")" ]] && [[ -z "$(find "${ROOT}/desktop" -name '*.pem' -o -name '*.crx')" ]] \
     && ! grep -rqa -- '-----BEGIN [A-Z ]*PRIVATE KEY' "${ROOT}/desktop"
 result "no signing key is written out or kept in the repository" $?
@@ -302,6 +397,37 @@ result "aevora-echo: links open the handler (hidden desktop entry)" $?
 grep -qxF 'x-scheme-handler/aevora-echo=org.aevora.echo-link.desktop' <<<"${defaults}" \
     && grep -qxF 'x-scheme-handler/aevora-echo=org.aevora.echo-link.desktop;' <<<"${added}"
 result "the handler is the default for aevora-echo: links" $?
+# The panel's page actions, built by echo-link.js (node) from oversize, untidy page text: each
+# link is within what the handler keeps, ask-url accepts it, and ECHO gets the question whole.
+cat > "${WORK}/links.js" <<'JS'
+const m = require(process.argv[2]);
+const big = ("Héllo \u{1F600} wörld $(touch pwned) & q=1 #frag %41\u202E\u0000\t\n\n\n").repeat(400) + "\uD800 tail";
+const out = [];
+for (const [action, page] of [["summarise", { title: "A page & its \"title\"", text: big }],
+                              ["explain", { text: big }], ["translate", { text: big }]]) {
+  const q = m.buildQuestion(action, page, "British English");
+  out.push([action, Array.from(q).length, m.askLink(q), q]);
+}
+out.push(["empty", m.buildQuestion("explain", { text: " \n\t " }, "English") === "" ? 0 : 1, "", ""]);
+console.log(JSON.stringify(out));
+JS
+node "${WORK}/links.js" "${EXT}/echo-link.js" > "${WORK}/links.json" 2>/dev/null; st=$?
+python3 -I -c '
+import json, sys
+links = json.load(open(sys.argv[1]))
+leads = {"summarise": "Summarise this web page", "explain": "Explain this", "translate": "Translate this into British English:"}
+for action, n, url, q in links[:3]:
+    if not (1900 <= n <= 2000 and q.startswith(leads[action]) and q.endswith("…") and url.startswith("aevora-echo:ask?q=")):
+        sys.exit(f"{action}: {n} characters")
+sys.exit(1 if links[3][1] else 0)' "${WORK}/links.json" || st=1
+for i in 0 1 2; do
+    [[ "${st}" -eq 0 ]] || break
+    url="$(python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1]))[int(sys.argv[2])][2])' "${WORK}/links.json" "${i}")"
+    want="$(python3 -I -c 'import json, sys; q = json.load(open(sys.argv[1]))[int(sys.argv[2])][3]; print(1); print(repr(q))' "${WORK}/links.json" "${i}")"
+    ask_url "${url}"
+    [[ "${rc}" -eq 0 && "$(echo_got)" == "${want}" && ! -e "${WORK}/pwned" ]] || { st=1; echo "     link ${i} not taken whole"; }
+done
+result "page actions: oversize text trimmed to the handler's 2000 characters, ask-url accepts each link, ECHO gets it whole" "${st}"
 builds "build.sh packs ECHO and writes its policies" \
     "ECHO_ID=\"\$(python3 /ctx/pack-echo.py \"\${RUNTIME}/browser/echo-extension\" /usr/share/aevora/chromium)\""
 builds "build.sh installs the link handler" \

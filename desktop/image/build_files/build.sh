@@ -453,6 +453,9 @@ put_exec "${RUNTIME}/bin/aevora-home" /usr/bin/aevora-home
 # helper behind it that sets up the Android layer and installs ECHO on first use (asking first).
 put "${RUNTIME}/applications/org.aevora.echo.desktop" /usr/share/applications/org.aevora.echo.desktop
 put_exec "${RUNTIME}/bin/aevora-echo" /usr/bin/aevora-echo
+# Run as root through pkexec, only after the person agreed: adds the ARM translation layer
+# (libhoudini, downloaded on the machine; never part of the image) for phone-only apps.
+put_exec "${RUNTIME}/libexec/aevora-echo-arm" /usr/libexec/aevora/aevora-echo-arm
 # Claude Desktop (decision 3A) and ChatGPT: each vendor's app runs in its own Ubuntu Distrobox
 # that the helper creates on first use, asking first. Nothing of Anthropic's or OpenAI's is in
 # the image except OpenAI's public signing key, which the ChatGPT helper checks the .deb with.
@@ -593,6 +596,11 @@ sed -i -e 's#file:///usr/share/wallpapers/Aurora/#file:///usr/share/wallpapers/A
 if ! grep -q '^WallpaperPluginId=' /usr/lib/plasmalogin/defaults.conf; then
     sed -i -e '/^\[Greeter\]$/a WallpaperPluginId=org.kde.image' /usr/lib/plasmalogin/defaults.conf
 fi
+# The login screen runs as its own user and showed plain white with the wallpaper folder
+# (seen on the Chuwi, 6 Dec): it gets the picture file itself, as the setup screen does.
+LOGIN_PICTURE=file:///usr/share/wallpapers/Aevora/contents/images/3840x2160.png
+sed -i -e "s#^\(Image\|PreviewImage\)=file:///usr/share/wallpapers/Aevora/\$#\1=${LOGIN_PICTURE}#" \
+    /usr/lib/plasmalogin/defaults.conf
 printf '[Theme]\nname=aevora\n\n[Wallpapers]\ndefaultWallpaperTheme=Aevora\ndefaultFileSuffix=.png\ndefaultWidth=3840\ndefaultHeight=2160\n' > "${PROFILE}/plasmarc"
 if [[ -e /usr/share/wallpapers/Default || -L /usr/share/wallpapers/Default ]]; then
     ls -ld /usr/share/wallpapers/Default
@@ -637,7 +645,8 @@ for f in /etc/xdg/kdeglobals "${PROFILE}/kdeglobals"; do
     assert_line "${f}" 'DefaultDarkLookAndFeel=org.aevora.dusk.desktop'
 done
 grep -q 'file:///usr/share/wallpapers/Aevora/' "${PROFILE}/kscreenlockerrc" || { echo "lock wallpaper not Aevora" >&2; exit 1; }
-grep -q 'file:///usr/share/wallpapers/Aevora/' /usr/lib/plasmalogin/defaults.conf || { echo "login wallpaper not Aevora" >&2; exit 1; }
+assert_line /usr/lib/plasmalogin/defaults.conf "Image=${LOGIN_PICTURE}"
+test -s /usr/share/wallpapers/Aevora/contents/images/3840x2160.png || { echo "login picture missing" >&2; exit 1; }
 assert_line /usr/lib/plasmalogin/defaults.conf 'WallpaperPluginId=org.kde.image'
 [[ "$(readlink /usr/share/wallpapers/Default)" == Aevora ]] || { echo "default wallpaper link wrong" >&2; exit 1; }
 for lnf in org.aevora.dawn.desktop org.aevora.dusk.desktop org.aevora.coast.desktop org.aevora.sage.desktop org.aevora.ember.desktop org.aevora.graphite.desktop; do
@@ -722,13 +731,14 @@ grep -q 'org.aevora.controlcentre' /usr/share/plasma/look-and-feel/org.aevora.da
 test -x /usr/bin/aevora-quick
 test -s /usr/share/applications/org.aevora.echo.desktop
 test -x /usr/bin/aevora-echo
+test -x /usr/libexec/aevora/aevora-echo-arm
 # Every Waydroid/LXC folder in /var is also created at boot (machines that update into this image).
 for d in /var/lib/lxc /var/lib/lxcfs /var/lib/waydroid; do
     grep -qE "^d ${d} " /usr/lib/tmpfiles.d/aevora-waydroid.conf || { echo "no tmpfiles entry for ${d}" >&2; exit 1; }
 done
 [[ "$(systemctl is-enabled waydroid-container.service)" == enabled ]] \
     || { echo "waydroid-container.service is not enabled" >&2; exit 1; }
-for tool in kdialog pkexec; do
+for tool in kdialog pkexec python3 git; do
     command -v "${tool}" >/dev/null || { echo "${tool} missing: aevora-echo needs it" >&2; exit 1; }
 done
 # Kvantum and other packages installed above bring colour schemes too: remove all but Aevora's.
@@ -919,7 +929,7 @@ grep -q 'ports: 1714-1764/tcp 1714-1764/udp' <<<"$(firewall-offline-cmd --info-s
 grep -q 'aevora-quick phone' /usr/share/plasma/plasmoids/org.aevora.controlcentre/contents/ui/main.qml || { echo "Phone tile missing" >&2; exit 1; }
 # Aevora Agent: server and switch installed, the Control Centre tile present, the Python modules
 # they use in the image, and no device rule of Aevora's (input waits for the owner's yes).
-test -x /usr/bin/aevora-agent-mcp && test -x /usr/bin/aevora-agent || { echo "Aevora Agent missing" >&2; exit 1; }
+{ test -x /usr/bin/aevora-agent-mcp && test -x /usr/bin/aevora-agent; } || { echo "Aevora Agent missing" >&2; exit 1; }
 grep -q 'aevora-agent status' /usr/share/plasma/plasmoids/org.aevora.controlcentre/contents/ui/main.qml || { echo "Aevora Agent tile missing" >&2; exit 1; }
 python3 -I -c 'import dbus, dbus.service, dbus.mainloop.glib; from gi.repository import GLib' \
     || { echo "python3-dbus or python3-gobject missing: Aevora Agent needs them" >&2; exit 1; }

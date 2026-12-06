@@ -856,10 +856,29 @@ for app in claude chatgpt; do
     [[ ! -e "/usr/share/applications/org.aevora.ai.${app}.desktop" ]] || { echo "web launcher org.aevora.ai.${app} still installed" >&2; exit 1; }
 done
 assert_line /usr/share/applications/org.aevora.chatgpt-desktop.desktop 'Icon=org.aevora.ai.chatgpt'
+assert_line /usr/share/applications/org.aevora.claude-desktop.desktop 'Icon=org.aevora.ai.claude'
 assert_line /usr/share/applications/org.aevora.chatgpt-desktop.desktop 'StartupWMClass=ChatGPT'
-# (tools/tests/test-chatgpt-desktop.sh checks the key file's fingerprint against the helper's.)
-[[ "$(sha256_of /usr/share/aevora/keys/openai-codex-linux.asc)" == "$(sha256_of "${RUNTIME}/keys/openai-codex-linux.asc")" ]] \
-    || { echo "OpenAI's signing key missing or changed in the image" >&2; exit 1; }
+# The key in the image is one primary key, with the fingerprint the helper pins.
+CHATGPT_FPR="$(sed -n 's/^KEY_FINGERPRINT=\([0-9A-F]\{40\}\)$/\1/p' /usr/bin/aevora-chatgpt-desktop)"
+command -v gpg >/dev/null || { echo "gpg is needed to check OpenAI's key in the image" >&2; exit 1; }
+CHATGPT_GNUPG="$(mktemp -d)"
+CHATGPT_KEY_FPRS="$(gpg --homedir "${CHATGPT_GNUPG}" --batch --with-colons --show-keys /usr/share/aevora/keys/openai-codex-linux.asc \
+    | awk -F: '$1 == "pub" { want = 1; next } $1 == "fpr" && want { print $10; want = 0 }')"
+gpgconf --homedir "${CHATGPT_GNUPG}" --kill all >/dev/null 2>&1 || true
+rm -rf "${CHATGPT_GNUPG}"
+[[ -n "${CHATGPT_FPR}" && "${CHATGPT_KEY_FPRS}" == "${CHATGPT_FPR}" ]] \
+    || { echo "OpenAI's signing key in the image (${CHATGPT_KEY_FPRS:-none}) isn't the one aevora-chatgpt-desktop pins (${CHATGPT_FPR:-none})" >&2; exit 1; }
+# Every app pinned by a layout (dock, task bar) or by Home's default favourites is installed:
+# a missing entry shows as a placeholder icon. (tools/tests/test-pinned-apps.sh checks the
+# same against the repository.)
+PINNED_APPS="$( { grep -ho '"applications:[^"]*\.desktop"' "${RUNTIME}"/layouts/*.js | sed 's/^"applications:\(.*\)"$/\1/'
+    sed -n '/^DEFAULT_FAVOURITES = \[/,/^\]/s/^ *"\([^"]*\.desktop\)",$/\1/p' /usr/bin/aevora-home; } | sort -u)"
+[[ -n "${PINNED_APPS}" ]] || { echo "no pinned apps found in the layouts and aevora-home" >&2; exit 1; }
+while IFS= read -r app; do
+    test -s "/usr/share/applications/${app}" \
+        || grep -qxF "[Flatpak Preinstall ${app%.desktop}]" /usr/share/flatpak/preinstall.d/*.preinstall \
+        || { echo "pinned app ${app} isn't installed" >&2; exit 1; }
+done <<< "${PINNED_APPS}"
 # AI web apps and GitHub Copilot: helpers, entries, and their icons under every icon set.
 test -x /usr/bin/aevora-web-app || { echo "AI web app helper missing" >&2; exit 1; }
 test -x /usr/bin/aevora-github-copilot || { echo "GitHub Copilot launcher missing" >&2; exit 1; }

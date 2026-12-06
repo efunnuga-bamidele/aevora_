@@ -162,6 +162,51 @@ for (const { name, a } of AREAS) {
     const got = L.assistCandidates(stack, [placed], (x) => x.desk === 1).map((x) => x.id).join(",");
     check("assist offers ordinary windows on this desktop, topmost first, minimised included",
         got === "top,minimised,bottom", got);
+    const counts = L.assistExclusionCounts(stack.concat([null, w("closed", { deleted: true })]), [placed], (x) => x.desk === 1);
+    check("left-out windows are counted by reason for the log",
+        JSON.stringify(counts) === JSON.stringify({ "not a normal window": 1, "on another desktop": 1,
+            "fixed size or position": 1, "skips the switcher": 1, "already placed": 1, "gone": 2 }), JSON.stringify(counts));
+    check("a window closed since (null or deleted) is left out, not an error",
+        L.assistExclusion(null, [], () => true) === "gone" && L.assistExclusion(w("x", { deleted: true }), [], () => true) === "gone");
+    check("a window on all desktops is offered", L.assistExclusion(w("all", { desk: 0 }), [], () => true) === "");
+}
+
+// What snap assist does after each step (quarters: four zones).
+{
+    check("zones free and windows to offer: offer the first free zone",
+        JSON.stringify(L.assistNext([1, 2, 3], 4)) === JSON.stringify({ zone: 1, why: "" }));
+    check("quarters after one pick, two windows left: next zone is offered",
+        L.assistNext([2, 3], 2).zone === 2);
+    check("every zone filled: assist ends", L.assistNext([], 3).zone === -1 && L.assistNext([], 3).why === "layout full");
+    check("zones free but nothing left to offer: assist ends on purpose",
+        L.assistNext([3], 0).zone === -1 && L.assistNext([3], 0).why === "no windows left to offer");
+}
+
+// A drag cancelled with Escape (window back where it started) is not placed.
+{
+    const start = { x: 100, y: 200, width: 800, height: 600 };
+    check("drag ending where it started is a cancel", L.isCancelledDrag(start, { x: 100, y: 200, width: 800, height: 600 }));
+    check("drag that moved the window is not a cancel", !L.isCancelledDrag(start, { x: 700, y: 40, width: 800, height: 600 }));
+    check("drag that only resized is not a cancel", !L.isCancelledDrag(start, { x: 100, y: 200, width: 801, height: 600 }));
+    check("no start geometry recorded counts as a cancel", L.isCancelledDrag(null, start));
+}
+
+// Closing the offer: the placed windows are focused only when the user finished with it here.
+{
+    check("closing after the last pick, Escape or a click outside focuses the layout",
+        ["done", "escape", "click"].every(L.closeActivatesPlaced));
+    check("switching desktop, starting a new drag or activating another window does not",
+        !["desktop", "drag", "activated"].some(L.closeActivatesPlaced));
+    check("an unknown reason does not focus anything", !L.closeActivatesPlaced("something else"));
+}
+
+// Another window becoming active (Alt+Tab, taskbar, a new app) closes the offer.
+{
+    const a = { id: "a" }, b = { id: "b" }, other = { id: "other" };
+    check("another window activated while the offer is open closes it", L.dismissOnActivation(true, other, [a, b]));
+    check("a window the offer placed being activated does not close it", !L.dismissOnActivation(true, b, [a, b]));
+    check("no window active does not close it", !L.dismissOnActivation(true, null, [a]));
+    check("nothing to close when the offer is not open", !L.dismissOnActivation(false, other, [a]));
 }
 
 console.log(`snap-layouts geometry: ${failed === 0 ? "all passed" : failed + " failed"}`);

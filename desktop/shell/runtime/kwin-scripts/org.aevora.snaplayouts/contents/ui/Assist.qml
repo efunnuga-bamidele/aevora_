@@ -16,7 +16,7 @@ Window {
     property var windows: []
 
     signal picked(var window)
-    signal dismissed()
+    signal dismissed()  // a click outside the offer
 
     readonly property var zoneRect: layout >= 0 && zone >= 0
         ? Layouts.layoutRects({ x: area.x, y: area.y, width: area.width, height: area.height }, Layouts.LAYOUTS[layout])[zone]
@@ -34,19 +34,13 @@ Window {
     Kirigami.Theme.colorSet: Kirigami.Theme.View
     Kirigami.Theme.inherit: false
 
-    onVisibleChanged: if (visible) requestActivate()
-    onActiveChanged: if (visible && !active) dismissed()
+    // KWin never activates this window and sends it no keys: Escape and switching to another
+    // window are handled in main.qml (a shortcut while open, Workspace.windowActivated).
 
     // A click anywhere outside the offer closes it.
     MouseArea {
         anchors.fill: parent
         onClicked: assist.dismissed()
-    }
-
-    Item {
-        anchors.fill: parent
-        focus: true
-        Keys.onEscapePressed: assist.dismissed()
     }
 
     Rectangle {

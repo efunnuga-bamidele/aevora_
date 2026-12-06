@@ -35,9 +35,9 @@ else
     podman run --rm --network=none -v "${ROOT}:/w:Z" -w /w docker.io/library/node:22-alpine \
         node tools/tests/snap-layouts.test.js "${PKG_REL}/contents/code/layouts.js"; rc=$?
 fi
-result "geometry unit tests (zones, hot zone, picker hits, remaining space, candidates)" "${rc}"
+result "unit tests (zones, hot zone, picker hits, remaining space, candidates, assist decisions)" "${rc}"
 
-# 3. the build installs every file of the package, and kwinrc enables it
+# 3. the build installs every file of the package but the manual test notes, and kwinrc enables it
 PUT_SRC="put \"\${RUNTIME}/kwin-scripts/org.aevora.snaplayouts/\${f}\""
 PUT_LINE="${PUT_SRC} \"/usr/share/kwin/scripts/org.aevora.snaplayouts/\${f}\""
 FOR_LINE="$(grep -B1 -F -- "${PUT_SRC}" "${BUILD}" | head -1)"
@@ -45,7 +45,9 @@ while IFS= read -r -d '' f; do
     rel="${f#"${PKG}/"}"
     grep -qw -- "${rel}" <<< "${FOR_LINE}"
     result "build.sh installs ${rel}" $?
-done < <(find "${PKG}" -type f -print0)
+done < <(find "${PKG}" -type f ! -name TESTING.md -print0)
+[[ -s "${PKG}/TESTING.md" ]] && ! grep -qw -- "TESTING.md" <<< "${FOR_LINE}"
+result "manual test checklist TESTING.md is in the source but not installed" $?
 grep -qF -- "${PUT_LINE}" "${BUILD}"
 result "build.sh puts the package under /usr/share/kwin/scripts/org.aevora.snaplayouts" $?
 awk '/^\[/{g=$0} g=="[Plugins]" && $0=="org.aevora.snaplayoutsEnabled=true"{found=1} END{exit !found}' "${KWINRC}"

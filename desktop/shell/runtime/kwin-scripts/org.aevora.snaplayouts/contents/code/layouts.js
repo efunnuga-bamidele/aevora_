@@ -1,4 +1,5 @@
-// Aevora Snap Layouts: geometry for the layout picker (D10) and snap assist (D11).
+// Aevora Snap Layouts: geometry and decisions for the layout picker (D10) and snap
+// assist (D11), kept out of QML so they can be unit-tested.
 // Plain JavaScript with no QML or KWin dependency, so the same file is imported by the
 // KWin script (contents/ui/main.qml) and loaded by node in tools/tests/test-snap-layouts.sh.
 // Rectangles are plain objects {x, y, width, height} in KWin's logical coordinates; points
@@ -127,18 +128,70 @@ function remainingZones(layoutIndex, filled) {
     return out;
 }
 
-// Windows snap assist may offer: ordinary, movable, resizable windows on this desktop,
-// topmost first, not already placed. `stacking` is bottom-to-top as KWin gives it.
+// Why snap assist leaves a window out of the offer, or "" when it may offer it. It offers
+// ordinary, movable, resizable windows on this desktop not already placed (minimised too).
+function assistExclusion(w, placed, onDesktop) {
+    if (!w || w.deleted) return "gone";
+    if (!w.normalWindow || w.specialWindow) return "not a normal window";
+    if (w.skipSwitcher) return "skips the switcher";
+    if (!w.moveable || !w.resizeable) return "fixed size or position";
+    if (placed.indexOf(w) >= 0) return "already placed";
+    if (!onDesktop(w)) return "on another desktop";
+    return "";
+}
+
+// Windows snap assist may offer, topmost first. `stacking` is bottom-to-top as KWin gives it.
 function assistCandidates(stacking, placed, onDesktop) {
     var out = [];
     for (var i = stacking.length - 1; i >= 0; --i) {
-        var w = stacking[i];
-        if (!w || w.deleted || !w.normalWindow || w.specialWindow || w.skipSwitcher) continue;
-        if (!w.moveable || !w.resizeable) continue;
-        if (placed.indexOf(w) >= 0 || !onDesktop(w)) continue;
-        out.push(w);
+        if (assistExclusion(stacking[i], placed, onDesktop) === "") out.push(stacking[i]);
     }
     return out;
+}
+
+// How many windows were left out of the offer, by reason (for the script's log line).
+function assistExclusionCounts(stacking, placed, onDesktop) {
+    var counts = {};
+    for (var i = 0; i < stacking.length; ++i) {
+        var why = assistExclusion(stacking[i], placed, onDesktop);
+        if (why !== "") counts[why] = (counts[why] || 0) + 1;
+    }
+    return counts;
+}
+
+// What snap assist does next: offer the first free zone, or end. It ends when every zone is
+// filled, or, on purpose, when zones are free but no window is left to offer: that space
+// then stays empty.
+function assistNext(freeZones, candidateCount) {
+    if (freeZones.length === 0) return { zone: -1, why: "layout full" };
+    if (candidateCount === 0) return { zone: -1, why: "no windows left to offer" };
+    return { zone: freeZones[0], why: "" };
+}
+
+// A drag cancelled with Escape: KWin puts the window back where it started and then reports
+// the move as finished, so a frame geometry unchanged since the drag began means cancelled,
+// and the window is not placed in a layout.
+function isCancelledDrag(startGeom, endGeom) {
+    if (!startGeom || !endGeom) return true;
+    return startGeom.x === endGeom.x && startGeom.y === endGeom.y
+        && startGeom.width === endGeom.width && startGeom.height === endGeom.height;
+}
+
+// Whether closing snap assist for `reason` raises and focuses the windows it placed: only
+// when the user finished with the offer itself (the last pick, Escape, a click outside it).
+// Not when they went elsewhere (another desktop, a new drag, another window activated by
+// Alt+Tab or the taskbar): focusing the layout then would pull them back.
+var CLOSE_ACTIVATES = { done: true, escape: true, click: true, desktop: false, drag: false, activated: false };
+function closeActivatesPlaced(reason) {
+    return CLOSE_ACTIVATES[reason] === true;
+}
+
+// Whether a window becoming active closes the offer: the user switched to a window. The
+// windows the offer placed do not count (the script focuses them itself on closing), nor
+// does "no window active".
+function dismissOnActivation(assistOpen, activated, placed) {
+    if (!assistOpen || !activated) return false;
+    return placed.indexOf(activated) < 0;
 }
 
 if (typeof module !== "undefined") {
@@ -147,6 +200,9 @@ if (typeof module !== "undefined") {
         STICKY_MARGIN: STICKY_MARGIN, edge: edge, zoneRect: zoneRect, layoutRects: layoutRects,
         contains: contains, inflate: inflate, hotZone: hotZone, inMaximiseBand: inMaximiseBand,
         pickerGeometry: pickerGeometry, pickerVisible: pickerVisible, pickerHit: pickerHit,
-        remainingZones: remainingZones, assistCandidates: assistCandidates
+        remainingZones: remainingZones, assistExclusion: assistExclusion,
+        assistCandidates: assistCandidates, assistExclusionCounts: assistExclusionCounts,
+        assistNext: assistNext, isCancelledDrag: isCancelledDrag,
+        closeActivatesPlaced: closeActivatesPlaced, dismissOnActivation: dismissOnActivation
     };
 }

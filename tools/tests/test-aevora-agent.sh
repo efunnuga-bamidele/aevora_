@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Acceptance cases for Aevora Agent: the MCP server (aevora-agent-mcp) driven over stdio and the
 # on/off helper (aevora-agent), on a private D-Bus session bus with stand-ins for KWin, the
-# screenshot portal and the system tray, and stand-ins for ydotool/ydotoold on PATH.
+# screenshot portal and the system tray, and stand-ins for ydotool/ydotoold (given to the server
+# through AEVORA_AGENT_YDOTOOL_DIR, its test-only override; also on PATH, which it must not use).
 # Needs python3 with python3-dbus and python3-gobject, and dbus-daemon or dbus-broker.
 # Usage: bash tools/tests/test-aevora-agent.sh
 set -uo pipefail
@@ -161,8 +162,8 @@ cd "${WORK}/cwd" || exit 1
 # --- driving the server ---------------------------------------------------------------------
 SRV_ENV=()
 start_server() {  # start_server [VAR=value ...]: the server as a coprocess, with extra environment
-    SRV_ENV=("$@")
-    coproc SRV { exec env "$@" "${SERVER}" 2>>"${WORK}/server.err"; }
+    SRV_ENV=("$@")  # ydotool is always a stand-in here, never the system's
+    coproc SRV { exec env AEVORA_AGENT_YDOTOOL_DIR="${WORK}/bin" "$@" "${SERVER}" 2>>"${WORK}/server.err"; }
 }
 OUT=""
 send_raw() {  # send_raw LINE: send one line exactly as given, the reply line lands in OUT
@@ -195,7 +196,7 @@ for f in "${SERVER}" "${HELPER}"; do
     result "$(basename "${f}") is valid Python" $?
 done
 
-start_server AEVORA_AGENT_UINPUT="${WORK}/no-such-uinput"
+start_server AEVORA_AGENT_UINPUT="${WORK}/uinput" AEVORA_AGENT_YDOTOOL_DIR="${WORK}/no-ydotool"
 rpc 1 initialize '{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"0"}}'
 jq_py 'r["result"]["serverInfo"]["name"] == "aevora-agent" and r["result"]["protocolVersion"] == "2025-06-18" and "tools" in r["result"]["capabilities"]'
 result "initialize answers with the server name and protocol version" $?
@@ -244,16 +245,17 @@ jq_py '__import__("base64").b64decode(r["result"]["content"][0]["data"]).startsw
 result "a Response from another program on the bus is ignored (only the portal's counts)" $?
 rm -f "${WORK}/portal-delay-ms" "${WORK}/portal-forge" "${WORK}/forged.png"
 
-# Input without the owner's permission: a plain message, and ydotool is never run.
+# ydotool not in the image (the stand-ins are only on PATH, which is never searched): a plain
+# message, and nothing is run.
 : > "${CALLS}"
 blocked=0
 for tool in 'click {"x":1,"y":2}' 'type_text {"text":"hi"}' 'press_keys {"keys":"ctrl+c"}'; do
     call 20 "${tool%% *}" "${tool#* }"
-    jq_py "r[\"result\"][\"isError\"] and ${text_of}.startswith(\"Input control needs the owner's permission rule; see docs/AEVORA-AGENT.md\")" \
+    jq_py "r[\"result\"][\"isError\"] and ${text_of} == \"Input control is not installed: ydotool is not part of this system (see docs/AEVORA-AGENT.md).\"" \
         || { blocked=1; echo "  ${OUT}"; }
 done
-result "input tools explain the missing permission" "${blocked}"
-[[ ! -s "${CALLS}" ]]; rc=$?; result "ydotool is not run without permission" "${rc}"
+result "input tools say plainly that input control is not installed" "${blocked}"
+[[ ! -s "${CALLS}" ]]; rc=$?; result "ydotool on PATH is not run" "${rc}"
 
 # Switched off in the middle of a session: the very next call is refused.
 rm -f "${STATE}/on"
@@ -363,6 +365,10 @@ python3 -I "${HELPER}" on
 start_server AEVORA_AGENT_UINPUT="${WORK}/no-such-uinput"
 call 60 list_windows '{}'
 jq_py 'not r["result"]["isError"]'; result "on again: calls work" $?
+: > "${CALLS}"
+call 63 click '{"x":1,"y":2}'
+jq_py "r[\"result\"][\"isError\"] and \"no-such-uinput is not writable\" in ${text_of}" && [[ ! -s "${CALLS}" ]]
+result "input without a writable /dev/uinput: a plain message, nothing run" $?
 live_indicator() { local p; for p in $(ls "${STATE}/indicator"); do kill -0 "${p}" 2>/dev/null && echo "${p}"; done; }
 indicator_pid="$(live_indicator)"
 kill -KILL "${indicator_pid}"

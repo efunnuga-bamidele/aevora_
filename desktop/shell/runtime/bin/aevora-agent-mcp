@@ -11,8 +11,9 @@ Safety (docs/AEVORA-AGENT.md):
   that its tray indicator is still running.
   When it is off, the call is refused and nothing runs.
 - Each running server registers its pid, so "aevora-agent off" can stop it.
-- Input needs ydotool and write access to /dev/uinput, which the owner grants; until then the
-  input tools return a plain message and run nothing.
+- Input needs ydotool (/usr/bin/ydotool and /usr/bin/ydotoold, never looked up on PATH), which
+  the image does not include unless the owner decides to add it, and write access to
+  /dev/uinput; until then the input tools say so plainly and run nothing.
 - External programs get their arguments as argv lists (never through a shell); typed text goes
   to ydotool on stdin.
 """
@@ -21,7 +22,6 @@ import json
 import os
 import re
 import secrets
-import shutil
 import signal
 import subprocess
 import sys
@@ -35,7 +35,12 @@ PROTOCOL_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
 PORTAL = "org.freedesktop.portal.Desktop"
 OFF_MESSAGE = ("Aevora Agent is off. The owner can switch it on for this session in the "
                "Control Centre (Aevora Agent tile).")
-INPUT_MESSAGE = "Input control needs the owner's permission rule; see docs/AEVORA-AGENT.md"
+NOT_INSTALLED = ("Input control is not installed: ydotool is not part of this system "
+                 "(see docs/AEVORA-AGENT.md).")
+# ydotool comes from the image only, never from PATH (which can hold ~/.local/bin or Homebrew).
+# AEVORA_AGENT_YDOTOOL_DIR and AEVORA_AGENT_UINPUT are for tools/tests/test-aevora-agent.sh only,
+# which points them at stand-ins.
+YDOTOOL_DIR = os.environ.get("AEVORA_AGENT_YDOTOOL_DIR", "/usr/bin")
 WINDOW_ID = re.compile(r"\{[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\}")
 MAX_TEXT = 2000
 MAX_COORD = 100000
@@ -251,14 +256,16 @@ class Input:
         self.daemon = None
         self.record = None
         self.socket = os.path.join(state_dir(), f"ydotool-{os.getpid()}.sock")
+        self.ydotool = os.path.join(YDOTOOL_DIR, "ydotool")
+        self.ydotoold = os.path.join(YDOTOOL_DIR, "ydotoold")
 
     def check(self):
-        missing = [tool for tool in ("ydotool", "ydotoold") if not shutil.which(tool)]
-        if missing:
-            raise ToolError(f"{INPUT_MESSAGE} ({' and '.join(missing)} not installed)")
+        if not all(os.access(tool, os.X_OK) for tool in (self.ydotool, self.ydotoold)):
+            raise ToolError(NOT_INSTALLED)
         device = os.environ.get("AEVORA_AGENT_UINPUT", "/dev/uinput")
         if not os.access(device, os.W_OK):
-            raise ToolError(f"{INPUT_MESSAGE} ({device} is not writable for this user)")
+            raise ToolError(f"Input control is not available: {device} is not writable for this "
+                            "user (see docs/AEVORA-AGENT.md).")
 
     def start(self):
         if self.daemon and self.daemon.poll() is None:
@@ -268,7 +275,7 @@ class Input:
         except OSError:
             pass
         self.daemon = subprocess.Popen(
-            [shutil.which("ydotoold"), f"--socket-path={self.socket}"],
+            [self.ydotoold, f"--socket-path={self.socket}"],
             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.record = register("helpers", self.daemon.pid)
         for _ in range(30):
@@ -278,7 +285,7 @@ class Input:
                 break
             time.sleep(0.1)
         self.stop()
-        raise ToolError(f"{INPUT_MESSAGE} (ydotoold could not start)")
+        raise ToolError("Input control is not available: ydotoold could not start.")
 
     def stop(self):
         if self.daemon and self.daemon.poll() is None:
@@ -301,7 +308,7 @@ class Input:
         self.start()
         env = dict(os.environ, YDOTOOL_SOCKET=self.socket)
         try:
-            done = subprocess.run([shutil.which("ydotool"), *argv], input=stdin_text, env=env,
+            done = subprocess.run([self.ydotool, *argv], input=stdin_text, env=env,
                                   capture_output=True, text=True, timeout=60, check=False)
         except subprocess.TimeoutExpired as err:
             raise ToolError("ydotool did not finish in time") from err

@@ -28,31 +28,35 @@ on for one session at a time.
 3. **Visible while on.** `aevora-agent on` starts a system tray entry (a StatusNotifierItem, red
    record icon, "Aevora Agent is on"). If the tray entry cannot be shown, `on` fails and Aevora
    Agent stays off. Clicking the tray entry switches it off.
-4. **Checked on every call.** Every `tools/call` checks the on-state first; when off it is refused
-   and nothing runs (no KWin call, no portal, no ydotool). A screenshot waiting on the consent
-   prompt is also abandoned when Aevora Agent is switched off. `initialize` and `tools/list` still
+4. **Checked on every call.** Every `tools/call` checks the on-state first, and that the
+   recorded tray entry is still running (if it was killed, Aevora Agent counts as off, and
+   `status` says so; when the tray entry ends it removes the on-state). When off the call is
+   refused and nothing runs (no KWin call, no portal, no ydotool). A screenshot waiting on the consent
+   prompt is also abandoned (and the portal request closed) when Aevora Agent is switched off. `initialize` and `tools/list` still
    answer, so clients do not mark the server broken.
 5. **Off stops everything.** Each server records its pid in `$XDG_RUNTIME_DIR/aevora-agent/servers/`,
    its ydotoold in `helpers/`, the tray entry in `indicator/`. `aevora-agent off` removes the
    on-state, then stops each recorded pid after checking its command line is still ours.
-6. **Screenshots need the owner's consent** through KDE's portal prompt. The portal's file is
-   deleted once read.
+6. **Screenshots need the owner's consent** through KDE's portal prompt. Only the portal's own
+   answer is accepted (the signal's sender must be the portal). The portal's file is deleted once
+   read.
 7. **No shell.** Every program is started with an argument list, never through a shell. Typed text
    goes to `ydotool type --file -` on stdin, so it cannot be read as an option. Window ids, key
    names, coordinates and buttons are checked against fixed patterns and ranges before use.
-8. **Input waits for the owner's yes** (next section).
+8. **Input waits for the owner's decision** to add ydotool (next section).
 
 What it does not protect against: any program running as the owner can write the on-state file
 or drive `ydotool` itself. The switch records the owner's intent for Claude's tools; it is not a
 boundary against other software running as the same user.
 
-## Input: the proposed permission, awaiting the owner's yes
+## Input: installing ydotool is the owner's decision
 
 The input tools need two things:
 
-- **ydotool** (`ydotool`, `ydotoold`). It is **not** in the image (`rpm -q ydotool`: not
-  installed) and Aevora does not install it yet. Fedora has it (`ydotool-1.0.4`, repository
-  `fedora`). On the owner's yes, build.sh would add, next to the other packages:
+- **ydotool** (`/usr/bin/ydotool`, `/usr/bin/ydotoold`). It is **not** in the image
+  (`rpm -q ydotool`: not installed) and Aevora does not install it. Fedora has it
+  (`ydotool-1.0.4`, repository `fedora`). If the owner decides to add it, build.sh would add,
+  next to the other packages:
 
   ```bash
   dnf -y install --setopt=install_weak_deps=False ydotool
@@ -60,38 +64,39 @@ The input tools need two things:
 
   (Its `ydotool.service` system unit runs ydotoold as root for everyone; it is not enabled and
   should stay disabled. Aevora Agent starts its own ydotoold as the owner, with its socket in
-  `$XDG_RUNTIME_DIR/aevora-agent/`, and stops it on exit or off.)
+  `$XDG_RUNTIME_DIR/aevora-agent/`, and stops it on exit or off.) The server runs ydotool only from
+  those two fixed paths and never looks it up on `PATH` (which holds `~/.local/bin` and
+  Homebrew's folders), so a program the owner installed elsewhere is never used for input.
 - **Write access to `/dev/uinput`**, the kernel device that creates a virtual keyboard and mouse.
+  **The parent image already grants this** to the person signed in at the seat: four installed
+  udev rules tag the device `uaccess` (`40-kdeconnect-uinput.rules`, `60-sunshine.rules`,
+  `42-logitech-unify-permissions.rules`, `71-uinput-dev-early-creation.rules`), and on this
+  laptop `getfacl /dev/uinput` shows the owner with `rw-`. Aevora adds no rule of its own (build.sh
+  checks that none is installed).
 
-**Proposed rule (not installed, not in build.sh):** `/usr/lib/udev/rules.d/70-aevora-agent-uinput.rules`
+So on Aevora today the only thing keeping input off is that ydotool is not installed, and the
+decision is whether to add it. What that allows: any program the owner runs can then create
+virtual input devices through ydotool, that is type and click anywhere in the owner's session,
+including into password fields (the `/dev/uinput` access itself already exists, through the
+rules above). It does not grant reading the real keyboard or mouse (`/dev/input/event*` stay as
+they are).
 
-```
-# Aevora Agent: members of aevora-agent may create virtual input devices (ydotool).
-KERNEL=="uinput", SUBSYSTEM=="misc", GROUP="aevora-agent", MODE="0660", OPTIONS+="static_node=uinput"
-```
+Until then the input tools return: *Input control is not installed: ydotool is not part of this
+system (see docs/AEVORA-AGENT.md).* and run nothing. On a machine where `/dev/uinput` is not
+writable they say so instead.
 
-with a system group `aevora-agent` (`/usr/lib/sysusers.d/aevora-agent.conf`: `g aevora-agent -`)
-and the owner added to it (`usermod -aG aevora-agent <user>`).
-
-What it allows: any program run by a member of `aevora-agent` can create virtual input devices,
-that is type and click anywhere in any session on this machine, including into password fields.
-It does not grant reading the real keyboard or mouse
-(`/dev/input/event*` stay as they are).
-
-**Found while checking (important for the decision):** the parent image already gives the person
-signed in at the seat access to `/dev/uinput`. Four installed rules tag it `uaccess`
-(`40-kdeconnect-uinput.rules`, `60-sunshine.rules`, `42-logitech-unify-permissions.rules`,
-`71-uinput-dev-early-creation.rules`), and on this laptop `getfacl /dev/uinput` shows
-`user:ebamidele:rw-`. So on Aevora today the only thing keeping input off is that ydotool is not
-installed. The owner's yes is therefore really about adding ydotool; the group rule above is only
-needed where no `uaccess` rule exists (or to limit access to a group instead of whoever sits at the
-seat).
-
-Until then the input tools return: *Input control needs the owner's permission rule; see
-docs/AEVORA-AGENT.md* (with the missing piece in brackets) and run nothing.
+Only where no `uaccess` rule exists (or to limit access to a group rather than whoever sits at the
+seat) would a rule of Aevora's be needed, for example
+`/usr/lib/udev/rules.d/70-aevora-agent-uinput.rules` with
+`KERNEL=="uinput", SUBSYSTEM=="misc", GROUP="aevora-agent", MODE="0660", OPTIONS+="static_node=uinput"`
+and a system group `aevora-agent` (`/usr/lib/sysusers.d/aevora-agent.conf`: `g aevora-agent -`).
+It is not installed and not proposed for Aevora as it is.
 
 Known limits: `click` uses `ydotool mousemove --absolute`, which pointer acceleration can make
 inexact; coordinates are logical screen pixels, and `type_text` assumes the US keyboard layout.
+`list_windows` asks KWin's window runner for the KRunner keyword `window`; KWin translates that
+keyword, so on a non-English locale the query may need the translated word (to verify on a
+device with another language).
 
 ## Client setup
 
@@ -131,4 +136,5 @@ Restart Claude Desktop afterwards. If the container is ever made with its own ho
   Claude Desktop entry.
 - Control Centre tile: `desktop/shell/runtime/plasmoids/org.aevora.controlcentre/contents/ui/main.qml`.
 - Tests: `tools/tests/test-aevora-agent.sh` (private D-Bus with stand-ins for KWin, the portal and
-  the tray; stand-ins for ydotool).
+  the tray; stand-ins for ydotool, given to the server through `AEVORA_AGENT_YDOTOOL_DIR` and
+  `AEVORA_AGENT_UINPUT`, which exist for the tests only).

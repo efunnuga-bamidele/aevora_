@@ -1,0 +1,51 @@
+# Build the Aevora image and publish it to the private GitHub registry.
+# Runs when main changes (and on demand). An installed Aevora follows
+# ghcr.io/<owner>/aevora:latest with `bootc upgrade`; each build is also kept under its commit.
+name: Publish image
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "desktop/**"
+      - ".github/workflows/publish.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Build and publish
+    runs-on: ubuntu-24.04
+    env:
+      IMAGE: ghcr.io/${{ github.repository_owner }}/aevora
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Free disk space on the runner
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache /usr/local/share/boost /usr/share/swift
+          sudo docker image prune --all --force >/dev/null || true
+          df -h /
+
+      - name: Build the image
+        run: podman build -f desktop/image/Containerfile --tag "${IMAGE}:latest" --tag "${IMAGE}:${GITHUB_SHA}" .
+
+      - name: Publish
+        env:
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REGISTRY_USER: ${{ github.actor }}
+        run: |
+          printf '%s' "${REGISTRY_TOKEN}" | podman login ghcr.io --username "${REGISTRY_USER}" --password-stdin
+          podman push "${IMAGE}:${GITHUB_SHA}"
+          podman push "${IMAGE}:latest"
+          podman logout ghcr.io

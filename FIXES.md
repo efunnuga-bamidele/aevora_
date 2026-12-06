@@ -118,6 +118,7 @@ the guard on its own, not inside Anaconda). One run in a VM, ISO built by bootc-
 | H19 | ECHO (APK) is ARM-only (arm64-v8a): needs libhoudini on Intel (waydroid_script, installed by hand 6 Dec, not in the image: proprietary). ECHO setup should offer it, and pick org.aevora.pocket itself instead of asking | fixed in release/two: aevora-echo picks org.aevora.pocket; for an ARM-only APK without a native bridge it explains and runs /usr/libexec/aevora/aevora-echo-arm via pkexec (waydroid_script pinned to 4a50dab). Tests 37/37 |
 | H20 | ECHO opens Android full screen with no minimise: set persist.waydroid.multi_windows true | fixed in release/two: set once, Android restarted once. Check on the Chuwi |
 | R4 | Aevora status icons (184: Wi-Fi, wired, battery and charging, Bluetooth, sound, microphone, brightness, night light, notifications, clipboard, media, phone) in light and dark; tidy tray: phone, sound, network, battery shown, the rest behind the arrow (layout and one-time update) | done, not built |
+| R6 | Login screen plain white (Chuwi, 6 Dec): Image= pointed at the wallpaper folder | fixed in release/two: login screen gets the picture file (images/3840x2160.png), asserted in build.sh. Password box restyle and default avatar not in this release |
 
 ## Browser (PROJECT_STATE items 9 and 10, option A; docs/AEVORA-BROWSER.md)
 
@@ -128,4 +129,3 @@ the guard on its own, not inside Anaconda). One run in a VM, ISO built by bootc-
 | B3 | Offline start page: greeting, clock, the person's own shortcuts; no search box, no network | prototype, not merged |
 | B4 | Websites as apps: Chromium's "Install page as app"; Flathub's Chromium already has home access, so no override | prototype, not merged; check on the Chuwi |
 | B5 | ECHO side panel: a small extension (text box, Ask ECHO) force-installed by policy, signed at build time with a key that is not kept; it opens `aevora-echo:ask?q=...`, which `aevora-home ask-url` alone accepts and hands to ECHO as data; only the extension may open that link without a prompt | done, not built; seen installed and enabled in Flathub Chromium 158 (headless); the button end to end is a Chuwi check |
-| R6 | Login screen plain white (Chuwi, 6 Dec): Image= pointed at the wallpaper folder | fixed in release/two: login screen gets the picture file (images/3840x2160.png), asserted in build.sh. Password box restyle and default avatar not in this release |

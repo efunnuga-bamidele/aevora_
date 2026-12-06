@@ -15,6 +15,20 @@ Last updated: 6 Dec 2026, 03:15. Read this first in any new session.
 - Not in this tree: git history before 5 Dec, ADRs, `CHANGELOG.md`, `Mobile/`, the tablet
   launcher (`Aevora-TabS9FE`), `design/tokens.json`. The original roadmap is in `docs/ROADMAP.md`.
 
+## Release one: state after the night of 6–7 Dec 2026
+
+On `release/one` (pushed, not merged to `main`), full image builds and passes its checks:
+H13 square title-bar corners; H4 boot logo (full image booted in a VM: Aevora mark on the
+splash, reaches setup); H5 setup screen wallpaper (seen in a VM) and no welcome tour or
+update offer in the setup session; D10/D11 snap layouts and assist; E2 ECHO via Waydroid;
+item 10 everyday tools (Task Manager + Ctrl+Shift+Esc, Claude Code launcher, VLC/Elisa,
+Aevora Link). Prototypes waiting for Dele's choice, not merged: `feat/claude-desktop`
+(Distrobox), `feat/aevora-browser` (Flathub Chromium). Decisions: `docs/RELEASE-ONE-DECISIONS.md`.
+Still open: installer I1–I4 (needs sudo + VM), Aevora Agent E4, H5 title text.
+Checks only the Chuwi can do: `desktop/shell/runtime/kwin-scripts/org.aevora.snaplayouts/TESTING.md`
+(Escape, items 7–8, must pass), ECHO first run on the Rust binder kernel, Ctrl+Shift+Esc.
+Rootless VM boot harness: see the H4/H5 notes in FIXES.md and the agent scratch scripts.
+
 ## Order of work: one big release (Dele, 6 Dec 2026)
 
 Dele wants everything below built, tested and shipped as **one update** he installs once.

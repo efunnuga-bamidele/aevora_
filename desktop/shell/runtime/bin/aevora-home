@@ -121,7 +121,12 @@ def all_entries():
 def visible_apps():
     apps = {}
     langs = languages()
+    # Waydroid writes its own launcher for each Android app; ECHO's would be a third ECHO next to
+    # ECHO and ECHO (Android), and opens the same Android app as the latter (R8-8).
+    waydroid_echo = f"waydroid.{echo_package()}.desktop"
     for desktop_id, path in all_entries().items():
+        if desktop_id == waydroid_echo:
+            continue
         entry = read_entry(path)
         if not entry or not shown_on_kde(entry):
             continue

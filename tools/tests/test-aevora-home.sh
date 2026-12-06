@@ -65,6 +65,14 @@ same "apps lists only what KDE should show (hidden, other-desktop, overridden, l
 same "apps are sorted by name and a tab inside a name cannot break the columns" \
     "$(cut -f2 <<< "${out}" | paste -sd,)" "Dolphin,Konsole,Okular,System Settings,Tab Name"
 
+# Waydroid's own launcher for the ECHO Android app is left out (ECHO (Android) opens it);
+# its launchers for other Android apps stay (R8-8).
+app "${USR}" waydroid.org.aevora.pocket.desktop "Name=Aevora ECHO" "Categories=X-WayDroid-App;"
+app "${USR}" waydroid.com.example.notes.desktop "Name=Notes" "Categories=X-WayDroid-App;"
+wids="$(python3 "${SCRIPT}" apps | cut -f1 | grep '^waydroid' | paste -sd,)"
+rm -f "${USR}/waydroid.org.aevora.pocket.desktop" "${USR}/waydroid.com.example.notes.desktop"
+same "apps leaves out Waydroid's copy of ECHO and keeps its other Android apps" "${wids}" "waydroid.com.example.notes.desktop"
+
 grep -qx $'org.kde.konsole.desktop\tKonsole\tutilities-terminal\t1' <<< "${out}"
 result "a default favourite is marked in the list" $?
 

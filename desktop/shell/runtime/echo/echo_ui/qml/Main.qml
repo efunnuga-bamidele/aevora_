@@ -13,6 +13,7 @@ Kirigami.ApplicationWindow {
     pageStack.initialPage: ChatPage {
         onOpenLibrary: root.pageStack.layers.push(libraryPage)
         onOpenMemory: root.pageStack.layers.push(memoryPage)  // memory (E12)
+        onOpenSettings: root.pageStack.layers.push(settingsPage)  // E14
     }
 
     // --- memory (E12): the Memory page and the locked-wallet banner ---------------------
@@ -31,6 +32,11 @@ Kirigami.ApplicationWindow {
     Component {
         id: libraryPage
         LibraryPage {}
+    }
+
+    Component {  // E14
+        id: settingsPage
+        SettingsPage {}
     }
 
     Component {

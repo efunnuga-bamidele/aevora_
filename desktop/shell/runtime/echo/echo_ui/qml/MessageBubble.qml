@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls as QQC2
+import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 
 // One chat message. The person's own messages sit on the right in the accent colour;
@@ -9,14 +10,36 @@ Item {
     required property string role
     required property string text
     required property bool pending
+    required property int index
+    required property var attachments  // E13: file names sent with this message
+    property bool last: false
     readonly property bool mine: role === "user"
     readonly property real maxWidth: Math.min(width * 0.75, Kirigami.Units.gridUnit * 36)
 
-    implicitHeight: body.implicitHeight + Kirigami.Units.largeSpacing * 2
+    implicitHeight: frame.y + frame.height + (tools.visible ? tools.height : 0) + Kirigami.Units.largeSpacing
+
+    // E13: the attachments' chips above the message
+    Flow {
+        id: chips
+        x: bubble.mine ? bubble.width - width - Kirigami.Units.largeSpacing * 2 : Kirigami.Units.largeSpacing * 2
+        width: Math.min(bubble.maxWidth, implicitWidth)
+        spacing: Kirigami.Units.smallSpacing
+        Repeater {
+            model: bubble.attachments
+            Kirigami.Chip {
+                required property string modelData
+                text: modelData
+                icon.name: "mail-attachment"
+                checkable: false
+                closable: false
+            }
+        }
+    }
 
     Rectangle {
         id: frame
-        anchors.top: parent.top
+        y: bubble.attachments.length > 0 ? chips.height + Kirigami.Units.smallSpacing : 0
+        visible: bubble.text !== "" || bubble.pending || bubble.attachments.length === 0
         x: bubble.mine ? bubble.width - width - Kirigami.Units.largeSpacing * 2 : Kirigami.Units.largeSpacing * 2
         width: Math.min(bubble.maxWidth, body.implicitWidth + Kirigami.Units.largeSpacing * 3)
         height: body.implicitHeight + Kirigami.Units.largeSpacing * 2
@@ -39,6 +62,33 @@ Item {
             selectionColor: Kirigami.Theme.highlightColor
             font: Kirigami.Theme.defaultFont
             text: bubble.text === "" && bubble.pending ? "…" : bubble.text
+        }
+    }
+
+    // E13: copy an answer; answer the last question again
+    RowLayout {
+        id: tools
+        anchors.top: frame.bottom
+        x: Kirigami.Units.largeSpacing * 2
+        visible: !bubble.mine && !bubble.pending && bubble.text !== ""
+        spacing: 0
+        QQC2.ToolButton {
+            icon.name: "edit-copy"
+            display: QQC2.AbstractButton.IconOnly
+            text: qsTr("Copy")
+            QQC2.ToolTip.text: text
+            QQC2.ToolTip.visible: hovered
+            onClicked: echo.copyText(bubble.text)
+        }
+        QQC2.ToolButton {
+            visible: bubble.last
+            enabled: !echo.busy
+            icon.name: "view-refresh"
+            display: QQC2.AbstractButton.IconOnly
+            text: qsTr("Answer again")
+            QQC2.ToolTip.text: text
+            QQC2.ToolTip.visible: hovered
+            onClicked: echo.regenerate()
         }
     }
 }

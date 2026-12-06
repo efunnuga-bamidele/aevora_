@@ -1,11 +1,12 @@
 """Sealing, blind-index memory, backups, sealed history and the locked wallet (fake keys only)."""
 import os
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
 
 from echo_core import backup, keys as keyring, memory, seal, vault
-from echo_core.history import HistoryStore
+from echo_core.history import Attachment, HistoryStore
 
 KEY = bytes(range(32))
 OTHER = bytes(range(1, 33))
@@ -177,6 +178,59 @@ class SealedHistoryTest(Tmp):
         locked_out = vault.open_stores(self.dir, keyring.StaticKeyProvider(OTHER))
         self.assertIn("paused", locked_out.paused)  # a different key does not open it
         locked_out.history.close()
+
+    def schema_1_db(self):
+        from tests.test_projects import SCHEMA_1
+        path = self.dir / "chats.db"
+        db = sqlite3.connect(path)
+        db.executescript(SCHEMA_1)  # a real schema-1 chats.db: one chat, one message, plain
+        db.close()
+        return path
+
+    def open_sealed(self):
+        stores = vault.open_stores(self.dir, keyring.StaticKeyProvider(KEY))
+        self.addCleanup(stores.memory.close)
+        self.assertEqual(stores.paused, "")
+        return stores.history
+
+    def assert_no_plain_words(self, path, words):
+        raw = path.read_bytes()
+        for word in words:
+            self.assertNotIn(word.encode(), raw, word)
+
+    def test_plain_schema_1_history_becomes_schema_2_sealed_with_projects_and_attachments(self):
+        path = self.schema_1_db()
+        history = self.open_sealed()
+        self.assertEqual(history.db.execute("PRAGMA user_version").fetchone()[0], 2)
+        self.assertEqual(history.messages(1)[0].text, "still here?")
+        project = history.create_project("Quixotic garden", "Zephyrine prefers metric units")
+        history.move_conversation(1, project)
+        history.add_message(1, "user", "Plan it", attachments=[("wardrobe-plan.md", "Xylophagous termites")])
+        history.close()
+        self.assert_no_plain_words(path, ("Old chat", "still here", "Quixotic", "Zephyrine", "metric units",
+                                          "wardrobe-plan", "Xylophagous", "termites"))
+        again = self.open_sealed()
+        self.addCleanup(again.close)
+        self.assertEqual([(p.name, p.instructions) for p in again.projects()],
+                         [("Quixotic garden", "Zephyrine prefers metric units")])
+        self.assertEqual(again.conversations()[0].project_id, project)
+
+    def test_plain_schema_2_projects_and_attachments_are_sealed_too(self):
+        path = self.schema_1_db()
+        plain = HistoryStore(path)  # an ECHO with projects but before sealing: schema 2, plain
+        project = plain.create_project("Quixotic garden", "Zephyrine prefers metric units")
+        plain.move_conversation(1, project)
+        question = plain.add_message(1, "user", "Plan it",
+                                     attachments=[("wardrobe-plan.md", "Xylophagous termites")])
+        plain.close()
+        self.assertIn(b"Xylophagous", path.read_bytes())
+        history = self.open_sealed()
+        self.addCleanup(history.close)
+        self.assertEqual([(p.name, p.instructions) for p in history.projects()],
+                         [("Quixotic garden", "Zephyrine prefers metric units")])
+        self.assertEqual(history.attachments(1), {question: [Attachment("wardrobe-plan.md", "Xylophagous termites")]})
+        self.assert_no_plain_words(path, ("Old chat", "still here", "Quixotic", "Zephyrine", "metric units",
+                                          "wardrobe-plan", "Xylophagous", "termites"))
 
     def test_locked_wallet_pauses_history_without_crash(self):
         stores = vault.open_stores(self.dir, keyring.LockedKeyProvider("The wallet is locked."))

@@ -615,13 +615,16 @@ done
 # BSD-3-Clause, AES-GCM sealing for chats and memory) and secretstorage (BSD-3-Clause, the key in
 # KWallet) are Fedora's, added only if the parent lacks them and only so that nothing already in
 # the image changes.
-ECHO_PY_RPMS="$(for p in python3-pyside6 python3-cryptography python3-secretstorage; do rpm -q "${p}" >/dev/null || echo "${p}"; done)"
-if [[ -n "${ECHO_PY_RPMS}" ]]; then
+ECHO_PY_RPMS=()
+for p in python3-pyside6 python3-cryptography python3-secretstorage; do
+    rpm -q "${p}" >/dev/null || ECHO_PY_RPMS+=("${p}")
+done
+if [[ ${#ECHO_PY_RPMS[@]} -gt 0 ]]; then
     rpm -qa --qf '%{NAME}\n' | sort -u > /tmp/rpms-before
     rpm -qa --qf '%{NAME}-%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\n' | sort > /tmp/nevra-before
-    printf '%s\n' ${ECHO_PY_RPMS} | sort -u > /tmp/rpms-wanted
+    printf '%s\n' "${ECHO_PY_RPMS[@]}" | sort -u > /tmp/rpms-wanted
     PYSIDE_EXCLUDE="$(comm -23 /tmp/rpms-before /tmp/rpms-wanted | paste -sd,)"
-    dnf -y install --setopt=install_weak_deps=False --setopt=exclude="${PYSIDE_EXCLUDE}" ${ECHO_PY_RPMS}
+    dnf -y install --setopt=install_weak_deps=False --setopt=exclude="${PYSIDE_EXCLUDE}" "${ECHO_PY_RPMS[@]}"
     rpm -qa --qf '%{NAME}-%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\n' | sort > /tmp/nevra-after
     comm -23 /tmp/nevra-before /tmp/nevra-after > /tmp/nevra-lost
     if [[ -s /tmp/nevra-lost ]]; then
@@ -677,6 +680,8 @@ for size in 16 22 24 32 48 64 128 256 512; do
 done
 [[ "$(find /usr/share/aevora/echo/companions -name '*.png' | wc -l)" -eq 19 ]] \
     || { echo "ECHO companion art incomplete (16 characters and 3 pet sheets expected)" >&2; exit 1; }
+test -x /usr/bin/pdftotext \
+    || { echo "pdftotext missing (poppler-utils, from the base image): ECHO reads PDF attachments with it" >&2; exit 1; }
 # Aevora Plasma theme (glass top bar, dock, pop-ups, tooltips, desktop widgets) and the
 # Aevora Workspaces pill switcher. Both are original Aevora work generated or written in
 # desktop/shell/runtime (tools/make-plasma-theme.py, plasmoids/org.aevora.workspaces).

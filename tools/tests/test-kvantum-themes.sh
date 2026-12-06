@@ -112,6 +112,31 @@ for theme in themes:
     cfg = (root / theme / f"{theme}.kvconfig").read_text(encoding="utf-8")
     if cfg.startswith("﻿"):
         failures.append(f"{theme}.kvconfig has a byte-order mark")
+    # Menu shadow (R8-6): with menu_shadow_depth > 0 Kvantum draws a menu from the menu-shadow
+    # pieces and skips the menu-normal frame. Each piece must be shadow (its hint) plus the menu's
+    # own frame, or menus come out square with no visible shadow.
+    def cell(eid):
+        g = next((e for e in tree.iter() if e.get("id") == eid), None)
+        r = next(iter(g), None) if g is not None else None
+        return (float(r.get("width")), float(r.get("height"))) if r is not None else None
+    depth = int(re.search(r"^menu_shadow_depth=(\d+)$", cfg, re.M).group(1))
+    menu = cfg[cfg.index("\n[Menu]\n"):]
+    mframe = {k: int(v) for k, v in re.findall(r"^frame\.(top|bottom|left|right)=(\d+)$", menu.split("\n\n[")[0], re.M)}
+    for side, axis in (("left", 0), ("right", 0), ("top", 1), ("bottom", 1)):
+        hint, piece = cell(f"menu-shadow-hint-{side}"), cell(f"menu-shadow-{side}")
+        if hint is None or piece is None:
+            failures.append(f"{theme}.svg missing menu-shadow-{side} or its hint")
+        elif hint[axis] != depth or piece[axis] != depth + mframe.get(side, -1):
+            failures.append(f"{theme}.svg menu-shadow-{side} is {piece[axis]:g} px with a {hint[axis]:g} px hint; "
+                            f"want {depth} + frame {mframe.get(side)}")
+    # Menu rows (R8-7): Kvantum draws the row under the pointer as menuitem-toggled. Its centre
+    # must paint something, or the row's text colour (white on accent themes) lands on the
+    # bare menu surface.
+    for state in ("toggled", "pressed", "focused"):
+        g = next((e for e in tree.iter() if e.get("id") == f"menuitem-{state}"), None)
+        shapes = [] if g is None else [e for e in list(g)[1:] if e.get("fill") not in (None, "none")]
+        if not shapes:
+            failures.append(f"{theme}.svg menuitem-{state} draws no fill; hovered menu text would sit on the bare menu")
     for key, value in re.findall(r"^(frame\.element|interior\.element)=(.+)$", cfg, re.M):
         if not any(i.startswith(value + "-") for i in have):
             failures.append(f"{theme}.kvconfig {key}={value} has no matching elements")

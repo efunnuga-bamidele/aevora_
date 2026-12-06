@@ -48,6 +48,18 @@ sudo or a VM:
   (start page, colours, ECHO side panel, Install page as app), merge into `release/two`.
 - L3 Claude Desktop (prototype `feat/claude-desktop`, Distrobox option A): finish, install it
   on the Chuwi, check it signs in, merge into `release/two`.
+- L3b AI desktop apps (Dele, 6 Dec 09:06: "do the same for gpt, gemini, deepseek, copilot both
+  microsoft and github"; Claude Desktop is installed and working on the Chuwi):
+  - ChatGPT: OpenAI's official Linux desktop app (preview since 11 Aug 2026, .deb/.rpm, closed
+    source): same route as Claude Desktop, installed on first use into the Distrobox, launcher
+    exported to Home and the dock. Not redistributed in the image.
+  - Gemini, DeepSeek, Microsoft Copilot: check for an official Linux desktop app; where there is
+    none, a standalone app window (the Aevora browser's "app" mode: own window, own icon, no
+    tabs), replacing today's open-in-browser launchers in `ai/applications/`.
+  - GitHub Copilot: Copilot CLI (`brew install copilot-cli`, needs a Copilot subscription) with a
+    "GitHub Copilot" launcher that opens it in Konsole; VS Code from Flathub with the Copilot
+    extension if Dele wants the editor too (ask).
+  - Icons: an Aevora tile per service with its initial and its own colour; no company logos.
 - L4 Aevora Agent (decision 4): build after L3; ask Dele before the `/dev/uinput` rule goes in.
 - L5 Installer guard I1-I4 (decision 2A), tested in a VM with a fake Windows disk.
 - Also on the Chuwi: snap layouts TESTING.md, Ctrl+Shift+Esc, ECHO with the APK.

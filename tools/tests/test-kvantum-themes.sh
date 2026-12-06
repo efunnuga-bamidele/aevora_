@@ -129,6 +129,14 @@ for theme in themes:
         elif hint[axis] != depth or piece[axis] != depth + mframe.get(side, -1):
             failures.append(f"{theme}.svg menu-shadow-{side} is {piece[axis]:g} px with a {hint[axis]:g} px hint; "
                             f"want {depth} + frame {mframe.get(side)}")
+    # Menu rows (R8-7): Kvantum draws the row under the pointer as menuitem-toggled. Its centre
+    # must paint something, or the row's text colour (white on accent themes) lands on the
+    # bare menu surface.
+    for state in ("toggled", "pressed", "focused"):
+        g = next((e for e in tree.iter() if e.get("id") == f"menuitem-{state}"), None)
+        shapes = [] if g is None else [e for e in list(g)[1:] if e.get("fill") not in (None, "none")]
+        if not shapes:
+            failures.append(f"{theme}.svg menuitem-{state} draws no fill; hovered menu text would sit on the bare menu")
     for key, value in re.findall(r"^(frame\.element|interior\.element)=(.+)$", cfg, re.M):
         if not any(i.startswith(value + "-") for i in have):
             failures.append(f"{theme}.kvconfig {key}={value} has no matching elements")

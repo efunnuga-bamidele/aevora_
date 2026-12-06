@@ -422,7 +422,10 @@ def build_svg(p, shape="aevora"):
     row_fill, row_layers = {"ring": (p["hover"], [ring]), "accent": (p["accent"], []),
                             "flat": (p["hover"], [])}[sh["menu_row"]]
     rounded_box(s, "menuitem-pressed", sh["item"], row_fill, row_layers)
-    rounded_box(s, "menuitem-toggled", sh["item"], None, [])
+    # Kvantum draws the row under the pointer as "toggled" (State_Selected) and one being
+    # clicked as "pressed"; both get the row look, and a bare hover gets it too (R8-7).
+    rounded_box(s, "menuitem-toggled", sh["item"], row_fill, row_layers)
+    rounded_box(s, "menuitem-focused", sh["item"], row_fill, row_layers)
     menu_shadow_pieces(s, "menu-shadow", sh["menu"], MENU_SHADOW, p["surface"], MENU_OPACITY,
                        [edge], p["shadow"], p["menuShadowAlpha"])
     rounded_box(s, "tooltip-normal", rf, p["surface"], [edge])
@@ -846,7 +849,10 @@ frame=true
 frame.element=menuitem
 interior.element=menuitem
 indicator.element=menuitem
+text.normal.color={fg}
 text.focus.color={on if sh["menu_row"] == "accent" else fg}
+text.press.color={on if sh["menu_row"] == "accent" else fg}
+text.toggle.color={on if sh["menu_row"] == "accent" else fg}
 text.margin.top=3
 text.margin.bottom=3
 text.margin.left=6

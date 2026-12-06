@@ -147,6 +147,7 @@ the guard on its own, not inside Anaconda). One run in a VM, ISO built by bootc-
 | R5-dock review | A running app pinned under another launcher (Dolphin as preferred://filemanager) offered "Keep in Dock" again | done, not built: the menu uses the task model's HasLauncher role; such an app shows neither Keep nor Remove (its own URL cannot unpin it). test-dock-magnify |
 | R5-dock review | Trash icon for a new user (no ~/.local/share/Trash/files yet): FolderListModel then listed its working directory, so the trash looked full and never updated | done, not built: full only while the trash folder itself is listed; looks again every 10 s until it exists (never creates it) |
 | R5-dock review | Dock shows apps from all virtual desktops | kept on purpose: macOS behaviour (owner's choice) |
+| R6-1 | Release five on the Chuwi (6 Dec, 16:25): no dock. The panel was there (130 px) but the Aevora Dock measured 0×0 and its view was never built | fixed in release/six: Plasma builds a panel widget's view only once the widget has a size (libplasma compactRepresentationCheck ignores 0 sizes) and sizes it from the root item's Layout; the dock now asks for its resting width on its root, as Plasma's task manager does. Confirmed on the Chuwi with a user-local copy: 686×130, view built. test-aevora-dock checks it |
 
 ## Browser (PROJECT_STATE items 9 and 10, option A; docs/AEVORA-BROWSER.md)
 

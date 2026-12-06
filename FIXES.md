@@ -41,8 +41,8 @@ Status: **done** = in this tree and covered by a test; **built** = also seen in 
 | D7 | Screen corners: top left Overview, bottom left this workspace's windows, bottom right show desktop | done, not built |
 | D8 | Alt+Tab with large live previews (thumbnail grid) | done, not built |
 | D9 | Drag to side, corner or top edge for half, quarter or full screen | done, not built |
-| D10 | Snap layouts: drag a window to the top middle, choose from several split layouts | open (KWin script to write) |
-| D11 | Snap assist: after placing one window, offer the other open apps for the remaining space | open (same script) |
+| D10 | Snap layouts: drag a window to the top middle, choose from several split layouts | done, not built |
+| D11 | Snap assist: after placing one window, offer the other open apps for the remaining space | done, not built |
 | D6 | Aevora Files opens a folder path, then becomes the default file manager | open |
 
 ## Everyday tools (PROJECT_STATE item 10)

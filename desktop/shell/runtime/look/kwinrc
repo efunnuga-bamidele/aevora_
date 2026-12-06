@@ -9,6 +9,8 @@ Name_3=Studio
 blurEnabled=true
 contrastEnabled=true
 kwin4_effect_shapecornersEnabled=true
+# Snap layouts and snap assist (Aevora KWin script, D10/D11).
+org.aevora.snaplayoutsEnabled=true
 
 [Effect-blur]
 BlurStrength=10

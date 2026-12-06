@@ -76,8 +76,10 @@ jobs:
       - name: ECHO is the native ECHO (launcher ids, avatar icon, companion art, one-time pin update)
         run: bash tools/tests/test-echo-native-launcher.sh
 
-      - name: ECHO native core (engine against a fake llama-server, downloads, model choice, history, one window)
+      - name: ECHO native core (engine against a fake llama-server, downloads, model choice, history, one window, sealed memory)
         run: |
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends python3-cryptography
           find desktop/shell/runtime/echo -name '*.py' -print0 | xargs -0 python3 -m py_compile desktop/shell/runtime/bin/aevora-echo-native
           python3 -m unittest discover -v -s desktop/shell/runtime/echo/tests -t desktop/shell/runtime/echo
 

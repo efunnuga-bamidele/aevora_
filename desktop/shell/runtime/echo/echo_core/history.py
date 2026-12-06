@@ -1,14 +1,16 @@
 """Chat history in SQLite ($XDG_DATA_HOME/aevora/echo/chats.db).
 
-Text columns are BLOBs written through a codec. PlainCodec stores UTF-8 as is; a sealing codec
-(AES-256-GCM with a key from the Secret Service, ARCHITECTURE section 8) can replace it later
-without a schema change.
+Text columns are BLOBs written through a codec. PlainCodec stores UTF-8 as is; seal.SealedCodec
+seals each one with AES-256-GCM (key from the Secret Service, ARCHITECTURE section 8). A plain
+database opened with a sealing codec is sealed once, in place, and vacuumed so no plain text is
+left in free pages; a sealed one is never turned back into plain text.
 """
 import sqlite3
 import time
 from dataclasses import dataclass
 
 SCHEMA_VERSION = 1
+CHECK_TEXT = "aevora-echo chats"
 
 
 class PlainCodec:
@@ -44,6 +46,7 @@ class HistoryStore:
             path.parent.mkdir(parents=True, exist_ok=True)
         self.db = sqlite3.connect(str(path))
         self.db.execute("PRAGMA foreign_keys = ON")
+        self.db.execute("PRAGMA secure_delete = ON")  # freed pages are zeroed, not left readable
         self._migrate()
 
     def _migrate(self):
@@ -68,8 +71,29 @@ class HistoryStore:
         with self.db:
             self.db.execute("INSERT OR IGNORE INTO meta VALUES ('codec', ?)", (self.codec.name,))
         stored = self.db.execute("SELECT value FROM meta WHERE key = 'codec'").fetchone()[0]
-        if stored != self.codec.name:
+        if stored == PlainCodec.name and self.codec.name != stored:
+            self._seal_plain_rows()
+        elif stored != self.codec.name:
             raise RuntimeError(f"chats.db uses the {stored} codec, not {self.codec.name}")
+        # A known value written with the codec: a wrong key fails here, not halfway through a chat.
+        check = self.db.execute("SELECT value FROM meta WHERE key = 'check'").fetchone()
+        if check is None:
+            with self.db:
+                self.db.execute("INSERT INTO meta VALUES ('check', ?)", (self.codec.seal(CHECK_TEXT).hex(),))
+        elif self.codec.open(bytes.fromhex(check[0])) != CHECK_TEXT:
+            raise RuntimeError("chats.db does not open with this key")
+
+    def _seal_plain_rows(self):
+        """One-time move of a plain chats.db to the sealing codec (E10)."""
+        plain = PlainCodec()
+        with self.db:
+            for table, column in (("conversations", "title"), ("messages", "body")):
+                rows = self.db.execute(f"SELECT id, {column} FROM {table}").fetchall()
+                self.db.executemany(f"UPDATE {table} SET {column} = ? WHERE id = ?",
+                                    [(self.codec.seal(plain.open(v)), i) for i, v in rows])
+            self.db.execute("UPDATE meta SET value = ? WHERE key = 'codec'", (self.codec.name,))
+            self.db.execute("DELETE FROM meta WHERE key = 'check'")
+        self.db.execute("VACUUM")
 
     def close(self):
         self.db.close()

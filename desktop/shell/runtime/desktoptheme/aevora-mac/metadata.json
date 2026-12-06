@@ -1,0 +1,15 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Aevora project"
+            }
+        ],
+        "Description": "Aevora clear glass with large rounded corners and soft shadows, for Dawn and Dusk",
+        "Id": "aevora-mac",
+        "License": "GPL-2.0-or-later",
+        "Name": "Aevora Mac",
+        "Version": "0.1"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

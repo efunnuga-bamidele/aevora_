@@ -42,9 +42,10 @@ function run(old) {
 
 const fresh = run([]);
 check("a new desktop: the Signature pins", fresh.pins, fresh.ctx.AEVORA_LAUNCHERS);
-check("a new desktop: Aevora's clock (Inter 10, date beside the time)",
-    [fresh.clock.fontFamily, fresh.clock.fontSize, fresh.clock.dateDisplayFormat, "use24hFormat" in fresh.clock],
-    ["Inter", 10, "BesideTime", false]);
+check("a new desktop: Aevora's clock (Inter 7 Regular, date beside the time)",
+    [fresh.clock.fontFamily, fresh.clock.fontSize, fresh.clock.fontStyleName, fresh.clock.fontWeight,
+     fresh.clock.dateDisplayFormat, "use24hFormat" in fresh.clock],
+    ["Inter", 7, "Regular", 400, "BesideTime", false]);
 
 // Dele's desktop: ECHO and System Monitor removed, Konsole moved first; 12-hour clock.
 const MINE = ["applications:org.kde.konsole.desktop", "preferred://filemanager", "preferred://browser",

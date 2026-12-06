@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# aevora-theme-cache: after an update, forget Plasma's remembered theme and icon sizes, once.
+# Plasma refreshes those caches only when a theme file's date changes, and every file in an
+# Aevora image keeps the same fixed date, so changed dock or panel artwork was ignored after an
+# update (Chuwi, 6 Dec: tiny dock icons after Release three). Runs at login, before the desktop.
+set -euo pipefail
+BUILD_ID_FILE="${AEVORA_BUILD_ID_FILE:-/usr/share/aevora/build-id}"
+CACHE="${XDG_CACHE_HOME:-${HOME}/.cache}"
+STAMP="${CACHE}/aevora/theme-cache-build-id"
+
+[[ -r "${BUILD_ID_FILE}" ]] || exit 0
+build="$(cat "${BUILD_ID_FILE}")"
+[[ -n "${build}" ]] || exit 0
+[[ "$(cat "${STAMP}" 2>/dev/null || true)" == "${build}" ]] && exit 0
+
+shopt -s nullglob
+rm -rf -- "${CACHE}"/plasma_theme_* "${CACHE}"/plasma-svgelements* "${CACHE}"/ksvg-elements* \
+          "${CACHE}"/icon-cache.kcache
+mkdir -p "$(dirname "${STAMP}")"
+printf '%s\n' "${build}" > "${STAMP}"

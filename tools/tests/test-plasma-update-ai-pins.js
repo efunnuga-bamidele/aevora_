@@ -26,5 +26,7 @@ check("only Claude pinned: ChatGPT joins right after it", run([D, C, "applicatio
 check("a dock that is already right is not rewritten", run([D, C, G]), null);
 check("a dock without Claude is left alone", run([D, "applications:org.kde.konsole.desktop"]), null);
 check("comma-separated config string is handled", run(`${D},applications:aevora-chatgpt-chatgpt.desktop`), [D, G]);
+check("Claude Code's own launcher is never turned into Claude Desktop",
+    run([D, "applications:aevora-claude-code.desktop", C, G]), null);
 console.log(`ai-pins: ${fail ? "FAIL" : "ok"}`);
 process.exit(fail ? 1 : 0);

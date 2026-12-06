@@ -1,0 +1,11 @@
+[Unit]
+Description=Refresh Plasma's theme and icon caches after an Aevora update
+Documentation=file:///usr/libexec/aevora/aevora-theme-cache
+Before=plasma-plasmashell.service plasma-kwin_wayland.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/aevora/aevora-theme-cache
+
+[Install]
+WantedBy=plasma-workspace.target

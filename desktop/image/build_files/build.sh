@@ -479,6 +479,20 @@ for unit in aevora-style-sync.service aevora-style-sync.path; do
     put "${RUNTIME}/systemd/${unit}" "/usr/lib/systemd/user/${unit}"
 done
 systemctl --global enable aevora-style-sync.path aevora-style-sync.service
+# Release four: Plasma refreshes its theme and icon caches only when a file's date changes, and
+# every file in this image keeps one fixed date, so new artwork was ignored after an update (tiny
+# dock icons on the Chuwi, 6 Dec). Each image gets its own build id; at the first login on a new
+# one, aevora-theme-cache forgets those caches before the desktop starts.
+mkdir -p /usr/share/aevora
+printf 'aevora-%s-%s\n' "$(date -u +%Y%m%dT%H%M%SZ)" "$(head -c 6 /dev/urandom | od -An -tx1 | tr -d ' \n')" \
+    > /usr/share/aevora/build-id
+put_exec "${RUNTIME}/libexec/aevora-theme-cache" /usr/libexec/aevora/aevora-theme-cache
+put "${RUNTIME}/systemd/aevora-theme-cache.service" /usr/lib/systemd/user/aevora-theme-cache.service
+systemctl --global enable aevora-theme-cache.service
+[[ -s /usr/share/aevora/build-id && -x /usr/libexec/aevora/aevora-theme-cache ]] \
+    || { echo "theme cache refresh not installed" >&2; exit 1; }
+test -L /etc/systemd/user/plasma-workspace.target.wants/aevora-theme-cache.service \
+    || { echo "theme cache refresh not enabled" >&2; exit 1; }
 # Aevora Updates: switch and "Check now" in the Control Centre, and a restart offer when an
 # update has downloaded. Downloading is Aurora's uupd; administrators may start these units
 # without a password (polkit rule, three units, "start" only).

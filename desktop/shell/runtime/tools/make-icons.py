@@ -14,7 +14,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from status_icons import STATUS_ICONS  # noqa: E402  (tray icons, kept in their own module)
+from status_icons import ACCENT, ACCENT_DUSK, STATUS_ICONS  # noqa: E402  (tray icons, own module)
 
 # Aevora palette: (top, bottom) gradient stops per hue.
 HUES = {
@@ -285,11 +285,14 @@ def main():
         for rel, make in sorted(ICONS.items()):
             write(os.path.join(root, "scalable", rel), make())
         # Tray icons are monochrome; Plasma recolours them, and this is only their colour
-        # before it does: dark on Dawn, light on Dusk (as Breeze and Breeze Dark).
+        # before it does: dark on Dawn, light on Dusk (as Breeze and Breeze Dark). State
+        # accents are fixed colours: Dusk takes the dark-appearance values.
         for icon, make in sorted(STATUS_ICONS.items()):
             text = make()
             if name == "AevoraDark":
                 text = text.replace(".ColorScheme-Text{color:#232629;}", ".ColorScheme-Text{color:#fcfcfc;}")
+                for key, colour in ACCENT.items():
+                    text = text.replace(colour, ACCENT_DUSK[key])
             write(os.path.join(root, "scalable", "status", icon + ".svg"), text)
     print(f"Aevora icons: {len(ICONS)} + {len(STATUS_ICONS)} status in Aevora and AevoraDark")
 

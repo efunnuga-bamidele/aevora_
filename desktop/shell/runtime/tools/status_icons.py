@@ -4,10 +4,15 @@ phone). Imported by make-icons.py, which writes them into both icon themes.
 
 One visual language, in the spirit of the system symbols on macOS: a 22 px grid, 1.6 px
 rounded strokes, no outlines doubled up, and levels shown by fading the unused parts to 30 %.
-Every shape uses Plasma's ColorScheme-Text class with currentColor, so Plasma recolours the
-icons for light and dark themes; only warnings use ColorScheme-NegativeText and charging uses
-ColorScheme-Highlight. The names are the ones KDE's tray widgets ask for (Breeze's status
-icons), each written with and without "-symbolic". Original Aevora work.
+Every glyph uses Plasma's ColorScheme-Text class with currentColor, so Plasma recolours the
+icons for light and dark themes. State alone adds colour, as in the macOS Tahoe menu bar
+(Dele, 6 Dec): Wi-Fi and Bluetooth connected in blue, a charging battery in green, a low one
+amber and a critical one red, the microphone in use orange, the camera in use green, and a
+muted speaker greyed. Those accent parts carry fixed colours (ACCENT, the Dawn values;
+make-icons.py swaps in ACCENT_DUSK for the dark theme), so Plasma leaves them as they are;
+each is at least 3:1 against its theme's surface. The names are the ones the Plasma 6.8 tray
+widgets ask for (plasma-nm, bluedevil, powerdevil, plasma-pa, the camera indicator), each
+written with and without "-symbolic". Original Aevora work.
 """
 import math
 
@@ -19,6 +24,14 @@ STYLE = ('<style type="text/css" id="current-color-scheme">'
 STROKE = "fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round"
 FILL = "fill:currentColor;stroke:none"
 FADE = 0.3
+# Apple's system colours, deepened on Dawn where needed for 3:1 against #f5f5f7.
+ACCENT = {"blue": "#007AFF", "green": "#1F9D48", "amber": "#B87800", "orange": "#E06A00", "red": "#FF3B30"}
+ACCENT_DUSK = {"blue": "#0A84FF", "green": "#30D158", "amber": "#FFD60A", "orange": "#FF9F0A", "red": "#FF453A"}
+
+
+def tint(style, accent):
+    """`style` drawn in a fixed accent colour instead of the scheme's text colour."""
+    return style.replace("currentColor", ACCENT[accent])
 
 
 def f(x):
@@ -34,6 +47,8 @@ def svg(body):
 def el(tag, attrs, cls="ColorScheme-Text", style=STROKE, opacity=1.0):
     a = " ".join(f'{k}="{v}"' for k, v in attrs.items())
     op = "" if opacity >= 1 else f";opacity:{f(opacity)}"
+    if "currentColor" not in style:  # a fixed accent: no class, so Plasma leaves its colour alone
+        return f'<{tag} style="{style}{op}" {a}/>'
     return f'<{tag} class="{cls}" style="{style}{op}" {a}/>'
 
 
@@ -52,12 +67,15 @@ def arc(r, cx=11, cy=17, a0=-135, a1=-45):
     return f"M{f(p0[0])} {f(p0[1])}A{f(r)} {f(r)} 0 0 1 {f(p1[0])} {f(p1[1])}"
 
 
-def wifi(bars, crossed=False, dashed=False):
-    body = [el("circle", {"cx": "11", "cy": "17", "r": "1.5"}, style=FILL,
+def wifi(bars, crossed=False, dashed=False, connected=False):
+    """Connected: the dot and the lit arcs in blue; unlit arcs stay faded text colour."""
+    lit = (lambda st: tint(st, "blue")) if connected else (lambda st: st)
+    body = [el("circle", {"cx": "11", "cy": "17", "r": "1.5"}, style=lit(FILL),
                opacity=FADE if crossed else 1)]
     for i, r in enumerate((4.6, 8.4, 12.2)):
-        style = STROKE + (";stroke-dasharray:1.6 2.4" if dashed else "")
-        body.append(path(arc(r), style=style, opacity=1 if (i < bars and not crossed) else FADE))
+        on = i < bars and not crossed
+        style = (lit(STROKE) if on else STROKE) + (";stroke-dasharray:1.6 2.4" if dashed else "")
+        body.append(path(arc(r), style=style, opacity=1 if on else FADE))
     if crossed:
         body.append(slash())
     return svg("".join(body))
@@ -72,56 +90,82 @@ def wired(crossed=False):
 
 
 # --- Battery: body, terminal, and a fill for the level; bolt when charging. ------------------
-def battery(level, charging=False, missing=False):
+# The fill is green while charging (at least a sliver, so it shows when nearly empty), amber
+# at Plasma's battery-010 (6-14 %, KDE's "low") and a red sliver at battery-000 (5 % or less,
+# KDE's "critical"); otherwise text colour. The outline and the bolt stay text colour.
+def battery(level, charging=False, missing=False, alert=None):
     body = [path("M4.5 7h11a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2z"),
             el("rect", {"x": "18.6", "y": "9.4", "width": "1.6", "height": "3.2", "rx": "0.8"}, style=FILL)]
     if missing:
         body.append(path("M9 9.6a1.6 1.6 0 1 1 2.4 1.4c-.5.3-.8.6-.8 1.2M10.6 13.6v.01"))
         return svg("".join(body))
     width = 11.4 * max(0, min(level, 100)) / 100
+    accent = "green" if charging else alert
+    if accent:
+        width = max(width, 2.2)
     if width > 0.3:
-        low = level <= 10 and not charging
         body.append(el("rect", {"x": "4.3", "y": "8.8", "width": f(width), "height": "4.4", "rx": "1"},
-                       cls="ColorScheme-NegativeText" if low else "ColorScheme-Text", style=FILL,
-                       opacity=0.45 if charging else 1))
+                       style=tint(FILL, accent) if accent else FILL))
     if charging:
-        body.append(el("path", {"d": "M10.9 6.2L7.6 11.5h2.6l-.8 4.3 3.4-5.4h-2.6z"},
-                       cls="ColorScheme-Highlight", style=FILL))
+        body.append(el("path", {"d": "M10.9 6.2L7.6 11.5h2.6l-.8 4.3 3.4-5.4h-2.6z"}, style=FILL))
     return svg("".join(body))
 
 
 # --- Bluetooth rune. -------------------------------------------------------------------------
 def bluetooth(state="on"):
-    body = [path("M7 7.5l8 7-4 3.5V4l4 3.5-8 7", opacity=0.45 if state == "inactive" else 1)]
+    """"connected" (a device in use, Plasma's -activated) draws the rune in blue."""
+    body = [path("M7 7.5l8 7-4 3.5V4l4 3.5-8 7", style=tint(STROKE, "blue") if state == "connected" else STROKE,
+                 opacity=0.45 if state == "inactive" else 1)]
     if state == "off":
         body = [path("M7 7.5l8 7-4 3.5V4l4 3.5-8 7", opacity=FADE), slash()]
     return svg("".join(body))
 
 
-# --- Speaker with 0-3 waves, or crossed out when muted. --------------------------------------
+# --- Speaker with 0-3 waves, or crossed out and greyed when muted. -------------------------
 SPEAKER = "M3.5 8.5h3l4-3.5v12l-4-3.5h-3z"
 
 
 def volume(waves, muted=False):
+    if muted:  # greyed: the whole speaker faded
+        return svg(path(SPEAKER, opacity=0.45) + path("M14 8.5l5 5M19 8.5l-5 5", opacity=0.45))
     body = [path(SPEAKER)]
-    if muted:
-        body.append(path("M14 8.5l5 5M19 8.5l-5 5"))
-    else:
-        for i, d in enumerate(("M13.5 9a3 3 0 0 1 0 4", "M15.8 7a6 6 0 0 1 0 8", "M18 5a9 9 0 0 1 0 12")):
-            body.append(path(d, opacity=1 if i < waves else FADE))
+    for i, d in enumerate(("M13.5 9a3 3 0 0 1 0 4", "M15.8 7a6 6 0 0 1 0 8", "M18 5a9 9 0 0 1 0 12")):
+        body.append(path(d, opacity=1 if i < waves else FADE))
     return svg("".join(body))
 
 
 # --- Microphone with 0-3 level bars beside it, or crossed out. -------------------------------
+# Plasma shows microphone-sensitivity-low/medium/high only while an application records (the
+# plasma-pa indicator), so those are "in use": the capsule filled orange and lit bars orange.
+CAPSULE = "M9 3.5a2.5 2.5 0 0 1 2.5 2.5v5a2.5 2.5 0 0 1-5 0V6A2.5 2.5 0 0 1 9 3.5z"
+
+
 def microphone(level, muted=False):
-    body = [path("M9 3.5a2.5 2.5 0 0 1 2.5 2.5v5a2.5 2.5 0 0 1-5 0V6A2.5 2.5 0 0 1 9 3.5zM4.5 10.5a4.5 4.5 0 0 0 9 0M9 15v3",
-                 opacity=FADE if muted else 1)]
+    body = [] if muted else [el("path", {"d": CAPSULE}, style=tint(FILL, "orange"))]
+    body.append(path(CAPSULE + "M4.5 10.5a4.5 4.5 0 0 0 9 0M9 15v3", opacity=FADE if muted else 1))
     if muted:
         body.append(slash())
     else:
         for i, x in enumerate((16, 18, 20)):
             h = 2 + 2 * i
-            body.append(path(f"M{x} {f(12 - h / 2)}v{h}", opacity=1 if i < level else FADE))
+            lit = i < level
+            body.append(path(f"M{x} {f(12 - h / 2)}v{h}", style=tint(STROKE, "orange") if lit else STROKE,
+                             opacity=1 if lit else FADE))
+    return svg("".join(body))
+
+
+# --- Camera (Plasma's camera indicator): in use, the body filled green. ----------------------
+CAMERA = "M5 6.5h7.5a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2zM14.5 10l4-2.5v7l-4-2.5"
+
+
+def camera(state="on"):
+    body = []
+    if state == "on":
+        body.append(el("path", {"d": "M5 6.5h7.5a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2z"},
+                       style=tint(FILL, "green")))
+    body.append(path(CAMERA, opacity=FADE if state == "off" else 1))
+    if state == "off":
+        body.append(slash())
     return svg("".join(body))
 
 
@@ -193,13 +237,15 @@ def _table():
         t[name + "-symbolic"] = make
 
     # Wi-Fi: NetworkManager's names (signal, connected-NN, NN) all map onto 0-3 bars.
+    # Plasma 6.8's panel asks for network-wireless-<0|20|40|60|80|100>-symbolic while connected
+    # (plasma-nm libs/connectionicon.cpp); all of these are connected states, so blue.
     for name, bars in (("excellent", 3), ("good", 3), ("ok", 2), ("weak", 1), ("none", 0)):
-        both(f"network-wireless-signal-{name}", lambda b=bars: wifi(b))
+        both(f"network-wireless-signal-{name}", lambda b=bars: wifi(b, connected=True))
     for pct in (0, 20, 25, 40, 50, 60, 75, 80, 100):
         bars = 0 if pct < 20 else 1 if pct < 50 else 2 if pct < 75 else 3
         both(f"network-wireless-connected-{pct:02d}" if pct == 0 else f"network-wireless-connected-{pct}",
-             lambda b=bars: wifi(b))
-        both(f"network-wireless-{pct}", lambda b=bars: wifi(b))
+             lambda b=bars: wifi(b, connected=True))
+        both(f"network-wireless-{pct}", lambda b=bars: wifi(b, connected=True))
     both("network-wireless-disconnected", lambda: wifi(0, crossed=True))
     both("network-wireless-off", lambda: wifi(0, crossed=True))
     both("network-wireless-acquiring", lambda: wifi(3, dashed=True))
@@ -207,17 +253,20 @@ def _table():
     both("network-wired", lambda: wired())
     both("network-wired-disconnected", lambda: wired(crossed=True))
     both("network-wired-unavailable", lambda: wired(crossed=True))
-    # Battery: 000-100 in tens, with and without charging, plus the named levels.
+    # Battery: 000-100 in tens, with and without charging, plus the named levels. Plasma 6.8
+    # asks for battery-NNN[-charging]-symbolic (plasma-workspace BatteryIcon.qml): -010 below
+    # 15 %, -000 at 5 % or less; -charging whenever plugged in.
+    alerts = {0: "red", 10: "amber", "empty": "red", "caution": "amber"}
     for lvl in range(0, 101, 10):
-        both(f"battery-{lvl:03d}", lambda v=lvl: battery(v))
+        both(f"battery-{lvl:03d}", lambda v=lvl: battery(v, alert=alerts.get(v)))
         both(f"battery-{lvl:03d}-charging", lambda v=lvl: battery(v, charging=True))
     for name, lvl in (("empty", 0), ("caution", 10), ("low", 30), ("good", 70), ("full", 100)):
-        both(f"battery-{name}", lambda v=lvl: battery(v))
+        both(f"battery-{name}", lambda v=lvl, a=alerts.get(name): battery(v, alert=a))
         both(f"battery-{name}-charging", lambda v=lvl: battery(v, charging=True))
     both("battery-missing", lambda: battery(0, missing=True))
     # Bluetooth.
     both("network-bluetooth", lambda: bluetooth("on"))
-    both("network-bluetooth-activated", lambda: bluetooth("on"))
+    both("network-bluetooth-activated", lambda: bluetooth("connected"))  # bluedevil: a device connected
     both("network-bluetooth-inactive", lambda: bluetooth("inactive"))
     both("bluetooth-disabled", lambda: bluetooth("off"))
     # Sound and microphone.
@@ -227,6 +276,10 @@ def _table():
     for name, level in (("high", 3), ("medium", 2), ("low", 1)):
         both(f"microphone-sensitivity-{name}", lambda v=level: microphone(v))
     both("microphone-sensitivity-muted", lambda: microphone(0, muted=True))
+    # Camera indicator (plasma-workspace applets/cameraindicator): on = in use, ready = open, idle.
+    both("camera-on", lambda: camera("on"))
+    both("camera-ready", lambda: camera("ready"))
+    both("camera-off", lambda: camera("off"))
     # Brightness and night light.
     both("brightness-high", lambda: sun(True))
     both("brightness-low", lambda: sun(False, r=2.6))

@@ -1089,7 +1089,8 @@ grep -q '"Id": "org.aevora.dock"' /usr/share/plasma/plasmoids/org.aevora.dock/me
     || { echo "aevora-dock or its update script missing" >&2; exit 1; }
 for lnf in org.aevora.dawn.desktop org.aevora.dusk.desktop; do
     layout="/usr/share/plasma/look-and-feel/${lnf}/contents/layouts/org.kde.plasma.desktop-layout.js"
-    if ! grep -q '"org.aevora.dock"' "${layout}" || grep -q 'org.kde.plasma.icontasks' "${layout}"; then
+    # The layout may read pins from an old Icons-only Task Manager (R7-4); it must not add one.
+    if ! grep -q 'addWidget("org.aevora.dock")' "${layout}" || grep -q 'addWidget("org.kde.plasma.icontasks")' "${layout}"; then
         echo "${lnf} layout does not use the Aevora Dock" >&2; exit 1
     fi
 done

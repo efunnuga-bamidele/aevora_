@@ -4,6 +4,7 @@ Long work (starting the engine, streaming an answer, downloads, the speed check)
 Python threads; results come back to the UI thread through queued Qt signals.
 """
 import threading
+import uuid  # E11 Guardian: review card ids
 
 from PySide6.QtCore import (Property, QAbstractListModel, QByteArray, QModelIndex, QObject, Qt,
                             Signal, Slot)
@@ -21,6 +22,7 @@ def size_text(size):
 
 class MessageModel(QAbstractListModel):
     ROLE, TEXT, PENDING = range(Qt.UserRole + 1, Qt.UserRole + 4)
+    CARD = Qt.UserRole + 20  # E11 Guardian: a review card's state (role "review" rows)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -28,7 +30,8 @@ class MessageModel(QAbstractListModel):
 
     def roleNames(self):
         return {self.ROLE: QByteArray(b"role"), self.TEXT: QByteArray(b"text"),
-                self.PENDING: QByteArray(b"pending")}
+                self.PENDING: QByteArray(b"pending"),
+                self.CARD: QByteArray(b"card")}  # E11 Guardian
 
     def rowCount(self, parent=QModelIndex()):
         return 0 if parent.isValid() else len(self._rows)
@@ -37,7 +40,8 @@ class MessageModel(QAbstractListModel):
         if not index.isValid():
             return None
         row = self._rows[index.row()]
-        return {self.ROLE: row["role"], self.TEXT: row["text"], self.PENDING: row["pending"]}.get(role)
+        return {self.ROLE: row["role"], self.TEXT: row["text"], self.PENDING: row["pending"],
+                self.CARD: row.get("card", {})}.get(role)  # E11 Guardian
 
     def reset(self, rows):
         self.beginResetModel()
@@ -62,6 +66,26 @@ class MessageModel(QAbstractListModel):
 
     def last_text(self):
         return self._rows[-1]["text"] if self._rows else ""
+
+    # --- E11 Guardian: review cards inline in the chat ---------------------------------
+    def append_card(self, card):
+        self.beginInsertRows(QModelIndex(), len(self._rows), len(self._rows))
+        self._rows.append({"role": "review", "text": card["summary"], "pending": False,
+                           "card": dict(card)})
+        self.endInsertRows()
+
+    def update_card(self, card_id, **changes):
+        for i, row in enumerate(self._rows):
+            if row.get("card", {}).get("id") == card_id:
+                row["card"] = dict(row["card"], **changes)
+                index = self.index(i)
+                self.dataChanged.emit(index, index, [self.CARD])
+                return
+
+    def open_card_ids(self):
+        return [r["card"]["id"] for r in self._rows
+                if r.get("card", {}).get("state") in ("pending", "running")]
+    # --- end E11 -----------------------------------------------------------------------
 
 
 class EchoBridge(QObject):
@@ -208,6 +232,8 @@ class EchoBridge(QObject):
         text = text.strip()
         if not text or self._busy:
             return
+        if self._guardian_tool_turn(text):  # E11 Guardian: a tool request, not a question
+            return
         model_id = self.library.active_id()
         if model_id is None:
             self._set_status("Download a model first: open Models.")
@@ -248,6 +274,7 @@ class EchoBridge(QObject):
     @Slot()
     def stop(self):
         self.engine.cancel()
+        self.guardianStop()  # E11 Guardian: Stop and Esc are the kill switch
 
     # --- models ------------------------------------------------------------------------
     @Slot(str)
@@ -360,6 +387,148 @@ class EchoBridge(QObject):
             self._set_status(f"This computer managed {tps:.1f} words per second, so ECHO is "
                              "fetching the lighter model.")
             self.downloadModel(chosen)
+
+    # --- E11 Guardian and tools (docs/echo-native/ARCHITECTURE.md section 9) -------------
+    guardianChanged = Signal()
+    _toolDone = Signal(str, int, bool, str)  # card id ("" = no card), chat id, ok, text
+
+    _guardian = None
+    _toolbox = None
+
+    def attach_guardian(self, guardian, toolbox):
+        """Turn on tools (main.py does; without it every message goes to the model)."""
+        self._guardian, self._toolbox = guardian, toolbox
+        self._cards = {}  # card id -> (plan, verdict, chat id)
+        self._toolDone.connect(self._on_tool_done)
+        self.guardianChanged.emit()
+
+    def _guardian_tool_turn(self, text):
+        if self._guardian is None:
+            return False
+        from echo_core import intents
+        from echo_core.guardian import Decision
+        from echo_core.tools import ToolError
+        intent = intents.parse(text)
+        if intent is None:
+            return False
+        try:
+            plan, error = self._toolbox.plan(intent), ""
+        except ToolError as e:
+            plan, error = None, str(e)
+        if self._current < 0:
+            title = text if len(text) <= 48 else text[:47].rstrip() + "…"
+            self._current = self.history.create_conversation(title)
+            self.currentConversationChanged.emit()
+        self.history.add_message(self._current, "user", text)
+        self._messages.append("user", text)
+        self.conversationsChanged.emit()
+        if plan is None:
+            self._tool_reply(error)
+            return True
+        verdict = self._guardian.evaluate(plan)
+        self.guardianChanged.emit()
+        if verdict.decision is Decision.BLOCK:
+            self._tool_reply(f"Guardian blocked this: {verdict.reason}")
+        elif verdict.decision is Decision.ALLOW:
+            self._run_tool("", self._current, plan, self._guardian.allow(plan, verdict))
+        else:
+            card_id = uuid.uuid4().hex
+            self._cards[card_id] = (plan, verdict, self._current)
+            self._messages.append_card({"id": card_id, "summary": plan.summary, "tier": plan.tier,
+                                        "tool": plan.tool, "state": "pending", "result": ""})
+        return True
+
+    def _tool_reply(self, text, chat=None):
+        chat = self._current if chat is None else chat
+        self.history.add_message(chat, "assistant", text)
+        if chat == self._current:
+            self._messages.append("assistant", text)
+
+    def _run_tool(self, card_id, chat, plan, grant):
+        from echo_core.guardian import GrantRefused
+
+        def work():
+            try:
+                result = self._toolbox.execute(plan, grant)
+                self._toolDone.emit(card_id, chat, result.ok, result.text)
+            except GrantRefused as e:
+                self._toolDone.emit(card_id, chat, False, f"Guardian refused: {e}")
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _on_tool_done(self, card_id, chat, ok, text):
+        if card_id:
+            self._messages.update_card(card_id, state="done" if ok else "failed", result=text)
+            self.history.add_message(chat, "assistant", text)
+        else:
+            self._tool_reply(text, chat)
+        self.guardianChanged.emit()
+
+    @Slot(str)
+    def approveAction(self, card_id):
+        from echo_core.guardian import GrantRefused
+        plan, verdict, chat = self._cards.pop(card_id, (None, None, None))
+        if plan is None:
+            return
+        try:
+            grant = self._guardian.approve(plan, verdict)
+        except GrantRefused as e:
+            self._messages.update_card(card_id, state="failed", result=str(e))
+            self.guardianChanged.emit()
+            return
+        self._messages.update_card(card_id, state="running")
+        self._run_tool(card_id, chat, plan, grant)
+
+    @Slot(str)
+    def rejectAction(self, card_id):
+        plan, _, chat = self._cards.pop(card_id, (None, None, None))
+        if plan is None:
+            return
+        self._guardian.reject(plan)
+        self._messages.update_card(card_id, state="rejected", result="Not done.")
+        self.history.add_message(chat, "assistant", f"Not done: {plan.summary}.")
+        self.guardianChanged.emit()
+
+    @Slot()
+    def guardianStop(self):
+        """Kill switch: void every grant and open card (the answer stream is cancelled by stop)."""
+        if self._guardian is None:
+            return
+        self._guardian.stop()
+        for card_id in self._messages.open_card_ids():
+            self._messages.update_card(card_id, state="cancelled", result="Stopped.")
+        self._cards.clear()
+        self.guardianChanged.emit()
+
+    @Property(str, notify=guardianChanged)
+    def guardianPreset(self):
+        return self._guardian.preset if self._guardian else ""
+
+    @Property("QVariantList", notify=guardianChanged)
+    def guardianPresets(self):
+        from echo_core.guardian import PRESETS
+        if self._guardian is None:
+            return []
+        return [{"id": p.id, "name": p.name, "description": p.description,
+                 "available": self._guardian.preset_available(p.id)} for p in PRESETS]
+
+    @Property("QVariantList", notify=guardianChanged)
+    def guardianActivity(self):
+        import time as _time
+        if self._guardian is None:
+            return []
+        return [dict(r, when=_time.strftime("%d %b %H:%M", _time.localtime(r["at"])))
+                for r in self._guardian.recent(100)]
+
+    @Slot(str)
+    def setGuardianPreset(self, preset_id):
+        from echo_core.guardian import PresetLocked
+        try:
+            self._guardian.set_preset(preset_id)
+        except (PresetLocked, ValueError) as e:
+            self._set_status(str(e))
+        self.guardianChanged.emit()
+    # --- end E11 -----------------------------------------------------------------------
 
     def shutdown(self):
         for cancel in self._cancel_by_id.values():

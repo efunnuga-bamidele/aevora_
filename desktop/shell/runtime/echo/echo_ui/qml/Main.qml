@@ -12,7 +12,19 @@ Kirigami.ApplicationWindow {
 
     pageStack.initialPage: ChatPage {
         onOpenLibrary: root.pageStack.layers.push(libraryPage)
+        onOpenGuardian: root.pageStack.layers.push(guardianPage)  // E11
     }
+
+    // --- E11 Guardian: its page, and Esc anywhere in the window is the kill switch ---
+    Component {
+        id: guardianPage
+        GuardianPage {}
+    }
+    Shortcut {
+        sequence: "Esc"
+        onActivated: echo.stop()
+    }
+    // --- end E11 ---
 
     Component {
         id: libraryPage

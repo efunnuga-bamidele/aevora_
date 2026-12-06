@@ -1,11 +1,13 @@
 import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Layouts
+import Qt.labs.qmlmodels  // E11 Guardian: DelegateChooser for review cards
 import org.kde.kirigami as Kirigami
 
 Kirigami.Page {
     id: page
     signal openLibrary()
+    signal openGuardian()  // E11 Guardian
     title: "ECHO"
     padding: 0
 
@@ -20,7 +22,20 @@ Kirigami.Page {
             text: qsTr("Models")
             icon.name: "view-list-details"
             onTriggered: page.openLibrary()
+        },
+        // --- E11 Guardian: the page, and Stop as the kill switch ---
+        Kirigami.Action {
+            text: qsTr("Guardian")
+            icon.name: "security-medium"
+            onTriggered: page.openGuardian()
+        },
+        Kirigami.Action {
+            text: qsTr("Stop ECHO")
+            icon.name: "process-stop"
+            displayHint: Kirigami.DisplayHint.AlwaysHide
+            onTriggered: echo.stop()
         }
+        // --- end E11 ---
     ]
 
     RowLayout {
@@ -75,9 +90,18 @@ Kirigami.Page {
                 bottomMargin: Kirigami.Units.largeSpacing * 2
                 model: echo.messages
                 onCountChanged: positionViewAtEnd()
-                delegate: MessageBubble {
-                    width: ListView.view.width
-                    onTextChanged: if (pending) conversation.positionViewAtEnd()
+                delegate: DelegateChooser {  // E11 Guardian: "review" rows are cards
+                    role: "role"
+                    DelegateChoice {
+                        roleValue: "review"
+                        ReviewCard { width: ListView.view.width }
+                    }
+                    DelegateChoice {
+                        MessageBubble {
+                            width: ListView.view.width
+                            onTextChanged: if (pending) conversation.positionViewAtEnd()
+                        }
+                    }
                 }
 
                 ColumnLayout {

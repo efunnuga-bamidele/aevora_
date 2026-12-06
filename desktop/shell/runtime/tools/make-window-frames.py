@@ -6,9 +6,9 @@ Usage: make-window-frames.py <output-dir>
 Writes <output-dir>/AevoraDawn and <output-dir>/AevoraDusk, each with metadata.desktop,
 <name>rc, decoration.svg and close/minimize/maximize/restore button SVGs. The title bar is
 the window colour with a hairline under it; window buttons are three small round lights
-on the left (close, minimise, maximise) whose symbols show on hover. Corners and shadows
-come from the rounded-corners effect already in the image. Original Aevora work;
-output is deterministic (UTF-8, LF, no BOM).
+on the left (close, minimise, maximise) whose symbols show on hover. The frame itself is
+square: corners and shadows come from the rounded-corners effect already in the image.
+Original Aevora work; output is deterministic (UTF-8, LF, no BOM).
 """
 import os
 import sys
@@ -44,21 +44,15 @@ def decoration(t):
     y = 0
     for prefix, fill in (("decoration-", t["bar"]), ("decoration-inactive-", t["bar_inactive"])):
         x = 0
-        top_body = (f'<path fill="{fill}" d="M{f(x)},{f(y + h)} V{f(y + R)} A{R},{R} 0 0 1 {f(x + R)},{f(y)} '
-                    f'H{f(x + R)} V{f(y + h)} Z"/>'
-                    f'<rect x="{f(x)}" y="{f(y + h - 1)}" width="{R}" height="1" fill="{t["line"]}" '
-                    f'fill-opacity="{f(t["line_op"])}"/>')
-        parts.append(group(prefix + "topleft", x, y, R, h, top_body))
-        parts.append(group(prefix + "top", x + R, y, R, h,
-                           f'<rect x="{f(x + R)}" y="{f(y)}" width="{R}" height="{h}" fill="{fill}"/>'
-                           f'<rect x="{f(x + R)}" y="{f(y + h - 1)}" width="{R}" height="1" fill="{t["line"]}" '
-                           f'fill-opacity="{f(t["line_op"])}"/>'))
-        tr = x + 2 * R
-        parts.append(group(prefix + "topright", tr, y, R, h,
-                           f'<path fill="{fill}" d="M{f(tr)},{f(y)} A{R},{R} 0 0 1 {f(tr + R)},{f(y + R)} '
-                           f'V{f(y + h)} H{f(tr)} Z"/>'
-                           f'<rect x="{f(tr)}" y="{f(y + h - 1)}" width="{R}" height="1" fill="{t["line"]}" '
-                           f'fill-opacity="{f(t["line_op"])}"/>'))
+        # All three top pieces are plain squares (H13): the rounded-corners effect cuts the
+        # one curve. An arc drawn here as well leaves a dark fringe where the shadow shows
+        # through its anti-aliased edge pixels.
+        for i, piece in enumerate(["topleft", "top", "topright"]):
+            px = x + i * R
+            parts.append(group(prefix + piece, px, y, R, h,
+                               f'<rect x="{f(px)}" y="{f(y)}" width="{R}" height="{h}" fill="{fill}"/>'
+                               f'<rect x="{f(px)}" y="{f(y + h - 1)}" width="{R}" height="1" fill="{t["line"]}" '
+                               f'fill-opacity="{f(t["line_op"])}"/>'))
         # zero-size borders: present but empty, filled with the bar colour if ever shown
         yb = y + h
         for i, piece in enumerate(["left", "center", "right", "bottomleft", "bottom", "bottomright"]):

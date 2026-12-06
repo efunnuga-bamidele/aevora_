@@ -23,7 +23,7 @@ in time, tell Dele and let him choose: wait, or ship without it.
 
 1. **Small fixes** (branch `feat/first-boot-polish`, pushed, not merged; merge it into
    `release/one`): fingerprint default (H11), first-start dock icons (H9), no window outline
-   (H12). Still to do: square title-bar corners (H13, `tools/make-window-frames.py`).
+   (H12). Square title-bar corners (H13) done on `release/one`.
 2. **Snap layouts** (D10, D11): drag a window to the top middle, choose a split, then offer the
    other open apps for the remaining space (KWin script).
 3. **Boot logo** (H4): Plymouth `bgrt`/`spinner` watermark is Aurora's and sits in the

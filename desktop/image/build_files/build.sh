@@ -32,6 +32,12 @@ put() {
     require_file "$1"
     install -D -m 0644 "$1" "$2"
 }
+install_plasmoid() {  # every file of an Aevora plasmoid's source tree (R8-1: fixed lists missed new files)
+    local src
+    while IFS= read -r -d '' src; do
+        put "${src}" "/usr/share/plasma/plasmoids/$1/${src#"${RUNTIME}/plasmoids/$1/"}"
+    done < <(find "${RUNTIME}/plasmoids/$1" -type f -print0)
+}
 put_exec() {
     require_file "$1"
     install -D -m 0755 "$1" "$2"
@@ -669,13 +675,9 @@ done
 while IFS= read -r -d '' src; do
     put "${src}" "/usr/share/plasma/desktoptheme/aevora/${src#"${RUNTIME}/desktoptheme/aevora/"}"
 done < <(find "${RUNTIME}/desktoptheme/aevora" -type f -print0)
-for f in metadata.json contents/ui/main.qml; do
-    put "${RUNTIME}/plasmoids/org.aevora.workspaces/${f}" "/usr/share/plasma/plasmoids/org.aevora.workspaces/${f}"
-done
+install_plasmoid org.aevora.workspaces
 # Aevora Control Centre (top bar) and the helper that does its system work.
-for f in metadata.json contents/ui/main.qml contents/ui/Tile.qml contents/ui/SliderCard.qml; do
-    put "${RUNTIME}/plasmoids/org.aevora.controlcentre/${f}" "/usr/share/plasma/plasmoids/org.aevora.controlcentre/${f}"
-done
+install_plasmoid org.aevora.controlcentre
 put_exec "${RUNTIME}/bin/aevora-quick" /usr/bin/aevora-quick
 # Aevora Agent: screen control for Claude (MCP server), off by default, switched on per session
 # from the Control Centre with a tray indicator while on. Input uses ydotool, which is not
@@ -683,18 +685,16 @@ put_exec "${RUNTIME}/bin/aevora-quick" /usr/bin/aevora-quick
 put_exec "${RUNTIME}/bin/aevora-agent-mcp" /usr/bin/aevora-agent-mcp
 put_exec "${RUNTIME}/bin/aevora-agent" /usr/bin/aevora-agent
 # Aevora Home (top bar, Meta key) and the helper that lists apps, keeps favourites and opens ECHO.
-for f in metadata.json contents/ui/main.qml; do
-    put "${RUNTIME}/plasmoids/org.aevora.home/${f}" "/usr/share/plasma/plasmoids/org.aevora.home/${f}"
-done
+install_plasmoid org.aevora.home
 put_exec "${RUNTIME}/bin/aevora-home" /usr/bin/aevora-home
 # Aevora Dock (Release five, Dele 6 Dec): the Signature layout's dock, with macOS-style
 # magnification and bounce and the trash built in; `aevora-dock classic|aevora` switches between it
 # and Plasma's own dock (the one-time update in plasma-updates/ moves existing docks over).
+# Every file of the plasmoid (R8-1: a fixed list here missed release seven's reorder.js, and the
+# dock failed to load on the Chuwi); AEVORA_DOCK_FILES below names the ones the checks assert.
+install_plasmoid org.aevora.dock
 AEVORA_DOCK_FILES=(metadata.json contents/config/main.xml contents/code/magnify.js contents/code/dock.js
-                   contents/ui/main.qml contents/ui/DockIcon.qml)
-for f in "${AEVORA_DOCK_FILES[@]}"; do
-    put "${RUNTIME}/plasmoids/org.aevora.dock/${f}" "/usr/share/plasma/plasmoids/org.aevora.dock/${f}"
-done
+                   contents/code/reorder.js contents/ui/main.qml contents/ui/DockIcon.qml)
 put_exec "${RUNTIME}/bin/aevora-dock" /usr/bin/aevora-dock
 # ECHO (Android), the phone app through Waydroid, kept as a backup to the native ECHO: its
 # launcher, and the helper behind it that sets up the Android layer and installs ECHO on first
@@ -759,9 +759,7 @@ systemctl --global enable aevora-update-notify.timer
 put "${RUNTIME}/polkit/49-aevora-updates.rules" /usr/share/polkit-1/rules.d/49-aevora-updates.rules
 # Aevora Files (preview, reference 04): a QML view run in its own window by plasmawindowed,
 # and the helper that does its file operations (paths passed as arguments, never via a shell).
-for f in metadata.json contents/ui/main.qml contents/ui/FilesView.qml; do
-    put "${RUNTIME}/plasmoids/org.aevora.files/${f}" "/usr/share/plasma/plasmoids/org.aevora.files/${f}"
-done
+install_plasmoid org.aevora.files
 put_exec "${RUNTIME}/bin/aevora-files" /usr/bin/aevora-files
 put "${RUNTIME}/applications/org.aevora.files.desktop" /usr/share/applications/org.aevora.files.desktop
 # Aevora Snap Layouts (D10, D11): drag a window to the top middle to pick a layout, then fill
@@ -1080,6 +1078,14 @@ for lnf in org.aevora.dawn.desktop org.aevora.dusk.desktop; do
 done
 # Aevora Dock: every file of the plasmoid, its helper and one-time update, and the Signature
 # layouts (Dawn, Dusk) use it rather than Plasma's Icons-only Task Manager.
+# Every script main.qml imports must be installed (R8-1), and the installed tree must be the source tree.
+grep -o 'import "\.\./code/[^"]*"' /usr/share/plasma/plasmoids/org.aevora.dock/contents/ui/main.qml | sed 's/import "\.\.\///; s/"$//' | while read -r js; do
+    test -s "/usr/share/plasma/plasmoids/org.aevora.dock/contents/${js}" || { echo "dock main.qml imports ${js}, not installed" >&2; exit 1; }
+done
+for plasmoid in org.aevora.dock org.aevora.home org.aevora.workspaces org.aevora.controlcentre org.aevora.files; do
+    [[ "$(cd "${RUNTIME}/plasmoids/${plasmoid}" && find . -type f | sort)" == "$(cd "/usr/share/plasma/plasmoids/${plasmoid}" && find . -type f | sort)" ]] \
+        || { echo "installed ${plasmoid} differs from its source tree" >&2; exit 1; }
+done
 for f in "${AEVORA_DOCK_FILES[@]}"; do
     test -s "/usr/share/plasma/plasmoids/org.aevora.dock/${f}" || { echo "Aevora Dock missing ${f}" >&2; exit 1; }
 done

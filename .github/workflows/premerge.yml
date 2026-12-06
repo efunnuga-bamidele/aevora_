@@ -70,7 +70,7 @@ jobs:
       - name: Updates helper
         run: bash tools/tests/test-aevora-update.sh
 
-      - name: ECHO is the native ECHO (launcher ids, avatar icon, companion art, one-time updates: pin, Android ECHO cleanup)
+      - name: ECHO is the native ECHO (launcher ids, avatar icon, companion art, one-time updates for the pin and the Android ECHO cleanup)
         run: bash tools/tests/test-echo-native-launcher.sh
 
       - name: ECHO native core (engine against a fake llama-server, downloads, model choice, history, one window, sealed memory)

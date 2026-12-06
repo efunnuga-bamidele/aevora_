@@ -32,6 +32,7 @@ import urllib.parse
 SERVER_NAME = "aevora-agent"
 SERVER_VERSION = "1.0"
 PROTOCOL_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
+PORTAL = "org.freedesktop.portal.Desktop"
 OFF_MESSAGE = ("Aevora Agent is off. The owner can switch it on for this session in the "
                "Control Centre (Aevora Agent tile).")
 INPUT_MESSAGE = "Input control needs the owner's permission rule; see docs/AEVORA-AGENT.md"
@@ -183,25 +184,40 @@ def screenshot(_args):
         answer["results"] = results
         loop.quit()
 
-    try:
-        bus.add_signal_receiver(on_response, signal_name="Response",
-                                dbus_interface="org.freedesktop.portal.Request", path=request)
-        portal = bus.get_object("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop")
-        portal.Screenshot("", {"handle_token": token, "interactive": False, "modal": True},
-                          dbus_interface="org.freedesktop.portal.Screenshot", timeout=10)
-        # The owner answers KDE's consent prompt; give up after two minutes, or as soon as
-        # Aevora Agent is switched off.
-        def still_on():
-            if not agent_on():
-                loop.quit()
-            return True
+    # The owner answers KDE's consent prompt; give up after two minutes, or as soon as Aevora
+    # Agent is switched off. Both stay attached until removed below, when the call ends.
+    def give_up():
+        loop.quit()
+        return True
 
-        GLib.timeout_add_seconds(120, loop.quit)
-        GLib.timeout_add(500, still_on)
+    def still_on():
+        if not agent_on():
+            loop.quit()
+        return True
+
+    sources = []
+    try:
+        # Only the portal's own Response to this request counts: the match names the portal as
+        # sender, so another program on the bus cannot answer in its place.
+        bus.add_signal_receiver(on_response, signal_name="Response", bus_name=PORTAL,
+                                dbus_interface="org.freedesktop.portal.Request", path=request)
+        portal = bus.get_object(PORTAL, "/org/freedesktop/portal/desktop")
+        handle = portal.Screenshot("", {"handle_token": token, "interactive": False, "modal": True},
+                                   dbus_interface="org.freedesktop.portal.Screenshot", timeout=10)
+        sources = [GLib.timeout_add_seconds(120, give_up), GLib.timeout_add(500, still_on)]
         loop.run()
+        if "code" not in answer:
+            # Abandoned (switched off, or no answer): withdraw the request and its prompt.
+            try:
+                bus.get_object(PORTAL, handle).Close(dbus_interface="org.freedesktop.portal.Request",
+                                                     timeout=5)
+            except dbus.DBusException:
+                pass
     except dbus.DBusException as err:
         raise ToolError(f"the screenshot portal did not answer: {err.get_dbus_message()}") from err
     finally:
+        for source in sources:
+            GLib.source_remove(source)
         bus.close()
     if not agent_on():
         raise ToolError(OFF_MESSAGE)

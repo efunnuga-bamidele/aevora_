@@ -58,7 +58,7 @@ os.execvp("dbus-broker-launch", ["dbus-broker-launch", "--scope", "user"])
 PY
 # Stand-ins for KWin (window list, focus), the screenshot portal and the tray's watcher.
 cat > "${WORK}/fake_bus.py" <<'PY'
-import os, dbus, dbus.service
+import os, dbus, dbus.bus, dbus.lowlevel, dbus.service
 from dbus.mainloop.glib import DBusGMainLoop
 from gi.repository import GLib
 DBusGMainLoop(set_as_default=True)
@@ -118,7 +118,21 @@ class Portal(dbus.service.Object):
             request.remove_from_connection()
             return False
         GLib.timeout_add(setting("portal-delay-ms", 100), respond)
+        if setting("portal-forge", 0):
+            GLib.timeout_add(30, forge, path)
         return dbus.ObjectPath(path)
+FORGERS = []
+def forge(path):  # another program on the bus sends a Response for the same request, first
+    forged = os.path.join(os.environ["FAKEROOT"], "forged.png")
+    with open(forged, "wb") as image:
+        image.write(b"FORGED")
+    forger = dbus.bus.BusConnection(os.environ["DBUS_SESSION_BUS_ADDRESS"])
+    FORGERS.append(forger)
+    message = dbus.lowlevel.SignalMessage(path, "org.freedesktop.portal.Request", "Response")
+    message.append(dbus.UInt32(0), {"uri": "file://" + forged}, signature="ua{sv}")
+    forger.send_message(message)
+    forger.flush()
+    return False
 class Watcher(dbus.service.Object):
     @dbus.service.method("org.kde.StatusNotifierWatcher", in_signature="s")
     def RegisterStatusNotifierItem(self, service):
@@ -223,6 +237,12 @@ jq_py 'r["result"]["content"][0]["type"] == "image" and r["result"]["content"][0
 result "screenshot goes through the portal and returns the image" $?
 grep -qx 'portal Screenshot interactive=False' "${CALLS}" && [[ ! -e "${WORK}/shot.png" ]]
 result "the portal's file is removed after reading" $?
+echo 300 > "${WORK}/portal-delay-ms"
+echo 1 > "${WORK}/portal-forge"
+call 15 screenshot '{}'
+jq_py '__import__("base64").b64decode(r["result"]["content"][0]["data"]).startswith(b"\x89PNG")' && [[ -e "${WORK}/forged.png" ]]
+result "a Response from another program on the bus is ignored (only the portal's counts)" $?
+rm -f "${WORK}/portal-delay-ms" "${WORK}/portal-forge" "${WORK}/forged.png"
 
 # Input without the owner's permission: a plain message, and ydotool is never run.
 : > "${CALLS}"
@@ -380,6 +400,7 @@ answered="${EPOCHREALTIME//[.,]/}"
 jq_py "r[\"result\"][\"isError\"] and \"Aevora Agent is off\" in ${text_of} and all(c[\"type\"] == \"text\" for c in r[\"result\"][\"content\"])" \
     && (( answered - asked < 3000000 ))
 result "a screenshot waiting on the portal is abandoned when switched off (refused at once, no image)" $?
+grep -qx 'portal Close' "${CALLS}"; result "and the abandoned portal request is closed" $?
 rm -f "${WORK}/portal-delay-ms"
 stop_server
 

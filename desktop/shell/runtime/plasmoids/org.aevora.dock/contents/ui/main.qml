@@ -2,6 +2,7 @@
 // Pinned and open apps (one icon per app), magnified under the pointer, pushing neighbours aside;
 // an app bounces while it starts and a few times when it asks for attention; a small dot marks
 // open apps and the app's name shows above the icon under the pointer. The trash sits at the end.
+// Icons are reordered by dragging them along the dock, the others sliding aside (Release seven).
 //
 // The dock panel is as tall as the largest icon: the strip above the resting dock is the room the
 // zoom grows into (Dele accepted that maximised windows stop above it). Plasma would paint the
@@ -23,6 +24,7 @@ import org.kde.taskmanager as TaskManager
 
 import "../code/magnify.js" as Magnify
 import "../code/dock.js" as Dock
+import "../code/reorder.js" as Reorder
 
 PlasmoidItem {
     id: root
@@ -298,11 +300,91 @@ PlasmoidItem {
             NumberAnimation { duration: Kirigami.Units.longDuration; easing.type: Easing.OutCubic }
         }
         readonly property var geo: Magnify.layout(count, sepIndex, cursor, zoom, o)
-        readonly property int hoveredIndex: engaged ? Magnify.indexAt(count, sepIndex, targetCursor, o) : -1
+        readonly property int hoveredIndex: engaged && dragFrom < 0 ? Magnify.indexAt(count, sepIndex, targetCursor, o) : -1
+
+        // Drag to reorder, as on macOS (Dele, 6 Dec; reorder.js): the dragged icon follows the
+        // pointer and the zoom with it, the others slide aside to show the slot it would land in,
+        // and the drop moves the row in the task model (TasksModel.move, Plasma's manual sort). A
+        // pinned app's new place is saved in the pins (syncLaunchers updates launcherList, which
+        // onLauncherListChanged writes to the configuration); an open app that is not pinned keeps
+        // its place only until the session ends, as on macOS. Escape gives the drag up; the trash
+        // stays at the end. With reduced motion the icons move without sliding.
+        property int dragFrom: -1           // row being dragged, -1: none
+        property int dragTo: -1             // slot it would land in
+        property real dragX: 0              // pointer on the resting strip
+        property var dragRange: ({ lo: 0, hi: 0 })
+        property bool dragPinned: false
+        property bool settling: false       // icons still sliding after a drop or Escape
+        readonly property bool sliding: dragFrom >= 0 || settling
+        property int statusBeforeDrag: PlasmaCore.Types.PassiveStatus
+        Timer {
+            id: settle
+            interval: Kirigami.Units.longDuration
+            onTriggered: dock.settling = false
+        }
+        // A launcher (IsLauncher) or a window standing in a launcher's place: TasksModel.move()
+        // keeps these before the other apps.
+        function isPinned(m) {
+            if (m.IsLauncher === true) return true;
+            const url = m.LauncherUrlWithoutIcon ? m.LauncherUrlWithoutIcon.toString() : "";
+            return m.IsWindow === true && url !== "" && tasksModel.launcherPosition(url) >= 0;
+        }
+        function startDrag(row, x) {
+            const pinned = [];
+            for (let i = 0; i < taskCount; i++) {
+                const it = taskRepeater.itemAt(i);
+                pinned.push(it ? isPinned(it.model) : false);
+            }
+            dragRange = Reorder.allowedRange(pinned, row);
+            dragPinned = pinned[row] === true;
+            settle.stop();
+            settling = false;
+            dragFrom = row;
+            moveDrag(x);
+            // Escape needs the keyboard: Plasma's panel takes it only while one of its widgets
+            // accepts input (PanelView::refreshStatus), and gives it back to the window after.
+            statusBeforeDrag = Plasmoid.status;
+            Plasmoid.status = PlasmaCore.Types.AcceptingInputStatus;
+            dock.forceActiveFocus();
+        }
+        function moveDrag(x) {
+            if (dragFrom < 0) return;
+            dragX = Math.max(0, Math.min(restLength, x - restLeft));
+            engaged = true;
+            targetCursor = dragX;
+            dragTo = Reorder.slotAt(Magnify.restStarts(count, sepIndex, o), Magnify.slot(o), dragX, dragRange.lo, dragRange.hi);
+        }
+        function endDrag(drop) {
+            if (dragFrom < 0) return;
+            const from = dragFrom, to = dragTo, pinnedMove = dragPinned;
+            const item = taskRepeater.itemAt(from);
+            const dropX = item ? item.x : 0;
+            if (!drop && item) item.cancelDrag();
+            settling = true;
+            settle.restart();
+            dragFrom = -1;
+            dragTo = -1;
+            Plasmoid.status = statusBeforeDrag;
+            const moved = drop && from !== to && tasksModel.move(from, to);
+            if (moved && pinnedMove) tasksModel.syncLaunchers();
+            // The icon now at its new row (the task model moves rows, so normally the same one).
+            const landed = taskRepeater.itemAt(moved ? to : from);
+            if (landed) landed.land(dropX);
+            track();
+        }
+        Keys.onEscapePressed: event => { dock.endDrag(false); event.accepted = true; }
+        // An app opening or closing mid-drag shifts the rows: the drag is given up.
+        Connections {
+            target: tasksModel
+            function onRowsInserted() { dock.endDrag(false); }
+            function onRowsRemoved() { dock.endDrag(false); }
+            function onModelReset() { dock.endDrag(false); }
+        }
 
         // The zoom starts on the resting dock and stays on while the pointer is over the icons it
-        // grew; the clear strip above them does nothing.
+        // grew; the clear strip above them does nothing. While dragging, the drag leads.
         function track() {
+            if (dragFrom >= 0) return;
             const p = hover.point.position;
             const reserve = Magnify.extraWidth(o) / 2;
             const inX = p.x >= restLeft - reserve && p.x <= restLeft + restLength + reserve;
@@ -358,12 +440,40 @@ PlasmoidItem {
                 required property var model
                 required property int index
                 readonly property int row: index
-                readonly property var place: dock.geo.items[index] || { x: 0, width: 0, scale: 1 }
                 readonly property string key: root.launchKey(model)
+                // Slot while another icon is dragged (reorder.js), slid there unless motion is reduced.
+                readonly property int slotTarget: dock.dragFrom < 0 ? index : Reorder.slotOf(index, dock.dragFrom, dock.dragTo)
+                property real slotPos: slotTarget
+                Behavior on slotPos {
+                    enabled: dock.sliding && !root.reducedMotion
+                    NumberAnimation { duration: Kirigami.Units.longDuration; easing.type: Easing.OutCubic }
+                }
+                readonly property var place: Reorder.placeAt(dock.geo.items, slotPos)
+                // The dragged icon is centred under the pointer, as large as the slot it would take.
+                readonly property var dragPlace: dock.geo.items[dock.dragTo] || place
+                // After the drop the icon glides from where it was let go into its slot.
+                property real landing: 0
+                NumberAnimation {
+                    id: landAnim
+                    target: task
+                    property: "landing"
+                    to: 0
+                    duration: Kirigami.Units.longDuration
+                    easing.type: Easing.OutCubic
+                }
+                function land(fromX) {
+                    landAnim.stop();
+                    landing = 0;
+                    if (root.reducedMotion) return;
+                    landing = fromX - x;
+                    landAnim.start();
+                }
 
-                x: dock.restLeft + place.x
-                slotWidth: place.width
-                zoomScale: place.scale
+                dragging: dock.dragFrom === index
+                z: dragging || landing !== 0 ? 1 : 0
+                x: dragging ? dock.restLeft + dock.dragX - width / 2 : dock.restLeft + place.x + landing
+                slotWidth: dragging ? dragPlace.width : place.width
+                zoomScale: dragging ? dragPlace.scale : place.scale
                 opts: dock.o
                 source: model.decoration
                 label: model.AppName || model.display || ""
@@ -378,6 +488,10 @@ PlasmoidItem {
                 Component.onCompleted: if (running) root.stopLaunching(key)
                 onActivated: root.activate(index, model)
                 onMiddleClicked: root.newInstance(index, model)
+                onDragStarted: px => dock.startDrag(index, px)
+                onDragMoved: px => dock.moveDrag(px)
+                onDropped: dock.endDrag(true)
+                onDragCanceled: dock.endDrag(false)
                 onContextMenuRequested: {
                     const url = model.LauncherUrlWithoutIcon ? model.LauncherUrlWithoutIcon.toString() : "";
                     const menu = taskMenuComponent.createObject(task, {
@@ -394,6 +508,7 @@ PlasmoidItem {
         DockIcon {
             id: trash
             visible: dock.showTrash
+            draggable: false
             readonly property var place: dock.geo.items[dock.taskCount] || { x: 0, width: 0, scale: 1 }
             x: dock.restLeft + place.x
             slotWidth: place.width

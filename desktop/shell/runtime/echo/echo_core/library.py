@@ -1,0 +1,121 @@
+"""Model library: which catalogue models are on disk, which one is active, the speed check."""
+import json
+import os
+import time
+
+from . import download as dl
+
+BENCH_PROMPT = "Explain how a bicycle crank turns the rear wheel. Use plain English."
+BENCH_TOKENS = 48
+
+
+class Settings:
+    """A small JSON settings file, written atomically."""
+
+    def __init__(self, path):
+        self.path = path
+        try:
+            self._data = json.loads(path.read_text(encoding="utf-8"))
+        except (FileNotFoundError, ValueError):
+            self._data = {}
+
+    def get(self, key, default=None):
+        return self._data.get(key, default)
+
+    def set(self, **values):
+        self._data.update(values)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.path.with_name(self.path.name + ".tmp")
+        tmp.write_text(json.dumps(self._data, indent=2, sort_keys=True), encoding="utf-8")
+        os.replace(tmp, self.path)
+
+
+def measure_tokens_per_second(engine, model_path, clock=time.monotonic):
+    """Answer a fixed question with a 48-token cap and return the generation speed.
+
+    Uses llama-server's own timing when it sends one; otherwise counts streamed pieces from the
+    first one on (the wait for the first piece is prompt processing, not generation).
+    """
+    engine.start(model_path)
+    pieces, first = 0, None
+    for _ in engine.stream_chat([{"role": "user", "content": BENCH_PROMPT}],
+                                max_tokens=BENCH_TOKENS, temperature=0):
+        if first is None:
+            first = clock()
+        pieces += 1
+    timings = engine.last_timings or {}
+    if timings.get("predicted_per_second"):
+        return float(timings["predicted_per_second"])
+    if first is None or pieces < 2:
+        return 0.0
+    elapsed = clock() - first
+    return (pieces - 1) / elapsed if elapsed > 0 else 0.0
+
+
+def choose_model(catalogue, tokens_per_second):
+    """The default model if it is fast enough here, else the lighter fallback."""
+    if tokens_per_second >= catalogue.fallback_below_tps:
+        return catalogue.default
+    return catalogue.fallback
+
+
+class ModelLibrary:
+    def __init__(self, catalogue, models_dir, staging_dir, settings):
+        self.catalogue = catalogue
+        self.models_dir = models_dir
+        self.staging_dir = staging_dir
+        self.settings = settings
+
+    def path(self, model_id):
+        return self.models_dir / self.catalogue.get(model_id).file
+
+    def is_installed(self, model_id):
+        entry = self.catalogue.get(model_id)
+        p = self.models_dir / entry.file
+        return p.is_file() and p.stat().st_size == entry.size
+
+    def partial_bytes(self, model_id):
+        p = dl.staging_path(self.catalogue.get(model_id), self.staging_dir)
+        return p.stat().st_size if p.exists() else 0
+
+    def active_id(self):
+        model_id = self.settings.get("active_model")
+        try:
+            return model_id if model_id and self.is_installed(model_id) else None
+        except KeyError:
+            return None  # no longer in the catalogue
+
+    def needs_first_run(self):
+        return self.active_id() is None
+
+    def activate(self, model_id):
+        if not self.is_installed(model_id):
+            raise ValueError(f"{model_id} is not downloaded")
+        self.settings.set(active_model=model_id)
+
+    def download(self, model_id, progress=None, cancelled=None, **kwargs):
+        return dl.download(self.catalogue.get(model_id), self.models_dir, self.staging_dir,
+                           progress=progress, cancelled=cancelled, **kwargs)
+
+    def entries(self):
+        active = self.active_id()
+        return [{"id": e.id, "name": e.name, "role": e.role, "description": e.description,
+                 "size": e.size, "licence": e.licence, "installed": self.is_installed(e.id),
+                 "partial": self.partial_bytes(e.id), "active": e.id == active,
+                 "isDefault": e.id == self.catalogue.default}
+                for e in self.catalogue.models]
+
+    def benchmark_default(self, engine, clock=time.monotonic):
+        """Speed-check the installed default model once; record and return (chosen id, tokens/s).
+
+        The chosen model is activated when it is on disk; otherwise the caller downloads it
+        (the fallback) and activates it afterwards.
+        """
+        default = self.catalogue.default
+        tps = measure_tokens_per_second(engine, self.path(default), clock=clock)
+        chosen = choose_model(self.catalogue, tps)
+        self.settings.set(benchmark={"model": default, "tokens_per_second": round(tps, 2),
+                                     "chosen": chosen})
+        if self.is_installed(chosen):
+            self.activate(chosen)
+        return chosen, tps

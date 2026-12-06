@@ -6,7 +6,8 @@
 #   - asks first, then creates the container from Ubuntu 24.04 pinned by digest, repairs dpkg,
 #     updates apt and installs curl and gnupg; install_app does the vendor's part;
 #   - exports the vendor's launcher to the host (it carries the icon and the sign-in link
-#     handler) and hides it from the menu when Aevora's own launcher is installed;
+#     handler), and hides it from the menu and from window matching (NoDisplay=true, no
+#     StartupWMClass) when Aevora's own launcher is installed;
 #   - opens the app; later clicks only open it, and at most once a day an apt upgrade runs in
 #     the background, with a notification when the app itself was updated.
 # Setup stops with a plain message, before changing anything, when there's no internet
@@ -164,13 +165,15 @@ export_entry() {  # the exported entry: there, and hidden when Aevora's launcher
         update-desktop-database "${EXPORTED%/*}" >/dev/null 2>&1 9>&- || true
     fi
     aevora_launcher_installed || return 0
-    if grep -qx 'NoDisplay=true' "${EXPORTED}"; then
-        return 0
-    elif grep -q '^NoDisplay=' "${EXPORTED}"; then
-        sed -i 's/^NoDisplay=.*/NoDisplay=true/' "${EXPORTED}"
+    if grep -q '^NoDisplay=' "${EXPORTED}"; then
+        grep -qx 'NoDisplay=true' "${EXPORTED}" || sed -i 's/^NoDisplay=.*/NoDisplay=true/' "${EXPORTED}"
     else
         sed -i '0,/^\[Desktop Entry\]$/s//[Desktop Entry]\nNoDisplay=true/' "${EXPORTED}"
     fi
+    # A hidden entry must not claim the app's window either: the task manager matches windows by
+    # StartupWMClass, and a window that matches the export gets the vendor's icon as a second
+    # dock icon instead of grouping under Aevora's launcher (which names the window class).
+    sed -i '/^StartupWMClass=/d' "${EXPORTED}"
 }
 
 set_up() {

@@ -102,6 +102,9 @@ expect pass "identical listings" ''
 expect pass "allowed: logo and initrd-release sizes, setuid lost on mount and umount" \
     's/ 19130 / 23000 /; s/ 4755 / 1800 /; s/ 601 / 737 /; /usr\/bin\/u\{0,1\}mount$/s/-rwsr-xr-x/-rwxr-xr-x/'
 expect fail "extra file" '$a -rw-r--r--   1 root     root          100 Jan  1  1970 usr/lib/extra'
+expect pass "allowed: the image's own sysctl drop-in, which dracut copies in (R7-8)" \
+    '$a -rw-r--r--   1 root     root          424 Jan  1  1970 usr/lib/sysctl.d/60-aevora-inotify.conf'
+expect fail "another sysctl drop-in" '$a -rw-r--r--   1 root     root          100 Jan  1  1970 usr/lib/sysctl.d/99-other.conf'
 expect fail "missing file" '/ usr\/lib\/f7$/d'
 expect fail "mode change on a file not allowed to differ" '/ usr\/lib\/f7$/s/-rw-r--r--/-rwxr-xr-x/'
 expect fail "setuid lost on a file other than mount and umount" '/ usr\/lib\/f7$/s/-rw-r--r--/-rwxr-xr-x/' \

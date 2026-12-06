@@ -125,7 +125,7 @@ case "$*" in
     "dpkg-query -W -f=\${Version} chatgpt") cat "${F}/version" 2>/dev/null ;;
     "distrobox-export --app /usr/share/applications/chatgpt.desktop --export-label none")
         mkdir -p "${HOME}/.local/share/applications"
-        printf '[Desktop Entry]\nName=ChatGPT\nExec=/usr/bin/distrobox-enter -n %s -- chatgpt %%U\nMimeType=%s\n' "$(cat "${F}/box")" \
+        printf '[Desktop Entry]\nName=ChatGPT\nStartupWMClass=chatgpt\nExec=/usr/bin/distrobox-enter -n %s -- chatgpt %%U\nMimeType=%s\n' "$(cat "${F}/box")" \
             'x-scheme-handler/codex;x-scheme-handler/http;x-scheme-handler/https;text/csv;application/vnd.ms-excel;' \
             > "${HOME}/.local/share/applications/$(cat "${F}/box")-chatgpt.desktop"
         exit 0 ;;
@@ -211,6 +211,11 @@ result "the signature is checked in a throwaway gpg home, not the person's ~/.gn
 { grep -qx 'MimeType=x-scheme-handler/codex;' "${EXPORTED}" && [[ "$(grep -c '^MimeType=' "${EXPORTED}")" -eq 1 ]] \
     && grep -qx 'NoDisplay=true' "${EXPORTED}"; }
 result "the exported entry handles codex:// links only, and is hidden behind Aevora's launcher" $?
+
+! grep -q '^StartupWMClass=' "${EXPORTED}"
+result "the hidden export drops StartupWMClass, so windows group under Aevora's ChatGPT tile" $?
+grep -qx 'StartupWMClass=ChatGPT' "${HERE}/../../desktop/shell/runtime/applications/org.aevora.chatgpt-desktop.desktop"
+result "Aevora's ChatGPT launcher names the window class" $?
 
 # 3. Second run: opens straight away, passing the link on.
 : > "${LOG}"; rm -f "${F}/launched"

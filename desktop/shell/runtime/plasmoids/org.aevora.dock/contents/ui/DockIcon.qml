@@ -1,6 +1,6 @@
 // One icon of the Aevora Dock: the icon (magnified and bouncing), the running dot and the name
 // label above it. Where it sits and how large it is come from the dock (magnify.js); this item
-// draws it and reports clicks. Original Aevora work.
+// draws it and reports clicks and drags (the dock reorders, reorder.js). Original Aevora work.
 import QtQuick
 import org.kde.plasma.core as PlasmaCore
 import org.kde.kirigami as Kirigami
@@ -22,10 +22,19 @@ Item {
     property bool attention: false     // demands attention: bounce a few times
     property bool hovered: false
     property bool reducedMotion: false
+    property bool draggable: true       // the trash is not
+    property bool dragging: false      // this icon follows the pointer (set by the dock)
 
     signal activated()
     signal middleClicked()
     signal contextMenuRequested()
+    // Drag to reorder: x is the pointer in the dock's coordinates (this item's parent).
+    signal dragStarted(real x)
+    signal dragMoved(real x)
+    signal dropped()
+    signal dragCanceled()
+    // The dock gave up this drag (Escape): the rest of the press neither moves nor drops.
+    function cancelDrag() { pointer.canceled = true; }
 
     width: slotWidth
     height: parent ? parent.height : 0
@@ -76,7 +85,7 @@ Item {
         height: width
         x: (icon.width - width) / 2
         y: icon.iconBottom - height - icon.hop * icon.bounceHeight
-        opacity: pointer.pressed ? 0.7 : 1
+        opacity: pointer.pressed && !icon.dragging ? 0.7 : 1
     }
 
     Rectangle {
@@ -119,8 +128,39 @@ Item {
         acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
         Accessible.role: Accessible.Button
         Accessible.name: icon.label
-        onPressed: tip.hideImmediately()
+        // A left press that moves past the system's drag distance is a drag, not a click; the
+        // dock may cancel it (Escape), and then the release does nothing.
+        property real pressX: 0
+        property bool dragged: false
+        property bool canceled: false
+        preventStealing: dragged
+        function dockX(mouse) { return pointer.mapToItem(icon.parent, mouse.x, mouse.y).x; }
+        onPressed: mouse => {
+            tip.hideImmediately();
+            pressX = mouse.x;
+            dragged = false;
+            canceled = false;
+        }
+        onPositionChanged: mouse => {
+            if (!icon.draggable || canceled || !(pressedButtons & Qt.LeftButton)) return;
+            if (!dragged) {
+                if (Math.abs(mouse.x - pressX) < Application.styleHints.startDragDistance) return;
+                dragged = true;
+                icon.dragStarted(dockX(mouse));
+            } else {
+                icon.dragMoved(dockX(mouse));
+            }
+        }
+        onReleased: mouse => {
+            if (dragged && !canceled && mouse.button === Qt.LeftButton) icon.dropped();
+        }
+        // The press was taken away (another grab, the window lost it): the drag is given up.
+        onCanceled: {
+            if (dragged && !canceled) icon.dragCanceled();
+            canceled = true;
+        }
         onClicked: mouse => {
+            if (pointer.dragged) return;
             if (mouse.button === Qt.RightButton) icon.contextMenuRequested();
             else if (mouse.button === Qt.MiddleButton) icon.middleClicked();
             else icon.activated();

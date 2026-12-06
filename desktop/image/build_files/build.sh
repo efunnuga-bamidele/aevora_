@@ -385,7 +385,8 @@ EOF_NOTE
 # themes generated from design/components/application-style (tools/make-kvantum-themes.py).
 # Kvantum is the Fedora package (GPL-3.0-or-later). The stock themes in kvantum-data are not
 # shipped (D20): only the Aevora themes remain. Dawn uses the "kvantum" style (theme Aevora);
-# Dusk uses "kvantum-dark", which Kvantum maps to AevoraDark by itself.
+# Dusk names AevoraDark in full (aevora-quick sync-style); every look sets widgetStyle=kvantum
+# explicitly, and <Theme>Dark aliases below keep kvantum-dark from ever missing a theme.
 rpm -qa --qf '%{NAME}\n' | sort -u > /tmp/rpms-before
 rpm -qa --qf '%{NAME}-%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\n' | sort > /tmp/nevra-before
 printf '%s\n' kvantum kvantum-data | sort -u > /tmp/rpms-wanted
@@ -402,6 +403,7 @@ KV_NEVRA="$(rpm -q --qf '%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}' kvantum)"
 rm -rf /tmp/rpms-* /tmp/nevra-* /run/dnf
 find /usr/share/Kvantum -mindepth 1 -maxdepth 1 -exec rm -rf {} +
 # Every Aevora application-style theme: Aevora (Dawn/Dusk) and one light/dark pair per accent family.
+KV_ALIASES=()
 KV_THEMES=(Aevora AevoraDark AevoraCoast AevoraCoastDark AevoraEmber AevoraEmberDark
            AevoraGraphite AevoraGraphiteDark AevoraSage AevoraSageDark)
 for theme in "${KV_THEMES[@]}"; do
@@ -423,6 +425,27 @@ for theme in AevoraMacDawn AevoraMacDusk AevoraElevenDawn AevoraElevenDusk; do
     put "${RUNTIME}/kvantum/${theme}/${theme}.kvconfig" "/usr/share/Kvantum/${theme}/${theme}.kvconfig"
     put "${RUNTIME}/kvantum/${theme}/${theme}.svg" "/usr/share/Kvantum/${theme}/${theme}.svg"
 done
+# <Theme>Dark aliases (R7-1): kvantum-dark looks for "<theme>Dark" and, when it is missing, draws
+# Kvantum's plain default (white, unstyled menus). So every theme whose name doesn't end in Dark
+# and has no real dark twin gets one: a folder whose <name>.kvconfig and <name>.svg are links
+# (Kvantum reads <folder>/<name>.*, so a link to the folder would not do). A Dawn theme's alias
+# points at its Dusk counterpart, any other theme's alias at the theme itself.
+for theme in "${KV_THEMES[@]}"; do
+    [[ "${theme}" == *Dark ]] && continue
+    alias_name="${theme}Dark"
+    [[ -d "/usr/share/Kvantum/${alias_name}" ]] && continue
+    target="${theme}"
+    [[ "${theme}" == *Dawn ]] && target="${theme%Dawn}Dusk"
+    for ext in kvconfig svg; do
+        [[ -s "/usr/share/Kvantum/${target}/${target}.${ext}" ]] || { echo "no ${target}.${ext} for the ${alias_name} alias" >&2; exit 1; }
+    done
+    mkdir -p "/usr/share/Kvantum/${alias_name}"
+    for ext in kvconfig svg; do
+        ln -s "../${target}/${target}.${ext}" "/usr/share/Kvantum/${alias_name}/${alias_name}.${ext}"
+    done
+    KV_ALIASES+=("${alias_name}:${target}")
+done
+KV_THEMES+=("${KV_ALIASES[@]%%:*}")
 # Plasma styles (make-plasma-theme.py): aevora-mac and aevora-eleven beside aevora.
 for style in aevora-mac aevora-eleven; do
     while IFS= read -r -d '' src; do
@@ -515,9 +538,131 @@ The Android system images are not part of Aevora: Waydroid downloads them when t
 agrees to set up ECHO (waydroid init). The ECHO app is not part of this image either.
 EOF_NOTE
 put "${RUNTIME}/systemd/aevora-waydroid.tmpfiles.conf" /usr/lib/tmpfiles.d/aevora-waydroid.conf
+# R7-8: room for every app that watches files (KDE warned at 90 % of 256 instances on the Chuwi).
+put "${RUNTIME}/systemd/aevora-inotify.sysctl.conf" /usr/lib/sysctl.d/60-aevora-inotify.conf
 [[ -x /usr/bin/waydroid ]] || { echo "waydroid missing" >&2; exit 1; }
 [[ -e /usr/lib/systemd/system/waydroid-container.service ]] \
     || { echo "waydroid-container.service missing" >&2; exit 1; }
+# --- ECHO native, phase 1 (E5, docs/echo-native/ARCHITECTURE.md) ----------------------
+# The engine: llama.cpp's llama-server (MIT) built from a pinned release tag, CPU only. Every
+# x86-64 CPU variant is built and the best one for the computer is picked at run time (AVX2 on
+# the Chuwi). No web UI, no HTTPS, no OpenMP: nothing the build would download or that the
+# image would have to keep. Build tools are removed again and the package set must be unchanged.
+LLAMA_URL=https://github.com/ggml-org/llama.cpp
+LLAMA_TAG=b13032
+LLAMA_COMMIT=845648f8a0a74c018feeb2209df046b16cb7522a
+LLAMA_DIR=/usr/libexec/aevora/echo-llama
+rpm -qa --qf '%{NAME}\n' | sort -u > /tmp/rpms-before
+rpm -qa --qf '%{NAME}-%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\n' | sort > /tmp/nevra-before
+printf '%s\n' git cmake gcc gcc-c++ make | sort -u > /tmp/rpms-wanted
+LLAMA_EXCLUDE="$(comm -23 /tmp/rpms-before /tmp/rpms-wanted | paste -sd,)"
+dnf -y install --setopt=install_weak_deps=False --setopt=exclude="${LLAMA_EXCLUDE}" git cmake gcc gcc-c++ make
+git clone --quiet --depth 1 --branch "${LLAMA_TAG}" "${LLAMA_URL}" /tmp/llama.cpp
+[[ "$(git -C /tmp/llama.cpp rev-parse HEAD)" == "${LLAMA_COMMIT}" ]] || {
+    echo "llama.cpp: ${LLAMA_TAG} is not the reviewed commit ${LLAMA_COMMIT}" >&2; exit 1; }
+grep -q 'LLM_ARCH_GEMMA4, *"gemma4"' /tmp/llama.cpp/src/llama-arch.cpp \
+    || { echo "llama.cpp ${LLAMA_TAG} cannot load Gemma 4, ECHO's default model" >&2; exit 1; }
+LLAMA_START="$(date +%s)"
+cmake -S /tmp/llama.cpp -B /tmp/llama.cpp/build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=ON \
+    -DGGML_NATIVE=OFF -DGGML_BACKEND_DL=ON -DGGML_CPU_ALL_VARIANTS=ON -DGGML_OPENMP=OFF -DGGML_CCACHE=OFF \
+    -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_SERVER=ON -DLLAMA_BUILD_APP=OFF \
+    -DLLAMA_BUILD_UI=OFF -DLLAMA_USE_PREBUILT_UI=OFF -DLLAMA_OPENSSL=OFF -DLLAMA_CONNECT=OFF \
+    -DCMAKE_INSTALL_RPATH="\$ORIGIN" -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON
+cmake --build /tmp/llama.cpp/build -j "$(nproc)" --target llama-server
+echo "llama.cpp ${LLAMA_TAG} built in $(( $(date +%s) - LLAMA_START )) s on $(nproc) CPUs"
+install -d -m 0755 "${LLAMA_DIR}"
+install -m 0755 /tmp/llama.cpp/build/bin/llama-server "${LLAMA_DIR}/llama-server"
+find /tmp/llama.cpp/build/bin -maxdepth 1 -name 'lib*.so*' -exec cp -a -t "${LLAMA_DIR}" {} +
+ln -sfn echo-llama/llama-server /usr/libexec/aevora/echo-llama-server
+install -D -m 0644 /tmp/llama.cpp/LICENSE /usr/share/licenses/aevora/llama.cpp-LICENSE
+rpm -qa --qf '%{NAME}\n' | sort -u > /tmp/rpms-after
+comm -13 /tmp/rpms-before /tmp/rpms-after > /tmp/rpms-added
+if [[ -s /tmp/rpms-added ]]; then
+    xargs -a /tmp/rpms-added dnf -y remove --noautoremove
+fi
+rpm -qa --qf '%{NAME}-%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\n' | sort > /tmp/nevra-after
+if ! cmp -s /tmp/nevra-before /tmp/nevra-after; then
+    echo "package set differs from before the llama.cpp build:" >&2
+    diff /tmp/nevra-before /tmp/nevra-after >&2 || true
+    exit 1
+fi
+rm -rf /tmp/llama.cpp /tmp/rpms-* /tmp/nevra-* /run/dnf
+install -D -m 0644 /dev/stdin /usr/share/licenses/aevora/llama.cpp.txt <<EOF_NOTE
+llama.cpp ${LLAMA_TAG} (${LLAMA_COMMIT}), MIT, ${LLAMA_URL}: llama-server and its libraries,
+built from source for ECHO, CPU only. Licence text: llama.cpp-LICENSE. No model is included.
+EOF_NOTE
+# The engine runs once the build tools are gone: every library resolves, every CPU variant
+# that matters is present (x64 baseline, AVX2, AVX-VNNI, AVX-512), and it knows its flags.
+if ldd "${LLAMA_DIR}/llama-server" "${LLAMA_DIR}"/lib*.so | grep -q 'not found'; then
+    echo "echo-llama-server is missing a library once the build tools are removed" >&2; exit 1
+fi
+for variant in x64 haswell alderlake icelake zen4; do
+    [[ -f "${LLAMA_DIR}/libggml-cpu-${variant}.so" ]] || { echo "llama.cpp CPU variant ${variant} missing" >&2; exit 1; }
+done
+/usr/libexec/aevora/echo-llama-server --version 2>&1 | grep -q "${LLAMA_COMMIT:0:7}" \
+    || { echo "echo-llama-server does not run or is not ${LLAMA_TAG}" >&2; exit 1; }
+LLAMA_HELP="$(/usr/libexec/aevora/echo-llama-server --help 2>&1)"
+for flag in --api-key-file --no-webui --offline --host --port; do
+    grep -q -- "${flag}" <<< "${LLAMA_HELP}" || { echo "echo-llama-server lacks ${flag}: ECHO relies on it" >&2; exit 1; }
+done
+# The app: Python core and Kirigami window. PySide6 is Fedora's (LGPL-3.0), added only if the
+# parent lacks it and only so that nothing already in the image changes.
+if ! rpm -q python3-pyside6 >/dev/null; then
+    rpm -qa --qf '%{NAME}\n' | sort -u > /tmp/rpms-before
+    rpm -qa --qf '%{NAME}-%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\n' | sort > /tmp/nevra-before
+    printf '%s\n' python3-pyside6 | sort -u > /tmp/rpms-wanted
+    PYSIDE_EXCLUDE="$(comm -23 /tmp/rpms-before /tmp/rpms-wanted | paste -sd,)"
+    dnf -y install --setopt=install_weak_deps=False --setopt=exclude="${PYSIDE_EXCLUDE}" python3-pyside6
+    rpm -qa --qf '%{NAME}-%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\n' | sort > /tmp/nevra-after
+    comm -23 /tmp/nevra-before /tmp/nevra-after > /tmp/nevra-lost
+    if [[ -s /tmp/nevra-lost ]]; then
+        echo "installing python3-pyside6 changed packages that were already in the image:" >&2
+        cat /tmp/nevra-lost >&2
+        exit 1
+    fi
+    rm -rf /tmp/rpms-* /tmp/nevra-* /run/dnf
+fi
+install -D -m 0644 /dev/stdin /usr/share/licenses/aevora/pyside6.txt <<EOF_NOTE
+PySide6 ($(rpm -q --qf '%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}' python3-pyside6)), LGPL-3.0-only, Fedora package, unmodified. Used by ECHO's window.
+EOF_NOTE
+while IFS= read -r -d '' f; do
+    put "${f}" "/usr/lib/aevora/echo/${f#"${RUNTIME}/echo/"}"
+done < <(find "${RUNTIME}/echo/echo_core" "${RUNTIME}/echo/echo_ui" -type f \( -name '*.py' -o -name '*.qml' \) -print0)
+put "${RUNTIME}/echo/catalogue.json" /usr/share/aevora/echo/catalogue.json
+put_exec "${RUNTIME}/bin/aevora-echo-native" /usr/bin/aevora-echo-native
+# Release seven: the native ECHO is "the" ECHO, under the id the dock and Home already pin
+# (org.aevora.echo.desktop); the Waydroid one is "ECHO (Android)" below. Its icon is Dele's
+# companion avatar (tools/make-echo-icon.py), and the 16 companion characters are installed for
+# the window (Dele's own art from the ECHO app's assets, Dele's go-ahead 6 Dec).
+put "${RUNTIME}/applications/org.aevora.echo.desktop" /usr/share/applications/org.aevora.echo.desktop
+while IFS= read -r -d '' f; do
+    put "${f}" "/usr/share/icons/${f#"${RUNTIME}/echo/icons/"}"
+done < <(find "${RUNTIME}/echo/icons/hicolor" -type f -name 'org.aevora.echo.png' -print0)
+while IFS= read -r -d '' f; do
+    put "${f}" "/usr/share/aevora/echo/companions/${f##*/}"
+done < <(find "${RUNTIME}/echo/companions" -maxdepth 1 -type f -name '*.png' -print0)
+python3 -I -m compileall -q /usr/lib/aevora/echo
+for qml in Main ChatPage MessageBubble LibraryPage FirstRunPage; do
+    test -s "/usr/lib/aevora/echo/echo_ui/qml/${qml}.qml" || { echo "ECHO window file ${qml}.qml missing" >&2; exit 1; }
+done
+for module in org/kde/kirigami org/kde/desktop; do
+    test -d "/usr/lib64/qt6/qml/${module}" || { echo "QML module ${module} missing: the ECHO window needs it" >&2; exit 1; }
+done
+python3 -I -c 'import sys; sys.path.insert(0, "/usr/lib/aevora/echo")
+import PySide6.QtQml, PySide6.QtQuickControls2, PySide6.QtWidgets, echo_ui.bridge
+from echo_core import catalogue
+c = catalogue.load()
+assert c.default == "gemma4-e4b" and c.fallback == "gemma4-e2b", "ECHO default model changed"
+assert {m.licence for m in c.models} == {"Apache-2.0"}, "a non-Apache-2.0 model in the catalogue"' \
+    || { echo "ECHO native does not import, or its catalogue is wrong" >&2; exit 1; }
+grep -qxF 'Exec=aevora-echo-native' /usr/share/applications/org.aevora.echo.desktop \
+    || { echo "the ECHO launcher (org.aevora.echo.desktop) does not start aevora-echo-native" >&2; exit 1; }
+for size in 16 22 24 32 48 64 128 256 512; do
+    test -s "/usr/share/icons/hicolor/${size}x${size}/apps/org.aevora.echo.png" \
+        || { echo "ECHO icon ${size}x${size} missing" >&2; exit 1; }
+done
+[[ "$(find /usr/share/aevora/echo/companions -name '*.png' | wc -l)" -eq 19 ]] \
+    || { echo "ECHO companion art incomplete (16 characters and 3 pet sheets expected)" >&2; exit 1; }
 # Aevora Plasma theme (glass top bar, dock, pop-ups, tooltips, desktop widgets) and the
 # Aevora Workspaces pill switcher. Both are original Aevora work generated or written in
 # desktop/shell/runtime (tools/make-plasma-theme.py, plasmoids/org.aevora.workspaces).
@@ -551,9 +696,10 @@ for f in "${AEVORA_DOCK_FILES[@]}"; do
     put "${RUNTIME}/plasmoids/org.aevora.dock/${f}" "/usr/share/plasma/plasmoids/org.aevora.dock/${f}"
 done
 put_exec "${RUNTIME}/bin/aevora-dock" /usr/bin/aevora-dock
-# ECHO, the offline assistant: one launcher for the dock, Home and the AI menu, and the
-# helper behind it that sets up the Android layer and installs ECHO on first use (asking first).
-put "${RUNTIME}/applications/org.aevora.echo.desktop" /usr/share/applications/org.aevora.echo.desktop
+# ECHO (Android), the phone app through Waydroid, kept as a backup to the native ECHO: its
+# launcher, and the helper behind it that sets up the Android layer and installs ECHO on first
+# use (asking first).
+put "${RUNTIME}/applications/org.aevora.echo-android.desktop" /usr/share/applications/org.aevora.echo-android.desktop
 put_exec "${RUNTIME}/bin/aevora-echo" /usr/bin/aevora-echo
 # Run as root through pkexec, only after the person agreed: adds the ARM translation layer
 # (libhoudini, downloaded on the machine; never part of the image) for phone-only apps.
@@ -690,6 +836,10 @@ done
 # R5-motion: Meta+Tab opens Overview, once per user (kconf_update; kglobalacceld has no /etc/xdg layer).
 put "${RUNTIME}/kconf_update/aevora-motion-shortcuts.upd" /usr/share/kconf_update/aevora-motion-shortcuts.upd
 put "${RUNTIME}/kconf_update/aevora-motion-shortcuts.py" /usr/share/kconf_update/aevora-motion-shortcuts.py
+# Release seven: drop the Android launcher's old icon copy of org.aevora.echo.desktop, once per
+# user, so the dock's ECHO pin opens the native ECHO (kconf_update/aevora-echo-native-launcher.py).
+put "${RUNTIME}/kconf_update/aevora-echo-native-launcher.upd" /usr/share/kconf_update/aevora-echo-native-launcher.upd
+put "${RUNTIME}/kconf_update/aevora-echo-native-launcher.py" /usr/share/kconf_update/aevora-echo-native-launcher.py
 
 # Defaults for new users: Aevora Dawn (light) and Aevora Dusk (dark) Global Themes.
 # Written to /etc/xdg and to the kde-settings profile so they apply whichever is read.
@@ -790,6 +940,7 @@ fi
 # the installed plasma-setup looks for (its QML is compressed inside the binary). If any of
 # these change upstream, the screen would go back to white, so the build stops instead.
 assert_line /usr/lib/tmpfiles.d/aevora-plasma-setup.conf 'L /run/plasma-setup/.local/share/wallpapers/Aurora/contents/images/3840x2160.jxl - - - - /usr/share/wallpapers/Aevora/contents/images_dark/3840x2160.png'
+assert_line /usr/lib/sysctl.d/60-aevora-inotify.conf 'fs.inotify.max_user_instances = 1024'
 assert_line /usr/lib/tmpfiles.d/aevora-plasma-setup.conf 'L /run/plasma-setup/.local/share/wallpapers/Aurora/contents/images/1440x2960.png - - - - /usr/share/wallpapers/Aevora/contents/images_dark/3840x2160.png'
 test -s /usr/share/wallpapers/Aevora/contents/images_dark/3840x2160.png || { echo "setup screen wallpaper missing" >&2; exit 1; }
 grep -qE '^u plasma-setup .* /run/plasma-setup ' /usr/lib/sysusers.d/plasma-setup-sysuser.conf || { echo "plasma-setup user home changed" >&2; exit 1; }
@@ -844,7 +995,16 @@ for f in /etc/xdg/kdeglobals "${PROFILE}/kdeglobals"; do
     assert_line "${f}" 'widgetStyle=kvantum'
 done
 assert_line /usr/share/plasma/look-and-feel/org.aevora.dawn.desktop/contents/defaults 'widgetStyle=kvantum'
-assert_line /usr/share/plasma/look-and-feel/org.aevora.dusk.desktop/contents/defaults 'widgetStyle=kvantum-dark'
+for lnf in dusk ember graphite macdusk; do
+    assert_line "/usr/share/plasma/look-and-feel/org.aevora.${lnf}.desktop/contents/defaults" 'widgetStyle=kvantum'
+done
+for pair in "${KV_ALIASES[@]}"; do   # every <Theme>Dark alias resolves to a non-empty theme
+    { test -s "/usr/share/Kvantum/${pair%%:*}/${pair%%:*}.kvconfig" && test -s "/usr/share/Kvantum/${pair%%:*}/${pair%%:*}.svg" \
+        && [[ "$(readlink -f "/usr/share/Kvantum/${pair%%:*}/${pair%%:*}.svg")" == "/usr/share/Kvantum/${pair#*:}/${pair#*:}.svg" ]]; } \
+        || { echo "Kvantum alias ${pair} is broken" >&2; exit 1; }
+done
+[[ "${KV_ALIASES[*]}" == *AevoraMacDuskDark:AevoraMacDusk* && "${KV_ALIASES[*]}" == *AevoraMacDawnDark:AevoraMacDusk* ]] \
+    || { echo "Kvantum Mac aliases missing" >&2; exit 1; }
 assert_line /etc/xdg/Kvantum/kvantum.kvconfig 'theme=Aevora'
 [[ "$(find /usr/share/Kvantum -mindepth 1 -maxdepth 1 -printf '%f\n' | sort | paste -sd,)" == "$(printf '%s\n' "${KV_THEMES[@]}" | sort | paste -sd,)" ]] || { echo "unexpected Kvantum themes installed" >&2; exit 1; }
 for theme in "${KV_THEMES[@]}"; do
@@ -872,6 +1032,8 @@ assert_line /usr/share/plasma/look-and-feel/org.aevora.dusk.desktop/contents/def
 grep -q 'org.aevora.controlcentre' /usr/share/plasma/look-and-feel/org.aevora.dawn.desktop/contents/layouts/org.kde.plasma.desktop-layout.js
 test -x /usr/bin/aevora-quick
 test -s /usr/share/applications/org.aevora.echo.desktop
+test -s /usr/share/applications/org.aevora.echo-android.desktop
+[[ ! -e /usr/share/applications/org.aevora.echo-native.desktop ]] || { echo "a second native ECHO launcher" >&2; exit 1; }
 test -x /usr/bin/aevora-echo
 test -x /usr/libexec/aevora/aevora-echo-arm
 # Every Waydroid/LXC folder in /var is also created at boot (machines that update into this image).
@@ -927,7 +1089,8 @@ grep -q '"Id": "org.aevora.dock"' /usr/share/plasma/plasmoids/org.aevora.dock/me
     || { echo "aevora-dock or its update script missing" >&2; exit 1; }
 for lnf in org.aevora.dawn.desktop org.aevora.dusk.desktop; do
     layout="/usr/share/plasma/look-and-feel/${lnf}/contents/layouts/org.kde.plasma.desktop-layout.js"
-    if ! grep -q '"org.aevora.dock"' "${layout}" || grep -q 'org.kde.plasma.icontasks' "${layout}"; then
+    # The layout may read pins from an old Icons-only Task Manager (R7-4); it must not add one.
+    if ! grep -q 'addWidget("org.aevora.dock")' "${layout}" || grep -q 'addWidget("org.kde.plasma.icontasks")' "${layout}"; then
         echo "${lnf} layout does not use the Aevora Dock" >&2; exit 1
     fi
 done

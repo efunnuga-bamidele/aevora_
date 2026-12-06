@@ -318,15 +318,29 @@ AEVORA_ECHO_ARM_HELPER="${WORK}/bin/arm-helper" bash "${SCRIPT}" >/dev/null 2>&1
 { ! grep -q 'phone processors (ARM)' "${LOG}" && ! grep -q '^arm-helper' "${LOG}" && logged "waydroid app launch org.aevora.echo"; }
 result "ARM-only file with the translation layer present: installs without asking" $?
 
-# 15. ECHO's own icon from Android replaces the Aevora A in Home and the dock.
+# 15. ECHO's own icon from Android replaces the Aevora A on the ECHO (Android) launcher.
+# Release seven: that launcher is org.aevora.echo-android.desktop; org.aevora.echo.desktop is the
+# native ECHO's (the dock's pin) and a copy of it here would hide the native one.
 reset; touch "${F}/initialised" "${F}/session"
 printf true > "${F}/prop-persist.waydroid.multi_windows"
 printf 'Aevora ECHO|org.aevora.pocket\n' >> "${F}/apps"
 mkdir -p "${WORK}/home/.local/share/waydroid/data/icons"; : > "${WORK}/home/.local/share/waydroid/data/icons/org.aevora.pocket.png"
-printf '[Desktop Entry]\nName=ECHO\nIcon=aevora\nExec=aevora-home ask\n' > "${WORK}/system-echo.desktop"
+printf '[Desktop Entry]\nName=ECHO (Android)\nIcon=aevora\nExec=aevora-echo\n' > "${WORK}/system-echo.desktop"
 AEVORA_ECHO_DESKTOP="${WORK}/system-echo.desktop" bash "${SCRIPT}" >/dev/null 2>&1
-grep -qxF "Icon=${WORK}/home/.local/share/waydroid/data/icons/org.aevora.pocket.png" "${WORK}/home/.local/share/applications/org.aevora.echo.desktop"
-result "ECHO's own icon is used once Android has it" $?
+{ grep -qxF "Icon=${WORK}/home/.local/share/waydroid/data/icons/org.aevora.pocket.png" \
+      "${WORK}/home/.local/share/applications/org.aevora.echo-android.desktop" \
+  && [[ ! -e "${WORK}/home/.local/share/applications/org.aevora.echo.desktop" ]]; }
+result "ECHO's own icon goes on the ECHO (Android) launcher, never over the native ECHO's" $?
+
+# 16. Already installed before Android had its icon: the next start, with nothing to install
+# or set up, still puts the icon on.
+mv "${WORK}/home/.local/share/applications/org.aevora.echo-android.desktop" "${WORK}/old-copy.desktop"
+: > "${LOG}"
+AEVORA_ECHO_DESKTOP="${WORK}/system-echo.desktop" bash "${SCRIPT}" >/dev/null 2>&1
+{ ! grep -q -e '^waydroid app install' -e '^kdialog' "${LOG}" && logged "waydroid app launch org.aevora.pocket" \
+  && grep -qxF "Icon=${WORK}/home/.local/share/waydroid/data/icons/org.aevora.pocket.png" \
+      "${WORK}/home/.local/share/applications/org.aevora.echo-android.desktop"; }
+result "an ECHO installed earlier gets its icon on a plain start" $?
 
 echo "aevora-echo: ${pass} passed, ${fail} failed"
 exit $(( fail > 0 ))

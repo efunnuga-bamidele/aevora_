@@ -29,11 +29,17 @@ initrd_modules() { sed -n '/^dracut modules:$/,/^=\+$/p' "$1"; }
 #    copies lose the bit in a rootless build (podman here, and CI's rootless publish build),
 #    though the image's own files keep it. Harmless in the initramfs, where everything runs as
 #    root; the image's /usr/bin/mount and umount, used after boot, are not touched.
+#  - INITRD_MAY_ADD: files of Aevora's own that dracut copies into the initramfs because they
+#    live where it looks (sysctl.d, R7-8). The parent has none of them, so they are left out of
+#    both listings; everything else is still compared entry by entry.
 # Those sizes are blanked and that mode is normalised on both sides; path, mode, owner and group
 # of the other allowed entries are still compared.
+INITRD_MAY_ADD="usr/lib/sysctl.d/60-aevora-inotify.conf"
 initrd_allowed() {
-    awk -v allowed="usr/lib/initrd-release $*" '
-        BEGIN { n = split(allowed, a, " "); for (i = 1; i <= n; i++) size_may_change[a[i]] = 1 }
+    awk -v allowed="usr/lib/initrd-release $*" -v may_add="${INITRD_MAY_ADD}" '
+        BEGIN { n = split(allowed, a, " "); for (i = 1; i <= n; i++) size_may_change[a[i]] = 1
+                n = split(may_add, m, " "); for (i = 1; i <= n; i++) added[m[i]] = 1 }
+        added[$1] { next }
         size_may_change[$1] { $5 = "*" }
         ($1 == "usr/bin/mount" || $1 == "usr/bin/umount") && $2 == "-rwsr-xr-x" { $2 = "-rwxr-xr-x" }
         { print }'

@@ -20,6 +20,8 @@ PlasmoidItem {
     property int volume: -1
     property int brightness: -1
     property string phone: ""
+    // Animation speed (aevora-quick status): "off" at System Settings' Instant, "on" otherwise.
+    property string animations: "on"
     // Aevora Updates (aevora-update status): auto is "on", "off" or "" (no updater).
     property string updAuto: ""
     property string updState: "idle"
@@ -127,6 +129,7 @@ PlasmoidItem {
             else if (key === "volume") volume = value === "" ? -1 : parseInt(value);
             else if (key === "brightness") brightness = value === "" ? -1 : parseInt(value);
             else if (key === "phone") phone = value;
+            else if (key === "animations") animations = value;
         }
     }
 
@@ -373,6 +376,18 @@ PlasmoidItem {
                       : on ? i18n("On: Claude can see and use the screen") : i18n("Off")
                 on: root.agent === "on"
                 onToggled: { root.agentError = ""; root.run("aevora-agent " + (on ? "off" : "on")); }
+            }
+            // Shown only at animation speed Instant (R7-5): Aevora's motion (dock zoom and bounce,
+            // window effects) is off then. Tapping sets the speed back to normal; nothing changes
+            // it otherwise.
+            Tile {
+                Layout.columnSpan: 2
+                Layout.fillWidth: true
+                visible: root.animations === "off"
+                iconName: "preferences-desktop-effects-symbolic"
+                title: i18n("Animations: Instant")
+                detail: i18n("Dock zoom and bounce are off. Tap to turn animations on")
+                onToggled: root.run("aevora-quick animations on")
             }
             Tile {
                 Layout.columnSpan: 2

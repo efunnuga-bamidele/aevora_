@@ -25,6 +25,36 @@ done
 [[ "$(list_themes "${WORK}" | paste -sd,)" == "$(list_themes "${RUNTIME}/kvantum" | paste -sd,)" ]] || { echo "FAIL committed theme set differs from the generator"; exit 1; }
 echo "ok  committed themes match the generator"
 
+# 5. <Theme>Dark aliases (R7-1): the block build.sh runs, on a scratch Kvantum folder. kvantum-dark
+# looks for <theme>Dark: it must resolve, with a non-empty kvconfig and svg, for every theme.
+BUILD="${HERE}/../../desktop/image/build_files/build.sh"
+KVROOT="${WORK}/kv-root"; mkdir -p "${KVROOT}"
+mapfile -t KV_THEMES < <(list_themes "${RUNTIME}/kvantum"); KV_ALIASES=()
+for t in "${KV_THEMES[@]}"; do cp -R "${RUNTIME}/kvantum/${t}" "${KVROOT}/${t}"; done
+sed -n '/^# <Theme>Dark aliases/,/^KV_THEMES+=(/p' "${BUILD}" | sed "s|/usr/share/Kvantum|${KVROOT}|g" > "${WORK}/alias-block.sh"
+[[ -s "${WORK}/alias-block.sh" ]] || { echo "FAIL build.sh has no <Theme>Dark alias block"; exit 1; }
+# shellcheck disable=SC1091
+source "${WORK}/alias-block.sh"
+fails=0
+for t in "${KV_THEMES[@]}"; do
+    [[ "${t}" == *Dark ]] && continue
+    d="${KVROOT}/${t}Dark"
+    if [[ ! -s "${d}/${t}Dark.kvconfig" || ! -s "${d}/${t}Dark.svg" ]]; then echo "FAIL kvantum-dark would miss ${t}Dark"; fails=1; fi
+done
+[[ "$(cmp "${KVROOT}/AevoraMacDuskDark/AevoraMacDuskDark.svg" "${KVROOT}/AevoraMacDusk/AevoraMacDusk.svg" && echo same)" == same \
+   && "$(cmp "${KVROOT}/AevoraMacDawnDark/AevoraMacDawnDark.kvconfig" "${KVROOT}/AevoraMacDusk/AevoraMacDusk.kvconfig" && echo same)" == same \
+   && "$(cmp "${KVROOT}/AevoraElevenDawnDark/AevoraElevenDawnDark.svg" "${KVROOT}/AevoraElevenDusk/AevoraElevenDusk.svg" && echo same)" == same \
+   && " ${KV_ALIASES[*]} " == *" AevoraMacDawnDark:AevoraMacDusk "* && " ${KV_ALIASES[*]} " == *" AevoraElevenDuskDark:AevoraElevenDusk "* ]] \
+    || { echo "FAIL a Dark alias doesn't resolve to its Dusk theme, or build.sh's KV_ALIASES list misses one"; fails=1; }
+[[ -L "${KVROOT}/AevoraDark" || ! -f "${KVROOT}/AevoraDark/AevoraDark.kvconfig" || -L "${KVROOT}/AevoraDark/AevoraDark.kvconfig" ]] \
+    && { echo "FAIL a real dark theme (AevoraDark) was replaced by an alias"; fails=1; }
+mkdir -p "${WORK}/prune-root/usr/share"; cp -R "${KVROOT}" "${WORK}/prune-root/usr/share/Kvantum"
+python3 "${HERE}/../../desktop/image/build_files/prune-looks.py" "${WORK}/prune-root" >/dev/null 2>&1
+[[ -s "${WORK}/prune-root/usr/share/Kvantum/AevoraMacDuskDark/AevoraMacDuskDark.svg" ]] \
+    || { echo "FAIL prune-looks removed a Dark alias"; fails=1; }
+(( fails == 0 )) || exit 1
+echo "ok  every Aevora Kvantum theme has a <Theme>Dark that kvantum-dark finds, and prune-looks keeps them"
+
 python3 - "${RUNTIME}/kvantum" <<'PY'
 import pathlib, re, sys
 import xml.etree.ElementTree as ET

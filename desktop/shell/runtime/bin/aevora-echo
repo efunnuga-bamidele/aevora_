@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# aevora-echo: open ECHO, the offline assistant, from the dock, Home or the AI menu.
+# aevora-echo: open ECHO (Android), the phone version of ECHO, kept as a backup to the native
+# ECHO (aevora-echo-native, which the dock and Home open). Launcher: org.aevora.echo-android.desktop.
 #   aevora-echo [QUESTION]   open ECHO; a question is copied so it can be pasted into ECHO
 # ECHO is an Android app run by Waydroid. On first use this sets everything up, asking first:
 #   1. Waydroid not set up: explain, ask, then "waydroid init" through pkexec (password).
@@ -233,10 +234,13 @@ windows_for_apps() {  # each Android app in its own window (minimise, close), no
     start_session
 }
 
-use_app_icon() {  # use_app_icon PACKAGE: Home and the dock show ECHO's own icon
+use_app_icon() {  # use_app_icon PACKAGE: the ECHO (Android) launcher shows the app's own icon
+    # Every start, not only after an install: an ECHO installed before Android had its icon
+    # file keeps the Aevora A otherwise. Only the Android launcher is overridden; the native
+    # ECHO's org.aevora.echo.desktop is never written here (it would shadow it in the dock).
     local icon="${HOME}/.local/share/waydroid/data/icons/$1.png"
-    local system="${AEVORA_ECHO_DESKTOP:-/usr/share/applications/org.aevora.echo.desktop}"
-    local mine="${HOME}/.local/share/applications/org.aevora.echo.desktop"
+    local system="${AEVORA_ECHO_DESKTOP:-/usr/share/applications/org.aevora.echo-android.desktop}"
+    local mine="${HOME}/.local/share/applications/org.aevora.echo-android.desktop"
     [[ -f "${icon}" && -f "${system}" ]] || return 0
     grep -qxF "Icon=${icon}" "${mine}" 2>/dev/null && return 0
     mkdir -p "$(dirname "${mine}")"

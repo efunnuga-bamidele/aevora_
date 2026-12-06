@@ -1,0 +1,133 @@
+"""Model download: resume, size and SHA-256 checks, cancel, host allow-list."""
+import hashlib
+import tempfile
+import threading
+import unittest
+from dataclasses import replace
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from echo_core import download as dl
+from echo_core.catalogue import ModelEntry
+
+PAYLOAD = bytes(range(256)) * 9000  # about 2.3 MB, several chunks
+
+
+class Server(ThreadingHTTPServer):
+    payload = PAYLOAD
+    honour_range = True
+    ranges = []
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def do_GET(self):
+        body = self.server.payload
+        rng = self.headers.get("Range")
+        self.server.ranges.append(rng)
+        if rng and self.server.honour_range:
+            start = int(rng.split("=")[1].rstrip("-"))
+            self.send_response(206)
+            self.send_header("Content-Range", f"bytes {start}-{len(body) - 1}/{len(body)}")
+            body = body[start:]
+        else:
+            self.send_response(200)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        try:
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
+
+class DownloadTest(unittest.TestCase):
+    def setUp(self):
+        self.server = Server(("127.0.0.1", 0), Handler)
+        self.server.ranges = []
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.models = Path(tmp.name, "models")
+        self.staging = Path(tmp.name, "cache")
+        self.entry = ModelEntry(
+            id="m", name="Test model", role="General", description="", file="m.gguf",
+            url=f"http://127.0.0.1:{self.server.server_port}/m.gguf", size=len(PAYLOAD),
+            sha256=hashlib.sha256(PAYLOAD).hexdigest(), licence="Apache-2.0")
+
+    def fetch(self, entry=None, **kw):
+        return dl.download(entry or self.entry, self.models, self.staging,
+                           allowed_hosts={"127.0.0.1"}, allowed_schemes=("http",), **kw)
+
+    def part(self):
+        return dl.staging_path(self.entry, self.staging)
+
+    def test_full_download_lands_in_models_dir(self):
+        seen = []
+        path = self.fetch(progress=lambda done, total: seen.append((done, total)))
+        self.assertEqual(path, self.models / "m.gguf")
+        self.assertEqual(path.read_bytes(), PAYLOAD)
+        self.assertEqual(seen[-1], (len(PAYLOAD), len(PAYLOAD)))
+        self.assertFalse(self.part().exists())
+
+    def test_resumes_from_a_partial_file(self):
+        self.staging.mkdir(parents=True)
+        self.part().write_bytes(PAYLOAD[:1000])
+        path = self.fetch()
+        self.assertEqual(self.server.ranges, ["bytes=1000-"])
+        self.assertEqual(path.read_bytes(), PAYLOAD)
+
+    def test_server_ignoring_the_range_starts_again(self):
+        self.server.honour_range = False
+        self.staging.mkdir(parents=True)
+        self.part().write_bytes(b"x" * 1000)
+        self.assertEqual(self.fetch().read_bytes(), PAYLOAD)
+
+    def test_checksum_mismatch_deletes_the_file(self):
+        bad = replace(self.entry, sha256="0" * 64)
+        with self.assertRaises(dl.ChecksumError):
+            self.fetch(bad)
+        self.assertFalse((self.models / "m.gguf").exists())
+        self.assertFalse(dl.staging_path(bad, self.staging).exists())
+
+    def test_corrupted_partial_file_is_caught_after_resume(self):
+        self.staging.mkdir(parents=True)
+        self.part().write_bytes(b"\0" * 1000)  # wrong bytes in the part already on disk
+        with self.assertRaises(dl.ChecksumError):
+            self.fetch()
+        self.assertFalse((self.models / "m.gguf").exists())
+        self.assertFalse(self.part().exists())
+
+    def test_larger_than_expected_is_refused(self):
+        small = replace(self.entry, size=1000)
+        with self.assertRaises(dl.ChecksumError):
+            self.fetch(small)
+        self.assertFalse((self.models / "m.gguf").exists())
+
+    def test_cancel_keeps_the_partial_file_for_resume(self):
+        with self.assertRaises(dl.DownloadCancelled):
+            self.fetch(progress=lambda d, t: None, cancelled=lambda: self.part().exists()
+                       and self.part().stat().st_size > 0)
+        kept = self.part().stat().st_size
+        self.assertGreater(kept, 0)
+        self.assertLess(kept, len(PAYLOAD))
+        self.assertEqual(self.fetch().read_bytes(), PAYLOAD)
+        self.assertEqual(self.server.ranges[-1], f"bytes={kept}-")
+
+    def test_host_not_on_the_allow_list_is_refused(self):
+        with self.assertRaisesRegex(dl.DownloadError, "not an allowed download host"):
+            dl.download(self.entry, self.models, self.staging)  # default: https huggingface.co only
+        self.assertEqual(self.server.ranges, [])
+
+    def test_already_installed_file_is_not_fetched_again(self):
+        self.models.mkdir(parents=True)
+        (self.models / "m.gguf").write_bytes(PAYLOAD)
+        self.fetch()
+        self.assertEqual(self.server.ranges, [])
+
+
+if __name__ == "__main__":
+    unittest.main()

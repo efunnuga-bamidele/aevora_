@@ -17,14 +17,22 @@ fake() {  # fake NAME < body: a stand-in that logs its arguments, then runs the 
     chmod +x "${WORK}/bin/$1"
 }
 fake kreadconfig6 <<'BODY'
-cat "${FAKEROOT}/lnf" 2>/dev/null
+case "$*" in
+    *AnimationDurationFactor*) cat "${FAKEROOT}/factor" 2>/dev/null ;;   # kdeglobals: animation speed
+    *kvantum.kvconfig*) cat "${FAKEROOT}/kvtheme" 2>/dev/null ;;   # Kvantum: [General] theme
+    *--file*) cat "${FAKEROOT}/widgetstyle" 2>/dev/null ;;   # kdeglobals: [KDE] widgetStyle
+    *) cat "${FAKEROOT}/lnf" 2>/dev/null ;;
+esac
 BODY
 fake kwriteconfig6 <<< 'exit 0'
+fake systemctl <<< 'exit 0'
+fake gdbus <<< 'exit 0'
 fake plasma-apply-lookandfeel <<'BODY'
 printf '%s' "$2" > "${FAKEROOT}/lnf"
 BODY
 for t in nmcli wpctl qdbus-qt6 bluetoothctl; do fake "$t" <<< 'exit 1'; done
-export PATH="${WORK}/bin:${PATH}" HOME="${WORK}/home" XDG_CONFIG_HOME="${WORK}/home/.config" CALLS="${LOG}" FAKEROOT="${WORK}"
+mkdir -p "${WORK}/run"
+export PATH="${WORK}/bin:${PATH}" HOME="${WORK}/home" XDG_CONFIG_HOME="${WORK}/home/.config" XDG_RUNTIME_DIR="${WORK}/run" CALLS="${LOG}" FAKEROOT="${WORK}"
 
 printf 'org.aevora.ember.desktop' > "${WORK}/lnf"
 out="$(bash "${SCRIPT}" status)"
@@ -36,12 +44,28 @@ grep -qx 'theme=dawn' <<< "${out}"; result "a non-Aevora theme reads as dawn" $?
 
 : > "${LOG}"; printf 'org.aevora.ember.desktop' > "${WORK}/lnf"
 bash "${SCRIPT}" sync-style
-grep -q -- "kwriteconfig6 --file ${WORK}/home/.config/Kvantum/kvantum.kvconfig --group General --key theme AevoraEmber" "${LOG}"
-result "sync-style points Kvantum at the Ember family" $?
+grep -q -- "kwriteconfig6 --file ${WORK}/home/.config/Kvantum/kvantum.kvconfig --group General --key theme AevoraEmberDark$" "${LOG}"
+result "sync-style points Kvantum at the Ember dark theme, named in full" $?
 
 : > "${LOG}"; printf 'org.aevora.dusk.desktop' > "${WORK}/lnf"
 bash "${SCRIPT}" sync-style
-grep -q -- "--key theme Aevora$" "${LOG}"; result "Dawn and Dusk share the Aevora family" $?
+grep -q -- "--key theme AevoraDark$" "${LOG}"; result "Dusk names AevoraDark in full (widgetStyle is kvantum)" $?
+printf 'org.aevora.dawn.desktop' > "${WORK}/lnf"; : > "${LOG}"
+bash "${SCRIPT}" sync-style
+grep -q -- "--key theme Aevora$" "${LOG}"; result "Dawn names Aevora" $?
+
+# R7-1: kdeglobals without [KDE] widgetStyle made Qt fall back to kvantum-dark (white, unstyled menus).
+KG="--file ${WORK}/home/.config/kdeglobals --group KDE --key widgetStyle kvantum"
+: > "${LOG}"; rm -f "${WORK}/widgetstyle"
+bash "${SCRIPT}" sync-style
+grep -qx "kwriteconfig6 ${KG}" "${LOG}"; result "sync-style writes widgetStyle=kvantum into kdeglobals when it is absent" $?
+: > "${LOG}"; echo kvantum-dark > "${WORK}/widgetstyle"
+bash "${SCRIPT}" sync-style
+grep -qx "kwriteconfig6 ${KG}" "${LOG}"; result "sync-style replaces a different widgetStyle (kvantum-dark)" $?
+: > "${LOG}"; echo kvantum > "${WORK}/widgetstyle"
+bash "${SCRIPT}" sync-style
+! grep -q "^kwriteconfig6 .*--key widgetStyle" "${LOG}"; result "sync-style leaves widgetStyle=kvantum alone" $?
+rm -f "${WORK}/widgetstyle"
 
 # R5 looks that are not Control Centre dots keep their own Kvantum theme (widgetStyle=kvantum).
 for pair in mac:AevoraMacDawn macdusk:AevoraMacDusk eleven:AevoraElevenDawn; do
@@ -58,12 +82,28 @@ if [[ ${rc} -eq 2 ]]; then ok=0; else ok=1; fi; result "theme mac is not a picke
 
 : > "${LOG}"
 bash "${SCRIPT}" theme graphite
-{ grep -q "plasma-apply-lookandfeel -a org.aevora.graphite.desktop" "${LOG}" && grep -q -- "--key theme AevoraGraphite" "${LOG}"; }
+{ grep -q "plasma-apply-lookandfeel -a org.aevora.graphite.desktop" "${LOG}" && grep -q -- "--key theme AevoraGraphiteDark$" "${LOG}"; }
 result "theme graphite applies the Global Theme and matches the style" $?
 
 : > "${LOG}"
 bash "${SCRIPT}" theme neon 2>/dev/null; rc=$?
 { [[ ${rc} -eq 2 ]] && ! grep -q plasma-apply "${LOG}"; }; result "an unknown theme is refused and nothing changes" $?
+
+# R7-5: animation speed Instant (AnimationDurationFactor=0) switches Release five's motion off;
+# the Control Centre shows a hint tile that sets it back to 1, and never changes it by itself.
+for pair in 0:off 0.0:off 1:on 0.5:on :on; do
+    printf '%s' "${pair%%:*}" > "${WORK}/factor"
+    out="$(bash "${SCRIPT}" status)"
+    grep -qx "animations=${pair#*:}" <<< "${out}"; result "animation factor '${pair%%:*}' reads as animations=${pair#*:}" $?
+done
+rm -f "${WORK}/factor"
+: > "${LOG}"
+bash "${SCRIPT}" animations on
+grep -qx "kwriteconfig6 --file kdeglobals --group KDE --key AnimationDurationFactor --notify 1" "${LOG}"
+result "animations on sets the speed back to normal, notifying KWin and Plasma" $?
+: > "${LOG}"
+bash "${SCRIPT}" animations off 2>/dev/null; rc=$?
+{ [[ ${rc} -eq 2 ]] && ! grep -q kwriteconfig6 "${LOG}"; }; result "animations off is refused (the person's choice is left alone)" $?
 
 bash "${SCRIPT}" volume 101 2>/dev/null; rc=$?
 if [[ ${rc} -eq 2 ]]; then ok=0; else ok=1; fi; result "volume above 100 is refused" "${ok}"
@@ -89,10 +129,31 @@ grep -qx 'phone=' <<< "${out}"; result "without KDE Connect the Phone tile is hi
 PATH="${WORK}/bare" "$(command -v bash)" "${SCRIPT}" phone; rc=$?
 if [[ ${rc} -eq 1 ]]; then ok=0; else ok=1; fi; result "phone without KDE Connect fails cleanly" "${ok}"
 
+# R7-9: running apps keep the Kvantum theme they started with. When sync-style changes the theme it
+# bounces widgetStyle through Fusion and back to kvantum, a KGlobalSettings StyleChanged signal each.
+SIG='^gdbus emit --session --object-path /KGlobalSettings --signal org.kde.KGlobalSettings.notifyChange 2 0$'
+: > "${LOG}"; printf 'org.aevora.dusk.desktop' > "${WORK}/lnf"; printf 'Aevora' > "${WORK}/kvtheme"; printf 'kvantum' > "${WORK}/widgetstyle"
+bash "${SCRIPT}" sync-style
+{ grep -q '^kwriteconfig6 .*--key widgetStyle Fusion$' "${LOG}" && [[ "$(grep -c "${SIG}" "${LOG}")" == 2 ]] \
+    && [[ "$(grep 'widgetStyle' "${LOG}" | tail -1)" == *" widgetStyle kvantum" ]] && [[ ! -e "${WORK}/run/aevora-style-bounce" ]]; }
+result "sync-style: a changed Kvantum theme is bounced through Fusion and back into running apps" $?
+: > "${LOG}"; printf 'AevoraDark' > "${WORK}/kvtheme"
+bash "${SCRIPT}" sync-style
+! grep -q '^gdbus\|widgetStyle Fusion' "${LOG}"; result "sync-style: an unchanged theme is not bounced" $?
+: > "${LOG}"; printf 'Aevora' > "${WORK}/kvtheme"; : > "${WORK}/run/aevora-style-bounce"
+bash "${SCRIPT}" sync-style
+! grep -q '^kwriteconfig6' "${LOG}"; result "sync-style: steps aside while a bounce holds the lock (path unit re-entry)" $?
+rm -f "${WORK}/run/aevora-style-bounce" "${WORK}/kvtheme" "${WORK}/widgetstyle"
+
 for t in nmcli wpctl qdbus-qt6 kreadconfig6 kdeconnect-cli; do fake "$t" <<< 'sleep 30'; done
 start=$(date +%s); bash "${SCRIPT}" status >/dev/null; took=$(( $(date +%s) - start ))
 if [[ ${took} -le 8 ]]; then ok=0; else ok=1; fi
 result "status returns within 8 s even when every service hangs (${took} s)" "${ok}"
+
+# Release seven: a look change restarts the KDE portal so open file pickers take the new colours.
+: > "${LOG}"; bash "${SCRIPT}" theme dawn >/dev/null 2>&1
+grep -q '^systemctl --user try-restart plasma-xdg-desktop-portal-kde.service' "${LOG}"
+result "theme: restarts the desktop portal so open dialogs follow the look" $?
 
 echo "aevora-quick: ${pass} passed, ${fail} failed"
 exit $(( fail > 0 ))

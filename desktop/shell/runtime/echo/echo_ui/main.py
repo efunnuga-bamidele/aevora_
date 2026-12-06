@@ -1,0 +1,64 @@
+"""ECHO, native: the Kirigami window (app id org.aevora.echo, the dock's and Home's ECHO)."""
+import os
+import sys
+from pathlib import Path
+
+from PySide6.QtCore import QTimer, QUrl
+from PySide6.QtGui import QIcon
+from PySide6.QtQml import QQmlApplicationEngine
+from PySide6.QtQuickControls2 import QQuickStyle
+from PySide6.QtWidgets import QApplication
+
+from echo_core import catalogue, handoff, paths
+from echo_core.engine import Engine
+from echo_core.history import HistoryStore
+from echo_core.library import ModelLibrary, Settings
+from echo_ui.bridge import EchoBridge
+
+QML = Path(__file__).resolve().parent / "qml" / "Main.qml"
+
+
+def build_bridge():
+    cat = catalogue.load(os.environ.get("AEVORA_ECHO_CATALOGUE", catalogue.CATALOGUE_PATH))
+    library = ModelLibrary(cat, paths.models_dir(), paths.cache_dir() / "downloads",
+                           Settings(paths.config_dir() / "settings.json"))
+    paths.state_dir().mkdir(parents=True, exist_ok=True)
+    engine = Engine(log_path=paths.state_dir() / "engine.log")
+    history = HistoryStore(paths.data_dir() / "chats.db")
+    return EchoBridge(library, engine, history)
+
+
+def main(argv=None):
+    try:
+        question = handoff.parse_args(sys.argv[1:] if argv is None else argv)
+    except ValueError as e:
+        print(f"aevora-echo-native: {e}", file=sys.stderr)
+        return 2
+    lock = handoff.claim(handoff.lock_path())
+    if lock is None:  # ECHO is already open: it takes the question and comes forward
+        return 0 if handoff.hand_over(handoff.socket_path(), question) else 1
+    if not os.environ.get("QT_QUICK_CONTROLS_STYLE"):
+        QQuickStyle.setStyle("org.kde.desktop")  # Plasma's own controls, Dawn/Dusk colours
+    app = QApplication(sys.argv[:1])  # the question never reaches Qt's own option parsing
+    app.setApplicationName("ECHO")
+    app.setDesktopFileName("org.aevora.echo")
+    app.setWindowIcon(QIcon.fromTheme("org.aevora.echo", QIcon.fromTheme("aevora")))
+    bridge = build_bridge()
+    app.aboutToQuit.connect(bridge.shutdown)
+    listener = handoff.Listener(handoff.socket_path(), lambda q: bridge.asked.emit(q))
+    app.aboutToQuit.connect(listener.close)
+    idle = QTimer(interval=60_000)
+    idle.timeout.connect(lambda: bridge.busy or bridge.engine.stop_if_idle())
+    idle.start()
+    engine = QQmlApplicationEngine()
+    engine.rootContext().setContextProperty("echo", bridge)
+    engine.load(QUrl.fromLocalFile(str(QML)))
+    if not engine.rootObjects():
+        return 1
+    if question:
+        bridge.ask(question)
+    return app.exec()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

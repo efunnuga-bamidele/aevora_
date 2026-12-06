@@ -53,6 +53,16 @@ PlasmoidItem {
     toolTipSubText: i18n("Apps, workspaces and ECHO")
 
     TaskManager.VirtualDesktopInfo { id: desktops }
+    // VirtualDesktopInfo.requestActivate is not Q_INVOKABLE (plasma-workspace 6.8), so QML cannot
+    // call it. Switching goes through PagerModel.changePage, loaded in isolation: if the import
+    // fails the UI stays up and clicks do nothing.
+    Loader {
+        id: switcher
+        source: "DesktopSwitcher.qml"
+        onStatusChanged: if (status === Loader.Error)
+            console.warn("Aevora: import plasma.applet.org.kde.plasma.pager failed; workspace switching disabled")
+    }
+    function switchTo(index) { if (switcher.status === Loader.Ready) switcher.item.switchTo(index); }
 
     P5Support.DataSource {
         id: shell
@@ -419,7 +429,7 @@ PlasmoidItem {
                                     Accessible.name: desktops.desktopNames[space.index] || ""
                                     Keys.onPressed: event => {
                                         if (event.key === Qt.Key_Space || event.key === Qt.Key_Return) {
-                                            desktops.requestActivate(space.desktopId); root.expanded = false; event.accepted = true;
+                                            root.switchTo(space.index); root.expanded = false; event.accepted = true;
                                         }
                                     }
                                 }
@@ -428,7 +438,7 @@ PlasmoidItem {
                                     anchors.fill: parent
                                     hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
-                                    onClicked: { desktops.requestActivate(space.desktopId); root.expanded = false; }
+                                    onClicked: { root.switchTo(space.index); root.expanded = false; }
                                 }
                             }
                         }

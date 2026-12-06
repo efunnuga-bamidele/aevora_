@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """aevora-home: the commands behind the Aevora Home launcher.
 
-  aevora-home info                      name=<first name>, echo=android|missing
+  aevora-home info                      name=<first name>, echo=native|android|missing
   aevora-home apps                      one app per line: id<TAB>name<TAB>icon<TAB>favourite(0|1)
   aevora-home favourites                favourite app ids, in order, one per line
   aevora-home favourite add|remove ID   change the favourites (kept in ~/.config/aevora)
   aevora-home launch ID                 open an app by its desktop id
-  aevora-home ask [QUESTION]            open ECHO, setting it up first if needed (the question
-                                        is copied for pasting)
+  aevora-home ask [QUESTION]            open ECHO with the question in its composer (the native
+                                        ECHO; without it, the Android one, set up first if
+                                        needed, with the question copied for pasting)
   aevora-home ask-url URL               the aevora-echo: link handler (the browser's ECHO side
                                         panel): only aevora-echo:ask?q=QUESTION is accepted
   aevora-home power lock|sleep|logout|restart|shutdown
@@ -198,7 +199,9 @@ def echo_package():
 
 
 def echo_kind():
-    # aevora-echo (the ECHO launcher) is always there; ECHO itself is the Android app.
+    if shutil.which("aevora-echo-native"):
+        return "native"
+    # aevora-echo (the ECHO (Android) launcher) is always there; ECHO itself is the Android app.
     if not shutil.which("waydroid"):
         return "missing"
     status = run_quietly(["waydroid", "status"], timeout=3)
@@ -233,6 +236,10 @@ def detach(argv):
 
 
 def cmd_ask(question):
+    if shutil.which("aevora-echo-native"):
+        # The question is one argument, after --ask, and is never seen by a shell.
+        detach(["aevora-echo-native"] + (["--ask", question] if question else []))
+        return 0
     if shutil.which("aevora-echo"):
         # Sets ECHO up on first use (asking first), opens it and copies the question.
         detach(["aevora-echo"] + ([question] if question else []))

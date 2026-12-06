@@ -29,7 +29,7 @@ while IFS= read -r app; do
     shipped="$(find "${RT}" -name "${app}" -type f | head -1)"
     if [[ -n "${shipped}" ]]; then
         icon="$(sed -n 's/^Icon=//p' "${shipped}" | head -1)"
-        if [[ -z "$(find "${RT}/icons" -name "${icon}.svg" -o -name "${icon}.png" | head -1)" ]] \
+        if [[ -z "$(find "${RT}/icons" "${RT}/echo/icons" -name "${icon}.svg" -o -name "${icon}.png" | head -1)" ]] \
             && [[ " ${OTHER_ICONS[*]} " != *" ${icon} "* ]]; then
             echo "     ${app}: Icon=${icon} isn't shipped"; icons=1
         fi

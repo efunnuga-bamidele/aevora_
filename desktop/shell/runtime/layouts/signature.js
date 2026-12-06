@@ -14,6 +14,55 @@ var AEVORA_LAUNCHERS = [
     "applications:systemsettings.desktop"
 ];
 
+// The pins of the dock this desktop already has, or null when it has none (R7-4, Dele 6 Dec:
+// apps he had removed from the dock came back). `aevora-layout signature` builds the new panels
+// before it removes the old ones, and used to give the new dock AEVORA_LAUNCHERS, so a person's
+// removals and order were lost. The Aevora Dock first, else Plasma's Icons-only Task Manager in
+// a bottom panel (the Signature dock before Release five, or the Classic taskbar). A Global
+// Theme applied with its layout starts from an empty desktop (Plasma's
+// loadLookAndFeelDefaultLayout deletes the panels first), so it, like a new desktop, gets
+// AEVORA_LAUNCHERS. Read before any new panel exists.
+function aevoraCurrentPins() {
+    var types = ["org.aevora.dock", "org.kde.plasma.icontasks"];
+    var all = panels();
+    for (var t = 0; t < types.length; t++) {
+        for (var p = 0; p < all.length; p++) {
+            if (all[p].location !== "bottom") continue;
+            var found = all[p].widgets(types[t]);
+            if (found.length === 0) continue;
+            found[0].currentConfigGroup = ["General"];
+            var pins = found[0].readConfig("launchers", []);
+            if (typeof pins === "string") pins = pins === "" ? [] : pins.split(",");
+            return pins;
+        }
+    }
+    return null;
+}
+var aevoraPins = aevoraCurrentPins() || AEVORA_LAUNCHERS;
+// Likewise the top bar clock's own settings (R7-4, Dele 6 Dec: his 12-hour clock went back to
+// the default): every Appearance key of the clock in the existing top panel, laid over Aevora's
+// clock settings below. {} when there is no top bar clock yet.
+function aevoraCurrentClock() {
+    var all = panels(), out = {};
+    for (var p = 0; p < all.length; p++) {
+        if (all[p].location !== "top") continue;
+        var clocks = all[p].widgets("org.kde.plasma.digitalclock");
+        if (clocks.length === 0) continue;
+        clocks[0].currentConfigGroup = ["Appearance"];
+        var keys = clocks[0].configKeys || [];
+        for (var k = 0; k < keys.length; k++) out[keys[k]] = clocks[0].readConfig(keys[k], "");
+        return out;
+    }
+    return out;
+}
+var aevoraClock = aevoraCurrentClock();
+function aevoraOver(base, mine) {
+    var out = {};
+    for (var a in base) out[a] = base[a];
+    for (var b in mine) out[b] = mine[b];
+    return out;
+}
+
 function aevoraSet(widget, group, values) {
     widget.currentConfigGroup = group;
     for (var key in values) {
@@ -59,11 +108,11 @@ function aevoraTidyTray(tray) {
 }
 aevoraTidyTray(aevoraTop.addWidget("org.kde.plasma.systemtray"));
 aevoraTop.addWidget("org.aevora.controlcentre");
-aevoraSet(aevoraTop.addWidget("org.kde.plasma.digitalclock"), ["Appearance"],
+aevoraSet(aevoraTop.addWidget("org.kde.plasma.digitalclock"), ["Appearance"], aevoraOver(
           {"dateFormat": "custom", "customDateFormat": "ddd d MMM",
            "dateDisplayFormat": "BesideTime", "showDate": true,
            // Same face and size as the rest of the bar, not scaled to the bar's height.
-           "autoFontAndSize": false, "fontFamily": "Inter", "fontSize": 10});
+           "autoFontAndSize": false, "fontFamily": "Inter", "fontSize": 10}, aevoraClock));
 
 // The Aevora Dock (Release five, Dele 6 Dec): 64 px icons that magnify up to 1.75 times under
 // the pointer and bounce while an app starts, with the trash at the end. The panel is as tall as
@@ -79,4 +128,4 @@ aevoraDock.floating = true;
 aevoraDock.lengthMode = "fit";
 aevoraDock.alignment = "center";
 aevoraTranslucent(aevoraDock);
-aevoraSet(aevoraDock.addWidget("org.aevora.dock"), ["General"], {"launchers": AEVORA_LAUNCHERS});
+aevoraSet(aevoraDock.addWidget("org.aevora.dock"), ["General"], {"launchers": aevoraPins});

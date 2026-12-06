@@ -93,7 +93,7 @@ case "$*" in
     "distrobox-export --app /usr/share/applications/com.anthropic.Claude.desktop --export-label none")
         [[ -e "${F}/fail-export" ]] && exit 127
         mkdir -p "${HOME}/.local/share/applications"
-        printf '[Desktop Entry]\nName=Claude\nExec=/usr/bin/distrobox-enter -n %s -- claude-desktop %%U\n' "$(cat "${F}/box")" \
+        printf '[Desktop Entry]\nName=Claude\nStartupWMClass=com.anthropic.Claude\nExec=/usr/bin/distrobox-enter -n %s -- claude-desktop %%U\n' "$(cat "${F}/box")" \
             > "${HOME}/.local/share/applications/$(cat "${F}/box")-com.anthropic.Claude.desktop"
         exit 0 ;;
     "claude-desktop"*)
@@ -191,6 +191,13 @@ result "the exported entry is hidden from the menu (one Claude Desktop entry)" $
 result "after setup Claude Desktop opens, with a ready notification" $?
 if [[ ! -s "${F}/held-lock" && ! -e "${F}/upgraded" ]]; then ok=0; else ok=1; fi
 result "no container command holds the lock; no update check straight after installing" "${ok}"
+
+# R7-1: the hidden export must not claim the window either (it made the vendor's orange logo a
+# second dock icon); Aevora's launcher names the window class instead.
+! grep -q '^StartupWMClass=' "${EXPORTED}"
+result "the hidden export drops StartupWMClass, so windows group under Aevora's tile" $?
+grep -qx 'StartupWMClass=com.anthropic.Claude' "${HERE}/../../desktop/shell/runtime/applications/org.aevora.claude-desktop.desktop"
+result "Aevora's Claude Desktop launcher claims the window class com.anthropic.Claude" $?
 
 # 3. Second run: opens straight away.
 : > "${LOG}"; rm -f "${F}/launched"
@@ -312,6 +319,19 @@ result "Aevora launcher installed later: the next open hides the export" "${ok}"
 bash "${SCRIPT}" >/dev/null 2>&1
 [[ "$(grep -c '^NoDisplay' "${EXPORTED}")" -eq 1 ]]
 result "opening again leaves the hidden export as it is" $?
+
+# An export made before this fix (hidden, but still claiming the window) is repaired at the next open.
+reset; set_up_already
+printf '[Desktop Entry]\nNoDisplay=true\nName=Claude\nStartupWMClass=com.anthropic.Claude\n' > "${EXPORTED}"
+bash "${SCRIPT}" >/dev/null 2>&1
+{ [[ -e "${F}/launched" ]] && ! grep -q '^StartupWMClass' "${EXPORTED}" && grep -qx 'NoDisplay=true' "${EXPORTED}"; }
+result "an earlier hidden export that still names the window class is repaired on the next open" $?
+# Without Aevora's launcher the export is the only entry: it keeps its window class.
+reset; set_up_already; rm -f "${AEVORA_LAUNCHER}"
+printf '[Desktop Entry]\nName=Claude\nStartupWMClass=com.anthropic.Claude\n' > "${EXPORTED}"
+bash "${SCRIPT}" >/dev/null 2>&1
+grep -qx 'StartupWMClass=com.anthropic.Claude' "${EXPORTED}"
+result "no Aevora launcher: the visible export keeps its StartupWMClass" $?
 
 # Exported entry removed after setup (it carries the claude:// sign-in handler): exported again.
 reset; set_up_already; rm -f "${EXPORTED}"

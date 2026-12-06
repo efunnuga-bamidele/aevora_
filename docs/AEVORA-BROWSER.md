@@ -2,7 +2,18 @@
 
 Status: on `feat/l2-aevora-browser` (release two, L2), not merged. Dele chose option A (5A):
 Chromium from Flathub, configured for Aevora, with the ECHO side panel. This page says what it
-gives, what it cannot give, and the evidence for each claim.
+gives, what it cannot give, and the evidence for each claim. Round two (`feat/browser-r2`, 6 Dec):
+ad and tracker blocking, privacy defaults, the name "Aevora Browser", ECHO page actions and a
+polished start page; see [What's new in round two](#whats-new-in-round-two).
+
+## Is it up to date?
+
+Yes, as long as updates run. The browser engine is Flathub's Chromium, unchanged (158.0.8127.107
+in Flathub's manifest on 6 Dec 2026), so security fixes and new versions arrive from Flathub with
+every other app: **Aevora Updates** (Control Centre) and Flatpak's own updates install them, with
+no step from Aevora. uBlock Origin Lite updates itself from the Chrome Web Store. Aevora's own
+parts (settings, start page, ECHO panel, the name and icon) change with each Aevora image update.
+To see the version: the menu, Help, About Chromium, or `flatpak info org.chromium.Chromium`.
 
 ## What it is
 
@@ -22,6 +33,9 @@ update. Nobody at Aevora builds or signs a browser.
 | ECHO side panel (extension) | `desktop/shell/runtime/browser/echo-extension/` |
 | ECHO packed, signed and named in policy at build time | `desktop/image/build_files/pack-echo.py` |
 | `aevora-echo:` link handler | `bin/aevora-home ask-url`, `applications/org.aevora.echo-link.desktop`, `kde-mimeapps.list` |
+| Name "Aevora Browser" and its icon (round two) | `browser/org.chromium.Chromium.desktop`, `libexec/aevora-browser-launcher`, `systemd/aevora-browser-launcher.service`, `tools/make-icons.py` (`org.aevora.browser`) |
+| Privacy settings Chromium will not take as suggestions (round two) | `browser/chromium/policies/managed/aevora-quiet.json` |
+| Ad and tracker blocking (round two) | uBlock Origin Lite, in the forcelist `pack-echo.py` writes |
 | Checks | `tools/tests/test-aevora-browser.sh`; build.sh asserts the installed files |
 
 ### Settings
@@ -36,6 +50,26 @@ one in Chromium's settings. No search engine is chosen for them. The only enforc
 | `HomepageLocation`, `ShowHomeButton`, `HomepageIsNewTabPage` | start page, on, off | Home button opens the Aevora start page |
 | `RestoreOnStartup`, `RestoreOnStartupURLs` | 4, start page | A new window opens on the start page |
 | `NewTabPageLocation` | start page | New tabs show the start page |
+| `BlockThirdPartyCookies` | true | Third-party cookies blocked (round two) |
+| `HttpsOnlyMode` | `force_balanced_enabled` | HTTPS-First, balanced: sites open over HTTPS, with a warning before an insecure one (round two) |
+| `MetricsReportingEnabled` | false | No usage or crash reports (round two) |
+| `SearchSuggestEnabled` | false | What is typed in the address bar is not sent for suggestions (round two) |
+| `SafeBrowsingProtectionLevel` | 1 | Safe Browsing stays at standard protection (round two) |
+
+Each round-two name and value is from Chromium's own policy list
+(`components/policy/resources/templates/policy_definitions/`, main branch, read 6 Dec): each has
+`can_be_recommended: true` and `supported_on: chrome.*` from version 10, 94, 8, 8 and 83, and
+`HttpsOnlyMode` says "force_balanced_enabled ... supported from M129 ... can be recommended to
+users too". Flathub ships 158.
+
+Three asked-for settings **cannot be recommended** (no `can_be_recommended` in their
+definitions): `BrowserSignin`, `PromotionsEnabled` (which replaced the deprecated
+`PromotionalTabsEnabled`) and `SigninInterceptionEnabled`. Two of them have no setting the person
+could change anyway, so they are managed (enforced) in `policies/managed/aevora-quiet.json`:
+`PromotionsEnabled: false` (no promotional tabs or welcome pages, including the ones that ask
+you to sign in or make Chromium the default) and `SigninInterceptionEnabled: false` (no "move
+this account to a new profile" dialog). `BrowserSignin` is **not set**: enforcing it would take
+sign-in and sync away for good; the person can turn off "Allow Chromium sign-in" in settings.
 
 ### Start page
 
@@ -74,6 +108,45 @@ for 158.0.8127.107 on 6 Dec: `filesystems=home;/run/.heim_org.h5l.kcm-socket;`),
 `X-Flatpak-Part-Of` and checks their `Exec=` line, so an installed web app starts through the
 Flatpak. Not yet seen on the Chuwi: install one page as an app and check it opens from Home.
 
+## What's new in round two
+
+- **Ad and tracker blocking.** uBlock Origin Lite (open source, Manifest V3; filter lists
+  uBlock's own, EasyList, EasyPrivacy, Peter Lowe's) is force-installed: the person cannot remove
+  it, and can turn filtering down or off for any site in its own panel (the toolbar's uBO Lite
+  button). Its id, `ddkjiahejlhfcafbddmgiahcphecmpfh`, is the one its project page
+  (github.com/uBlockOrigin/uBOL-home) links to on the Chrome Web Store; it installs and updates
+  from the Web Store's update service (`https://clients2.google.com/service/update2/crx`, the
+  default and the example in the `ExtensionInstallForcelist` definition). It is in the same
+  forcelist as ECHO, written by `pack-echo.py`: Chromium takes each policy from one file only
+  (`config_dir_policy_loader.cc`: the last file by name wins), so a second file naming
+  `ExtensionInstallForcelist` would have dropped ECHO or uBlock. Not yet seen on a machine: this
+  sandbox could not reach Flathub or the Web Store (see the checks below).
+- **Privacy defaults** (above): third-party cookies blocked, HTTPS-First, no reports, no search
+  suggestions, Safe Browsing standard; promotions and sign-in interception off.
+- **The name "Aevora Browser"** with its own tile (`org.aevora.browser`, the AI tiles' letter
+  style, Aevora blue) in the menu, the dock and Home. See below.
+- **ECHO page actions**: Summarise this page, Explain selection, Translate selection.
+- **Start page**: a soft Aevora-blue glow, the person's shortcuts in an even grid (each site
+  keeps a colour from the Aevora icon hues), and a quiet AEVORA wordmark at the foot. It still
+  follows the system's light or dark setting (Dawn, Dusk) and loads nothing from the network.
+
+### The name "Aevora Browser"
+
+Flatpak's exported launchers come before `/usr/share` in `XDG_DATA_DIRS`, so an entry in the
+image cannot replace or hide Chromium's; only the person's own `~/.local/share/applications`
+comes first. So at each login, before the desktop starts, the user unit
+`aevora-browser-launcher.service` copies `/usr/share/aevora/browser/org.chromium.Chromium.desktop`
+there, **under Chromium's own id**. That gives one browser in the menu (no duplicate to hide),
+and everything that already names that id keeps working and shows the new name: the default
+browser in `kde-mimeapps.list`, the dock's `preferred://browser`, Home's favourites. The entry
+runs Flathub's own command line (`flatpak run ... --file-forwarding org.chromium.Chromium @@u %U @@`);
+Aevora adds **no command-line flags**: everything Aevora sets is a policy, which the person
+can see on `chrome://policy`, and a flag in the entry would not reach windows opened another way. `TryExec=/var/lib/flatpak/exports/bin/org.chromium.Chromium` hides
+it until Chromium has downloaded (Home honours `TryExec` too), so Firefox stays the default
+until then, as before. The copy carries `X-Aevora-Managed=browser`: it is refreshed after an image
+update; a file the person made themselves (no mark) or a link is never touched; if the person
+deletes it, it stays deleted (a stamp in `~/.local/state/aevora` remembers).
+
 ## ECHO side panel
 
 ECHO is still the Android app in Waydroid, so the panel does not talk to it directly. It is a
@@ -90,8 +163,22 @@ On the desktop that link goes to `aevora-home ask-url`, which does what Home's E
   question is passed on as one argument, never through a shell; control characters become
   spaces and it is cut to 2000 characters. The worst a web page can do, after the person says
   yes, is open ECHO with some text on the clipboard.
-- **The extension** asks for the `sidePanel` permission only: no access to any site, no content
-  scripts, nothing loaded from the network.
+- **The extension** asks for `sidePanel`, `activeTab` and `scripting` only: no host permissions,
+  no content scripts, nothing loaded from the network.
+
+### Page actions (round two)
+
+Above the text box: **Summarise this page**, **Explain selection** and **Translate selection**
+(into the browser's language). Pressing one reads the tab in front through `activeTab` and
+`scripting`: a small function runs in the page and returns its title, its visible text and the
+selection, as text, capped at 20 000 characters. `echo-link.js` then builds the question (an
+instruction, then the text, tidied: no control or invisible characters, folded spaces) and trims
+it to 2000 characters, the most `aevora-home ask-url` keeps, ending a trimmed text with "…". It
+leaves the browser only as the same `aevora-echo:ask?q=` link. `activeTab` is given when the
+person clicks the ECHO button in the toolbar while the page is open; on another tab, or on pages
+no extension may read (`chrome://`, the Web Store, the start page), the panel says to click the
+ECHO button on that page and try again. The test builds each action's link from oversize text
+with node and runs it through the real `ask-url`: accepted, and ECHO gets the question whole.
 
 ### How the ECHO extension is installed
 
@@ -155,8 +242,8 @@ a real machine. Then:
    preinstall` synchronises, so removing Firefox from the list would uninstall it from the
    Chuwi on the next start. Say if Firefox should go (new installs only is not possible with
    preinstall alone).
-2. **The name in menus is "Chromium"**, from Flathub's own launcher. Calling it "Aevora
-   browser" would need Aevora's own launcher in front of Flathub's.
+2. **The name in menus is "Aevora Browser"** (round two), from a per-person copy of the entry
+   under Chromium's id (above). About Chromium and the window title still say Chromium.
 3. **"Managed by your organisation"**: Chromium shows this line in its menu and on
    `chrome://management` whenever any policy is present, recommended ones included (seen in
    the evidence run). This is the cost of setting the start page and colour without a fork.
@@ -168,6 +255,12 @@ a real machine. Then:
    Chromium's side panel list). Pinning it (`ExtensionSettings` `toolbar_pin: force_pinned`)
    would stop the person unpinning it.
 6. **ECHO's id changes with every image build** (no key is kept; see above).
+
+7. **uBlock Origin Lite cannot be removed** (force-installed). Filtering can be turned off per
+   site in its panel. If Dele prefers it removable, it can move to a recommended install
+   (`ExtensionSettings` with `installation_mode: normal_installed`).
+8. **Promotions and sign-in interception are enforced off** (they cannot be suggestions); sign-in
+   itself is left to the person.
 
 ## What option A cannot give
 
@@ -184,7 +277,17 @@ After `bootc upgrade` and a restart: `flatpak info --show-metadata org.chromium.
 shows `[Extension org.chromium.Chromium.Policy]` with `version=1` (the tmpfiles rule links the
 policy folder in as version 1; build.sh cannot check this); `ls -l /var/lib/flatpak/extension/org.chromium.Chromium.Policy.aevora/x86_64/`
 shows the link; Chromium opens on the start page; `chrome://policy` lists the Aevora policies;
-install one site as an app and open it from Home. ECHO: the extension appears in the
+install one site as an app and open it from Home. Round two: the menu, dock and Home show
+"Aevora Browser" with the blue A tile and no second Chromium entry
+(`ls ~/.local/share/applications/org.chromium.Chromium.desktop`); its windows group under that
+icon in the dock; `chrome://policy` lists the five new recommended policies and
+`PromotionsEnabled`, `SigninInterceptionEnabled` and the two-entry forcelist as OK; uBlock Origin
+Lite is installed, cannot be removed, and its panel offers "No filtering" for a site;
+`chrome://settings/security` shows "Always use secure connections" on (balanced) and standard
+protection. ECHO page actions: click the ECHO button on a web page, then Summarise this page
+(ECHO opens with the instruction and text copied); select words, then Explain and Translate.
+Whether clicking the ECHO button (which opens the panel) grants `activeTab` in Chromium 158 is
+only visible there; if not, the panel will say so on every page. ECHO: the extension appears in the
 extensions menu; its panel's **Ask ECHO** opens ECHO with the question copied and no prompt.
 Whether the desktop portal opens the link straight away or first asks which app to use (it
 can, the first time, for a link type) is only visible there. From a web page, an

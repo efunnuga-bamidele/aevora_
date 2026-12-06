@@ -98,6 +98,17 @@ printf '%s\n' org.kde.dolphin.desktop org.aevora.ai.claude.desktop org.aevora.ai
 same "favourites saved for the old web launchers move to the desktop apps, once each" \
     "$(python3 "${SCRIPT}" favourites | paste -sd,)" \
     "org.kde.dolphin.desktop,org.aevora.claude-desktop.desktop,org.aevora.chatgpt-desktop.desktop"
+# Release three: favourites saved with Claude but before ChatGPT's app get ChatGPT beside Claude,
+# once; taking it out again sticks.
+printf '%s\n' org.kde.dolphin.desktop org.aevora.claude-desktop.desktop systemsettings.desktop > "${FAVS}"
+/usr/bin/rm -f "${FAVS}.chatgpt-added"
+same "saved favourites with Claude get ChatGPT right after it" \
+    "$(python3 "${SCRIPT}" favourites | paste -sd,)" \
+    "org.kde.dolphin.desktop,org.aevora.claude-desktop.desktop,org.aevora.chatgpt-desktop.desktop,systemsettings.desktop"
+printf '%s\n' org.kde.dolphin.desktop org.aevora.claude-desktop.desktop systemsettings.desktop > "${FAVS}"
+same "once ChatGPT was added, removing it sticks" \
+    "$(python3 "${SCRIPT}" favourites | paste -sd,)" \
+    "org.kde.dolphin.desktop,org.aevora.claude-desktop.desktop,systemsettings.desktop"
 cp "${WORK}/favs.keep" "${FAVS}"
 grep -qx '    "org.aevora.chatgpt-desktop.desktop",' "${SCRIPT}"
 result "the ChatGPT launcher is one of the default favourites" $?

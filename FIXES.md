@@ -127,6 +127,8 @@ the guard on its own, not inside Anaconda). One run in a VM, ISO built by bootc-
 | L3b review | Home favourites saved for the old web launchers (`org.aevora.ai.claude.desktop`, `org.aevora.ai.chatgpt.desktop`) map to the desktop apps | done, test-aevora-home |
 | L3b review | ChatGPT helper deletes a partly downloaded .deb before reporting the failure | done, test-chatgpt-desktop |
 | L3b review | A key listing that fails (container error) is logged and leaves the vendor's repository in place; only a listed key with another fingerprint removes it (`key_has_fingerprint` returns 2 for an unreadable key) | done, test-chatgpt-desktop |
+| R3-1 | Release two on the Chuwi (6 Dec, 12:37): dock icons tiny inside the dock | fixed in release/three: tasks.svg had no margin hints, so Plasma padded each task by the 18 px frame pieces; every state now has 4–6 px margins (test-plasma-theme checks it) |
+| R3-2 | Dock shows the official Claude and ChatGPT icons beside Aevora's Claude tile; Home favourites lack ChatGPT | fixed in release/three: one-time update aevora-2026-12-ai-pins.js moves exported Claude/ChatGPT pins to Aevora's launchers and adds ChatGPT beside Claude; saved Home favourites get ChatGPT beside Claude once (removing it sticks) |
 
 ## Browser (PROJECT_STATE items 9 and 10, option A; docs/AEVORA-BROWSER.md)
 

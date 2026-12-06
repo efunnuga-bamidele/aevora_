@@ -28,6 +28,8 @@ PlasmoidItem {
     property bool updRequested: false
     // Aevora Agent (aevora-agent status): "on", "off" or "" (not installed).
     property string agent: ""
+    // Why "aevora-agent on" failed (its message), shown on the tile until the next toggle.
+    property string agentError: ""
     // The six Aevora themes (design/tokens.json): surface colour and accent for the picker dots.
     readonly property var themes: [
         { id: "dawn", name: i18n("Dawn"), surface: "#F5F5F7", accent: "#2F6FEB" },
@@ -59,6 +61,10 @@ PlasmoidItem {
             } else if (source === "aevora-agent status") {
                 const out = (data["stdout"] || "").trim();
                 root.agent = out.startsWith("agent=") ? out.slice(6) : "";
+            } else if (source === "aevora-agent on") {
+                root.agentError = data["exit code"] === 0 ? ""
+                    : ((data["stderr"] || "").trim() || i18n("Could not switch on"));
+                Qt.callLater(root.refresh);
             } else {
                 Qt.callLater(root.refresh);
             }
@@ -88,6 +94,14 @@ PlasmoidItem {
         repeat: true
         running: root.expanded && (root.updState === "checking" || root.updRequested)
         onTriggered: root.run("aevora-update status")
+    }
+    // While the panel is open, keep the Aevora Agent tile current: its tray entry can switch it
+    // off, and it is off again if that entry has gone.
+    Timer {
+        interval: 2000
+        repeat: true
+        running: root.expanded && root.agent !== ""
+        onTriggered: root.run("aevora-agent status")
     }
     function read(text) {
         const lines = text.split("\n");
@@ -337,9 +351,10 @@ PlasmoidItem {
                 visible: root.agent !== ""
                 iconName: "media-record-symbolic"
                 title: i18n("Aevora Agent")
-                detail: on ? i18n("On: Claude can see and use the screen") : i18n("Off")
+                detail: root.agentError !== "" ? root.agentError
+                      : on ? i18n("On: Claude can see and use the screen") : i18n("Off")
                 on: root.agent === "on"
-                onToggled: root.run("aevora-agent " + (on ? "off" : "on"))
+                onToggled: { root.agentError = ""; root.run("aevora-agent " + (on ? "off" : "on")); }
             }
             Tile {
                 Layout.columnSpan: 2

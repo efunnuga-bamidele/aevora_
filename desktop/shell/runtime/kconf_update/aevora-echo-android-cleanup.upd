@@ -1,0 +1,5 @@
+# Aevora R8-9: the Android ECHO (Waydroid) is gone; its per-user files go too. Runs once per user (kconf_update).
+Version=6
+
+Id=aevora-2026-12-echo-android-cleanup
+Script=aevora-echo-android-cleanup.py,python3

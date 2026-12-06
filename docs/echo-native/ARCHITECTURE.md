@@ -2,8 +2,8 @@
 
 ## In plain words
 
-Today ECHO runs on Aevora inside a small Android "phone" (Waydroid). The plan is to rebuild it as a
-proper Aevora app that looks and behaves like the rest of the desktop and does what the phone app
+Native ECHO (`aevora-echo-native`) is the ECHO on Aevora; the Android "phone" copy was removed in
+R8-9. It is a proper Aevora app that looks and behaves like the rest of the desktop and does what the phone app
 does (see `INVENTORY.md`), written fresh because the original source code is lost.
 
 - **What you see:** an ECHO window in the Aevora style, opened from the dock, from Home's
@@ -36,7 +36,7 @@ choice. Decisions that need Dele are listed at the end.
 - Privacy as on Android: no network except model downloads (two allow-listed hosts) and opt-in,
   reviewed cloud questions (three providers).
 - Existing integration points that must keep working: Home plasmoid `org.aevora.home`
-  (`echoKind` = `native` | `android` | `missing`, `aevora-home ask`), the `aevora-echo:ask?q=`
+  (`echoKind` = `native` | `missing`, `aevora-home ask`), the `aevora-echo:ask?q=`
   link used by the browser side panel (`aevora-home ask-url`), dock launcher
   `org.aevora.echo.desktop`.
 
@@ -149,7 +149,7 @@ catalogue, cloud), `echo_ui/` (QML + bridge), `tests/`, packaging files.
 | Download staging, thumbnails | `$XDG_CACHE_HOME/aevora/echo/` |
 | Logs (no prompt text) | `$XDG_STATE_HOME/aevora/echo/` |
 
-The existing `~/.config/aevora/echo.conf` belongs to the Waydroid launcher and is left alone.
+The existing `~/.config/aevora/echo.conf` belonged to the Android launcher and is removed by the R8-9 cleanup (kconf_update `aevora-echo-android-cleanup`).
 
 ## 8. Encryption
 
@@ -207,8 +207,11 @@ Desktop specifics:
 | C. Keep Waydroid as primary | No native integration |
 
 **Recommendation: A.** `aevora-home echo_kind` returns `native` when `/usr/bin/aevora-echo-native`
-exists; `aevora-echo` (today the Waydroid launcher) dispatches to native unless the person picks
-Android ECHO in settings. The phone (POCO X7) keeps the Android app.
+exists, else `missing`. The phone (POCO X7) keeps the Android app.
+
+**Outcome:** option A was followed, and the Android ECHO was then removed from the image in R8-9
+(launcher `aevora-echo`, its desktop entry and the Waydroid helper; a one-time cleanup removes
+leftovers from a person's home). Waydroid stays installed for other Android apps.
 
 ## 12. Migration of Dele's data
 
@@ -297,8 +300,9 @@ for semantic memory search (the Android `Embedder` interface was never implement
 2. May the companion art (16 characters, including the 8 Dele versions) be copied from the APK
    into the Aevora repository?
 3. Seal chat history too (recommended), even though the phone app keeps it plain?
-4. When the native app reaches MVP, should the dock's ECHO open the native one by default and
-   Waydroid ECHO become optional?
+4. ~~When the native app reaches MVP, should the dock's ECHO open the native one by default and
+   Waydroid ECHO become optional?~~ Answered: the dock's ECHO opens the native one (E6), and the
+   Android ECHO was removed from the image (R8-9).
 5. Keep the three cloud providers at all on the desktop, given Claude Desktop and the other AI
    apps are already installed?
 6. Is KDE PIM (Akonadi/Merkuro) wanted on Aevora for the calendar, or should the briefing read a

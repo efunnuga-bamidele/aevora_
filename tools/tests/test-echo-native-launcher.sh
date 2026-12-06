@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Release seven: the native ECHO is "the" ECHO. Its launcher keeps the id the dock and Home pin
-# (org.aevora.echo.desktop), the Waydroid one becomes ECHO (Android), the icon is Dele's companion
-# avatar, and the old Android icon copy of org.aevora.echo.desktop is dropped once per user.
+# (org.aevora.echo.desktop), the icon is Dele's companion avatar, and the old Android icon copy of
+# org.aevora.echo.desktop is dropped once per user. R8-9: the Android ECHO (Waydroid) is removed,
+# and its launcher copy and state files are dropped once per user too.
 # Usage: bash tools/tests/test-echo-native-launcher.sh
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -18,12 +19,12 @@ has() { grep -qxF -- "$2" "$1"; }
 builds() { grep -qF -- "$1" "${BUILD}"; }
 
 NATIVE="${RT}/applications/org.aevora.echo.desktop"
-ANDROID="${RT}/applications/org.aevora.echo-android.desktop"
 { has "${NATIVE}" 'Name=ECHO' && has "${NATIVE}" 'Exec=aevora-echo-native' && has "${NATIVE}" 'Icon=org.aevora.echo' \
   && has "${NATIVE}" 'StartupWMClass=org.aevora.echo'; }
 result "org.aevora.echo.desktop is ECHO: the native window, with the avatar icon" $?
-{ has "${ANDROID}" 'Name=ECHO (Android)' && has "${ANDROID}" 'Exec=aevora-echo' && ! grep -q 'NoDisplay' "${ANDROID}"; }
-result "the Waydroid ECHO stays installed and visible as ECHO (Android), org.aevora.echo-android.desktop" $?
+{ [[ ! -e "${RT}/applications/org.aevora.echo-android.desktop" && ! -e "${RT}/bin/aevora-echo" \
+     && ! -e "${RT}/libexec/aevora-echo-arm" ]]; }
+result "the Android ECHO (launcher, aevora-echo, aevora-echo-arm) is gone (R8-9)" $?
 [[ ! -e "${RT}/applications/org.aevora.echo-native.desktop" ]]
 result "no second native launcher (ECHO (native) is gone)" $?
 grep -q 'app.setDesktopFileName("org.aevora.echo")' "${RT}/echo/echo_ui/main.py"
@@ -38,15 +39,18 @@ result "the dock layout and Home's favourites still pin org.aevora.echo.desktop"
 
 # The installed files.
 { builds "put \"\${RUNTIME}/applications/org.aevora.echo.desktop\" /usr/share/applications/org.aevora.echo.desktop" \
-  && builds "put \"\${RUNTIME}/applications/org.aevora.echo-android.desktop\" /usr/share/applications/org.aevora.echo-android.desktop" \
+  && ! builds 'org.aevora.echo-android.desktop" /usr' && ! builds '/bin/aevora-echo" /usr' && ! builds 'aevora-echo-arm" /usr' \
   && ! builds 'org.aevora.echo-native.desktop" /usr' \
   && builds "grep -qxF 'Exec=aevora-echo-native' /usr/share/applications/org.aevora.echo.desktop"; }
-result "build.sh installs ECHO and ECHO (Android) and checks ECHO starts the native window" $?
+result "build.sh installs ECHO, not the Android ECHO, and checks ECHO starts the native window" $?
 { builds "find \"\${RUNTIME}/echo/icons/hicolor\" -type f -name 'org.aevora.echo.png' -print0" \
   && builds "put \"\${f}\" \"/usr/share/aevora/echo/companions/\${f##*/}\"" \
   && builds "put \"\${RUNTIME}/kconf_update/aevora-echo-native-launcher.upd\" /usr/share/kconf_update/aevora-echo-native-launcher.upd" \
-  && builds "put \"\${RUNTIME}/kconf_update/aevora-echo-native-launcher.py\" /usr/share/kconf_update/aevora-echo-native-launcher.py"; }
-result "build.sh installs the icon sizes, the companion art and the one-time launcher update" $?
+  && builds "put \"\${RUNTIME}/kconf_update/aevora-echo-native-launcher.py\" /usr/share/kconf_update/aevora-echo-native-launcher.py" \
+  && builds "put \"\${RUNTIME}/kconf_update/aevora-echo-android-cleanup.upd\" /usr/share/kconf_update/aevora-echo-android-cleanup.upd" \
+  && builds "put \"\${RUNTIME}/kconf_update/aevora-echo-android-cleanup.py\" /usr/share/kconf_update/aevora-echo-android-cleanup.py" \
+  && builds 'for f in aevora-echo-native-launcher aevora-echo-android-cleanup; do'; }
+result "build.sh installs the icon sizes, the companion art and the one-time ECHO updates, and asserts the updates" $?
 
 # Icon: every hicolor size, square PNG of that size (read from the PNG header, no Pillow needed).
 ok=0
@@ -91,6 +95,38 @@ has "${APPS}/org.aevora.echo.desktop" 'Name=My ECHO'
 result "a copy the person made themselves is left alone" $?
 XDG_DATA_HOME="${WORK}/nothing-here" python3 -I "${UPD}.py"
 result "no copy at all: nothing to do, no error" $?
+
+# R8-9, the one-time cleanup (kconf_update): the Android ECHO's launcher copy (only aevora-echo's
+# own) and its state files go; the native ECHO's folders and anything else stay.
+CLEAN="${RT}/kconf_update/aevora-echo-android-cleanup"
+{ has "${CLEAN}.upd" 'Version=6' && has "${CLEAN}.upd" 'Id=aevora-2026-12-echo-android-cleanup' \
+  && has "${CLEAN}.upd" 'Script=aevora-echo-android-cleanup.py,python3' \
+  && [[ "$(grep -h '^Id=' "${RT}"/kconf_update/*.upd | sort | uniq -d)" == "" ]]; }
+result "the cleanup runs once per user through kconf_update, under its own Id" $?
+H="${WORK}/home"
+mkdir -p "${H}/data/applications" "${H}/config/aevora/echo" "${H}/state/aevora" "${H}/data/aevora/echo"
+printf '[Desktop Entry]\nType=Application\nName=ECHO (Android)\nExec=aevora-echo\nIcon=/x/org.aevora.pocket.png\n' \
+    > "${H}/data/applications/org.aevora.echo-android.desktop"
+echo 'package=org.aevora.pocket' > "${H}/config/aevora/echo.conf"
+: > "${H}/state/aevora/echo.lock"; echo 'waydroid output' > "${H}/state/aevora/echo.log"
+echo 'keep' > "${H}/config/aevora/echo/settings.json"; echo 'keep' > "${H}/data/aevora/echo/history.db"
+echo 'keep' > "${H}/config/aevora/home-favourites"; echo 'keep' > "${H}/state/aevora/other.log"
+clean() { env -i PATH="${PATH}" HOME="${H}/nohome" XDG_DATA_HOME="${H}/data" XDG_CONFIG_HOME="${H}/config" \
+              XDG_STATE_HOME="${H}/state" python3 -I "${CLEAN}.py"; }
+clean; rc=$?
+{ [[ ${rc} -eq 0 ]] && [[ ! -e "${H}/data/applications/org.aevora.echo-android.desktop" ]] \
+  && [[ ! -e "${H}/config/aevora/echo.conf" && ! -e "${H}/state/aevora/echo.lock" && ! -e "${H}/state/aevora/echo.log" ]]; }
+result "the Android ECHO's launcher copy, echo.conf, echo.lock and echo.log are removed" $?
+{ has "${H}/config/aevora/echo/settings.json" keep && has "${H}/data/aevora/echo/history.db" keep \
+  && has "${H}/config/aevora/home-favourites" keep && has "${H}/state/aevora/other.log" keep; }
+result "the native ECHO's folders and other Aevora files are left alone" $?
+printf '[Desktop Entry]\nType=Application\nName=My Android ECHO\nExec=waydroid app launch org.aevora.pocket\n' \
+    > "${H}/data/applications/org.aevora.echo-android.desktop"
+clean; rc=$?
+{ [[ ${rc} -eq 0 ]] && has "${H}/data/applications/org.aevora.echo-android.desktop" 'Name=My Android ECHO'; }
+result "a launcher copy the person made themselves is left alone; a second run is quiet" $?
+env -i PATH="${PATH}" HOME="${WORK}/empty-home" python3 -I "${CLEAN}.py"
+result "nothing to clean (no XDG variables, empty home): no error" $?
 
 echo "echo-native-launcher: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]

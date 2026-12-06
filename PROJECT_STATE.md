@@ -38,6 +38,8 @@ image build, about 25 minutes), and `publish.yml` pushed the image.
   Dusk controls on Dawn colours; `aevora-quick sync-style` now bounces widgetStyle through Fusion
   and back with the KGlobalSettings StyleChanged signal; Dele confirmed on the open clock dialog).
 
+**Release eight, R8-9:** the Android ECHO (Waydroid launcher) and the old Claude/ChatGPT web-launcher migrations were removed; native ECHO is the only ECHO (`aevora-home echo_kind` is `native` or `missing`). Waydroid stays for other Android apps.
+
 **Open after release seven** (all in `FIXES.md`):
 - R7-10: the top-bar clock turned 12-hour when OK was pressed in Digital Clock Settings with
   Time display "Use region defaults", on an en_GB session. Workaround: 24-hour. Check whether

@@ -151,11 +151,12 @@ deletes it, it stays deleted (a stamp in `~/.local/state/aevora` remembers).
 
 ## ECHO side panel
 
-ECHO is still the Android app in Waydroid, so the panel does not talk to it directly. It is a
-small Manifest V3 extension named ECHO: the toolbar button opens a side panel with a text box
+The panel does not talk to ECHO directly: it hands the question to the native ECHO app
+(`aevora-echo-native`). It is a small Manifest V3 extension named ECHO: the toolbar button opens a side panel with a text box
 and an **Ask ECHO** button. Sending opens the link `aevora-echo:ask?q=<question, URL-encoded>`.
 On the desktop that link goes to `aevora-home ask-url`, which does what Home's ECHO search does
-(`aevora-home ask`): sets ECHO up on first use, opens it and copies the question for pasting.
+(`aevora-home ask`): it opens `aevora-echo-native --ask QUESTION`, so the question arrives in
+the app as one argument.
 
 - **The link is untrusted.** Any web page can try to open an `aevora-echo:` link. Chromium asks
   the person first for those; the policy `AutoLaunchProtocolsFromOrigins` lets only the ECHO
@@ -164,7 +165,7 @@ On the desktop that link goes to `aevora-home ask-url`, which does what Home's E
   else (another action, a host part, other parameters, a fragment, bad encoding: exit 2). The
   question is passed on as one argument, never through a shell; control characters become
   spaces and it is cut to 2000 characters. The worst a web page can do, after the person says
-  yes, is open ECHO with some text on the clipboard.
+  yes, is open ECHO with a question of its choosing.
 - **The extension** asks for `sidePanel`, `activeTab` and `scripting` only: no host permissions,
   no content scripts, nothing loaded from the network.
 
@@ -266,9 +267,9 @@ a real machine. Then:
 
 ## What option A cannot give
 
-- **ECHO answering inside the panel.** ECHO is an Android app with no local endpoint, so the
-  panel hands the question over and ECHO opens beside the browser. Once native ECHO (E3) has a
-  local endpoint, the same panel can show its answers.
+- **ECHO answering inside the panel.** Native ECHO has no local endpoint for the panel yet, so
+  the panel hands the question over and ECHO opens beside the browser. Once it has one, the same
+  panel can show its answers.
 - **A full Aevora look** (tab strip, toolbar, icons, the name in About) needs a fork, which is
   option B. Option A changes only the colour Chromium builds its theme from.
 - **Start page tiles for Aevora apps**: a web page cannot open desktop apps.

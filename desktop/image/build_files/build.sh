@@ -520,10 +520,10 @@ for theme in "${CURSOR_THEMES[@]}"; do
         || { echo "cursor theme ${theme}: default is not an Xcursor file" >&2; exit 1; }
 done
 # --- end R5-styles ----------------------------------------------------------------------------
-# ECHO on Android (E2): Waydroid runs the Android ECHO app. Fedora's package (GPL-3.0-only),
-# installed so that nothing already in the image changes. The Android system is not in the
-# image: aevora-echo asks before downloading it (waydroid init, about 1 GB) on first use, and
-# the person brings the ECHO APK. Fedora's preset enables waydroid-container.service.
+# Waydroid: Android apps on the desktop. Fedora's package (GPL-3.0-only), installed so that
+# nothing already in the image changes. The Android system is not in the image: Waydroid
+# downloads it (waydroid init, about 1 GB) when the person sets it up. Fedora's preset enables
+# waydroid-container.service. (R8-9: ECHO no longer runs here; it is the native app below.)
 rpm -qa --qf '%{NAME}\n' | sort -u > /tmp/rpms-before
 rpm -qa --qf '%{NAME}-%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\n' | sort > /tmp/nevra-before
 printf '%s\n' waydroid | sort -u > /tmp/rpms-wanted
@@ -541,7 +541,7 @@ rm -rf /tmp/rpms-* /tmp/nevra-* /run/dnf
 install -D -m 0644 /dev/stdin /usr/share/licenses/aevora/waydroid.txt <<EOF_NOTE
 Waydroid (${WD_NEVRA}), GPL-3.0-only, https://github.com/waydroid/waydroid, Fedora package, unmodified.
 The Android system images are not part of Aevora: Waydroid downloads them when the person
-agrees to set up ECHO (waydroid init). The ECHO app is not part of this image either.
+sets Waydroid up (waydroid init).
 EOF_NOTE
 put "${RUNTIME}/systemd/aevora-waydroid.tmpfiles.conf" /usr/lib/tmpfiles.d/aevora-waydroid.conf
 # R7-8: room for every app that watches files (KDE warned at 90 % of 256 instances on the Chuwi).
@@ -637,7 +637,7 @@ done < <(find "${RUNTIME}/echo/echo_core" "${RUNTIME}/echo/echo_ui" -type f \( -
 put "${RUNTIME}/echo/catalogue.json" /usr/share/aevora/echo/catalogue.json
 put_exec "${RUNTIME}/bin/aevora-echo-native" /usr/bin/aevora-echo-native
 # Release seven: the native ECHO is "the" ECHO, under the id the dock and Home already pin
-# (org.aevora.echo.desktop); the Waydroid one is "ECHO (Android)" below. Its icon is Dele's
+# (org.aevora.echo.desktop) and, since R8-9, the only ECHO. Its icon is Dele's
 # companion avatar (tools/make-echo-icon.py), and the 16 companion characters are installed for
 # the window (Dele's own art from the ECHO app's assets, Dele's go-ahead 6 Dec).
 put "${RUNTIME}/applications/org.aevora.echo.desktop" /usr/share/applications/org.aevora.echo.desktop
@@ -701,14 +701,6 @@ AEVORA_DOCK_FILES=(metadata.json contents/config/main.xml contents/config/config
 put_exec "${RUNTIME}/bin/aevora-dock" /usr/bin/aevora-dock
 # R8-4: the dock's settings page sizes its panels through `aevora-dock apply` and this script.
 put "${RUNTIME}/lib/aevora/dock-apply.js" /usr/lib/aevora/dock-apply.js
-# ECHO (Android), the phone app through Waydroid, kept as a backup to the native ECHO: its
-# launcher, and the helper behind it that sets up the Android layer and installs ECHO on first
-# use (asking first).
-put "${RUNTIME}/applications/org.aevora.echo-android.desktop" /usr/share/applications/org.aevora.echo-android.desktop
-put_exec "${RUNTIME}/bin/aevora-echo" /usr/bin/aevora-echo
-# Run as root through pkexec, only after the person agreed: adds the ARM translation layer
-# (libhoudini, downloaded on the machine; never part of the image) for phone-only apps.
-put_exec "${RUNTIME}/libexec/aevora-echo-arm" /usr/libexec/aevora/aevora-echo-arm
 # Claude Desktop (decision 3A) and ChatGPT: each vendor's app runs in its own Ubuntu Distrobox
 # that the helper creates on first use, asking first. Nothing of Anthropic's or OpenAI's is in
 # the image except OpenAI's public signing key, which the ChatGPT helper checks the .deb with.
@@ -844,6 +836,10 @@ put "${RUNTIME}/kconf_update/aevora-motion-shortcuts.py" /usr/share/kconf_update
 # user, so the dock's ECHO pin opens the native ECHO (kconf_update/aevora-echo-native-launcher.py).
 put "${RUNTIME}/kconf_update/aevora-echo-native-launcher.upd" /usr/share/kconf_update/aevora-echo-native-launcher.upd
 put "${RUNTIME}/kconf_update/aevora-echo-native-launcher.py" /usr/share/kconf_update/aevora-echo-native-launcher.py
+# R8-9: the Android ECHO is gone; drop its launcher copy and state files, once per user
+# (kconf_update/aevora-echo-android-cleanup.py). Native ECHO's own folders are not touched.
+put "${RUNTIME}/kconf_update/aevora-echo-android-cleanup.upd" /usr/share/kconf_update/aevora-echo-android-cleanup.upd
+put "${RUNTIME}/kconf_update/aevora-echo-android-cleanup.py" /usr/share/kconf_update/aevora-echo-android-cleanup.py
 # R8-8: KDE skips .upd files whose mtime is 0, as every file in the image is; run Aevora's at login.
 put_exec "${RUNTIME}/libexec/aevora-user-updates" /usr/libexec/aevora/aevora-user-updates
 put "${RUNTIME}/systemd/aevora-user-updates.service" /usr/lib/systemd/user/aevora-user-updates.service
@@ -1049,10 +1045,13 @@ assert_line /usr/share/plasma/look-and-feel/org.aevora.dusk.desktop/contents/def
 grep -q 'org.aevora.controlcentre' /usr/share/plasma/look-and-feel/org.aevora.dawn.desktop/contents/layouts/org.kde.plasma.desktop-layout.js
 test -x /usr/bin/aevora-quick
 test -s /usr/share/applications/org.aevora.echo.desktop
-test -s /usr/share/applications/org.aevora.echo-android.desktop
 [[ ! -e /usr/share/applications/org.aevora.echo-native.desktop ]] || { echo "a second native ECHO launcher" >&2; exit 1; }
-test -x /usr/bin/aevora-echo
-test -x /usr/libexec/aevora/aevora-echo-arm
+[[ ! -e /usr/share/applications/org.aevora.echo-android.desktop && ! -e /usr/bin/aevora-echo ]] \
+    || { echo "the Android ECHO (R8-9: removed) is still installed" >&2; exit 1; }
+for f in aevora-echo-native-launcher aevora-echo-android-cleanup; do
+    { test -s "/usr/share/kconf_update/${f}.upd" && test -s "/usr/share/kconf_update/${f}.py"; } \
+        || { echo "one-time ECHO update ${f} missing" >&2; exit 1; }
+done
 # Every Waydroid/LXC folder in /var is also created at boot (machines that update into this image).
 for d in /var/lib/lxc /var/lib/lxcfs /var/lib/waydroid; do
     grep -qE "^d ${d} " /usr/lib/tmpfiles.d/aevora-waydroid.conf || { echo "no tmpfiles entry for ${d}" >&2; exit 1; }
@@ -1060,7 +1059,7 @@ done
 [[ "$(systemctl is-enabled waydroid-container.service)" == enabled ]] \
     || { echo "waydroid-container.service is not enabled" >&2; exit 1; }
 for tool in kdialog pkexec python3 git; do
-    command -v "${tool}" >/dev/null || { echo "${tool} missing: aevora-echo needs it" >&2; exit 1; }
+    command -v "${tool}" >/dev/null || { echo "${tool} missing: Aevora's helpers need it" >&2; exit 1; }
 done
 # Kvantum and other packages installed above bring colour schemes too: remove all but Aevora's.
 find /usr/share/color-schemes -maxdepth 1 -type f -name '*.colors' ! -name 'Aevora*.colors' -delete

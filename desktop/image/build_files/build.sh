@@ -491,7 +491,9 @@ test -s /usr/share/flatpak/preinstall.d/aevora-bottles.preinstall
 test -s /usr/share/flatpak/preinstall.d/aevora-office.preinstall
 [[ ! -e /etc/profile.d/ublue-motd.sh ]] || { echo "Aurora terminal greeting still installed" >&2; exit 1; }
 assert_line "${PROFILE}/plasma-localerc" 'LANG=en_GB.UTF-8'
-locale -a | grep -qix 'en_GB.utf8' || { echo "en_GB locale missing from the image" >&2; exit 1; }
+# Captured first: "locale -a | grep -q" can fail under pipefail when grep exits early.
+LOCALES="$(locale -a)"
+grep -qix 'en_GB.utf8' <<<"${LOCALES}" || { echo "en_GB locale missing from the image" >&2; exit 1; }
 assert_line /etc/xdg/kde-mimeapps.list 'application/x-ms-dos-executable=org.aevora.windows-app.desktop'
 for scheme in AevoraDawn AevoraDusk AevoraCoast AevoraSage AevoraEmber AevoraGraphite; do
     test -s "/usr/share/color-schemes/${scheme}.colors" || { echo "colour scheme ${scheme} missing" >&2; exit 1; }

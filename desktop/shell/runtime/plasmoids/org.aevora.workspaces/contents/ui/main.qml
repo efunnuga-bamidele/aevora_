@@ -6,6 +6,7 @@ import QtQuick.Layouts
 import org.kde.plasma.plasmoid
 import org.kde.plasma.core as PlasmaCore
 import org.kde.kirigami as Kirigami
+import org.kde.plasma.plasma5support as P5Support
 import org.kde.taskmanager as TaskManager
 
 PlasmoidItem {
@@ -15,16 +16,18 @@ PlasmoidItem {
     Plasmoid.backgroundHints: PlasmaCore.Types.NoBackground
 
     TaskManager.VirtualDesktopInfo { id: desktops }
-    // VirtualDesktopInfo.requestActivate is not Q_INVOKABLE (plasma-workspace 6.8), so QML cannot
-    // call it. Switching goes through PagerModel.changePage, loaded in isolation: if the import
-    // fails the UI stays up and clicks do nothing.
-    Loader {
-        id: switcher
-        source: "DesktopSwitcher.qml"
-        onStatusChanged: if (status === Loader.Error)
-            console.warn("Aevora: import plasma.applet.org.kde.plasma.pager failed; workspace switching disabled")
+    // VirtualDesktopInfo.requestActivate is not Q_INVOKABLE (plasma-workspace 6.8) and the Pager's
+    // QML module is private to its applet plugin, so switching goes through KWin's D-Bus property:
+    // `aevora-quick desktop <id>` (R8-2). The id comes from VirtualDesktopInfo, never from the user.
+    function switchTo(index) {
+        const id = desktops.desktopIds[index];
+        if (id)  desktopShell.connectSource("aevora-quick desktop " + id);
     }
-    function switchTo(index) { if (switcher.status === Loader.Ready) switcher.item.switchTo(index); }
+    P5Support.DataSource {
+        id: desktopShell
+        engine: "executable"
+        onNewData: (source, data) => disconnectSource(source)
+    }
 
     function step(delta) {
         const ids = desktops.desktopIds;

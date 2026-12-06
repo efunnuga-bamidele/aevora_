@@ -1,9 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=Claude
-GenericName=AI assistant (web)
-Comment=Anthropic's assistant. Opens in your web browser; third-party service with its own terms
-Exec=aevora-open-web https://claude.ai/
-Icon=internet-web-browser
-Categories=Network;X-Aevora-AI;
-Keywords=AI;assistant;chat;

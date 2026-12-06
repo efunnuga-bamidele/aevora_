@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+# aevora-claude-desktop: open Anthropic's Claude Desktop app from the menu or the dock.
+#   aevora-claude-desktop [ARGS...]   open Claude Desktop; ARGS (a claude:// link) are passed on
+# Anthropic makes Claude Desktop for Ubuntu and Debian only, so it runs in an Ubuntu 24.04
+# container (Distrobox, rootless podman, no password). Nothing of Anthropic's is in the image.
+# On first use, asking first, this:
+#   1. creates the container "aevora-claude" from docker.io/library/ubuntu:24.04, pinned by
+#      digest (apt brings it up to date after that);
+#   2. adds Anthropic's apt repository as Anthropic's Linux install guide says: their signing
+#      key from downloads.claude.ai, checked against the published fingerprint before use;
+#   3. installs claude-desktop and exports its launcher to the host. The exported entry carries
+#      the icon and the claude:// link handler (sign-in needs it); it is hidden from the menu
+#      when Aevora's own "Claude Desktop" launcher is installed, so the menu shows one entry;
+#   4. opens it. Later clicks only open it (and export the entry again if it was removed).
+# Setup stops with a plain message, before changing anything, when there's no internet
+# connection or when a container called aevora-claude exists that isn't the Ubuntu one.
+# Updates come from Anthropic's repository: at most once a day, when Claude Desktop is opened,
+# "apt-get update && apt-get upgrade" runs in the container in the background, with a
+# notification when Claude Desktop itself was updated.
+# Removing it:
+#   distrobox enter aevora-claude -- distrobox-export --app /usr/share/applications/com.anthropic.Claude.desktop --delete
+#   distrobox rm --force aevora-claude
+# Output goes to ~/.local/state/aevora/claude-desktop.log. The Distrobox part is shared with
+# ChatGPT: /usr/lib/aevora/distrobox-app.sh.
+set -euo pipefail
+
+NAME=aevora-claude-desktop
+TITLE="Claude Desktop"
+VENDOR=Anthropic
+BOX="${AEVORA_CLAUDE_BOX:-aevora-claude}"
+STATE=claude-desktop
+APP_ID="com.anthropic.Claude"   # the package's desktop entry (and Wayland app id)
+PACKAGE=claude-desktop
+COMMAND=claude-desktop
+LAUNCHER=org.aevora.claude-desktop.desktop   # Aevora's visible launcher, in the image
+# From https://code.claude.com/docs/en/desktop-linux (Install, step 1).
+KEY=/usr/share/keyrings/claude-desktop-archive-keyring.asc
+KEY_NEW="${KEY}.new"   # the download, until it has been checked
+KEY_URL=https://downloads.claude.ai/claude-desktop/key.asc
+KEY_FINGERPRINT=31DDDE24DDFAB679F42D7BD2BAA929FF1A7ECACE
+REPO_LIST=/etc/apt/sources.list.d/claude-desktop.list
+REPO_FILES=("${REPO_LIST}")
+REPO_LINE="deb [arch=amd64,arm64 signed-by=${KEY}] https://downloads.claude.ai/claude-desktop/apt/stable stable main"
+# Without Recommends: those add gnome-keyring (it conflicts with KDE Wallet, which the app
+# reaches over the shared session bus) and QEMU for Cowork (about 400 MB, untested in a
+# container). The other Recommends are kept: sound, tray icon, certificates, Claude Code tools.
+PACKAGES=(claude-desktop libasound2t64 libpulse0 libayatana-appindicator3-1 ca-certificates
+          bubblewrap socat openssh-client)
+REACH=(curl -fsS --max-time 30 -o /dev/null "${KEY_URL}")
+REACH_HOST=downloads.claude.ai
+SETUP_QUESTION="Claude Desktop is Anthropic's app for Chat, Cowork and Claude Code.
+
+Anthropic makes it for Ubuntu, so Aevora runs it in a small Ubuntu container on this computer. Setting it up downloads Ubuntu and the app (about 500 MB, using about 1.7 GB of disk space) and takes a few minutes. No password is needed.
+
+Updates come from Anthropic: when you open Claude Desktop, Aevora checks for them at most once a day.
+
+Set it up now?"
+SETUP_NOTICE="Downloading Ubuntu and the app (about 500 MB). This takes a few minutes; Claude Desktop opens by itself when it's ready."
+READY_TEXT="It's opening now. Sign in with your Anthropic account."
+# shellcheck source=desktop/shell/runtime/lib/aevora/distrobox-app.sh
+source "${BASH_SOURCE[0]%/*}/../lib/aevora/distrobox-app.sh"
+
+install_app() {  # Anthropic's apt repository, as their Linux install guide says, then the app
+    local installed=0
+    step "Anthropic's signing key couldn't be downloaded. Check the internet connection and try again." \
+        sudo curl -fsSLo "${KEY_NEW}" "${KEY_URL}"
+    if ! key_has_fingerprint "${KEY_NEW}" "${KEY_FINGERPRINT}"; then
+        in_box sudo rm -f "${KEY_NEW}" "${KEY}" "${REPO_LIST}" >> "${LOG}" 2>&1 \
+            || log "couldn't remove the rejected key and repository from ${BOX}"
+        problem "The key downloaded from downloads.claude.ai is not Anthropic's signing key, so nothing was installed. Try again later. Details are in ${LOG}"
+    fi
+    step "Anthropic's signing key couldn't be put in place." \
+        sudo mv -f "${KEY_NEW}" "${KEY}"
+    # shellcheck disable=SC2016  # $1 and $2 are expanded by the inner sh, inside the container
+    step "Anthropic's software source couldn't be added." \
+        sudo sh -c 'printf "%s\n" "$1" > "$2"' sh "${REPO_LINE}" "${REPO_LIST}"
+    apt_update "Anthropic's software source couldn't be reached. Check the internet connection and try again."
+    notice "Installing Claude Desktop" "Nearly there."
+    log "in ${BOX}: installing ${PACKAGES[*]}"
+    in_box sudo "${APT_NONINTERACTIVE[@]}" install --no-install-recommends "${PACKAGES[@]}" >> "${LOG}" 2>&1 \
+        || installed=$?
+    # Whether or not it installed: the package's scripts may have changed the key.
+    check_repo_key \
+        || problem "Anthropic's software source now has a signing key that isn't Anthropic's known key, so Aevora removed it and Claude Desktop won't open. Try again later. Details are in ${LOG}"
+    (( installed == 0 )) \
+        || problem "Claude Desktop couldn't be installed from Anthropic's software source. Check the internet connection and try again. Details are in ${LOG}"
+}
+
+app_main "$@"

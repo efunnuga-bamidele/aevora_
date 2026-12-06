@@ -4,7 +4,7 @@ Comment=Aevora icons (original Aevora artwork); other icons come from Breeze Dar
 Inherits=breeze-dark,hicolor
 Example=folder
 DisplayDepth=32
-Directories=scalable/apps,scalable/places,scalable/devices,scalable/mimetypes
+Directories=scalable/apps,scalable/places,scalable/devices,scalable/mimetypes,scalable/status
 
 [scalable/apps]
 Size=64
@@ -32,4 +32,11 @@ Size=64
 MinSize=16
 MaxSize=512
 Context=MimeTypes
+Type=Scalable
+
+[scalable/status]
+Size=22
+MinSize=16
+MaxSize=256
+Context=Status
 Type=Scalable

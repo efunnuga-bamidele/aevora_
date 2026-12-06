@@ -13,12 +13,15 @@ output is deterministic (UTF-8, LF, no BOM).
 import os
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from status_icons import STATUS_ICONS  # noqa: E402  (tray icons, kept in their own module)
+
 # Aevora palette: (top, bottom) gradient stops per hue.
 HUES = {
     "blue": ("#5b9cff", "#2f6fe4"), "sky": ("#58c3f0", "#2b8fd0"), "teal": ("#3fcfb4", "#159a86"),
     "green": ("#5ad27e", "#24a253"), "amber": ("#ffc55a", "#f0962e"), "coral": ("#ff8a7a", "#e5534b"),
     "pink": ("#ff8fc7", "#e0559c"), "violet": ("#a98bff", "#7356e8"), "slate": ("#8c96a8", "#5d6678"),
-    "ink": ("#41444f", "#24262d"), "sand": ("#d9b58c", "#b0855a"),
+    "ink": ("#41444f", "#24262d"), "silver": ("#b9c0cd", "#8790a3"), "sand": ("#d9b58c", "#b0855a"),
 }
 
 
@@ -77,6 +80,14 @@ def tile(hue, glyph_svg):
     return svg(base + glyph_svg, defs)
 
 
+def letter_tile(hue, letters):
+    """AI service icon: an app tile with the service's initial(s) in white. Aevora artwork,
+    not the company's logo; each service has its own hue so they tell apart in the menu."""
+    size, baseline = (30, 43) if len(letters) == 1 else (24, 40.5)
+    return tile(hue, f'<text x="32" y="{f(baseline)}" text-anchor="middle" font-family="Inter, sans-serif" '
+                     f'font-size="{size}" font-weight="700" fill="#ffffff">{letters}</text>')
+
+
 def page(hue, label=None, glyph_svg=""):
     """File-type icon: a white page with a folded corner and a coloured band with a label."""
     defs = SHADOW + grad("g", hue)
@@ -97,13 +108,13 @@ def page_glyph(hue, path):
 
 
 def trash(full):
-    defs = SHADOW + grad("g", "slate")
-    paper = ('<path fill="#ffffff" d="M22 10h14l4 4v10H22z"/><path fill="#e8ebf2" d="M28 12h16v12H28z" transform="rotate(10 36 18)"/>'
+    """Trash as an app-style tile (slate) with a white bin, so it matches the dock icons.
+    Full: a sheet of paper rises out of the bin."""
+    paper = ('<path fill="#ffffff" fill-opacity="0.9" d="M26 15h10l3 3v6H26z" transform="rotate(-8 32 20)"/>'
              if full else "")
-    body = (f'{paper}<g filter="url(#sh)"><rect x="12" y="20" width="40" height="7" rx="3.5" fill="url(#g)"/>'
-            '<path fill="url(#g)" d="M15 28h34l-3 26a4 4 0 0 1-4 3.5H22a4 4 0 0 1-4-3.5z"/></g>'
-            '<path fill="none" stroke="#ffffff" stroke-opacity="0.75" stroke-width="2.4" stroke-linecap="round" d="M26 34v17M32 34v17M38 34v17"/>')
-    return svg(body, defs)
+    glyph = (f'{paper}<path {LINE} d="M20 25h24M28 25v-3h8v3M23 25l2 19a3 3 0 0 0 3 2.6h8a3 3 0 0 0 3-2.6l2-19"/>'
+             '<path fill="none" stroke="#ffffff" stroke-opacity="0.8" stroke-width="2.2" stroke-linecap="round" d="M29 31v10M35 31v10"/>')
+    return tile("silver", glyph)
 
 
 def drive(hue, removable):
@@ -202,6 +213,14 @@ ICONS = {
     "apps/io.github.kolunmi.Bazaar.svg": lambda: tile("teal", APP_GLYPHS["store"]),
     "apps/org.kde.plasma-systemmonitor.svg": lambda: tile("green", APP_GLYPHS["monitor"]),
     "apps/help-browser.svg": lambda: tile("sky", APP_GLYPHS["help"]),
+    # AI assistants (also installed in hicolor by build.sh, so they show under other icon themes)
+    "apps/org.aevora.ai.chatgpt.svg": lambda: letter_tile("teal", "C"),
+    "apps/org.aevora.ai.claude.svg": lambda: letter_tile("coral", "C"),
+    "apps/org.aevora.ai.gemini.svg": lambda: letter_tile("blue", "G"),
+    "apps/org.aevora.ai.deepseek.svg": lambda: letter_tile("violet", "D"),
+    "apps/org.aevora.ai.copilot.svg": lambda: letter_tile("amber", "M"),
+    "apps/org.aevora.ai.github-copilot.svg": lambda: letter_tile("ink", "GH"),
+    "apps/org.aevora.ai.vscode.svg": lambda: letter_tile("sky", "VS"),
 }
 
 INDEX = """[Icon Theme]
@@ -210,7 +229,7 @@ Comment=Aevora icons (original Aevora artwork); other icons come from {parent_la
 Inherits={parent},hicolor
 Example=folder
 DisplayDepth=32
-Directories=scalable/apps,scalable/places,scalable/devices,scalable/mimetypes
+Directories=scalable/apps,scalable/places,scalable/devices,scalable/mimetypes,scalable/status
 
 [scalable/apps]
 Size=64
@@ -239,6 +258,13 @@ MinSize=16
 MaxSize=512
 Context=MimeTypes
 Type=Scalable
+
+[scalable/status]
+Size=22
+MinSize=16
+MaxSize=256
+Context=Status
+Type=Scalable
 """
 
 
@@ -258,7 +284,14 @@ def main():
         write(os.path.join(root, "index.theme"), INDEX.format(name=name, parent=parent, parent_label=label))
         for rel, make in sorted(ICONS.items()):
             write(os.path.join(root, "scalable", rel), make())
-    print(f"Aevora icons: {len(ICONS)} in Aevora and AevoraDark")
+        # Tray icons are monochrome; Plasma recolours them, and this is only their colour
+        # before it does: dark on Dawn, light on Dusk (as Breeze and Breeze Dark).
+        for icon, make in sorted(STATUS_ICONS.items()):
+            text = make()
+            if name == "AevoraDark":
+                text = text.replace(".ColorScheme-Text{color:#232629;}", ".ColorScheme-Text{color:#fcfcfc;}")
+            write(os.path.join(root, "scalable", "status", icon + ".svg"), text)
+    print(f"Aevora icons: {len(ICONS)} + {len(STATUS_ICONS)} status in Aevora and AevoraDark")
 
 
 if __name__ == "__main__":

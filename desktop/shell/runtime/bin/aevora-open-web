@@ -1,19 +1,22 @@
 #!/usr/bin/bash
 # Open a web address for the Aevora AI launchers. If no web browser is installed yet
-# (Firefox arrives through the first-boot Flatpak preinstall), say so and offer to install it.
+# (Chromium, the Aevora browser, arrives through the first-boot Flatpak preinstall; Firefox counts too), say so and offer to install it.
 set -euo pipefail
 
 url="${1:-}"
 [[ "${url}" =~ ^https://[A-Za-z0-9./_-]+$ ]] || { echo "usage: aevora-open-web https://..." >&2; exit 2; }
 
+# The default list names Chromium first and Firefox second, so until Chromium has downloaded the
+# first answer can be an app that is not there: count only handlers whose launcher exists.
 handler="$(xdg-mime query default x-scheme-handler/https 2>/dev/null || true)"
 have_handler=false
-if [[ -n "${handler}" ]]; then
+for app in "${handler}" org.chromium.Chromium.desktop org.mozilla.firefox.desktop; do
+    [[ -n "${app}" ]] || continue
     for dir in "${XDG_DATA_HOME:-${HOME}/.local/share}" /var/lib/flatpak/exports/share \
                "${HOME}/.local/share/flatpak/exports/share" /usr/local/share /usr/share; do
-        if [[ -f "${dir}/applications/${handler}" ]]; then have_handler=true; break; fi
+        if [[ -f "${dir}/applications/${app}" ]]; then have_handler=true; break 2; fi
     done
-fi
+done
 
 if [[ "${have_handler}" == true ]]; then
     exec xdg-open "${url}"
@@ -21,7 +24,7 @@ fi
 
 if kdialog --icon aevora --title "Web browser needed" --yesno "No web browser is installed yet.
 
-Aevora installs Firefox in the background shortly after the first start, when the computer is online. \
-Install it now instead? (About 100 MB from Flathub.)"; then
-    exec konsole --hold -e /usr/bin/aevora-bundle --install browser org.mozilla.firefox
+Aevora installs its browser (Chromium) in the background shortly after the first start, when the computer is online. \
+Install it now instead? (About 200 MB from Flathub.)"; then
+    exec konsole --hold -e /usr/bin/aevora-bundle --install browser org.chromium.Chromium
 fi

@@ -1,9 +1,10 @@
 [Desktop Entry]
 Type=Application
 Name=Gemini
-GenericName=AI assistant (web)
-Comment=Google's assistant. Opens in your web browser; third-party service with its own terms
-Exec=aevora-open-web https://gemini.google.com/
-Icon=internet-web-browser
+GenericName=AI assistant
+Comment=Google's assistant. Opens in its own window; third-party service with its own terms
+Exec=aevora-web-app gemini
+StartupWMClass=chrome-gemini.google.com__-Default
+Icon=org.aevora.ai.gemini
 Categories=Network;X-Aevora-AI;
 Keywords=AI;assistant;chat;

@@ -1,3 +1,9 @@
+[Flatpak Preinstall org.chromium.Chromium]
+Branch=stable
+IsRuntime=false
+
+# Firefox stays listed: flatpak preinstall synchronises, so dropping it here would uninstall
+# it from every machine that already has it. Chromium is the default browser (kde-mimeapps.list).
 [Flatpak Preinstall org.mozilla.firefox]
 Branch=stable
 IsRuntime=false

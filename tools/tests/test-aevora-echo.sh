@@ -30,7 +30,12 @@ case "$1 ${2:-}" in
         if [[ ! -e "${F}/initialised" ]]; then echo 'Waydroid is not initialized, run "waydroid init"'
         elif [[ -e "${F}/session" ]]; then printf 'Session:\tRUNNING\nContainer:\tRUNNING\n'
         else printf 'Session:\tSTOPPED\nVendor type:\tMAINLINE\n'; fi ;;
-    "init "*) touch "${F}/initialised" ;;
+    "init "*)  # Fedora's Waydroid knows no download address unless it is given both (Chuwi, 6 Dec)
+        if [[ " $* " == *" -c https://ota.waydro.id/system "* && " $* " == *" -v https://ota.waydro.id/vendor "* ]]; then
+            touch "${F}/initialised"
+        else
+            echo "ERROR: You must provide 'System OTA' and 'Vendor OTA' URLs."; exit 1
+        fi ;;
     "session start")  # the session outlives aevora-echo, so it must not keep its lock open
         holds_lock && touch "${F}/session-holds-lock"
         touch "${F}/session" ;;
@@ -48,6 +53,9 @@ case "$1 ${2:-}" in
     "app launch")
         holds_lock && touch "${F}/launch-holds-lock"
         exit 0 ;;
+    "prop get") cat "${F}/prop-$3" 2>/dev/null; exit 0 ;;
+    "prop set") printf '%s' "$4" > "${F}/prop-$3" ;;
+    "session stop") rm -f "${F}/session" ;;
 esac
 exit 0
 BODY
@@ -95,8 +103,10 @@ CONF="${WORK}/home/.config/aevora/echo.conf"
 reset; echo yes > "${F}/answer-Set_up"; echo yes > "${F}/answer-Install"
 touch "${WORK}/home/Downloads/Aevora ECHO.apk"
 bash "${SCRIPT}" >/dev/null 2>&1
-{ grep -q '^kdialog .*about 1 GB' "${LOG}" && logged "pkexec ${WORK}/bin/waydroid init"; }
-result "not set up: explains the download, asks, then runs waydroid init through pkexec" $?
+{ grep -q '^kdialog .*about 1 GB' "${LOG}" \
+  && logged "pkexec ${WORK}/bin/waydroid init -c https://ota.waydro.id/system -v https://ota.waydro.id/vendor" \
+  && [[ -e "${F}/initialised" ]]; }
+result "not set up: explains the download, asks, then runs waydroid init with the download addresses through pkexec" $?
 grep -q '^kdialog .*keeps running in the background.*Restarting the computer stops it' "${LOG}"
 result "the first-run question says Android keeps running after ECHO closes" $?
 asked="$(grep -n '^kdialog .*Set up' "${LOG}" | cut -d: -f1 | head -1)"
@@ -162,6 +172,7 @@ result "another *ECHO*.apk in Downloads is offered" "${ok}"
 reset; touch "${F}/initialised" "${F}/session"
 printf 'Aevora ECHO|org.aevora.echo\n' >> "${F}/apps"
 mkdir -p "$(dirname "${CONF}")"; echo 'package=org.aevora.echo' > "${CONF}"
+printf true > "${F}/prop-persist.waydroid.multi_windows"
 bash "${SCRIPT}" >/dev/null 2>&1
 { logged "waydroid app launch org.aevora.echo" && ! grep -q -e '^kdialog' -e '^pkexec' -e '^waydroid app install' -e '^waydroid session' "${LOG}"; }
 result "already installed: opens ECHO straight away" $?
@@ -266,6 +277,56 @@ done
 grep -qF "put \"\${RUNTIME}/systemd/aevora-waydroid.tmpfiles.conf\" /usr/lib/tmpfiles.d/aevora-waydroid.conf" \
     "${ROOT}/desktop/image/build_files/build.sh" || ok=1
 result "Waydroid's /var folders are created at boot on updated machines" "${ok}"
+
+# Release two (Chuwi, 6 Dec): ECHO's own package, normal windows, its icon, ARM-only files.
+# 11. Android apps open in their own windows: set once, and Android restarts once to apply it.
+reset; touch "${F}/initialised" "${F}/session"
+printf 'Aevora ECHO|org.aevora.echo\n' >> "${F}/apps"
+mkdir -p "$(dirname "${CONF}")"; echo 'package=org.aevora.echo' > "${CONF}"
+bash "${SCRIPT}" >/dev/null 2>&1
+{ logged "waydroid prop set persist.waydroid.multi_windows true" && logged "waydroid session stop" \
+  && logged "waydroid app launch org.aevora.echo" && [[ "$(cat "${F}/prop-persist.waydroid.multi_windows")" == true ]]; }
+result "apps get their own windows: set once, Android restarted once" $?
+
+# 12. A file that adds several apps, ECHO's own among them: no question, ECHO is picked.
+reset; touch "${F}/initialised" "${F}/session"; echo yes > "${F}/answer-Install"
+printf true > "${F}/prop-persist.waydroid.multi_windows"
+printf 'Calculator|com.android.calculator2\nAevora ECHO|org.aevora.pocket\n' > "${F}/apk-installs"
+touch "${WORK}/home/Downloads/Aevora ECHO.apk"
+bash "${SCRIPT}" >/dev/null 2>&1
+{ logged "waydroid app launch org.aevora.pocket" && ! grep -q -- '--menu' "${LOG}"; }
+result "several new apps with org.aevora.pocket among them: picks ECHO without asking" $?
+
+# 13. An ARM-only file and no translation layer: explains, asks, runs the helper as root, installs.
+reset; touch "${F}/initialised" "${F}/session"; echo yes > "${F}/answer-Set_up"; echo yes > "${F}/answer-Install"
+printf true > "${F}/prop-persist.waydroid.multi_windows"
+mkdir -p "${WORK}/apk/lib/arm64-v8a"; : > "${WORK}/apk/lib/arm64-v8a/libecho.so"
+(cd "${WORK}/apk" && rm -f "${WORK}/home/Downloads/Aevora ECHO.apk" && zip -qr "${WORK}/home/Downloads/Aevora ECHO.apk" lib)
+# shellcheck disable=SC2016  # expands later, inside the fake helper
+printf '#!/usr/bin/bash\necho "arm-helper" >> "${CALLS}"\nprintf libhoudini.so > "${F}/prop-ro.dalvik.vm.native.bridge"\n' > "${WORK}/bin/arm-helper"
+chmod +x "${WORK}/bin/arm-helper"
+AEVORA_ECHO_ARM_HELPER="${WORK}/bin/arm-helper" bash "${SCRIPT}" >/dev/null 2>&1
+{ grep -q '^kdialog .*phone processors (ARM)' "${LOG}" && logged "pkexec ${WORK}/bin/arm-helper" \
+  && grep -q '^waydroid app install' "${LOG}" && logged "waydroid app launch org.aevora.echo"; }
+result "ARM-only file without the translation layer: asks, sets it up as root, then installs" $?
+
+# 14. The same file when the translation layer is already there: no question, no helper.
+reset; touch "${F}/initialised" "${F}/session"; echo yes > "${F}/answer-Install"
+printf true > "${F}/prop-persist.waydroid.multi_windows"; printf libhoudini.so > "${F}/prop-ro.dalvik.vm.native.bridge"
+(cd "${WORK}/apk" && rm -f "${WORK}/home/Downloads/Aevora ECHO.apk" && zip -qr "${WORK}/home/Downloads/Aevora ECHO.apk" lib)
+AEVORA_ECHO_ARM_HELPER="${WORK}/bin/arm-helper" bash "${SCRIPT}" >/dev/null 2>&1
+{ ! grep -q 'phone processors (ARM)' "${LOG}" && ! grep -q '^arm-helper' "${LOG}" && logged "waydroid app launch org.aevora.echo"; }
+result "ARM-only file with the translation layer present: installs without asking" $?
+
+# 15. ECHO's own icon from Android replaces the Aevora A in Home and the dock.
+reset; touch "${F}/initialised" "${F}/session"
+printf true > "${F}/prop-persist.waydroid.multi_windows"
+printf 'Aevora ECHO|org.aevora.pocket\n' >> "${F}/apps"
+mkdir -p "${WORK}/home/.local/share/waydroid/data/icons"; : > "${WORK}/home/.local/share/waydroid/data/icons/org.aevora.pocket.png"
+printf '[Desktop Entry]\nName=ECHO\nIcon=aevora\nExec=aevora-home ask\n' > "${WORK}/system-echo.desktop"
+AEVORA_ECHO_DESKTOP="${WORK}/system-echo.desktop" bash "${SCRIPT}" >/dev/null 2>&1
+grep -qxF "Icon=${WORK}/home/.local/share/waydroid/data/icons/org.aevora.pocket.png" "${WORK}/home/.local/share/applications/org.aevora.echo.desktop"
+result "ECHO's own icon is used once Android has it" $?
 
 echo "aevora-echo: ${pass} passed, ${fail} failed"
 exit $(( fail > 0 ))

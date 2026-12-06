@@ -56,6 +56,22 @@ function layoutRects(area, layout) {
     return layout.zones.map(function (zone) { return zoneRect(area, zone); });
 }
 
+// Space round snapped windows (Dele, 6 Dec: "hard to see the border separating" them): GAP px
+// between neighbours and at the work area's edges, as on Windows 11 and macOS. Each window
+// gives up half a gap on inner edges and a whole gap on outer ones, so every gap is GAP wide.
+var GAP = 8;
+function windowRect(area, zone) {
+    var r = zoneRect(area, zone);
+    var left = zone[0] <= 0 ? GAP : GAP / 2;
+    var top = zone[1] <= 0 ? GAP : GAP / 2;
+    var right = zone[2] >= 1 ? GAP : GAP / 2;
+    var bottom = zone[3] >= 1 ? GAP : GAP / 2;
+    return { x: r.x + left, y: r.y + top, width: r.width - left - right, height: r.height - top - bottom };
+}
+function windowRects(area, layout) {
+    return layout.zones.map(function (zone) { return windowRect(area, zone); });
+}
+
 function contains(rect, point) {
     return point.x >= rect.x && point.x < rect.x + rect.width
         && point.y >= rect.y && point.y < rect.y + rect.height;
@@ -198,6 +214,7 @@ if (typeof module !== "undefined") {
     module.exports = {
         LAYOUTS: LAYOUTS, MAXIMISE_BAND: MAXIMISE_BAND, HOT_GAP: HOT_GAP, HOT_DEPTH: HOT_DEPTH,
         STICKY_MARGIN: STICKY_MARGIN, edge: edge, zoneRect: zoneRect, layoutRects: layoutRects,
+        GAP: GAP, windowRect: windowRect, windowRects: windowRects,
         contains: contains, inflate: inflate, hotZone: hotZone, inMaximiseBand: inMaximiseBand,
         pickerGeometry: pickerGeometry, pickerVisible: pickerVisible, pickerHit: pickerHit,
         remainingZones: remainingZones, assistExclusion: assistExclusion,

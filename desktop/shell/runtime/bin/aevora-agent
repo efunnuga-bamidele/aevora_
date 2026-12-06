@@ -1,0 +1,290 @@
+#!/usr/bin/python3 -I
+"""aevora-agent: switch Aevora Agent (screen control for Claude) on or off for this session.
+  aevora-agent status                       print agent=on or agent=off
+  aevora-agent on                           switch on until off, logout or restart; shows the tray indicator
+  aevora-agent off                          switch off and stop every running Aevora Agent server
+  aevora-agent claude-desktop-config        print the Claude Desktop entry (Claude Desktop runs in a Distrobox)
+  aevora-agent claude-desktop-config --apply  add that entry to ~/.config/Claude/claude_desktop_config.json
+The on-state is a file in $XDG_RUNTIME_DIR, so it is gone after logout or restart. See
+docs/AEVORA-AGENT.md.
+"""
+import json
+import os
+import signal
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+
+# Each kind of process Aevora Agent starts, with a word its command line must contain before
+# "off" stops it (a pid file whose pid was reused by another program is left alone).
+PROCESSES = {"servers": "aevora-agent-mcp", "helpers": "ydotoold", "indicator": "aevora-agent"}
+CLAUDE_DESKTOP_ENTRY = {"command": "distrobox-host-exec", "args": ["/usr/bin/aevora-agent-mcp"]}
+
+
+def state_dir():
+    runtime = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+    return os.path.join(runtime, "aevora-agent")
+
+
+def on_file():
+    return os.path.join(state_dir(), "on")
+
+
+def agent_on():
+    return os.path.isfile(on_file())
+
+
+def recorded(kind):
+    folder = os.path.join(state_dir(), kind)
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return []
+    return [(int(name), os.path.join(folder, name)) for name in names if name.isdigit()]
+
+
+def command_line(pid):
+    try:
+        with open(f"/proc/{pid}/cmdline", "rb") as cmdline:
+            return cmdline.read().replace(b"\0", b" ").decode(errors="replace")
+    except OSError:
+        return ""
+
+
+def is_indicator(pid):
+    """True when pid runs "aevora-agent indicator" (so a pid reused by another program is not)."""
+    try:
+        with open(f"/proc/{pid}/cmdline", "rb") as cmdline:
+            args = cmdline.read().split(b"\0")[:-1]
+    except OSError:
+        return False
+    return len(args) >= 2 and args[-1] == b"indicator" and os.path.basename(args[-2]) == b"aevora-agent"
+
+
+def indicator_running():
+    return any(is_indicator(pid) for pid, _ in recorded("indicator"))
+
+
+def stop_processes():
+    """Stop every process Aevora Agent recorded, by pid, after checking it is still ours."""
+    stopping = []
+    for kind, marker in PROCESSES.items():
+        for pid, record in recorded(kind):
+            if pid != os.getpid() and marker in command_line(pid):
+                try:
+                    os.kill(pid, signal.SIGTERM)
+                    stopping.append((pid, marker))
+                except OSError:
+                    pass
+            try:
+                os.unlink(record)
+            except OSError:
+                pass
+    deadline = time.monotonic() + 3
+    while stopping and time.monotonic() < deadline:
+        stopping = [(pid, marker) for pid, marker in stopping if marker in command_line(pid)]
+        time.sleep(0.1)
+    for pid, _ in stopping:
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except OSError:
+            pass
+
+
+def switch_off():
+    try:
+        os.unlink(on_file())
+    except OSError:
+        pass
+    stop_processes()
+
+
+def switch_on():
+    os.makedirs(state_dir(), mode=0o700, exist_ok=True)
+    with open(on_file(), "w", encoding="utf-8") as state:
+        state.write(f"{int(time.time())}\n")
+    if indicator_running():
+        return 0
+    child = subprocess.Popen([sys.executable, "-I", os.path.abspath(__file__), "indicator"],
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, start_new_session=True)
+    # The indicator records itself once the system tray has it. No indicator, no screen control.
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline and child.poll() is None:
+        if os.path.exists(os.path.join(state_dir(), "indicator", str(child.pid))):
+            return 0
+        time.sleep(0.1)
+    if child.poll() is None:
+        child.terminate()
+    switch_off()
+    print("Aevora Agent stays off: the tray indicator could not be shown.", file=sys.stderr)
+    return 1
+
+
+def indicator():
+    """A system tray entry (StatusNotifierItem) shown while Aevora Agent is on. Clicking it
+    switches Aevora Agent off. It ends when the on-state goes (off, logout or restart), and when
+    it ends for any other reason (stopped, killed) the server refuses calls (it checks the indicator
+    is running) and, where it can still clean up, the on-state is removed."""
+    import dbus
+    import dbus.service
+    from dbus.mainloop.glib import DBusGMainLoop
+    from gi.repository import GLib
+
+    item_iface = "org.kde.StatusNotifierItem"
+    no_pixmaps = dbus.Array([], signature="(iiay)")
+
+    class Item(dbus.service.Object):
+        def properties(self):
+            return {
+                "Category": "SystemServices", "Id": "aevora-agent", "Title": "Aevora Agent",
+                "Status": "Active", "WindowId": dbus.Int32(0),
+                "IconName": "media-record", "IconPixmap": no_pixmaps,
+                "OverlayIconName": "", "OverlayIconPixmap": no_pixmaps,
+                "AttentionIconName": "media-record", "AttentionIconPixmap": no_pixmaps,
+                "AttentionMovieName": "",
+                "ToolTip": dbus.Struct(("media-record", no_pixmaps, "Aevora Agent is on",
+                                        "Claude can see and control this screen. Click to switch off."),
+                                       signature="sa(iiay)ss"),
+                "ItemIsMenu": False, "Menu": dbus.ObjectPath("/NO_DBUSMENU"),
+            }
+
+        @dbus.service.method(dbus.PROPERTIES_IFACE, in_signature="ss", out_signature="v")
+        def Get(self, _iface, name):
+            props = self.properties()
+            if name not in props:
+                raise dbus.exceptions.DBusException(
+                    name, name="org.freedesktop.DBus.Error.UnknownProperty")
+            return props[name]
+
+        @dbus.service.method(dbus.PROPERTIES_IFACE, in_signature="s", out_signature="a{sv}")
+        def GetAll(self, _iface):
+            return self.properties()
+
+        @dbus.service.method(item_iface, in_signature="ii")
+        def Activate(self, _x, _y):
+            switch_off()
+
+        @dbus.service.method(item_iface, in_signature="ii")
+        def SecondaryActivate(self, _x, _y):
+            pass
+
+        @dbus.service.method(item_iface, in_signature="ii")
+        def ContextMenu(self, _x, _y):
+            pass
+
+        @dbus.service.method(item_iface, in_signature="is")
+        def Scroll(self, _delta, _orientation):
+            pass
+
+    DBusGMainLoop(set_as_default=True)
+    bus = dbus.SessionBus()
+    name = f"org.kde.StatusNotifierItem-{os.getpid()}-1"
+    bus_name = dbus.service.BusName(name, bus)
+    Item(bus_name, "/StatusNotifierItem")
+    loop = GLib.MainLoop()
+    record = os.path.join(state_dir(), "indicator", str(os.getpid()))
+
+    def register(owner):  # also again after a Plasma restart brings a new tray
+        if not owner:
+            return
+        watcher = bus.get_object("org.kde.StatusNotifierWatcher", "/StatusNotifierWatcher")
+        watcher.RegisterStatusNotifierItem(name, dbus_interface="org.kde.StatusNotifierWatcher")
+        os.makedirs(os.path.dirname(record), mode=0o700, exist_ok=True)
+        with open(record, "w", encoding="utf-8"):
+            pass
+
+    def still_on():
+        if agent_on():
+            return True
+        loop.quit()
+        return False
+
+    bus.watch_name_owner("org.kde.StatusNotifierWatcher", register)
+    GLib.timeout_add(500, still_on)
+    for signum in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+        GLib.unix_signal_add(GLib.PRIORITY_HIGH, signum, lambda: loop.quit() or False)
+    try:
+        loop.run()
+    finally:
+        # Without the indicator the owner cannot see that Aevora Agent is on: when it ends, for
+        # any reason, Aevora Agent goes off (unless a newer indicator is already showing).
+        try:
+            os.unlink(record)
+        except OSError:
+            pass
+        if not indicator_running():
+            try:
+                os.unlink(on_file())
+            except OSError:
+                pass
+    return 0
+
+
+def claude_desktop_config(apply):
+    entry = {"mcpServers": {"aevora-agent": CLAUDE_DESKTOP_ENTRY}}
+    if not apply:
+        print(json.dumps(entry, indent=2))
+        return 0
+    config_home = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
+    path = os.path.join(config_home, "Claude", "claude_desktop_config.json")
+    # A symlinked configuration (dotfiles) is updated where it points, not replaced by a copy.
+    target = os.path.realpath(path)
+    config = {}
+    mode = 0o600  # a new file: private, as it may hold other servers' keys
+    if os.path.exists(target):
+        try:
+            mode = stat.S_IMODE(os.stat(target).st_mode)
+            with open(target, encoding="utf-8") as current:
+                config = json.load(current)
+        except (OSError, ValueError) as err:
+            print(f"{path} could not be read ({err}); nothing changed.", file=sys.stderr)
+            return 1
+        if not isinstance(config, dict) or not isinstance(config.get("mcpServers", {}), dict):
+            print(f"{path} is not a Claude Desktop configuration; nothing changed.", file=sys.stderr)
+            return 1
+    config.setdefault("mcpServers", {})["aevora-agent"] = CLAUDE_DESKTOP_ENTRY
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    # Written beside the target under a fresh name, flushed to disk, then renamed over it: the
+    # configuration is either the old one or the new one, never half written.
+    fd, new_path = tempfile.mkstemp(dir=os.path.dirname(target), prefix=".claude_desktop_config.")
+    try:
+        os.fchmod(fd, mode)
+        with os.fdopen(fd, "w", encoding="utf-8") as new:
+            json.dump(config, new, indent=2)
+            new.write("\n")
+            new.flush()
+            os.fsync(new.fileno())
+        os.replace(new_path, target)
+    except BaseException:
+        try:
+            os.unlink(new_path)
+        except OSError:
+            pass
+        raise
+    print(f"Added aevora-agent to {path}. Restart Claude Desktop to load it.")
+    return 0
+
+
+def main(argv):
+    command = argv[1] if len(argv) > 1 else ""
+    if command == "status" and len(argv) == 2:
+        print("agent=on" if agent_on() and indicator_running() else "agent=off")
+        return 0
+    if command == "on" and len(argv) == 2:
+        return switch_on()
+    if command == "off" and len(argv) == 2:
+        switch_off()
+        return 0
+    if command == "indicator" and len(argv) == 2:
+        return indicator()
+    if command == "claude-desktop-config" and argv[2:] in ([], ["--apply"]):
+        return claude_desktop_config(argv[2:] == ["--apply"])
+    print(__doc__.split("\n", 1)[1].split("The on-state")[0], end="", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

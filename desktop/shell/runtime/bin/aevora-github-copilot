@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# aevora-github-copilot: the "GitHub Copilot" launcher. Opens GitHub's Copilot CLI in Konsole.
+#   aevora-github-copilot            open Copilot in Konsole; when it isn't installed, offer to
+#                                    install it first
+#   aevora-github-copilot --install  (run in Konsole) "brew install copilot-cli", then Copilot
+# Copilot CLI comes from Homebrew, as GitHub's install guide says for Linux. Aurora sets Homebrew
+# up in /home/linuxbrew on the first start; a brew found on PATH is used too. Nothing is
+# downloaded without asking and nothing runs as root. There is no other way in: without
+# Homebrew this says so and stops. Copilot needs a GitHub Copilot subscription; the first time
+# it starts, type /login to sign in.
+set -euo pipefail
+
+TITLE="GitHub Copilot"
+LINUXBREW="${AEVORA_LINUXBREW:-/home/linuxbrew/.linuxbrew}"
+SELF="${BASH_SOURCE[0]}"
+PATH="${LINUXBREW}/bin:${PATH}"
+
+problem() {  # problem MESSAGE: tell the person, then stop
+    kdialog --title "${TITLE}" --error "$1" >/dev/null 2>&1 \
+        || notify-send --app-name=Aevora --icon=org.aevora.ai.github-copilot "${TITLE}" "$1" >/dev/null 2>&1 || true
+    exit 1
+}
+
+ask() {  # ask YES-LABEL NO-LABEL TEXT: 0 when the person says yes
+    kdialog --title "${TITLE}" --yes-label "$1" --no-label "$2" --yesno "$3" >/dev/null 2>&1
+}
+
+fail() {  # fail MESSAGE: in the Konsole window, say so and wait, so the person can read it
+    echo
+    echo "$1"
+    echo "Press Enter to close this window."
+    read -r _ || true
+    exit 1
+}
+
+find_brew() {  # prints Homebrew's brew when it is set up; nothing otherwise
+    if [[ -x "${LINUXBREW}/bin/brew" ]]; then
+        printf '%s\n' "${LINUXBREW}/bin/brew"
+    else
+        command -v brew || true
+    fi
+}
+
+NO_BREW="GitHub Copilot is installed with Homebrew, which isn't set up on this computer yet.
+
+Aevora sets Homebrew up by itself a few minutes after the first start. Please try again shortly."
+
+if [[ "${1:-}" == --install ]]; then
+    brew="$(find_brew)"
+    [[ -n "${brew}" ]] || fail "${NO_BREW}"
+    echo "Installing GitHub Copilot with Homebrew. This takes a minute or two..."
+    echo
+    "${brew}" install copilot-cli || fail "GitHub Copilot couldn't be installed. Check the internet connection and try again."
+    copilot="$(command -v copilot)" || fail "Homebrew finished, but the copilot program wasn't found. Please try again."
+    echo
+    echo "GitHub Copilot is installed. Type /login to sign in with your GitHub account."
+    echo
+    exec "${copilot}"
+fi
+
+if copilot="$(command -v copilot)"; then
+    exec konsole -e "${copilot}"
+fi
+
+[[ -n "$(find_brew)" ]] || problem "${NO_BREW}"
+ask "Install" "Not now" "GitHub Copilot is GitHub's AI assistant for the terminal. It isn't installed yet.
+
+Installing it uses Homebrew and takes a minute or two; a terminal window shows how it's going. Copilot needs a GitHub Copilot subscription: the first time it starts, type /login to sign in with your GitHub account.
+
+Install it now?" || exit 0
+exec konsole -e "${SELF}" --install

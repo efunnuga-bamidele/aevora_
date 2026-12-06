@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=VS Code
+GenericName=Code editor with GitHub Copilot
+Comment=Microsoft's code editor from Flathub. GitHub Copilot is added the first time it opens; needs a GitHub account with Copilot
+Icon=org.aevora.ai.vscode
+Exec=aevora-vscode
+Terminal=false
+Categories=Development;X-Aevora-AI;
+Keywords=code;editor;vscode;visual studio code;copilot;github;AI;

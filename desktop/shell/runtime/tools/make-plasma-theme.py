@@ -139,38 +139,58 @@ def frame(sheet, prefix, ox, oy, r, fill_op, hi, line, gid):
 
 
 def shadow(sheet, prefix, ox, oy, s, r, gid, a=0.20):
-    """Soft shadow around the frame (Plasma 'shadow-' prefix): gradients that fade out
-    over s pixels, slightly heavier below. Each piece stays inside its own cell."""
-    stops = (f'<stop offset="0" stop-color="#000000" stop-opacity="{f(a)}"/>'
-             f'<stop offset="0.45" stop-color="#000000" stop-opacity="{f(a * 0.35)}"/>'
-             f'<stop offset="1" stop-color="#000000" stop-opacity="0"/>')
+    """Soft shadow around a frame with corner radius r (Plasma 'shadow-' prefix), fading out
+    over s pixels. KWin places the pieces around the window by the hint margins, which equal
+    the edge thickness s on every side, so the shadow starts exactly at the window's edge and
+    never lies under the glass (it would show through as a grey layer, H16). The corner pieces
+    are s + r square and reach r pixels into the window's corner: the frame's quarter disc is
+    cut out of them, so the shadow follows the rounded corner. Each piece stays in its cell."""
     defs = []
+    c = s + r  # corner cell size
     span = 3 * r
-    c = s + span
+    e = c + span  # x/y of the far corner cells
     cells = {
-        "topleft": (0, 0, s, s), "top": (s, 0, span, s), "topright": (c, 0, s, s),
-        "left": (0, s, s, span), "right": (c, s, s, span),
-        "bottomleft": (0, c, s, s), "bottom": (s, c, span, s), "bottomright": (c, c, s, s),
+        "topleft": (0, 0, c, c), "top": (c, 0, span, s), "topright": (e, 0, c, c),
+        "left": (0, c, s, span), "right": (e + r, c, s, span),
+        "bottomleft": (0, e, c, c), "bottom": (c, e + r, span, s), "bottomright": (e, e, c, c),
     }
-    # direction each piece fades towards, and for corners the gradient centre
+
+    def stops(inner):
+        """Same fall-off as the edges, starting `inner` of the way out (0 for the edges)."""
+        def off(v):
+            return f(inner + (1 - inner) * v)
+        return (f'<stop offset="0" stop-color="#000000" stop-opacity="{f(a)}"/>'
+                f'<stop offset="{off(0)}" stop-color="#000000" stop-opacity="{f(a)}"/>'
+                f'<stop offset="{off(0.45)}" stop-color="#000000" stop-opacity="{f(a * 0.35)}"/>'
+                f'<stop offset="1" stop-color="#000000" stop-opacity="0"/>')
     for piece, (cx, cy, cw, ch) in cells.items():
         x, y = ox + cx, oy + cy
         gid_p = f"{gid}-{piece}"
-        if piece in ("top", "bottom", "left", "right"):
+        if piece in EDGES:
             x1, y1, x2, y2 = {"top": (0, y + ch, 0, y), "bottom": (0, y, 0, y + ch),
                               "left": (x + cw, 0, x, 0), "right": (x, 0, x + cw, 0)}[piece]
             defs.append(f'<linearGradient id="{gid_p}" gradientUnits="userSpaceOnUse" x1="{f(x1)}" '
-                        f'y1="{f(y1)}" x2="{f(x2)}" y2="{f(y2)}">{stops}</linearGradient>')
+                        f'y1="{f(y1)}" x2="{f(x2)}" y2="{f(y2)}">{stops(0)}</linearGradient>')
+            body = rect(x, y, cw, ch, f"fill:url(#{gid_p})")
         else:
-            gx = x + (cw if "left" in piece else 0)
-            gy = y + (ch if piece.startswith("top") else 0)
+            # centre of the frame's corner arc: the cell corner that touches the window
+            gx = x + (c if "left" in piece else 0)
+            gy = y + (c if piece.startswith("top") else 0)
             defs.append(f'<radialGradient id="{gid_p}" gradientUnits="userSpaceOnUse" cx="{f(gx)}" '
-                        f'cy="{f(gy)}" r="{f(s)}">{stops}</radialGradient>')
-        sheet.group(f"{prefix}{piece}", x, y, cw, ch, rect(x, y, cw, ch, f"fill:url(#{gid_p})"))
+                        f'cy="{f(gy)}" r="{f(c)}">{stops(r / c)}</radialGradient>')
+            # the cell minus the frame's quarter disc (even-odd), the disc facing the window
+            sx = -1 if "left" in piece else 1
+            sy = -1 if piece.startswith("top") else 1
+            p0, p1 = (gx + sx * r, gy), (gx, gy + sy * r)
+            sweep = 1 if sx * sy > 0 else 0
+            d = (f"M{f(x)},{f(y)} h{f(cw)} v{f(ch)} h{f(-cw)} Z "
+                 f"M{f(gx)},{f(gy)} L{f(p0[0])},{f(p0[1])} "
+                 f"A{f(r)},{f(r)} 0 0 {sweep} {f(p1[0])},{f(p1[1])} Z")
+            body = f'<path fill-rule="evenodd" style="fill:url(#{gid_p})" d="{d}"/>'
+        sheet.group(f"{prefix}{piece}", x, y, cw, ch, body)
     for side in ("top", "bottom", "left", "right"):
-        margin = s + 4 if side == "bottom" else s - 4
-        sheet.group(f"{prefix}hint-{side}-margin", ox + c + s + 4, oy, max(1, margin), max(1, margin))
-    return defs, c + s
+        sheet.group(f"{prefix}hint-{side}-margin", ox + e + c + 4, oy, s, s)
+    return defs, e + c
 
 
 def hints(sheet, ox, oy, margin):
@@ -205,7 +225,7 @@ def build_svg(rel, variant):
     y += k["margin"] + 8
     sheet.group("hint-stretch-borders", x, y, 4, 4)
     y += 12
-    width = max(200, 3 * k["r"] + 2 * k["shadow"] + 40)
+    width = max(200, 5 * k["r"] + 3 * k["shadow"] + 8)
     return ('<?xml version="1.0" encoding="UTF-8"?>\n'
             f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{f(y)}" '
             f'viewBox="0 0 {width} {f(y)}">\n'
@@ -239,6 +259,78 @@ enabled=false
 """
 
 
+# Dock task indicators (widgets/tasks.svg), Dele 6 Dec: KDE's square highlight poked out of the
+# dock's rounded edge. Each state is a 9-piece frame whose fill is a rounded tile inset from the
+# task's edges, so it stays inside the dock, plus a short bar under the icon drawn only in the
+# "bottom" piece: the corners are TASK_R wide, so the bar is the task width minus 2 * TASK_R.
+TASK_R = 18        # corner cell size; the tile's radius is TASK_R - TASK_INSET
+TASK_INSET = 3     # tile inset from the task's edges
+TASK_BAR = 3       # bar thickness
+TASK_BAR_GAP = 2   # bar distance from the task's bottom edge
+TASK_STYLE = ('<style type="text/css" id="current-color-scheme">'
+              '.ColorScheme-Text{color:#1d1d1f;}'
+              '.ColorScheme-Highlight{color:#2f6feb;}'
+              '.ColorScheme-NegativeText{color:#d93838;}'
+              '</style>')
+# state: (tile class, tile opacity, bar class, bar opacity); opacity 0 draws nothing.
+TASK_STATES = {
+    "normal":    ("ColorScheme-Text", 0.0, "ColorScheme-Text", 0.45),
+    "minimized": ("ColorScheme-Text", 0.0, "ColorScheme-Text", 0.25),
+    "hover":     ("ColorScheme-Text", 0.08, "ColorScheme-Text", 0.45),
+    "focus":     ("ColorScheme-Highlight", 0.16, "ColorScheme-Highlight", 1.0),
+    "attention": ("ColorScheme-NegativeText", 0.16, "ColorScheme-NegativeText", 1.0),
+}
+
+
+def task_frame(sheet, prefix, ox, oy, tile_cls, tile_op, bar_cls, bar_op):
+    r, i = TASK_R, TASK_INSET
+    tile = f"fill:currentColor;fill-opacity:{f(tile_op)}"
+    bar = f"fill:currentColor;fill-opacity:{f(bar_op)}"
+    cells = {
+        "topleft": (0, 0), "top": (r, 0), "topright": (2 * r, 0),
+        "left": (0, r), "center": (r, r), "right": (2 * r, r),
+        "bottomleft": (0, 2 * r), "bottom": (r, 2 * r), "bottomright": (2 * r, 2 * r),
+    }
+    for piece, (cx, cy) in cells.items():
+        x, y = ox + cx, oy + cy
+        parts = []
+        if tile_op:
+            if piece in CORNERS:
+                (kx, ky), a0 = CORNERS[piece]
+                c = (x + kx * r, y + ky * r)
+                parts.append(f'<path class="{tile_cls}" style="{tile}" d="{sector(c, r - i, a0, a0 + 90)}"/>')
+            else:
+                bx, by, bw, bh = x, y, r, r
+                if piece == "top":
+                    by, bh = y + i, r - i
+                elif piece == "bottom":
+                    bh = r - i
+                elif piece == "left":
+                    bx, bw = x + i, r - i
+                elif piece == "right":
+                    bw = r - i
+                parts.append(f'<g class="{tile_cls}">{rect(bx, by, bw, bh, tile)}</g>')
+        if piece == "bottom" and bar_op:
+            parts.append(f'<g class="{bar_cls}">{rect(x, y + r - TASK_BAR_GAP - TASK_BAR, r, TASK_BAR, bar)}</g>')
+        sheet.group(f"{prefix}-{piece}", x, y, r, r, "".join(parts))
+    return 3 * r
+
+
+def build_tasks_svg():
+    sheet = Sheet()
+    y = 0
+    for state, (tile_cls, tile_op, bar_cls, bar_op) in TASK_STATES.items():
+        y += task_frame(sheet, state, 0, y, tile_cls, tile_op, bar_cls, bar_op) + 8
+    sheet.group("hint-stretch-borders", 0, y, 4, 4)
+    y += 12
+    width = 3 * TASK_R + 8
+    return ('<?xml version="1.0" encoding="UTF-8"?>\n'
+            f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{f(y)}" '
+            f'viewBox="0 0 {width} {f(y)}">\n'
+            '<!-- Aevora Plasma theme: widgets/tasks.svg. Generated by make-plasma-theme.py. -->\n'
+            f'{TASK_STYLE}\n' + "\n".join(sheet.parts) + "\n</svg>\n")
+
+
 def write(path, text):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8", newline="\n") as fh:
@@ -256,6 +348,9 @@ def main():
         for variant, sub in (("base", ""), ("translucent", "translucent"), ("solid", "solid")):
             write(os.path.join(root, sub, rel), build_svg(rel, variant))
             count += 1
+    # Task indicators look the same in every variant: one file, Plasma falls back to it.
+    write(os.path.join(root, "widgets", "tasks.svg"), build_tasks_svg())
+    count += 1
     print(f"aevora: {count} frames")
 
 

@@ -42,7 +42,7 @@ put_exec() {
 # Aurora's URLs are removed; no Aevora URLs until clearance (R61).
 sed -i \
     -e 's/^NAME=.*/NAME="Aevora"/' \
-    -e 's/^PRETTY_NAME=.*/PRETTY_NAME="Aevora (development build)"/' \
+    -e 's/^PRETTY_NAME=.*/PRETTY_NAME="Aevora"/' \
     -e 's/^DEFAULT_HOSTNAME=.*/DEFAULT_HOSTNAME="aevora"/' \
     -e 's/^LOGO=.*/LOGO=aevora/' \
     -e 's/^VARIANT=.*/VARIANT="Development build"/' \
@@ -141,7 +141,9 @@ put "${RUNTIME}/applications/org.aevora.layout-restore.desktop" /usr/share/appli
 #     local AI apps, engineering kit and code editor installed on request -------------
 put_exec "${RUNTIME}/bin/aevora-bundle" /usr/bin/aevora-bundle
 put_exec "${RUNTIME}/bin/aevora-open-web" /usr/bin/aevora-open-web
-for bundle in ai engineering developer browser; do
+# Gemini, DeepSeek and Microsoft Copilot open as web apps: their own Chromium window.
+put_exec "${RUNTIME}/bin/aevora-web-app" /usr/bin/aevora-web-app
+for bundle in ai engineering developer browser vscode; do
     put "${RUNTIME}/bundles/${bundle}.list" "/usr/share/aevora/bundles/${bundle}.list"
 done
 put_exec "${RUNTIME}/bin/aevora-welcome" /usr/bin/aevora-welcome
@@ -150,7 +152,8 @@ put "${RUNTIME}/applications/org.aevora.welcome-autostart.desktop" /etc/xdg/auto
 for entry in engineering developer; do
     put "${RUNTIME}/applications/org.aevora.bundle.${entry}.desktop" "/usr/share/applications/org.aevora.bundle.${entry}.desktop"
 done
-for app in chatgpt claude gemini perplexity deepseek copilot install-local; do
+# Claude and ChatGPT are the vendors' desktop apps (below), not web launchers.
+for app in gemini perplexity deepseek copilot install-local; do
     put "${RUNTIME}/ai/applications/org.aevora.ai.${app}.desktop" "/usr/share/applications/org.aevora.ai.${app}.desktop"
 done
 put "${RUNTIME}/ai/menu/aevora-ai.menu" /etc/xdg/menus/applications-merged/aevora-ai.menu
@@ -159,13 +162,22 @@ put "${RUNTIME}/ai/menu/aevora-ai.directory" /usr/share/desktop-directories/aevo
 # Aevora Global Themes (light and dark): colours, wallpaper, Signature layout, splash.
 # The theme layout is the wallpaper prelude followed by the Signature layout (one source).
 require_file "${RUNTIME}/layouts/global-theme-prelude.js"
-for lnf in org.aevora.dawn.desktop org.aevora.dusk.desktop org.aevora.coast.desktop org.aevora.sage.desktop org.aevora.ember.desktop org.aevora.graphite.desktop; do
+for lnf in org.aevora.dawn.desktop org.aevora.dusk.desktop org.aevora.coast.desktop org.aevora.sage.desktop org.aevora.ember.desktop org.aevora.graphite.desktop org.aevora.mac.desktop org.aevora.eleven.desktop; do
     for f in metadata.json contents/defaults; do
         put "${RUNTIME}/look-and-feel/${lnf}/${f}" "/usr/share/plasma/look-and-feel/${lnf}/${f}"
     done
     install -d "/usr/share/plasma/look-and-feel/${lnf}/contents/layouts"
-    cat "${RUNTIME}/layouts/global-theme-prelude.js" "${RUNTIME}/layouts/signature.js" \
+    # Aevora Eleven has the Windows 11-like taskbar (Classic layout); the rest the Signature one.
+    layout=signature.js
+    [[ "${lnf}" == org.aevora.eleven.desktop ]] && layout=classic.js
+    cat "${RUNTIME}/layouts/global-theme-prelude.js" "${RUNTIME}/layouts/${layout}" \
         > "/usr/share/plasma/look-and-feel/${lnf}/contents/layouts/org.kde.plasma.desktop-layout.js"
+done
+# Changes to the layout for desktops that already exist: Plasma runs each script once per user.
+PLASMA_UPDATES=/usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates
+test -d "${PLASMA_UPDATES}" || { echo "Plasma update scripts folder missing: ${PLASMA_UPDATES}" >&2; exit 1; }
+for script in "${RUNTIME}"/plasma-updates/*.js; do
+    put "${script}" "${PLASMA_UPDATES}/$(basename "${script}")"
 done
 SPLASH=/usr/share/plasma/look-and-feel/org.aevora.dawn.desktop/contents/splash
 put "${RUNTIME}/splash/Splash.qml" "${SPLASH}/Splash.qml"
@@ -192,6 +204,17 @@ put "${RUNTIME}/setup/aevora-plasma-setup.conf" /usr/lib/tmpfiles.d/aevora-plasm
 # A web browser is needed for the cloud AI launchers; Aurora ships none in the image.
 # Installed on first boot by Aurora's own flatpak-preinstall service (proposal, see 041).
 put "${RUNTIME}/flatpak/aevora-browser.preinstall" /usr/share/flatpak/preinstall.d/aevora-browser.preinstall
+# The Aevora browser (docs/AEVORA-BROWSER.md): Flathub's Chromium, unchanged, with Aevora's start
+# page and colour as recommended policies the person can change. Flatpak sees them as an
+# extension linked in from /var at every boot (the tmpfiles rule explains the path).
+put "${RUNTIME}/browser/chromium/policies/recommended/aevora.json" /usr/share/aevora/chromium/policies/recommended/aevora.json
+put "${RUNTIME}/browser/chromium/start/index.html" /usr/share/aevora/chromium/start/index.html
+put "${RUNTIME}/browser/aevora-chromium-policy.conf" /usr/lib/tmpfiles.d/aevora-chromium-policy.conf
+# The ECHO side panel: a small extension, signed here with a key made for this build and then
+# deleted (none is kept anywhere), force-installed from the same folder; the policies naming its
+# id are written next to it. Its aevora-echo: links go to "aevora-home ask-url".
+ECHO_ID="$(python3 /ctx/pack-echo.py "${RUNTIME}/browser/echo-extension" /usr/share/aevora/chromium)"
+put "${RUNTIME}/applications/org.aevora.echo-link.desktop" /usr/share/applications/org.aevora.echo-link.desktop
 # Windows programs (.exe, .msi) open by double-click through Bottles (Wine) in its Flatpak sandbox.
 # Bottles comes from Flathub on first start like the browser; aevora-run-exe asks once per program.
 put "${RUNTIME}/flatpak/aevora-bottles.preinstall" /usr/share/flatpak/preinstall.d/aevora-bottles.preinstall
@@ -202,15 +225,14 @@ printf '[Formats]\nLANG=en_GB.UTF-8\n' > "${PROFILE}/plasma-localerc"
 put_exec "${RUNTIME}/bin/aevora-run-exe" /usr/bin/aevora-run-exe
 put "${RUNTIME}/applications/org.aevora.windows-app.desktop" /usr/share/applications/org.aevora.windows-app.desktop
 put "${RUNTIME}/kde-mimeapps.list" /etc/xdg/kde-mimeapps.list
-# First start: the browser and app store arrive from Flathub a few minutes after login. Until
-# then their dock icons would be blank; these stand-ins show the icon and say "still installing".
+# First start: the app store arrives from Flathub a few minutes after login. Until then its dock
+# icon would be blank; this stand-in shows the icon and says "still installing". (The browser has
+# none: people updating from an image with Firefox keep it as the default until Chromium arrives.)
 # Flatpak's exports come earlier in XDG_DATA_DIRS (its environment generator), so the real
 # entries replace these as soon as they are installed.
 test -x /usr/lib/systemd/user-environment-generators/60-flatpak \
     || { echo "flatpak environment generator missing: stand-ins would not be replaced" >&2; exit 1; }
-for app in org.mozilla.firefox io.github.kolunmi.Bazaar; do
-    put "${RUNTIME}/applications/first-boot/${app}.desktop" "/usr/share/applications/${app}.desktop"
-done
+put "${RUNTIME}/applications/first-boot/io.github.kolunmi.Bazaar.desktop" /usr/share/applications/io.github.kolunmi.Bazaar.desktop
 # Fingerprint sign-in (login, lock screen, sudo) once a finger is enrolled in Settings > Users.
 authselect enable-feature with-fingerprint
 authselect apply-changes
@@ -232,9 +254,29 @@ sed -i -e '/^\[Desktop Entry\]$/,/^\[/s/^X-KDE-Shortcuts=.*/X-KDE-Shortcuts=Meta
 # The shortcut daemon reads its own copy in /usr/share/kglobalaccel (a hard link in the parent,
 # which sed -i breaks). Point it at the edited entry, as the image already does for Konsole.
 ln -sf "${SYSMON}" /usr/share/kglobalaccel/org.kde.plasma-systemmonitor.desktop
+# Screenshots (Dele, 6 Dec): Print takes the whole screen, Meta+Shift+S draws a box (as on
+# Windows), Meta+Print the current window (Spectacle's own default).
+SPECTACLE=/usr/share/applications/org.kde.spectacle.desktop
+grep -q '^\[Desktop Action RectangularRegionScreenShot\]$' "${SPECTACLE}" \
+    || { echo "Spectacle has no region action to give Meta+Shift+S" >&2; exit 1; }
+sed -i -e '/^\[Desktop Action RectangularRegionScreenShot\]$/,/^\[/s/^X-KDE-Shortcuts=.*/X-KDE-Shortcuts=Meta+Shift+Print,Meta+Shift+S/' "${SPECTACLE}"
+ln -sf "${SPECTACLE}" /usr/share/kglobalaccel/org.kde.spectacle.desktop
+printf '[General]\nlaunchAction=TakeFullscreenScreenshot\n' > "${PROFILE}/spectaclerc"
+# Dates and times on the login screen and in the system follow British English; a machine whose
+# owner chose another language keeps it (/etc changes made on the machine win over the image).
+printf 'LANG=en_GB.UTF-8\n' > /etc/locale.conf
 # Claude Code – Aevora: Konsole on the Aevora source, continuing the last conversation.
 put_exec "${RUNTIME}/bin/aevora-claude-code" /usr/bin/aevora-claude-code
 put "${RUNTIME}/applications/aevora-claude-code.desktop" /usr/share/applications/aevora-claude-code.desktop
+# GitHub Copilot: GitHub's Copilot CLI in Konsole, installed with Homebrew on first use if the
+# person agrees ("brew install copilot-cli", GitHub's route for Linux).
+put_exec "${RUNTIME}/bin/aevora-github-copilot" /usr/bin/aevora-github-copilot
+put "${RUNTIME}/applications/org.aevora.github-copilot.desktop" /usr/share/applications/org.aevora.github-copilot.desktop
+# VS Code with GitHub Copilot: Flathub's VS Code on first start like the browser (closed source,
+# so never in the image); aevora-vscode adds the Copilot extensions the first time it opens it.
+put "${RUNTIME}/flatpak/aevora-vscode.preinstall" /usr/share/flatpak/preinstall.d/aevora-vscode.preinstall
+put_exec "${RUNTIME}/bin/aevora-vscode" /usr/bin/aevora-vscode
+put "${RUNTIME}/applications/org.aevora.vscode.desktop" /usr/share/applications/org.aevora.vscode.desktop
 # Media players from Flathub on first start: VLC opens video, Elisa music (kde-mimeapps.list).
 put "${RUNTIME}/flatpak/aevora-media.preinstall" /usr/share/flatpak/preinstall.d/aevora-media.preinstall
 # Phone link: KDE Connect (in Aurora) is "Aevora Link". Aurora's default zone already opens
@@ -403,6 +445,11 @@ for f in metadata.json contents/ui/main.qml contents/ui/Tile.qml contents/ui/Sli
     put "${RUNTIME}/plasmoids/org.aevora.controlcentre/${f}" "/usr/share/plasma/plasmoids/org.aevora.controlcentre/${f}"
 done
 put_exec "${RUNTIME}/bin/aevora-quick" /usr/bin/aevora-quick
+# Aevora Agent: screen control for Claude (MCP server), off by default, switched on per session
+# from the Control Centre with a tray indicator while on. Input uses ydotool, which is not
+# installed: input waits for the owner's yes (docs/AEVORA-AGENT.md).
+put_exec "${RUNTIME}/bin/aevora-agent-mcp" /usr/bin/aevora-agent-mcp
+put_exec "${RUNTIME}/bin/aevora-agent" /usr/bin/aevora-agent
 # Aevora Home (top bar, Meta key) and the helper that lists apps, keeps favourites and opens ECHO.
 for f in metadata.json contents/ui/main.qml; do
     put "${RUNTIME}/plasmoids/org.aevora.home/${f}" "/usr/share/plasma/plasmoids/org.aevora.home/${f}"
@@ -412,6 +459,21 @@ put_exec "${RUNTIME}/bin/aevora-home" /usr/bin/aevora-home
 # helper behind it that sets up the Android layer and installs ECHO on first use (asking first).
 put "${RUNTIME}/applications/org.aevora.echo.desktop" /usr/share/applications/org.aevora.echo.desktop
 put_exec "${RUNTIME}/bin/aevora-echo" /usr/bin/aevora-echo
+# Run as root through pkexec, only after the person agreed: adds the ARM translation layer
+# (libhoudini, downloaded on the machine; never part of the image) for phone-only apps.
+put_exec "${RUNTIME}/libexec/aevora-echo-arm" /usr/libexec/aevora/aevora-echo-arm
+# Claude Desktop (decision 3A) and ChatGPT: each vendor's app runs in its own Ubuntu Distrobox
+# that the helper creates on first use, asking first. Nothing of Anthropic's or OpenAI's is in
+# the image except OpenAI's public signing key, which the ChatGPT helper checks the .deb with.
+[[ -x /usr/bin/distrobox && -x /usr/bin/podman ]] \
+    || { echo "distrobox or podman missing: Claude Desktop and ChatGPT rely on them" >&2; exit 1; }
+put "${RUNTIME}/lib/aevora/distrobox-app.sh" /usr/lib/aevora/distrobox-app.sh
+put "${RUNTIME}/applications/org.aevora.claude-desktop.desktop" /usr/share/applications/org.aevora.claude-desktop.desktop
+put_exec "${RUNTIME}/bin/aevora-claude-desktop" /usr/bin/aevora-claude-desktop
+[[ -x /usr/bin/aevora-claude-desktop ]] || { echo "aevora-claude-desktop not installed" >&2; exit 1; }
+put "${RUNTIME}/keys/openai-codex-linux.asc" /usr/share/aevora/keys/openai-codex-linux.asc
+put "${RUNTIME}/applications/org.aevora.chatgpt-desktop.desktop" /usr/share/applications/org.aevora.chatgpt-desktop.desktop
+put_exec "${RUNTIME}/bin/aevora-chatgpt-desktop" /usr/bin/aevora-chatgpt-desktop
 # Keep the application style (Kvantum) in step with the active theme, however it was chosen.
 for unit in aevora-style-sync.service aevora-style-sync.path; do
     put "${RUNTIME}/systemd/${unit}" "/usr/lib/systemd/user/${unit}"
@@ -459,6 +521,48 @@ for theme in Aevora AevoraDark; do
     done < <(find "${RUNTIME}/icons/${theme}" -type f -print0)
     gtk-update-icon-cache -f "/usr/share/icons/${theme}" 2>/dev/null || true
 done
+# The AI assistants' tiles also go in hicolor, so they show under the other icon sets too.
+for icon in chatgpt claude gemini deepseek copilot github-copilot vscode; do
+    put "${RUNTIME}/icons/Aevora/scalable/apps/org.aevora.ai.${icon}.svg" "/usr/share/icons/hicolor/scalable/apps/org.aevora.ai.${icon}.svg"
+done
+gtk-update-icon-cache -f /usr/share/icons/hicolor 2>/dev/null || true
+# More looks (Dele, 6 Dec: "the feel of macOS, Windows 11 ... more good looking options").
+# Open-source themes, each from a reviewed tag checked against its commit, so an update never
+# changes the look by surprise: WhiteSur (macOS-like), Fluent (Windows 11-like) and Colloid
+# icons (GPL-3.0, vinceliuice) and Papirus (Fedora package); WhiteSur and Fluent window
+# decorations. No Apple or Microsoft artwork is involved.
+LOOKS_SRC=/tmp/aevora-looks
+fetch_pinned() {  # fetch_pinned REPO TAG COMMIT: shallow clone of a tag, checked against COMMIT
+    local repo="$1" tag="$2" commit="$3" dest="${LOOKS_SRC}/${1##*/}"
+    git clone --quiet --depth 1 --branch "${tag}" "https://github.com/${repo}.git" "${dest}"
+    [[ "$(git -C "${dest}" rev-parse HEAD)" == "${commit}" ]] \
+        || { echo "${repo}: ${tag} is not the reviewed commit ${commit}" >&2; exit 1; }
+}
+mkdir -p "${LOOKS_SRC}"
+fetch_pinned vinceliuice/WhiteSur-icon-theme 2026-09-10 73d8040da51a9ed74e47c7366e7e9ff437601a5c
+fetch_pinned vinceliuice/Fluent-icon-theme 2026-07-27 c70c2441bcf2ab8bbc267e55635c76d69f659a8b
+fetch_pinned vinceliuice/Colloid-icon-theme 2026-08-10 e3a8f89fac888af715233f8f8ef0a5b1e350f0dd
+fetch_pinned vinceliuice/WhiteSur-kde 2024-11-18 efba411e11f8f4d3219bffb393d25afae62eacf2
+fetch_pinned vinceliuice/Fluent-kde 2021-11-04 e2ee2e76f94168eb7158c4d873be6484a6c8f867
+for set in WhiteSur Fluent Colloid; do
+    (cd "${LOOKS_SRC}/${set}-icon-theme" && ./install.sh -d /usr/share/icons >/dev/null)
+done
+rpm -q papirus-icon-theme >/dev/null || dnf -y install --setopt=install_weak_deps=False papirus-icon-theme
+AURORAE_DIR=/usr/share/aurorae/themes
+for color in "" -dark; do  # WhiteSur's own install_aurorae, round variant at 1x
+    theme="${AURORAE_DIR}/WhiteSur${color}"
+    rm -rf "${theme}"
+    cp -R "${LOOKS_SRC}/WhiteSur-kde/aurorae/main/WhiteSur${color}" "${theme}"
+    cp "${LOOKS_SRC}/WhiteSur-kde/aurorae/common/assets${color}/"*.svg "${theme}/"
+    cp "${LOOKS_SRC}/WhiteSur-kde/aurorae/"{metadata.desktop,metadata.json} "${theme}/"
+    cp "${LOOKS_SRC}/WhiteSur-kde/aurorae/main/WhiteSur${color}rc" "${theme}/WhiteSur${color}rc"
+    sed -i "s/WhiteSur/WhiteSur${color}/g" "${theme}/metadata.desktop" "${theme}/metadata.json"
+done
+for variant in Fluent-round Fluent-round-dark; do
+    rm -rf "${AURORAE_DIR:?}/${variant}"
+    cp -R "${LOOKS_SRC}/Fluent-kde/aurorae/${variant}" "${AURORAE_DIR}/${variant}"
+done
+rm -rf "${LOOKS_SRC}"
 # Window manager, decoration and named workspaces (Work, Personal, Studio).
 for cfg in kwinrc breezerc; do
     require_file "${RUNTIME}/look/${cfg}"
@@ -498,6 +602,11 @@ sed -i -e 's#file:///usr/share/wallpapers/Aurora/#file:///usr/share/wallpapers/A
 if ! grep -q '^WallpaperPluginId=' /usr/lib/plasmalogin/defaults.conf; then
     sed -i -e '/^\[Greeter\]$/a WallpaperPluginId=org.kde.image' /usr/lib/plasmalogin/defaults.conf
 fi
+# The login screen runs as its own user and showed plain white with the wallpaper folder
+# (seen on the Chuwi, 6 Dec): it gets the picture file itself, as the setup screen does.
+LOGIN_PICTURE=file:///usr/share/wallpapers/Aevora/contents/images/3840x2160.png
+sed -i -e "s#^\(Image\|PreviewImage\)=file:///usr/share/wallpapers/Aevora/\$#\1=${LOGIN_PICTURE}#" \
+    /usr/lib/plasmalogin/defaults.conf
 printf '[Theme]\nname=aevora\n\n[Wallpapers]\ndefaultWallpaperTheme=Aevora\ndefaultFileSuffix=.png\ndefaultWidth=3840\ndefaultHeight=2160\n' > "${PROFILE}/plasmarc"
 if [[ -e /usr/share/wallpapers/Default || -L /usr/share/wallpapers/Default ]]; then
     ls -ld /usr/share/wallpapers/Default
@@ -526,7 +635,7 @@ assert_line() {  # file, exact line
 }
 for f in /usr/lib/os-release /etc/os-release; do
     assert_line "${f}" 'NAME="Aevora"'
-    assert_line "${f}" 'PRETTY_NAME="Aevora (development build)"'
+    assert_line "${f}" 'PRETTY_NAME="Aevora"'
     assert_line "${f}" 'LOGO=aevora'
     assert_line "${f}" 'DEFAULT_HOSTNAME="aevora"'
     assert_line "${f}" 'VARIANT="Development build"'
@@ -542,7 +651,8 @@ for f in /etc/xdg/kdeglobals "${PROFILE}/kdeglobals"; do
     assert_line "${f}" 'DefaultDarkLookAndFeel=org.aevora.dusk.desktop'
 done
 grep -q 'file:///usr/share/wallpapers/Aevora/' "${PROFILE}/kscreenlockerrc" || { echo "lock wallpaper not Aevora" >&2; exit 1; }
-grep -q 'file:///usr/share/wallpapers/Aevora/' /usr/lib/plasmalogin/defaults.conf || { echo "login wallpaper not Aevora" >&2; exit 1; }
+assert_line /usr/lib/plasmalogin/defaults.conf "Image=${LOGIN_PICTURE}"
+test -s /usr/share/wallpapers/Aevora/contents/images/3840x2160.png || { echo "login picture missing" >&2; exit 1; }
 assert_line /usr/lib/plasmalogin/defaults.conf 'WallpaperPluginId=org.kde.image'
 [[ "$(readlink /usr/share/wallpapers/Default)" == Aevora ]] || { echo "default wallpaper link wrong" >&2; exit 1; }
 for lnf in org.aevora.dawn.desktop org.aevora.dusk.desktop org.aevora.coast.desktop org.aevora.sage.desktop org.aevora.ember.desktop org.aevora.graphite.desktop; do
@@ -627,13 +737,14 @@ grep -q 'org.aevora.controlcentre' /usr/share/plasma/look-and-feel/org.aevora.da
 test -x /usr/bin/aevora-quick
 test -s /usr/share/applications/org.aevora.echo.desktop
 test -x /usr/bin/aevora-echo
+test -x /usr/libexec/aevora/aevora-echo-arm
 # Every Waydroid/LXC folder in /var is also created at boot (machines that update into this image).
 for d in /var/lib/lxc /var/lib/lxcfs /var/lib/waydroid; do
     grep -qE "^d ${d} " /usr/lib/tmpfiles.d/aevora-waydroid.conf || { echo "no tmpfiles entry for ${d}" >&2; exit 1; }
 done
 [[ "$(systemctl is-enabled waydroid-container.service)" == enabled ]] \
     || { echo "waydroid-container.service is not enabled" >&2; exit 1; }
-for tool in kdialog pkexec; do
+for tool in kdialog pkexec python3 git; do
     command -v "${tool}" >/dev/null || { echo "${tool} missing: aevora-echo needs it" >&2; exit 1; }
 done
 # Kvantum and other packages installed above bring colour schemes too: remove all but Aevora's.
@@ -665,6 +776,54 @@ for theme in Aevora AevoraDark; do
 done
 test -x /usr/bin/aevora-run-exe
 test -s /usr/share/flatpak/preinstall.d/aevora-bottles.preinstall
+# The Aevora browser: preinstalled, the default for web pages, its policies valid and pointing at
+# the start page the sandbox sees, and the boot-time link into Flatpak's extension folder.
+assert_line /usr/share/flatpak/preinstall.d/aevora-browser.preinstall '[Flatpak Preinstall org.chromium.Chromium]'
+assert_line /etc/xdg/kde-mimeapps.list 'x-scheme-handler/https=org.chromium.Chromium.desktop;org.mozilla.firefox.desktop;'
+assert_line /etc/xdg/kde-mimeapps.list 'text/html=org.chromium.Chromium.desktop;org.mozilla.firefox.desktop;'
+test -s /usr/share/aevora/chromium/start/index.html || { echo "browser start page missing" >&2; exit 1; }
+python3 - /usr/share/aevora/chromium/policies/recommended/aevora.json <<'PY'
+import json, sys
+p = json.load(open(sys.argv[1], encoding="utf-8"))
+start = "file:///app/chromium/policies/aevora/start/index.html"
+if p.get("HomepageLocation") != start or p.get("NewTabPageLocation") != start or p.get("BrowserThemeColor") != "#2F6FEB":
+    sys.exit("browser policies do not point at the Aevora start page and colour")
+PY
+assert_line /usr/lib/tmpfiles.d/aevora-chromium-policy.conf \
+    'L+ /var/lib/flatpak/extension/org.chromium.Chromium.Policy.aevora/x86_64/1 - - - - /usr/share/aevora/chromium'
+# The ECHO side panel: packed and signed, installed by policy from its own update manifest, its
+# links allowed from its own origin only, and the desktop handler for those links registered.
+# One check that can fail: the id the generator printed, the one in the policies and the one in
+# the update manifest all equal the id the CRX carries (read back from its own header here).
+python3 - /usr/share/aevora/chromium "${ECHO_ID}" <<'PY'
+import json, struct, sys
+root, printed = sys.argv[1:]
+crx = open(f"{root}/echo/echo.crx", "rb").read()
+if crx[:4] != b"Cr24" or struct.unpack("<II", crx[4:12])[0] != 3:
+    sys.exit("ECHO extension is not a CRX3 file")
+def varint(buf, i):
+    v = shift = 0
+    while True:
+        b = buf[i]; i += 1; v |= (b & 0x7F) << shift; shift += 7
+        if not b & 0x80: return v, i
+def field(buf, number):  # the bytes of a length-delimited protobuf field
+    i = 0
+    while i < len(buf):
+        key, i = varint(buf, i); n, i = varint(buf, i)
+        if key >> 3 == number: return buf[i:i + n]
+        i += n
+    sys.exit("ECHO extension header incomplete")
+header = crx[12:12 + struct.unpack("<I", crx[8:12])[0]]
+ext = field(field(header, 10000), 1).hex().translate(str.maketrans("0123456789abcdef", "abcdefghijklmnop"))
+p = json.load(open(f"{root}/policies/managed/aevora-echo.json", encoding="utf-8"))
+if printed != ext \
+        or p["ExtensionInstallForcelist"] != [f"{ext};file:///app/chromium/policies/aevora/echo/update.xml"] \
+        or p["AutoLaunchProtocolsFromOrigins"][0]["allowed_origins"] != [f"chrome-extension://{ext}"] \
+        or f"<app appid='{ext}'>" not in open(f"{root}/echo/update.xml", encoding="utf-8").read():
+    sys.exit("ECHO id differs between the CRX, the policies and the update manifest")
+PY
+assert_line /etc/xdg/kde-mimeapps.list 'x-scheme-handler/aevora-echo=org.aevora.echo-link.desktop'
+assert_line /usr/share/applications/org.aevora.echo-link.desktop 'Exec=aevora-home ask-url %u'
 test -s /usr/share/flatpak/preinstall.d/aevora-office.preinstall
 [[ ! -e /etc/profile.d/ublue-motd.sh ]] || { echo "Aurora terminal greeting still installed" >&2; exit 1; }
 assert_line "${PROFILE}/plasma-localerc" 'LANG=en_GB.UTF-8'
@@ -685,9 +844,7 @@ test -s /usr/share/polkit-1/rules.d/49-aevora-updates.rules
 command -v notify-send >/dev/null || { echo "notify-send missing" >&2; exit 1; }
 grep -qx -- '- with-fingerprint' <<< "$(authselect current)" || { echo "fingerprint sign-in not enabled" >&2; exit 1; }
 grep -q pam_fprintd /etc/pam.d/fingerprint-auth || { echo "fingerprint PAM missing" >&2; exit 1; }
-for app in org.mozilla.firefox io.github.kolunmi.Bazaar; do
-    test -s "/usr/share/applications/${app}.desktop" || { echo "first-boot stand-in ${app} missing" >&2; exit 1; }
-done
+test -s /usr/share/applications/io.github.kolunmi.Bazaar.desktop || { echo "first-boot stand-in Bazaar missing" >&2; exit 1; }
 # Everyday tools (item 10). Task Manager: renamed in every language, actions untouched, the
 # shortcut its own, and pinned in the default dock.
 assert_line "${SYSMON}" 'Name=Task Manager'
@@ -705,6 +862,58 @@ grep -q '"applications:org.kde.plasma-systemmonitor.desktop"' /usr/share/plasma/
 test -x /usr/bin/aevora-claude-code || { echo "Claude Code launcher missing" >&2; exit 1; }
 command -v konsole >/dev/null || { echo "Konsole missing: the Claude Code launcher opens in it" >&2; exit 1; }
 assert_line /usr/share/applications/aevora-claude-code.desktop 'Exec=konsole -e bash -l /usr/bin/aevora-claude-code'
+# Claude Desktop and ChatGPT: helpers, their shared library, launchers in the AI menu, the
+# web launchers they replace gone, and OpenAI's key as pinned in the ChatGPT helper.
+test -s /usr/lib/aevora/distrobox-app.sh || { echo "distrobox-app.sh missing" >&2; exit 1; }
+for app in claude chatgpt; do
+    test -x "/usr/bin/aevora-${app}-desktop" || { echo "aevora-${app}-desktop missing" >&2; exit 1; }
+    assert_line "/usr/share/applications/org.aevora.${app}-desktop.desktop" "Exec=aevora-${app}-desktop %U"
+    assert_line "/usr/share/applications/org.aevora.${app}-desktop.desktop" 'Categories=Utility;X-Aevora-AI;'
+    [[ ! -e "/usr/share/applications/org.aevora.ai.${app}.desktop" ]] || { echo "web launcher org.aevora.ai.${app} still installed" >&2; exit 1; }
+done
+assert_line /usr/share/applications/org.aevora.chatgpt-desktop.desktop 'Icon=org.aevora.ai.chatgpt'
+assert_line /usr/share/applications/org.aevora.claude-desktop.desktop 'Icon=org.aevora.ai.claude'
+assert_line /usr/share/applications/org.aevora.chatgpt-desktop.desktop 'StartupWMClass=ChatGPT'
+# The key in the image is one primary key, with the fingerprint the helper pins.
+CHATGPT_FPR="$(sed -n 's/^KEY_FINGERPRINT=\([0-9A-F]\{40\}\)$/\1/p' /usr/bin/aevora-chatgpt-desktop)"
+command -v gpg >/dev/null || { echo "gpg is needed to check OpenAI's key in the image" >&2; exit 1; }
+CHATGPT_GNUPG="$(mktemp -d)"
+CHATGPT_KEY_FPRS="$(gpg --homedir "${CHATGPT_GNUPG}" --batch --with-colons --show-keys /usr/share/aevora/keys/openai-codex-linux.asc \
+    | awk -F: '$1 == "pub" { want = 1; next } $1 == "fpr" && want { print $10; want = 0 }')"
+gpgconf --homedir "${CHATGPT_GNUPG}" --kill all >/dev/null 2>&1 || true
+rm -rf "${CHATGPT_GNUPG}"
+[[ -n "${CHATGPT_FPR}" && "${CHATGPT_KEY_FPRS}" == "${CHATGPT_FPR}" ]] \
+    || { echo "OpenAI's signing key in the image (${CHATGPT_KEY_FPRS:-none}) isn't the one aevora-chatgpt-desktop pins (${CHATGPT_FPR:-none})" >&2; exit 1; }
+# Every app pinned by a layout (dock, task bar) or by Home's default favourites is installed:
+# a missing entry shows as a placeholder icon. (tools/tests/test-pinned-apps.sh checks the
+# same against the repository.)
+PINNED_APPS="$( { grep -ho '"applications:[^"]*\.desktop"' "${RUNTIME}"/layouts/*.js | sed 's/^"applications:\(.*\)"$/\1/'
+    sed -n '/^DEFAULT_FAVOURITES = \[/,/^\]/s/^ *"\([^"]*\.desktop\)",$/\1/p' /usr/bin/aevora-home; } | sort -u)"
+[[ -n "${PINNED_APPS}" ]] || { echo "no pinned apps found in the layouts and aevora-home" >&2; exit 1; }
+while IFS= read -r app; do
+    test -s "/usr/share/applications/${app}" \
+        || grep -qxF "[Flatpak Preinstall ${app%.desktop}]" /usr/share/flatpak/preinstall.d/*.preinstall \
+        || { echo "pinned app ${app} isn't installed" >&2; exit 1; }
+done <<< "${PINNED_APPS}"
+# AI web apps, GitHub Copilot and VS Code: helpers, entries, and their icons under every icon set.
+test -x /usr/bin/aevora-web-app || { echo "AI web app helper missing" >&2; exit 1; }
+test -x /usr/bin/aevora-github-copilot || { echo "GitHub Copilot launcher missing" >&2; exit 1; }
+assert_line /usr/share/applications/org.aevora.ai.gemini.desktop 'Exec=aevora-web-app gemini'
+assert_line /usr/share/applications/org.aevora.ai.deepseek.desktop 'Exec=aevora-web-app deepseek'
+assert_line /usr/share/applications/org.aevora.ai.copilot.desktop 'Exec=aevora-web-app copilot'
+assert_line /usr/share/applications/org.aevora.github-copilot.desktop 'Exec=aevora-github-copilot'
+# VS Code with GitHub Copilot: preinstalled from Flathub on first start, never in the image.
+test -x /usr/bin/aevora-vscode || { echo "VS Code launcher missing" >&2; exit 1; }
+assert_line /usr/share/applications/org.aevora.vscode.desktop 'Exec=aevora-vscode'
+assert_line /usr/share/flatpak/preinstall.d/aevora-vscode.preinstall '[Flatpak Preinstall com.visualstudio.code]'
+assert_line /usr/share/aevora/bundles/vscode.list "com.visualstudio.code|VS Code: Microsoft's code editor, with GitHub Copilot"
+[[ ! -e /var/lib/flatpak/app/com.visualstudio.code ]] || { echo "VS Code is in the image; it must come from Flathub on first start" >&2; exit 1; }
+for icon in chatgpt claude gemini deepseek copilot github-copilot vscode; do
+    for theme in hicolor Aevora AevoraDark; do
+        test -s "/usr/share/icons/${theme}/scalable/apps/org.aevora.ai.${icon}.svg" \
+            || { echo "icon org.aevora.ai.${icon} missing in ${theme}" >&2; exit 1; }
+    done
+done
 # Media players: preinstalled, defaults set, every type a name shared-mime-info knows.
 assert_line /usr/share/flatpak/preinstall.d/aevora-media.preinstall '[Flatpak Preinstall org.videolan.VLC]'
 assert_line /usr/share/flatpak/preinstall.d/aevora-media.preinstall '[Flatpak Preinstall org.kde.elisa]'
@@ -730,6 +939,17 @@ assert_line /usr/share/applications/org.kde.kdeconnect.app.desktop 'Name=Aevora 
 grep -qx yes <<<"$(firewall-offline-cmd --zone="${FW_ZONE}" --query-service=kdeconnect)" || { echo "kdeconnect not open in ${FW_ZONE}" >&2; exit 1; }
 grep -q 'ports: 1714-1764/tcp 1714-1764/udp' <<<"$(firewall-offline-cmd --info-service=kdeconnect)" || { echo "kdeconnect firewall service changed" >&2; exit 1; }
 grep -q 'aevora-quick phone' /usr/share/plasma/plasmoids/org.aevora.controlcentre/contents/ui/main.qml || { echo "Phone tile missing" >&2; exit 1; }
+# Aevora Agent: server and switch installed, the Control Centre tile present, the Python modules
+# they use in the image, and no device rule of Aevora's (input waits for the owner's yes).
+{ test -x /usr/bin/aevora-agent-mcp && test -x /usr/bin/aevora-agent; } || { echo "Aevora Agent missing" >&2; exit 1; }
+grep -q 'aevora-agent status' /usr/share/plasma/plasmoids/org.aevora.controlcentre/contents/ui/main.qml || { echo "Aevora Agent tile missing" >&2; exit 1; }
+python3 -I -c 'import dbus, dbus.service, dbus.mainloop.glib; from gi.repository import GLib' \
+    || { echo "python3-dbus or python3-gobject missing: Aevora Agent needs them" >&2; exit 1; }
+python3 -I -c 'import ast, sys; [ast.parse(open(f).read(), f) for f in sys.argv[1:]]' /usr/bin/aevora-agent-mcp /usr/bin/aevora-agent \
+    || { echo "Aevora Agent is not valid Python" >&2; exit 1; }
+if grep -qs aevora-agent /etc/udev/rules.d/* /usr/lib/udev/rules.d/*; then
+    echo "an Aevora Agent device rule is installed without the owner's yes" >&2; exit 1
+fi
 # Boot splash (H4): the Aevora mark in the image; initramfs.sh checks the rebuilt initramfs.
 assert_plymouth_theme
 WATERMARK_SUM="$(sha256_of /usr/share/plymouth/themes/spinner/watermark.png)"
@@ -738,4 +958,30 @@ WATERMARK_SUM="$(sha256_of /usr/share/plymouth/themes/spinner/watermark.png)"
 for f in "${BOOT_WATERMARKS[@]}"; do
     [[ "$(sha256_of "${f}")" == "${WATERMARK_SUM}" ]] || { echo "${f} is not the Aevora watermark" >&2; exit 1; }
 done
+test -s /usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/aevora-2026-12-topbar.js
+test -s /usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/aevora-2026-12-focus-outline.js
+test -s /usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/aevora-2026-12-tray.js
+test -s /usr/share/icons/Aevora/scalable/status/battery-060-symbolic.svg \
+    || { echo "Aevora status icons missing" >&2; exit 1; }
+grep -q 'autoFontAndSize": false' /usr/share/plasma/look-and-feel/org.aevora.dawn.desktop/contents/layouts/org.kde.plasma.desktop-layout.js \
+    || { echo "clock still auto-sized in the layout" >&2; exit 1; }
+# More looks: icon sets, window decorations, Aevora Mac and Aevora Eleven.
+for set in WhiteSur Fluent Colloid Papirus; do
+    test -s "/usr/share/icons/${set}/index.theme" || { echo "icon set ${set} missing" >&2; exit 1; }
+done
+for deco in WhiteSur WhiteSur-dark Fluent-round Fluent-round-dark; do
+    test -s "/usr/share/aurorae/themes/${deco}/decoration.svg" || { echo "window style ${deco} missing" >&2; exit 1; }
+done
+grep -qx 'X-KDE-PluginInfo-Name=WhiteSur-dark' /usr/share/aurorae/themes/WhiteSur-dark/metadata.desktop \
+    || { echo "WhiteSur-dark window style misnamed" >&2; exit 1; }
+grep -q 'org.aevora.home\|kickoff' /usr/share/plasma/look-and-feel/org.aevora.eleven.desktop/contents/layouts/org.kde.plasma.desktop-layout.js \
+    || { echo "Aevora Eleven has no taskbar layout" >&2; exit 1; }
+# Screenshots and system language.
+REGION_SECTION="$(sed -n '/^\[Desktop Action RectangularRegionScreenShot\]$/,/^\[/p' "${SPECTACLE}")"
+grep -qx 'X-KDE-Shortcuts=Meta+Shift+Print,Meta+Shift+S' <<< "${REGION_SECTION}" \
+    || { echo "Meta+Shift+S not on the region screenshot" >&2; exit 1; }
+REGION_OWNERS="$(readlink -f /usr/share/applications/*.desktop /usr/share/kglobalaccel/*.desktop | sort -u | xargs grep -lE '^X-KDE-Shortcuts=.*Meta\+Shift\+S(,|$)' 2>/dev/null || true)"
+[[ "${REGION_OWNERS}" == "${SPECTACLE}" ]] || { echo "Meta+Shift+S claimed by: ${REGION_OWNERS}" >&2; exit 1; }
+assert_line "${PROFILE}/spectaclerc" 'launchAction=TakeFullscreenScreenshot'
+assert_line /etc/locale.conf 'LANG=en_GB.UTF-8'
 echo "Aevora defaults verified"

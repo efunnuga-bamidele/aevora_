@@ -7,14 +7,29 @@ Status: **done** = in this tree and covered by a test; **built** = also seen in 
 
 | # | Item | Status |
 |---|------|--------|
-| I1 | No disk pre-selected: the person must choose the target | open |
-| I2 | A disk holding Windows (NTFS / Microsoft EFI entry) needs typed confirmation, named in plain words | open |
-| I3 | Plain summary before writing: target disk, size, what will be erased | open |
-| I4 | Rescue entry on the stick (shell with testdisk, photorec, ntfs-3g, efibootmgr) | open |
+| I1 | No disk pre-selected: the person must choose the target | done: `desktop/installer/aevora-disk-guard`, run from the kickstart %pre (`tools/installer-config.sh`), covered by `test-installer-guard.sh`; ISO not built yet, not yet seen inside Anaconda |
+| I2 | A disk holding Windows (NTFS / Microsoft EFI entry) needs typed confirmation, named in plain words | done: listed as "has Windows on it" (NTFS, BitLocker, Microsoft reserved/recovery, dynamic disk, Storage Spaces, Microsoft/Boot on the EFI partition, also inside an Intel RST or other RAID set), needs ERASE WINDOWS (ERASE alone refused); any RAID member disk needs ERASE WINDOWS too; disks under 32 GB listed as too small and refused; same guard and test; ISO not built yet |
+| I3 | Plain summary before writing: target disk, size, what will be erased | done: same guard and test; ISO not built yet |
+| I4 | Rescue entry on the stick (shell with testdisk, photorec, ntfs-3g, efibootmgr) | open: bootc-image-builder has no setting for extra boot entries or extra installer packages; needs a follow-up |
 | I5 | Aevora branding in the installer (the side panel still shows the Fedora logo) | open |
 | I6 | English (UK) formats as the default; keyboard stays US (Dele's Chuwi is US with Portuguese second legends) | open |
 | I7 | Progress that moves during the image copy (or a note that it takes 20-40 minutes) | open |
 | I8 | Show internal disks the firmware hides from Windows (the 58 GB drive) clearly labelled | open |
+
+**Do not use an installer ISO built before the disk guard.** An ISO made by the earlier
+`tools/build-installer.sh` (no kickstart in its config) gets bootc-image-builder's own
+kickstart: `clearpart --all` and automatic partitioning, so it erases **every disk** in the
+computer without asking. Delete any such ISO and any stick written from it.
+
+**Still owed before any ISO with the guard ships** (stand-in tests and the VM harness check
+the guard on its own, not inside Anaconda). One run in a VM, ISO built by bootc-image-builder
+(the pinned build, bib v89), two virtual disks, checking:
+- Cancel (C, or no answer) restarts the VM and clears nothing: both disks unchanged after.
+- A guard that exits 0 without writing `/tmp/aevora-storage.ks` stops Anaconda (a missing
+  `%include` is fatal in the main kickstart pass), rather than installing with defaults.
+- Whether a getty (login prompt) on tty6 competes with the guard for the keyboard.
+- Whether Anaconda starts installing straight after the guard (the kickstart is complete
+  enough to skip the hub) or stops on its summary screen first; the docs say which.
 
 ## Look and feel
 
@@ -71,6 +86,8 @@ Status: **done** = in this tree and covered by a test; **built** = also seen in 
 | P2 | Image published to GHCR; `bootc switch` once; `bootc upgrade` after | done; the Chuwi switched on 6 Dec and booted the published build |
 | P3 | Claude Code preinstalled in the image | open |
 | P4 | os-release ID `aurora` to `aevora` once nothing depends on it | open |
+| P5 | Claude Desktop via Distrobox (Dele chose 3A): `aevora-claude-desktop` sets up an Ubuntu 24.04 box with Anthropic's apt repository on first use, then just opens the app; stops plainly with no internet or a same-named non-Ubuntu container; details in `docs/RELEASE-ONE-DECISIONS.md` section 3 | done, not built (branch `feat/l3-claude-desktop`); installed for real on the Chuwi 6 Dec (claude-desktop 18.35363.2) |
+| P6 | ChatGPT via Distrobox: `aevora-chatgpt-desktop` sets up its own Ubuntu 24.04 box on first use, downloads OpenAI's .deb and checks its `_gpgorigin` signature against OpenAI's key (shipped as `/usr/share/aevora/keys/openai-codex-linux.asc`, fingerprint pinned) before installing; removes OpenAI's repository if the key the package installs, or any update brings, isn't that key; the exported entry only handles `codex://`. The Claude and ChatGPT web launchers are replaced by the desktop apps (AI menu, dock, Home) | done, not built (branch `feat/l3b-chatgpt`); signature check run on the real chatgpt 26.1201.41126 .deb |
 
 ## Found on the first hardware boot (Chuwi, 6 Dec 2026)
 
@@ -90,3 +107,33 @@ Status: **done** = in this tree and covered by a test; **built** = also seen in 
 | H11 | Fingerprint sign-in on by default (`authselect` with-fingerprint); Dele enabled it by hand on the Chuwi, 6 Dec | done, not built |
 | H12 | Dark line round every window (rounded-corners effect outline): outline off, soft shadow kept; Dele fixed it by hand on the Chuwi, 6 Dec | done, not built |
 | H13 | Dark fringe on the top window corners: the title bar (Aurorae) draws its own arc and the shadow shows through its edge pixels. Fix: square title-bar corners, let the rounded-corners effect draw the one curve | done, not built |
+| H14 | Top bar 27 px felt cramped and the clock text was scaled up in another face: bar 40 px (Dele chose 40), clock in Inter 10, no auto-size; existing desktops via a one-time Plasma update script | done, not built |
+| H15 | Dock trash much smaller than the app icons and a bare can: now a silver tile like the apps. Still to check on the Chuwi: whether the trash widget itself sits smaller than the launchers | done, not built |
+| H16 | Square light band under pop-ups (notifications especially): the shadow's bottom margin (s+4) was larger than its edge piece, leaving a bare band, and the other sides ran 4 px under the glass with square corners. Fix: margins equal the edge thickness on every side, corner pieces cut out the 18 px corner. Tuned live on the Chuwi, 6 Dec | done, not built |
+| R5 | More looks: WhiteSur, Fluent, Colloid and Papirus icon sets; WhiteSur and Fluent window styles; global themes Aevora Mac (WhiteSur, top bar and dock) and Aevora Eleven (Fluent, Windows 11-like taskbar); all pinned and checked. Klassy still to come | done, not built |
+| R1 | ECHO first run: Waydroid init gets the download addresses (Fedora has none built in) | done, not built |
+| R2 | Boot menu and About read "Aevora"; Print = whole screen, Meta+Shift+S = box, Meta+Print = window; system language British English (login screen) | done, not built |
+| R3 | Snap layouts: 8 px gaps between snapped windows and at the edges (picker and assist outlines match); thin accent outline on the focused window only, existing desktops via a one-time update | done, not built |
+| H17 | Dock task highlight square and poking out of the dock: rounded tile inside the dock and a short bar under running apps (widgets/tasks.svg) | done, not built |
+| H18 | Home: ECHO chips overlap the hint text and the power row crowds the ECHO card; ECHO shows the Aevora A, not its avatar; "Claude" has a compass icon | fixed in release/two: cards sized to content, footer below a spacer (render checked); ECHO uses its own Android icon once installed; AI apps get Aevora letter tiles (L3b) |
+| H19 | ECHO (APK) is ARM-only (arm64-v8a): needs libhoudini on Intel (waydroid_script, installed by hand 6 Dec, not in the image: proprietary). ECHO setup should offer it, and pick org.aevora.pocket itself instead of asking | fixed in release/two: aevora-echo picks org.aevora.pocket; for an ARM-only APK without a native bridge it explains and runs /usr/libexec/aevora/aevora-echo-arm via pkexec (waydroid_script pinned to 4a50dab). Tests 37/37 |
+| H20 | ECHO opens Android full screen with no minimise: set persist.waydroid.multi_windows true | fixed in release/two: set once, Android restarted once. Check on the Chuwi |
+| R4 | Aevora status icons (184: Wi-Fi, wired, battery and charging, Bluetooth, sound, microphone, brightness, night light, notifications, clipboard, media, phone) in light and dark; tidy tray: phone, sound, network, battery shown, the rest behind the arrow (layout and one-time update) | done, not built |
+| R6 | Login screen plain white (Chuwi, 6 Dec): Image= pointed at the wallpaper folder | fixed in release/two: login screen gets the picture file (images/3840x2160.png), asserted in build.sh. Password box restyle and default avatar not in this release |
+| L3b review | ShellCheck SC2016 disables (reasoned) on the `sh -c` calls in `distrobox-app.sh` and `aevora-claude-desktop`, all new scripts in the CI lint list | done |
+| L3b review | ChatGPT launcher in the dock (`signature.js`) and Home's default favourites (`aevora-home`) | done, test-aevora-home |
+| L3b review | Claude and ChatGPT launchers use the Aevora tiles (`Icon=org.aevora.ai.claude` / `.chatgpt`), asserted in `build.sh` | done |
+| L3b review | No `__pycache__`/`.pyc` tracked; root `.gitignore` | done |
+| L3b review | Home favourites saved for the old web launchers (`org.aevora.ai.claude.desktop`, `org.aevora.ai.chatgpt.desktop`) map to the desktop apps | done, test-aevora-home |
+| L3b review | ChatGPT helper deletes a partly downloaded .deb before reporting the failure | done, test-chatgpt-desktop |
+| L3b review | A key listing that fails (container error) is logged and leaves the vendor's repository in place; only a listed key with another fingerprint removes it (`key_has_fingerprint` returns 2 for an unreadable key) | done, test-chatgpt-desktop |
+
+## Browser (PROJECT_STATE items 9 and 10, option A; docs/AEVORA-BROWSER.md)
+
+| # | Item | Status |
+|---|------|--------|
+| B1 | Aevora browser: Chromium from Flathub on first start, default for web pages and links (dock, Home); Firefox kept installed | prototype, not merged |
+| B2 | Aevora settings as recommended policies (Aevora blue, start page on home, new tab and startup) through Flatpak's `org.chromium.Chromium.Policy` extension, linked in at boot | prototype, not merged; seen applied in Flathub Chromium 158 (headless) |
+| B3 | Offline start page: greeting, clock, the person's own shortcuts; no search box, no network | prototype, not merged |
+| B4 | Websites as apps: Chromium's "Install page as app"; Flathub's Chromium already has home access, so no override | prototype, not merged; check on the Chuwi |
+| B5 | ECHO side panel: a small extension (text box, Ask ECHO) force-installed by policy, signed at build time with a key that is not kept; it opens `aevora-echo:ask?q=...`, which `aevora-home ask-url` alone accepts and hands to ECHO as data; only the extension may open that link without a prompt | done, not built; seen installed and enabled in Flathub Chromium 158 (headless); the button end to end is a Chuwi check |

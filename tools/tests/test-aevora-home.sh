@@ -42,7 +42,18 @@ app "${SYS}" missing-tool.desktop "Name=Missing tool" "TryExec=no-such-program-a
 app "${SYS}" tabbed.desktop "Name=Tab	Name" "Icon=x"
 printf '[Desktop Entry]\nType=Link\nName=A link\nURL=https://example.org\n' > "${SYS}/link.desktop"
 for t in gio notify-send waydroid wl-copy qdbus-qt6 loginctl systemctl; do fake "$t" <<< 'exit 0'; done
-export PATH="${WORK}/bin:${PATH}" HOME="${WORK}/home" XDG_CONFIG_HOME="${WORK}/home/.config" \
+# The host's own programs without Aevora's helpers and Waydroid: on an installed Aevora,
+# /usr/bin/aevora-echo would otherwise answer the "without ECHO" cases.
+mkdir -p "${WORK}/sys"
+IFS=: read -r -a host_path <<< "${PATH}"
+for dir in "${host_path[@]}"; do
+    for prog in "${dir}"/*; do
+        name="${prog##*/}"
+        case "${name}" in aevora-*|waydroid) continue ;; esac
+        [[ -x "${prog}" && ! -e "${WORK}/sys/${name}" ]] && ln -s "${prog}" "${WORK}/sys/${name}"
+    done
+done
+export PATH="${WORK}/bin:${WORK}/sys" HOME="${WORK}/home" XDG_CONFIG_HOME="${WORK}/home/.config" \
        XDG_DATA_HOME="${WORK}/home/.local/share" XDG_DATA_DIRS="${WORK}/share" CALLS="${LOG}" LANG=C
 FAVS="${WORK}/home/.config/aevora/home-favourites"
 
@@ -67,9 +78,31 @@ python3 "${SCRIPT}" favourite add kde-okular.desktop && python3 "${SCRIPT}" favo
 same "adding and removing a favourite is kept" \
     "$(python3 "${SCRIPT}" favourites | paste -sd,)" "org.kde.dolphin.desktop,systemsettings.desktop,kde-okular.desktop"
 
+saved="$(cat "${FAVS}")"
+app "${SYS}" org.aevora.claude-desktop.desktop "Name=Claude Desktop"
+printf '%s\n' org.kde.dolphin.desktop org.aevora.ai.claude.desktop > "${FAVS}"
+same "a saved favourite for a replaced launcher shows its replacement" \
+    "$(python3 "${SCRIPT}" favourites | paste -sd,)" "org.kde.dolphin.desktop,org.aevora.claude-desktop.desktop"
+rm "${SYS}/org.aevora.claude-desktop.desktop"; printf '%s\n' "${saved}" > "${FAVS}"
+
 before="$(cat "${FAVS}")"
 python3 "${SCRIPT}" favourite add no-such.desktop 2>/dev/null; rc=$?
 if [[ ${rc} -eq 2 && "$(cat "${FAVS}")" == "${before}" ]]; then ok=0; else ok=1; fi; result "an unknown app is refused and the favourites stay as they were" "${ok}"
+
+# Favourites saved when Claude and ChatGPT were web launchers follow them to the desktop apps.
+app "${SYS}" org.aevora.claude-desktop.desktop "Name=Claude" "Icon=org.aevora.ai.claude"
+app "${SYS}" org.aevora.chatgpt-desktop.desktop "Name=ChatGPT" "Icon=org.aevora.ai.chatgpt"
+cp "${FAVS}" "${WORK}/favs.keep"
+printf '%s\n' org.kde.dolphin.desktop org.aevora.ai.claude.desktop org.aevora.ai.chatgpt.desktop \
+    org.aevora.claude-desktop.desktop > "${FAVS}"
+same "favourites saved for the old web launchers move to the desktop apps, once each" \
+    "$(python3 "${SCRIPT}" favourites | paste -sd,)" \
+    "org.kde.dolphin.desktop,org.aevora.claude-desktop.desktop,org.aevora.chatgpt-desktop.desktop"
+cp "${WORK}/favs.keep" "${FAVS}"
+grep -qx '    "org.aevora.chatgpt-desktop.desktop",' "${SCRIPT}"
+result "the ChatGPT launcher is one of the default favourites" $?
+grep -q 'applications:org.aevora.chatgpt-desktop.desktop' "${HERE}/../../desktop/shell/runtime/layouts/signature.js"
+result "the ChatGPT launcher is in the dock layout" $?
 
 : > "${LOG}"
 python3 "${SCRIPT}" launch kde-okular.desktop

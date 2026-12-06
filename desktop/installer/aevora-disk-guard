@@ -1,0 +1,291 @@
+#!/usr/bin/bash
+# aevora-disk-guard: the installer's disk choice, in plain words (FIXES I1-I3).
+#
+# Runs in Anaconda's kickstart %pre, before the installer's own screens. It lists the
+# computer's internal disks with NO disk chosen in advance (I1), says which ones hold
+# Windows (an NTFS or BitLocker partition, Microsoft's reserved or recovery partition, a
+# Windows dynamic-disk or Storage Spaces partition, or a Microsoft/Boot folder on the EFI
+# partition, also inside a RAID set such as Intel RST) and which are part of a RAID set,
+# shows a plain summary of what will be erased (I3) and asks for a typed word: ERASE, or
+# ERASE WINDOWS for a disk with Windows on it or in a RAID set (I2). Disks under 32 GB are
+# listed as too small and cannot be chosen.
+# Only then does it write the storage part of the kickstart, naming that one disk:
+#     /tmp/aevora-storage.ks   (ignoredisk --only-use, clearpart, autopart)
+# Cancelling, or anything unexpected, writes no storage kickstart and restarts the computer;
+# the %pre runs with --erroronfail, so the installer cannot go on without the file.
+#
+# Detection is read-only: lsblk and blkid read, and an EFI partition is mounted read-only
+# (and unmounted) only to look for the Microsoft folder. Nothing here writes to a disk.
+#
+#   aevora-disk-guard --console   in %pre: talk on text console 6 (Anaconda's graphical
+#                                 screen takes VT 6 only after %pre), then back to VT 1
+#   aevora-disk-guard             talk on stdin/stdout (tests, a shell)
+# Environment (tests): AEVORA_GUARD_OUT (kickstart path), AEVORA_GUARD_REBOOT (command run
+# on cancel, default "systemctl reboot"), AEVORA_GUARD_PAUSE (seconds before restarting).
+set -uo pipefail
+
+OUT="${AEVORA_GUARD_OUT:-/tmp/aevora-storage.ks}"
+read -r -a REBOOT <<< "${AEVORA_GUARD_REBOOT:-systemctl reboot}"
+
+ESP_GUID="c12a7328-f81f-11d2-ba4b-00a0c93ec93b"
+MSR_GUID="e3c9e316-0b5c-4db8-817d-f92df00215ae"     # Microsoft reserved
+WINRE_GUID="de94bba4-06d1-4d40-a16a-bfd50179d6ac"   # Windows recovery
+LDM_META_GUID="5808c8aa-7e8f-42e0-85d2-e1e90434cfb3"  # Windows dynamic disk, metadata
+LDM_DATA_GUID="af9b60a0-1431-4f62-bc68-3311714a69ad"  # Windows dynamic disk, data
+SPACES_GUID="e75caf8f-f680-4cee-afa3-b001e56efc2d"    # Windows Storage Spaces
+MIN_BYTES=32000000000                                 # smallest disk offered: 32 GB
+
+# The disks offered, by number (1-based).
+D_PATH=(); D_MODEL=(); D_BYTES=(); D_WINDOWS=(); D_RAID=()
+
+# parse_pairs LINE: one line of `lsblk -P` into the associative array P.
+declare -A P
+parse_pairs() {
+    local rest="$1"
+    P=()
+    while [[ "${rest}" =~ ^[[:space:]]*([A-Z:_-]+)=\"([^\"]*)\"(.*)$ ]]; do
+        P["${BASH_REMATCH[1]}"]="${BASH_REMATCH[2]}"
+        rest="${BASH_REMATCH[3]}"
+    done
+}
+
+# human_size BYTES: "512 MB", "512 GB", "1.0 TB" (decimal units, as printed on the box).
+human_size() {
+    local b="$1"
+    if (( b < 999500000 )); then
+        echo "$(( (b + 500000) / 1000000 )) MB"
+    elif (( b >= 999500000000 )); then
+        local t=$(( (b + 50000000000) / 100000000000 ))
+        echo "$(( t / 10 )).$(( t % 10 )) TB"
+    else
+        echo "$(( (b + 500000000) / 1000000000 )) GB"
+    fi
+}
+
+# esp_has_windows DEVICE MOUNTPOINT: is there an EFI/Microsoft/Boot folder on this EFI partition?
+esp_has_windows() {
+    local dev="$1" mp="$2" dir found=1
+    if [[ -n "${mp}" ]]; then
+        [[ -n "$(find "${mp}" -maxdepth 3 -ipath "${mp}/efi/microsoft/boot" -type d -print -quit 2>/dev/null)" ]]
+        return
+    fi
+    dir="$(mktemp -d "${TMPDIR:-/tmp}/aevora-esp.XXXXXX")" || return 1
+    if mount -t vfat -o ro,noexec,nosuid,nodev "${dev}" "${dir}" 2>/dev/null; then
+        [[ -n "$(find "${dir}" -maxdepth 3 -ipath "${dir}/efi/microsoft/boot" -type d -print -quit 2>/dev/null)" ]] && found=0
+        umount "${dir}" 2>/dev/null
+    fi
+    rmdir "${dir}" 2>/dev/null
+    return "${found}"
+}
+
+# scan_disks: fill the D_* arrays with the internal disks, Windows marked.
+scan_disks() {
+    local listing line i
+    local -a names=() types=() bytes=() models=() trans=() rms=() parents=() fstypes=() ptypes=() mounts=()
+    D_PATH=(); D_MODEL=(); D_BYTES=(); D_WINDOWS=(); D_RAID=()
+    listing="$(lsblk -P -b -p -o NAME,TYPE,SIZE,MODEL,TRAN,RM,PKNAME,FSTYPE,PARTTYPE,MOUNTPOINT)" || return 1
+    while IFS= read -r line; do
+        [[ -n "${line}" ]] || continue
+        parse_pairs "${line}"
+        names+=("${P[NAME]:-}"); types+=("${P[TYPE]:-}"); bytes+=("${P[SIZE]:-0}")
+        models+=("${P[MODEL]:-}"); trans+=("${P[TRAN]:-}"); rms+=("${P[RM]:-0}")
+        parents+=("${P[PKNAME]:-}"); fstypes+=("${P[FSTYPE]:-}"); ptypes+=("${P[PARTTYPE]:-}")
+        mounts+=("${P[MOUNTPOINT]:-}")
+    done <<< "${listing}"
+
+    # Disks that carry the installer itself: a partition mounted under /run/install, or the
+    # whole disk mounted there (an image written to a disk with no partition table).
+    local -A install_media=()
+    for i in "${!names[@]}"; do
+        if [[ "${mounts[i]}" == /run/install/* ]]; then
+            install_media["${parents[i]:-${names[i]}}"]=1
+        fi
+    done
+
+    # Windows found on a device marks that device; the mark is then carried down to the
+    # disks under it: a partition's disk, or every member disk of a RAID or device-mapper
+    # set (Intel RST: NTFS on /dev/md126p3, whose members are isw_raid_member disks).
+    local -A windows=() raid=()
+    local fs pt changed=1
+    for i in "${!names[@]}"; do
+        fs="${fstypes[i],,}"
+        if [[ -z "${fs}" ]]; then
+            fs="$(blkid -p -o value -s TYPE "${names[i]}" 2>/dev/null)"
+            fs="${fs,,}"
+        fi
+        [[ "${types[i]}" == disk && "${fs}" == *_raid_member ]] && raid["${names[i]}"]=1
+        pt="${ptypes[i],,}"
+        if [[ "${fs}" == ntfs || "${fs}" == bitlocker || "${pt}" == "${MSR_GUID}" || "${pt}" == "${WINRE_GUID}" \
+              || "${pt}" == "${LDM_META_GUID}" || "${pt}" == "${LDM_DATA_GUID}" || "${pt}" == 0x42 \
+              || "${pt}" == "${SPACES_GUID}" ]]; then
+            windows["${names[i]}"]=1
+        elif [[ ( "${pt}" == "${ESP_GUID}" || "${pt}" == 0xef ) && "${fs}" == vfat ]]; then
+            esp_has_windows "${names[i]}" "${mounts[i]}" && windows["${names[i]}"]=1
+        fi
+    done
+    while (( changed )); do
+        changed=0
+        for i in "${!names[@]}"; do
+            if [[ -n "${windows[${names[i]}]:-}" && -n "${parents[i]}" && -z "${windows[${parents[i]}]:-}" ]]; then
+                windows["${parents[i]}"]=1; changed=1
+            fi
+        done
+    done
+
+    for i in "${!names[@]}"; do
+        [[ "${types[i]}" == disk ]] || continue
+        [[ "${trans[i]}" == usb || "${rms[i]}" == 1 ]] && continue          # sticks, card readers
+        [[ "${names[i]}" =~ /(zram|loop)[0-9]+$ || "${names[i]}" =~ mmcblk[0-9]+(boot[0-9]+|rpmb)$ ]] && continue
+        (( bytes[i] > 0 )) || continue
+        [[ -n "${install_media[${names[i]}]:-}" ]] && continue
+        D_PATH+=("${names[i]}")
+        # lsblk writes unusual characters as \xNN: decode them, then keep printable ones only.
+        D_MODEL+=("$(printf '%b' "${models[i]}" | LC_ALL=C tr -cd '[:print:]' | sed 's/[[:space:]]*$//')")
+        D_BYTES+=("${bytes[i]}")
+        D_WINDOWS+=("${windows[${names[i]}]:-0}")
+        D_RAID+=("${raid[${names[i]}]:-0}")
+    done
+}
+
+# describe N: "Samsung SSD 970, 512 GB (nvme0n1)" for disk number N.
+describe() {
+    local k=$(( $1 - 1 )) model="${D_MODEL[$(( $1 - 1 ))]}"
+    [[ -n "${model}" ]] || model="Unnamed disk"
+    echo "${model}, $(human_size "${D_BYTES[k]}") (${D_PATH[k]##*/})"
+}
+
+# too_small N: is disk number N under the 32 GB Aevora needs?
+too_small() { (( D_BYTES[$1 - 1] < MIN_BYTES )); }
+
+# notes N: what the list says after disk number N ("   - has Windows on it", ...).
+notes() {
+    local k=$(( $1 - 1 )) s=""
+    if too_small "$1"; then s+=", too small"; fi
+    if [[ "${D_WINDOWS[k]}" == 1 ]]; then s+=", has Windows on it"; fi
+    if [[ "${D_RAID[k]}" == 1 ]]; then s+=", part of a RAID set"; fi
+    [[ -z "${s}" ]] || echo "   - ${s#, }"
+}
+
+show_list() {
+    local n
+    echo
+    echo "Install Aevora: choose the disk"
+    echo "==============================="
+    echo
+    for n in $(seq 1 "${#D_PATH[@]}"); do
+        echo "  ${n}   $(describe "${n}")$(notes "${n}")"
+    done
+    echo
+    echo "Aevora erases the whole disk you choose. Nothing has been changed yet."
+    echo "Type the number of the disk and press Enter, or type C to cancel and restart."
+}
+
+trim() { local s="$1"; s="${s#"${s%%[![:space:]]*}"}"; echo "${s%"${s##*[![:space:]]}"}"; }
+
+cancel() {
+    rm -f "${OUT}"
+    echo
+    echo "$1"
+    echo "Nothing was changed. The computer will restart now."
+    echo "Take the installer stick out to start your computer as before."
+    sleep "${AEVORA_GUARD_PAUSE:-5}"
+    "${REBOOT[@]}"
+    exit 3
+}
+
+# write_kickstart N WORD: the storage kickstart for disk number N; fails if it is not saved.
+# The disk's model is not written (it is text from the disk itself), only its kernel name.
+write_kickstart() {
+    local k=$(( $1 - 1 )) word="$2" disk tmp
+    disk="${D_PATH[k]##*/}"
+    tmp="${OUT}.tmp.$$"
+    if ! cat > "${tmp}" <<EOF
+# Written by aevora-disk-guard: the person chose ${disk} and typed ${word}.
+ignoredisk --only-use=${disk}
+zerombr
+clearpart --all --initlabel --disklabel=gpt --drives=${disk}
+autopart --nohome --type=btrfs
+EOF
+    then
+        rm -f "${tmp}"
+        return 1
+    fi
+    mv -f "${tmp}" "${OUT}" || { rm -f "${tmp}"; return 1; }
+}
+
+main() {
+    if [[ "${1:-}" == --console ]]; then
+        exec < /dev/tty6 > /dev/tty6 2>&1   # open the VT first so no login prompt is started on it
+        chvt 6
+        trap 'chvt 1' EXIT
+        printf '\033[2J\033[H'
+    fi
+    rm -f "${OUT}"
+
+    scan_disks || cancel "The disks could not be read."
+    if (( ${#D_PATH[@]} == 0 )); then
+        cancel "No disk was found to install Aevora on (USB sticks are not offered)."
+    fi
+    local answer n k word big=0
+    for n in $(seq 1 "${#D_PATH[@]}"); do too_small "${n}" || big=1; done
+    if (( ! big )); then
+        show_list
+        cancel "No disk is big enough for Aevora: it needs at least $(human_size "${MIN_BYTES}")."
+    fi
+
+    while true; do
+        show_list
+        printf '> '
+        IFS= read -r answer || cancel "No answer was typed."
+        answer="$(trim "${answer}")"
+        if [[ "${answer,,}" == c || "${answer,,}" == cancel ]]; then
+            cancel "Cancelled."
+        fi
+        if ! [[ "${answer}" =~ ^[0-9]{1,3}$ ]] || (( 10#${answer} < 1 || 10#${answer} > ${#D_PATH[@]} )); then
+            echo
+            echo "\"${answer}\" is not one of the disk numbers. Nothing was changed."
+            continue
+        fi
+        n=$(( 10#${answer} )); k=$(( n - 1 ))
+        if too_small "${n}"; then
+            echo
+            echo "Disk ${n} is too small: Aevora needs at least $(human_size "${MIN_BYTES}"). Nothing was changed."
+            continue
+        fi
+
+        echo
+        echo "You chose disk ${n}: $(describe "${n}")."
+        if [[ "${D_WINDOWS[k]}" == 1 ]]; then
+            echo "This disk will be completely erased: Windows and every file on it."
+            word="ERASE WINDOWS"
+        elif [[ "${D_RAID[k]}" == 1 ]]; then
+            echo "This disk is part of a RAID set (disks joined together, as some computers ship Windows)."
+            echo "It will be completely erased, and every file in the whole RAID set is lost."
+            word="ERASE WINDOWS"
+        else
+            echo "This disk will be completely erased: every file on it."
+            word="ERASE"
+        fi
+        echo
+        echo "To go ahead, type ${word} and press Enter. Anything else goes back to the list."
+        printf '> '
+        IFS= read -r answer || cancel "No answer was typed."
+        answer="$(trim "${answer}")"
+        if [[ "${answer}" == "${word}" ]]; then
+            write_kickstart "${n}" "${word}" || cancel "The disk choice could not be saved."
+            echo
+            echo "Aevora will be installed on disk ${n}, $(describe "${n}")."
+            echo "The installer opens next. The disk is erased when the installation starts."
+            return 0
+        fi
+        echo
+        if [[ "${D_WINDOWS[k]}" == 1 && "${answer}" == ERASE ]]; then
+            echo "This disk has Windows on it: ERASE alone is not enough, it takes ERASE WINDOWS."
+        elif [[ "${D_RAID[k]}" == 1 && "${answer}" == ERASE ]]; then
+            echo "This disk is part of a RAID set: ERASE alone is not enough, it takes ERASE WINDOWS."
+        fi
+        echo "Nothing was changed. Back to the list."
+    done
+}
+
+main "$@"

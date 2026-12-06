@@ -61,6 +61,12 @@ jobs:
       - name: ECHO launcher (Waydroid setup and install)
         run: bash tools/tests/test-aevora-echo.sh
 
+      - name: Claude Desktop launcher (Ubuntu Distrobox setup)
+        run: bash tools/tests/test-claude-desktop.sh
+
+      - name: ChatGPT launcher (Ubuntu Distrobox setup, signed .deb, pinned key)
+        run: bash tools/tests/test-chatgpt-desktop.sh
+
       - name: Snap layouts and snap assist (KWin script)
         run: bash tools/tests/test-snap-layouts.sh
 
@@ -76,6 +82,25 @@ jobs:
       - name: Everyday tools (Task Manager, Claude Code launcher, media players, phone link)
         run: bash tools/tests/test-everyday-tools.sh
 
+      - name: Aevora browser (Chromium policies, offline start page, default browser, ECHO side panel and its link handler)
+        run: bash tools/tests/test-aevora-browser.sh
+      - name: Installer disk choice (no disk chosen in advance, ERASE WINDOWS for a Windows disk)
+        run: bash tools/tests/test-installer-guard.sh
+      - name: Aevora Agent (screen control for Claude, off by default)
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends python3-dbus python3-gi dbus-daemon
+          bash tools/tests/test-aevora-agent.sh
+
+      - name: AI web apps and GitHub Copilot (Chromium app windows, Copilot CLI through Homebrew)
+        run: bash tools/tests/test-ai-web-apps.sh
+
+      - name: VS Code with GitHub Copilot (Flathub on first start, Copilot extensions once)
+        run: bash tools/tests/test-vscode-copilot.sh
+
+      - name: Pinned apps exist (dock layouts and Home favourites)
+        run: bash tools/tests/test-pinned-apps.sh
+
       - name: Shell lint
         run: >-
           shellcheck desktop/image/build_files/build.sh desktop/image/build_files/initramfs.sh tools/check-parent-pin.sh
@@ -89,6 +114,13 @@ jobs:
           desktop/shell/runtime/bin/aevora-welcome tools/tests/test-setup-screen.sh tools/tests/test-aevora-welcome.sh
           desktop/shell/runtime/bin/aevora-echo tools/tests/test-aevora-echo.sh
           tools/tests/test-everyday-tools.sh desktop/shell/runtime/bin/aevora-claude-code
+          desktop/shell/runtime/bin/aevora-claude-desktop tools/tests/test-claude-desktop.sh
+          tools/tests/test-aevora-browser.sh desktop/shell/runtime/bin/aevora-open-web
+          desktop/installer/aevora-disk-guard tools/installer-config.sh tools/tests/test-installer-guard.sh tools/vm-test-installer-guard.sh
+          tools/tests/test-aevora-agent.sh tools/tests/test-pinned-apps.sh
+          desktop/shell/runtime/lib/aevora/distrobox-app.sh desktop/shell/runtime/bin/aevora-chatgpt-desktop tools/tests/test-chatgpt-desktop.sh
+          tools/tests/test-ai-web-apps.sh desktop/shell/runtime/bin/aevora-web-app desktop/shell/runtime/bin/aevora-github-copilot
+          desktop/shell/runtime/bin/aevora-vscode tools/tests/test-vscode-copilot.sh
 
   smoke-build:
     name: Unprivileged smoke build (no push)

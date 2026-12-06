@@ -5,8 +5,11 @@
 #     IMAGE   container image to install (default localhost/aevora:dev)
 #     OUTDIR  where the ISO is written (default /root/aevora-installer)
 #
-# The installer is interactive on purpose: the person installing chooses the drive and the
-# partitioning in the installer's own storage screen; nothing here selects or wipes a disk.
+# The person installing chooses the disk on the stick, before the installer's screens: a text
+# dialogue (desktop/installer/aevora-disk-guard, run from the kickstart %pre, see
+# tools/installer-config.sh) lists the internal disks with none chosen, names any with
+# Windows on it, and erases nothing until ERASE (or ERASE WINDOWS) is typed.
+# Nothing in this script selects or wipes a disk.
 # No user is created by the installer: Aevora's first-start setup (plasma-setup) asks for
 # the account, as on the base image.
 # Run as root (rootful podman), on Linux or in WSL, with the image already built.
@@ -44,13 +47,7 @@ if [[ "${os_id}" != "fedora" && "${os_id}" != "centos" && "${os_id}" != "rhel" ]
 fi
 
 mkdir -p "${OUT}/output"
-cat > "${OUT}/config.toml" <<'EOF'
-# Aevora installer: language and keyboard screens on; no account screen
-# (plasma-setup creates the account on first start).
-[customizations.installer.modules]
-enable = ["org.fedoraproject.Anaconda.Modules.Localization"]
-disable = ["org.fedoraproject.Anaconda.Modules.Users"]
-EOF
+bash "$(dirname "$0")/installer-config.sh" > "${OUT}/config.toml"
 
 rm -rf "${OUT}/output/bootiso"
 podman run --rm --privileged --network=host \

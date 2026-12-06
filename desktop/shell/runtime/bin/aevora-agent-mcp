@@ -1,0 +1,514 @@
+#!/usr/bin/python3 -I
+"""aevora-agent-mcp: Aevora Agent, local screen control for Claude as an MCP server (stdio).
+
+Speaks MCP (JSON-RPC 2.0, one message per line) on stdin/stdout. Tools: screenshot (through the
+desktop portal, which shows KDE's own consent prompt), list_windows and focus_window (KWin over
+D-Bus), click, type_text and press_keys (ydotool).
+
+Safety (docs/AEVORA-AGENT.md):
+- Every tools/call first checks that Aevora Agent is on for this session
+  ($XDG_RUNTIME_DIR/aevora-agent/on, written by "aevora-agent on" from the Control Centre) and
+  that its tray indicator is still running.
+  When it is off, the call is refused and nothing runs.
+- Each running server registers its pid, so "aevora-agent off" can stop it.
+- Input needs ydotool (/usr/bin/ydotool and /usr/bin/ydotoold, never looked up on PATH), which
+  the image does not include unless the owner decides to add it, and write access to
+  /dev/uinput; until then the input tools say so plainly and run nothing.
+- External programs get their arguments as argv lists (never through a shell); typed text goes
+  to ydotool on stdin.
+"""
+import base64
+import json
+import os
+import re
+import secrets
+import signal
+import subprocess
+import sys
+import time
+import traceback
+import urllib.parse
+
+SERVER_NAME = "aevora-agent"
+SERVER_VERSION = "1.0"
+PROTOCOL_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
+PORTAL = "org.freedesktop.portal.Desktop"
+OFF_MESSAGE = ("Aevora Agent is off. The owner can switch it on for this session in the "
+               "Control Centre (Aevora Agent tile).")
+NOT_INSTALLED = ("Input control is not installed: ydotool is not part of this system "
+                 "(see docs/AEVORA-AGENT.md).")
+# ydotool comes from the image only, never from PATH (which can hold ~/.local/bin or Homebrew).
+# AEVORA_AGENT_YDOTOOL_DIR and AEVORA_AGENT_UINPUT are for tools/tests/test-aevora-agent.sh only,
+# which points them at stand-ins.
+YDOTOOL_DIR = os.environ.get("AEVORA_AGENT_YDOTOOL_DIR", "/usr/bin")
+WINDOW_ID = re.compile(r"\{[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\}")
+MAX_TEXT = 2000
+MAX_COORD = 100000
+
+# Linux input event codes (linux/input-event-codes.h) for press_keys.
+KEYCODES = {
+    "esc": 1, "escape": 1, "minus": 12, "-": 12, "equal": 13, "=": 13, "backspace": 14, "tab": 15,
+    "[": 26, "]": 27, "enter": 28, "return": 28, "ctrl": 29, "control": 29, ";": 39, "'": 40,
+    "`": 41, "shift": 42, "\\": 43, ",": 51, ".": 52, "/": 53, "alt": 56, "space": 57,
+    "capslock": 58, "home": 102, "up": 103, "pageup": 104, "left": 105, "right": 106, "end": 107,
+    "down": 108, "pagedown": 109, "insert": 110, "delete": 111, "del": 111,
+    "super": 125, "meta": 125, "win": 125, "menu": 127,
+}
+KEYCODES.update({str(n): 2 + (n - 1) for n in range(1, 10)})
+KEYCODES["0"] = 11
+for row, first in (("qwertyuiop", 16), ("asdfghjkl", 30), ("zxcvbnm", 44)):
+    KEYCODES.update({c: first + i for i, c in enumerate(row)})
+KEYCODES.update({f"f{n}": 58 + n for n in range(1, 11)})
+KEYCODES.update({"f11": 87, "f12": 88})
+BUTTONS = {"left": "0xC0", "right": "0xC1", "middle": "0xC2"}
+
+
+class ToolError(Exception):
+    """A tool could not do what was asked; the text goes back to the client."""
+
+
+# --- Session state ------------------------------------------------------------------------
+def state_dir():
+    runtime = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+    return os.path.join(runtime, "aevora-agent")
+
+
+def is_indicator(pid):
+    """True when pid runs "aevora-agent indicator" (so a pid reused by another program is not)."""
+    try:
+        with open(f"/proc/{pid}/cmdline", "rb") as cmdline:
+            args = cmdline.read().split(b"\0")[:-1]
+    except OSError:
+        return False
+    return len(args) >= 2 and args[-1] == b"indicator" and os.path.basename(args[-2]) == b"aevora-agent"
+
+
+def agent_on():
+    """On only while the on-state exists and its tray indicator (recorded in indicator/, the same
+    check "aevora-agent on" makes) is running: with the indicator gone, the owner cannot see it."""
+    if not os.path.isfile(os.path.join(state_dir(), "on")):
+        return False
+    try:
+        names = os.listdir(os.path.join(state_dir(), "indicator"))
+    except OSError:
+        return False
+    return any(name.isdigit() and is_indicator(int(name)) for name in names)
+
+
+def register(kind, pid):
+    folder = os.path.join(state_dir(), kind)
+    os.makedirs(state_dir(), mode=0o700, exist_ok=True)
+    os.makedirs(folder, mode=0o700, exist_ok=True)
+    path = os.path.join(folder, str(pid))
+    with open(path, "w", encoding="utf-8"):
+        pass
+    return path
+
+
+def unregister(path):
+    try:
+        os.unlink(path)
+    except OSError:
+        pass
+
+
+# --- KWin (D-Bus) ---------------------------------------------------------------------------
+def session_bus():
+    try:
+        import dbus  # python3-dbus, part of the image
+    except ImportError as err:
+        raise ToolError("python3-dbus is not available") from err
+    try:
+        return dbus, dbus.SessionBus(private=True)
+    except dbus.DBusException as err:
+        raise ToolError(f"no session bus: {err.get_dbus_message()}") from err
+
+
+def list_windows(_args):
+    dbus, bus = session_bus()
+    try:
+        runner = bus.get_object("org.kde.KWin", "/WindowsRunner")
+        kwin = bus.get_object("org.kde.KWin", "/KWin")
+        matches = runner.Match("window", dbus_interface="org.kde.krunner1", timeout=5)
+        windows = []
+        for match in matches:
+            found = re.fullmatch(r"0_(" + WINDOW_ID.pattern + ")", str(match[0]))
+            if not found:
+                continue
+            info = kwin.getWindowInfo(found.group(1), dbus_interface="org.kde.KWin", timeout=5)
+            windows.append({
+                "id": found.group(1),
+                "title": str(info.get("caption", match[1])),
+                "app": str(info.get("desktopFile") or info.get("resourceClass") or match[2]),
+                "x": int(info.get("x", 0)), "y": int(info.get("y", 0)),
+                "width": int(info.get("width", 0)), "height": int(info.get("height", 0)),
+                "minimized": bool(info.get("minimized", False)),
+            })
+    except dbus.DBusException as err:
+        raise ToolError(f"KWin did not answer: {err.get_dbus_message()}") from err
+    finally:
+        bus.close()
+    return [{"type": "text", "text": json.dumps(windows, ensure_ascii=False, indent=1)}]
+
+
+def focus_window(args):
+    window = args.get("id")
+    if not isinstance(window, str) or not WINDOW_ID.fullmatch(window):
+        raise ToolError("id must be a window id from list_windows, like {01234567-89ab-cdef-0123-456789abcdef}")
+    dbus, bus = session_bus()
+    try:
+        runner = bus.get_object("org.kde.KWin", "/WindowsRunner")
+        runner.Run("0_" + window, "", dbus_interface="org.kde.krunner1", timeout=5)
+    except dbus.DBusException as err:
+        raise ToolError(f"KWin did not answer: {err.get_dbus_message()}") from err
+    finally:
+        bus.close()
+    return [{"type": "text", "text": f"Focused window {window}."}]
+
+
+# --- Screenshot (desktop portal) ------------------------------------------------------------
+def screenshot(_args):
+    try:
+        import dbus
+        from dbus.mainloop.glib import DBusGMainLoop
+        from gi.repository import GLib
+    except ImportError as err:
+        raise ToolError("python3-dbus and python3-gobject are needed for screenshots") from err
+    try:
+        bus = dbus.SessionBus(private=True, mainloop=DBusGMainLoop())
+    except dbus.DBusException as err:
+        raise ToolError(f"no session bus: {err.get_dbus_message()}") from err
+    token = "aevora_agent_" + secrets.token_hex(8)
+    sender = bus.get_unique_name()[1:].replace(".", "_")
+    request = f"/org/freedesktop/portal/desktop/request/{sender}/{token}"
+    loop = GLib.MainLoop()
+    answer = {}
+
+    def on_response(code, results):
+        answer["code"] = int(code)
+        answer["results"] = results
+        loop.quit()
+
+    # The owner answers KDE's consent prompt; give up after two minutes, or as soon as Aevora
+    # Agent is switched off. Both stay attached until removed below, when the call ends.
+    def give_up():
+        loop.quit()
+        return True
+
+    def still_on():
+        if not agent_on():
+            loop.quit()
+        return True
+
+    sources = []
+    try:
+        # Only the portal's own Response to this request counts: the match names the portal as
+        # sender, so another program on the bus cannot answer in its place.
+        bus.add_signal_receiver(on_response, signal_name="Response", bus_name=PORTAL,
+                                dbus_interface="org.freedesktop.portal.Request", path=request)
+        portal = bus.get_object(PORTAL, "/org/freedesktop/portal/desktop")
+        handle = portal.Screenshot("", {"handle_token": token, "interactive": False, "modal": True},
+                                   dbus_interface="org.freedesktop.portal.Screenshot", timeout=10)
+        sources = [GLib.timeout_add_seconds(120, give_up), GLib.timeout_add(500, still_on)]
+        loop.run()
+        if "code" not in answer:
+            # Abandoned (switched off, or no answer): withdraw the request and its prompt.
+            try:
+                bus.get_object(PORTAL, handle).Close(dbus_interface="org.freedesktop.portal.Request",
+                                                     timeout=5)
+            except dbus.DBusException:
+                pass
+    except dbus.DBusException as err:
+        raise ToolError(f"the screenshot portal did not answer: {err.get_dbus_message()}") from err
+    finally:
+        for source in sources:
+            GLib.source_remove(source)
+        bus.close()
+    if not agent_on():
+        raise ToolError(OFF_MESSAGE)
+    if "code" not in answer:
+        raise ToolError("no answer to the screenshot request within two minutes")
+    if answer["code"] != 0:
+        raise ToolError("the screenshot was not allowed or was cancelled")
+    uri = str(answer["results"].get("uri", ""))
+    parsed = urllib.parse.urlparse(uri)
+    if parsed.scheme != "file":
+        raise ToolError("the portal returned no screenshot file")
+    path = urllib.parse.unquote(parsed.path)
+    try:
+        with open(path, "rb") as image:
+            data = image.read()
+        os.unlink(path)  # the portal wrote it for this request only
+    except OSError as err:
+        raise ToolError(f"could not read the screenshot: {err.strerror}") from err
+    # Switched off while the consent prompt was open: nothing leaves.
+    if not agent_on():
+        raise ToolError(OFF_MESSAGE)
+    mime = "image/jpeg" if path.lower().endswith((".jpg", ".jpeg")) else "image/png"
+    return [{"type": "image", "data": base64.b64encode(data).decode("ascii"), "mimeType": mime}]
+
+
+# --- Input (ydotool) -------------------------------------------------------------------------
+class Input:
+    """ydotool through a private ydotoold started on first use and stopped on exit."""
+
+    def __init__(self):
+        self.daemon = None
+        self.record = None
+        self.socket = os.path.join(state_dir(), f"ydotool-{os.getpid()}.sock")
+        self.ydotool = os.path.join(YDOTOOL_DIR, "ydotool")
+        self.ydotoold = os.path.join(YDOTOOL_DIR, "ydotoold")
+
+    def check(self):
+        if not all(os.access(tool, os.X_OK) for tool in (self.ydotool, self.ydotoold)):
+            raise ToolError(NOT_INSTALLED)
+        device = os.environ.get("AEVORA_AGENT_UINPUT", "/dev/uinput")
+        if not os.access(device, os.W_OK):
+            raise ToolError(f"Input control is not available: {device} is not writable for this "
+                            "user (see docs/AEVORA-AGENT.md).")
+
+    def start(self):
+        if self.daemon and self.daemon.poll() is None:
+            return
+        try:
+            os.unlink(self.socket)
+        except OSError:
+            pass
+        self.daemon = subprocess.Popen(
+            [self.ydotoold, f"--socket-path={self.socket}"],
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.record = register("helpers", self.daemon.pid)
+        for _ in range(30):
+            if os.path.exists(self.socket):
+                return
+            if self.daemon.poll() is not None:
+                break
+            time.sleep(0.1)
+        self.stop()
+        raise ToolError("Input control is not available: ydotoold could not start.")
+
+    def stop(self):
+        if self.daemon and self.daemon.poll() is None:
+            self.daemon.terminate()
+            try:
+                self.daemon.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                self.daemon.kill()
+        self.daemon = None
+        if self.record:
+            unregister(self.record)
+            self.record = None
+        try:
+            os.unlink(self.socket)
+        except OSError:
+            pass
+
+    def run(self, argv, stdin_text=None):
+        self.check()
+        self.start()
+        env = dict(os.environ, YDOTOOL_SOCKET=self.socket)
+        try:
+            done = subprocess.run([self.ydotool, *argv], input=stdin_text, env=env,
+                                  capture_output=True, text=True, timeout=60, check=False)
+        except subprocess.TimeoutExpired as err:
+            raise ToolError("ydotool did not finish in time") from err
+        if done.returncode != 0:
+            raise ToolError(f"ydotool failed: {(done.stderr or '').strip()[:200]}")
+
+
+INPUT = Input()
+
+
+def coordinate(args, name):
+    value = args.get(name)
+    if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= MAX_COORD:
+        raise ToolError(f"{name} must be a whole number of pixels from 0 to {MAX_COORD}")
+    return value
+
+
+def click(args):
+    x, y = coordinate(args, "x"), coordinate(args, "y")
+    button = args.get("button", "left")
+    if not isinstance(button, str) or button not in BUTTONS:
+        raise ToolError("button must be left, right or middle")
+    double = args.get("double", False)
+    if not isinstance(double, bool):
+        raise ToolError("double must be true or false")
+    INPUT.run(["mousemove", "--absolute", "-x", str(x), "-y", str(y)])
+    INPUT.run(["click", "-r", "2" if double else "1", BUTTONS[button]])
+    return [{"type": "text", "text": f"Clicked {button} at {x},{y}."}]
+
+
+def type_text(args):
+    text = args.get("text")
+    if not isinstance(text, str) or not text or len(text) > MAX_TEXT:
+        raise ToolError(f"text must be 1 to {MAX_TEXT} characters")
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError as err:
+        raise ToolError("text must be valid Unicode (it holds a lone surrogate)") from err
+    # The text goes on stdin, so nothing in it can be read as an option or a command.
+    INPUT.run(["type", "--file", "-"], stdin_text=text)
+    return [{"type": "text", "text": f"Typed {len(text)} characters."}]
+
+
+def press_keys(args):
+    keys = args.get("keys")
+    if not isinstance(keys, str) or not keys.strip() or len(keys) > 200:
+        raise ToolError("keys must be key combinations such as \"ctrl+c\" or \"alt+tab enter\"")
+    events = []
+    for combo in keys.lower().split():
+        codes = []
+        for name in combo.split("+"):
+            if name not in KEYCODES:
+                raise ToolError(f"unknown key \"{name}\"")
+            codes.append(KEYCODES[name])
+        events += [f"{code}:1" for code in codes] + [f"{code}:0" for code in reversed(codes)]
+    INPUT.run(["key", *events])
+    return [{"type": "text", "text": f"Pressed {keys}."}]
+
+
+def schema(properties=None, required=()):
+    return {"type": "object", "properties": properties or {}, "required": list(required),
+            "additionalProperties": False}
+
+
+TOOLS = [
+    ("screenshot", "Take a screenshot of the whole screen. KDE asks the owner for consent first.",
+     schema(), screenshot),
+    ("list_windows", "List the open windows: id, title, app, position and size.", schema(), list_windows),
+    ("focus_window", "Bring a window to the front and focus it, by its id from list_windows.",
+     schema({"id": {"type": "string", "description": "window id from list_windows"}}, ["id"]),
+     focus_window),
+    ("click", "Move the pointer to screen coordinates and click.",
+     schema({"x": {"type": "integer", "minimum": 0}, "y": {"type": "integer", "minimum": 0},
+             "button": {"type": "string", "enum": list(BUTTONS)},
+             "double": {"type": "boolean"}}, ["x", "y"]), click),
+    ("type_text", "Type text into the focused window as if from the keyboard (US layout).",
+     schema({"text": {"type": "string", "maxLength": MAX_TEXT}}, ["text"]), type_text),
+    ("press_keys", "Press key combinations, for example \"ctrl+s\" or \"alt+tab enter\".",
+     schema({"keys": {"type": "string"}}, ["keys"]), press_keys),
+]
+HANDLERS = {name: handler for name, _, _, handler in TOOLS}
+
+
+# --- MCP over stdio --------------------------------------------------------------------------
+class RpcError(Exception):
+    """A JSON-RPC error for the request being answered (code and message go back to the client)."""
+
+    def __init__(self, code, message):
+        super().__init__(message)
+        self.code = code
+
+
+def call_tool(params):
+    name = params.get("name")
+    args = params.get("arguments")
+    if not isinstance(name, str):
+        raise RpcError(-32602, "name must be a string")
+    if args is None:
+        args = {}
+    if not isinstance(args, dict):
+        raise RpcError(-32602, "arguments must be an object")
+    # Checked on every call, not once at start: switching off takes effect immediately.
+    if not agent_on():
+        return {"content": [{"type": "text", "text": OFF_MESSAGE}], "isError": True}
+    if name not in HANDLERS:
+        return {"content": [{"type": "text", "text": f"unknown tool {name}"}], "isError": True}
+    try:
+        return {"content": HANDLERS[name](args), "isError": False}
+    except ToolError as err:
+        return {"content": [{"type": "text", "text": str(err)}], "isError": True}
+
+
+def handle(method, params):
+    if method == "initialize":
+        asked = params.get("protocolVersion")
+        return {"protocolVersion": asked if asked in PROTOCOL_VERSIONS else PROTOCOL_VERSIONS[0],
+                "capabilities": {"tools": {"listChanged": False}},
+                "serverInfo": {"name": SERVER_NAME, "version": SERVER_VERSION},
+                "instructions": "Aevora Agent sees and controls the owner's screen only while the "
+                                "owner has switched it on for this session."}
+    if method == "ping":
+        return {}
+    if method == "tools/list":
+        return {"tools": [{"name": n, "description": d, "inputSchema": s} for n, d, s, _ in TOOLS]}
+    if method == "tools/call":
+        return call_tool(params)
+    raise RpcError(-32601, f"method not found: {method}")
+
+
+def error(request_id, code, message):
+    return {"jsonrpc": "2.0", "id": request_id, "error": {"code": code, "message": message}}
+
+
+def answer(raw):
+    """The reply to one line from the client, or None when nothing is due (notifications and
+    responses). Never raises: one bad message must not end the session."""
+    try:
+        message = json.loads(raw.decode("utf-8"))
+    except (ValueError, RecursionError):  # not UTF-8, not JSON, or nested too deep
+        return error(None, -32700, "parse error")
+    if not isinstance(message, dict):
+        return error(None, -32600, "invalid request: expected a JSON-RPC object")
+    request_id = message.get("id")
+    if isinstance(request_id, bool) or not isinstance(request_id, (str, int, float, type(None))):
+        return error(None, -32600, "invalid request: bad id")
+    if "method" not in message:
+        if "id" in message and ("result" in message or "error" in message):
+            return None  # a response from the client; this server sends no requests
+        return error(request_id, -32600, "invalid request: no method")
+    method = message["method"]
+    if message.get("jsonrpc") != "2.0" or not isinstance(method, str):
+        return error(request_id, -32600, "invalid request")
+    if "id" not in message:
+        return None  # notifications (notifications/initialized and the like)
+    params = message.get("params")
+    if params is None:
+        params = {}
+    if not isinstance(params, dict):
+        return error(request_id, -32602, "params must be an object")
+    try:
+        return {"jsonrpc": "2.0", "id": request_id, "result": handle(method, params)}
+    except RpcError as err:
+        return error(request_id, err.code, str(err))
+    except Exception:  # a bug in one handler must not end the session
+        traceback.print_exc(file=sys.stderr)
+        return error(request_id, -32603, "internal error")
+
+
+def reply(payload):
+    # ASCII only: text from the client (a key name, a tool name) may hold lone surrogates,
+    # which cannot be written as UTF-8.
+    sys.stdout.write(json.dumps(payload, ensure_ascii=True) + "\n")
+    sys.stdout.flush()
+
+
+def serve():
+    for raw in sys.stdin.buffer:
+        if not raw.strip():
+            continue
+        payload = answer(raw)
+        if payload is not None:
+            reply(payload)
+
+
+def main():
+    record = register("servers", os.getpid())
+
+    def stop(_signum, _frame):
+        raise SystemExit(0)
+
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGHUP, stop)
+    try:
+        serve()
+    except (KeyboardInterrupt, BrokenPipeError):
+        pass
+    finally:
+        INPUT.stop()
+        unregister(record)
+
+
+if __name__ == "__main__":
+    main()

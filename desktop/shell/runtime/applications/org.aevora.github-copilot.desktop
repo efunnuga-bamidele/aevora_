@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=GitHub Copilot
+GenericName=AI assistant in the terminal
+Comment=GitHub's Copilot CLI in a terminal. Installs with Homebrew on first start if you agree; needs a GitHub Copilot subscription
+Icon=org.aevora.ai.github-copilot
+Exec=aevora-github-copilot
+Terminal=false
+Categories=Development;X-Aevora-AI;
+Keywords=AI;assistant;copilot;github;terminal;

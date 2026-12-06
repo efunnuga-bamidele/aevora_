@@ -1,0 +1,119 @@
+#!/usr/bin/env bash
+# aevora-chatgpt-desktop: open OpenAI's ChatGPT desktop app from the menu or the dock.
+#   aevora-chatgpt-desktop [ARGS...]   open ChatGPT; ARGS (a codex:// link) are passed on
+# OpenAI makes the ChatGPT app (a preview since August 2026) for Ubuntu, Debian and Fedora 43
+# and 44; Aevora runs the Ubuntu build in its own Ubuntu 24.04 container (Distrobox, rootless
+# podman, no password), apart from Claude Desktop's. Nothing of OpenAI's is in the image.
+# On first use, asking first, this:
+#   1. creates the container "aevora-chatgpt" from Ubuntu 24.04, pinned by digest;
+#   2. downloads OpenAI's .deb over HTTPS to a file in the container and checks its signature
+#      (_gpgorigin) against OpenAI's key, which the image carries, pinned by fingerprint below;
+#      a missing or bad signature deletes the file and stops setup. Then apt installs it.
+#      Installing it adds OpenAI's signed apt repository (chatgpt.sources) and its key; the key
+#      is then checked against the fingerprint below. When it doesn't match, the repository
+#      and the key are removed and setup stops, so apt never trusts an unexpected key;
+#   3. exports the app's launcher to the host, only for codex:// links (the package also asks
+#      for web links and office documents; the host's own choices stay); it is hidden from the
+#      menu when Aevora's "ChatGPT" launcher is installed, so the menu shows one entry;
+#   4. opens it. Later clicks only open it.
+# Updates come from OpenAI's repository: at most once a day, when ChatGPT is opened, apt
+# upgrades the container in the background; the key is checked again afterwards (the
+# package rewrites it on every update), and OpenAI's repository is removed if it changed.
+# Removing it:
+#   distrobox enter aevora-chatgpt -- distrobox-export --app /usr/share/applications/chatgpt.desktop --delete
+#   distrobox rm --force aevora-chatgpt
+# Output goes to ~/.local/state/aevora/chatgpt-desktop.log. The Distrobox part is shared with
+# Claude Desktop: /usr/lib/aevora/distrobox-app.sh.
+set -euo pipefail
+
+NAME=aevora-chatgpt-desktop
+TITLE="ChatGPT"
+VENDOR=OpenAI
+BOX="${AEVORA_CHATGPT_BOX:-aevora-chatgpt}"
+STATE=chatgpt-desktop
+APP_ID=chatgpt     # the package's desktop entry
+PACKAGE=chatgpt
+COMMAND=chatgpt
+LAUNCHER=org.aevora.chatgpt-desktop.desktop   # Aevora's visible launcher, in the image
+# From OpenAI's ChatGPT for Linux download page (Ubuntu and Debian).
+DEB_URL=https://persistent.oaistatic.com/codex-app-prod/linux/deb/latest/chatgpt_amd64.deb
+DEB=/var/cache/aevora/chatgpt_amd64.deb   # the download, root's, removed once installed
+# What the package's postinst writes (seen in chatgpt 26.1201.41126, 6 Dec 2026). The key is
+# "Codex Linux Repository"; the same key signs the .deb itself (_gpgorigin).
+KEY=/usr/share/keyrings/chatgpt-archive-keyring.gpg
+KEY_FINGERPRINT=3BFA0E4AE8B8CC16A2D9BA684A3B4A566C4660E4
+# That key as the image carries it (/usr/share/aevora/keys), taken from chatgpt 26.1201.41126.
+SIGNING_KEY="${BASH_SOURCE[0]%/*}/../share/aevora/keys/openai-codex-linux.asc"
+# The .deb's signature check, run in the container: $1 the .deb, $2 the armored key, $3 its
+# fingerprint. The .deb must hold debian-binary, control.tar*, data.tar* and _gpgorigin, in
+# that order and nothing else, and _gpgorigin must be a good signature over the first three by
+# the key with that fingerprint, the only key in a throwaway gpg home (the container shares
+# the person's home, and ~/.gnupg is theirs).
+VERIFY_DEB="$(cat <<'SH'
+set -f
+d="$(mktemp -d)" || exit 1
+trap 'rm -rf "$d"' EXIT
+members="$(ar t "$1")" || exit 1
+deb="$1" key="$2" want="$3"
+set -- ${members}
+[ "$#" -eq 4 ] && [ "$1" = debian-binary ] && [ "$4" = _gpgorigin ] \
+    || { echo "not a signed .deb: members are" ${members} >&2; exit 1; }
+case "$2" in control.tar|control.tar.*) ;; *) echo "unexpected member $2" >&2; exit 1 ;; esac
+case "$3" in data.tar|data.tar.*) ;; *) echo "unexpected member $3" >&2; exit 1 ;; esac
+printf '%s\n' "${key}" > "$d/key.asc" || exit 1
+gpg --homedir "$d" --batch --quiet --import "$d/key.asc" || exit 1
+ar p "${deb}" _gpgorigin > "$d/sig" || exit 1
+ar p "${deb}" "$1" "$2" "$3" | gpg --homedir "$d" --batch --status-fd 3 --verify "$d/sig" - 3> "$d/status" \
+    || exit 1
+awk -v want="${want}" '$1 == "[GNUPG:]" && $2 == "GOODSIG" { good = 1 }
+    $1 == "[GNUPG:]" && $2 == "VALIDSIG" && $NF == want { valid = 1 }
+    END { exit !(good && valid) }' "$d/status"
+SH
+)"
+REPO_FILES=(/etc/apt/sources.list.d/chatgpt.sources /var/lib/chatgpt/repository.sources
+            /etc/default/chatgpt)
+MIME_TYPES="x-scheme-handler/codex;"
+REACH=(curl -fsSI --max-time 30 -o /dev/null "${DEB_URL}")   # headers only: the file is 500 MB
+REACH_HOST=persistent.oaistatic.com
+SETUP_QUESTION="ChatGPT is OpenAI's app (a preview for Linux).
+
+OpenAI makes it for Ubuntu, so Aevora runs it in a small Ubuntu container on this computer. Setting it up downloads Ubuntu and the app (about 700 MB, using about 2.5 GB of disk space) and takes a few minutes. No password is needed.
+
+Updates come from OpenAI: when you open ChatGPT, Aevora checks for them at most once a day.
+
+Set it up now?"
+SETUP_NOTICE="Downloading Ubuntu and the app (about 700 MB). This takes a few minutes; ChatGPT opens by itself when it's ready."
+READY_TEXT="It's opening now. Sign in with your OpenAI account."
+# shellcheck source=desktop/shell/runtime/lib/aevora/distrobox-app.sh
+source "${BASH_SOURCE[0]%/*}/../lib/aevora/distrobox-app.sh"
+
+install_app() {  # OpenAI's .deb, its signature checked; it adds their repository; the key check
+    local signing_key installed=0
+    signing_key="$(cat "${SIGNING_KEY}" 2>> "${LOG}")" \
+        || problem "OpenAI's signing key isn't on this computer, so the ChatGPT app can't be checked and nothing was installed. Details are in ${LOG}"
+    step "The Ubuntu container couldn't install the tool that checks the ChatGPT app. Check the internet connection and try again." \
+        sudo "${APT_NONINTERACTIVE[@]}" install --no-install-recommends binutils
+    log "in ${BOX}: downloading ${DEB_URL}"
+    if ! in_box sudo curl --proto =https --proto-redir =https --create-dirs -fsSLo "${DEB}" "${DEB_URL}" >> "${LOG}" 2>&1; then
+        # A download that stopped part-way leaves a part of the file: not kept for the next try.
+        in_box sudo rm -f "${DEB}" >> "${LOG}" 2>&1 || log "couldn't remove ${DEB} from ${BOX}"
+        problem "The ChatGPT app couldn't be downloaded from OpenAI. Check the internet connection and try again. Details are in ${LOG}"
+    fi
+    log "in ${BOX}: checking the signature of ${DEB}"
+    if ! in_box sh -c "${VERIFY_DEB}" sh "${DEB}" "${signing_key}" "${KEY_FINGERPRINT}" >> "${LOG}" 2>&1; then
+        in_box sudo rm -f "${DEB}" >> "${LOG}" 2>&1 || log "couldn't remove ${DEB} from ${BOX}"
+        problem "The ChatGPT app downloaded from OpenAI isn't signed with OpenAI's known key, so Aevora deleted it and installed nothing. Try again later. Details are in ${LOG}"
+    fi
+    notice "Installing ChatGPT" "Nearly there."
+    # --reinstall: after a rejected key, trying again runs the package's setup again.
+    in_box sudo "${APT_NONINTERACTIVE[@]}" install --no-install-recommends --reinstall "${DEB}" \
+        >> "${LOG}" 2>&1 || installed=$?
+    in_box sudo rm -f "${DEB}" >> "${LOG}" 2>&1 || log "couldn't remove ${DEB} from ${BOX}"
+    # Even when the install failed: the package's setup may have written the key already.
+    check_repo_key \
+        || problem "The ChatGPT app came with a signing key that isn't OpenAI's known key, so Aevora removed OpenAI's software source and ChatGPT won't open. Try again later. Details are in ${LOG}"
+    (( installed == 0 )) \
+        || problem "ChatGPT couldn't be installed. Check the internet connection and try again. Details are in ${LOG}"
+}
+
+app_main "$@"

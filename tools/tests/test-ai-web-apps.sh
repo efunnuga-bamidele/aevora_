@@ -139,7 +139,7 @@ fake uname <<'BODY'
 echo x86_64
 BODY
 # release KIND: build ${SERVE}/${TAG}/ with a tarball and SHA256SUMS.txt.
-# KIND: good, no-sum, wrong-sum, extra, dotdot, absolute, dotslash, symlink, dir
+# KIND: good, no-sum, wrong-sum, lookalike-dir, lookalike-bak, duplicate, extra, dotdot, absolute, dotslash, symlink, dir
 release() {
     rm -rf "${SERVE}"; mkdir -p "${SERVE}/${TAG}"
     python3 -I - "$1" "${SERVE}/${TAG}/copilot-linux-x64.tar.gz" <<'PY'
@@ -173,6 +173,11 @@ PY
         no-sum) printf '%s  %s\n' "${other}" copilot-linux-arm64.tar.gz "${other}" copilot-linux-x64.tar.gz.sig \
                     > "${SERVE}/${TAG}/SHA256SUMS.txt" ;;
         wrong-sum) printf '%s  %s\n' "${other}" copilot-linux-x64.tar.gz > "${SERVE}/${TAG}/SHA256SUMS.txt" ;;
+        # the right checksum, but only under a name that contains the archive's name
+        lookalike-dir) printf '%s  %s\n' "${sum}" old/copilot-linux-x64.tar.gz > "${SERVE}/${TAG}/SHA256SUMS.txt" ;;
+        lookalike-bak) printf '%s  %s\n' "${sum}" copilot-linux-x64.tar.gz.bak > "${SERVE}/${TAG}/SHA256SUMS.txt" ;;
+        duplicate) printf '%s  %s\n' "${sum}" copilot-linux-x64.tar.gz "${sum}" copilot-linux-x64.tar.gz \
+                       > "${SERVE}/${TAG}/SHA256SUMS.txt" ;;
         *) printf '%s  %s\n' "${other}" copilot-linux-arm64.tar.gz "${sum}" copilot-linux-x64.tar.gz \
                > "${SERVE}/${TAG}/SHA256SUMS.txt" ;;
     esac
@@ -228,6 +233,12 @@ result "runs Copilot at once when it is installed (no question, no download)" $?
 
 release no-sum; copilot y; refused; result "refuses a release whose checksum list lacks the archive" $?
 release wrong-sum; copilot y; refused; result "refuses and deletes a download whose checksum does not match" $?
+lookalike=0
+for kind in lookalike-dir lookalike-bak; do
+    release "${kind}"; copilot y; refused || { echo "     accepted: ${kind}"; lookalike=1; }
+done
+result "refuses the right checksum listed only under a look-alike name (old/..., ....bak)" "${lookalike}"
+release duplicate; copilot y; refused; result "refuses a checksum list that names the archive twice" $?
 
 bad_tag=0
 for redirect in "" "https://github.com/github/copilot-cli/releases/tag/latest" \

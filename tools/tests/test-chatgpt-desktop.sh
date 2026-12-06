@@ -226,6 +226,13 @@ refused() {  # refused DESCRIPTION PACKAGE
 refused "signed by another key: refused, .deb deleted, nothing installed" other-signer
 refused "changed after signing: refused, .deb deleted, nothing installed" tampered
 refused "no signature: refused, .deb deleted, nothing installed" unsigned
+# The key file in the image holding a second key: a .deb that key signed is still refused,
+# since the signature must be by the pinned fingerprint, not by any key in the file.
+SHIPPED_TEST_KEY="${T}/share/aevora/keys/openai-codex-linux.asc"
+cp "${SHIPPED_TEST_KEY}" "${WORK}/one-key.asc"
+gpg --homedir "${GH}" --batch --armor --export "${OURS}" "${OTHER}" > "${SHIPPED_TEST_KEY}"
+refused "key file with a second key, .deb signed by that one: refused, .deb deleted, nothing installed" other-signer
+mv "${WORK}/one-key.asc" "${SHIPPED_TEST_KEY}"
 
 # 5. The key missing from the image: stops before downloading anything.
 reset; echo yes > "${F}/answer-Set_up"; mv "${T}/share/aevora/keys/openai-codex-linux.asc" "${WORK}/key.away"

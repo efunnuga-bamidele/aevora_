@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 22 22">
+<defs><style type="text/css" id="current-color-scheme">.ColorScheme-Text{color:#232629;}.ColorScheme-Highlight{color:#2f6feb;}.ColorScheme-NegativeText{color:#da4453;}</style></defs>
+<path class="ColorScheme-Text" style="fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round" d="M4.5 7h11a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2z"/><rect class="ColorScheme-Text" style="fill:currentColor;stroke:none" x="18.6" y="9.4" width="1.6" height="3.2" rx="0.8"/><rect class="ColorScheme-NegativeText" style="fill:currentColor;stroke:none" x="4.3" y="8.8" width="1.14" height="4.4" rx="1"/>
+</svg>

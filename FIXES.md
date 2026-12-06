@@ -97,3 +97,8 @@ Status: **done** = in this tree and covered by a test; **built** = also seen in 
 | R1 | ECHO first run: Waydroid init gets the download addresses (Fedora has none built in) | done, not built |
 | R2 | Boot menu and About read "Aevora"; Print = whole screen, Meta+Shift+S = box, Meta+Print = window; system language British English (login screen) | done, not built |
 | R3 | Snap layouts: 8 px gaps between snapped windows and at the edges (picker and assist outlines match); thin accent outline on the focused window only, existing desktops via a one-time update | done, not built |
+| H17 | Dock task highlight square and poking out of the dock: rounded tile inside the dock and a short bar under running apps (widgets/tasks.svg) | done, not built |
+| H18 | Home: ECHO chips overlap the hint text and the power row crowds the ECHO card; ECHO shows the Aevora A, not its avatar; "Claude" has a compass icon | open |
+| H19 | ECHO (APK) is ARM-only (arm64-v8a): needs libhoudini on Intel (waydroid_script, installed by hand 6 Dec, not in the image: proprietary). ECHO setup should offer it, and pick org.aevora.pocket itself instead of asking | open |
+| H20 | ECHO opens Android full screen with no minimise: set persist.waydroid.multi_windows true | open |
+| R4 | Aevora status icons (184: Wi-Fi, wired, battery and charging, Bluetooth, sound, microphone, brightness, night light, notifications, clipboard, media, phone) in light and dark; tidy tray: phone, sound, network, battery shown, the rest behind the arrow (layout and one-time update) | done, not built |

@@ -38,7 +38,23 @@ aevoraTop.addWidget("org.kde.plasma.appmenu");
 aevoraTop.addWidget("org.kde.plasma.panelspacer");
 aevoraTop.addWidget("org.aevora.workspaces");
 aevoraTop.addWidget("org.kde.plasma.panelspacer");
-aevoraTop.addWidget("org.kde.plasma.systemtray");
+// The tray shows little, as on macOS: phone, sound, network and battery. The rest sits behind
+// the arrow; Wi-Fi, Bluetooth, brightness and the theme are in the Control Centre anyway.
+var AEVORA_TRAY_SHOWN = ["org.kde.kdeconnect", "org.kde.plasma.volume",
+                         "org.kde.plasma.networkmanagement", "org.kde.plasma.battery"];
+var AEVORA_TRAY_HIDDEN = ["org.kde.plasma.clipboard", "org.kde.plasma.mediacontroller",
+                          "org.kde.plasma.bluetooth", "org.kde.plasma.brightness",
+                          "org.kde.plasma.keyboardindicator", "org.kde.plasma.keyboardlayout",
+                          "org.kde.plasma.manage-inputmethod", "org.kde.plasma.devicenotifier",
+                          "org.kde.plasma.printmanager", "org.kde.plasma.cameraindicator"];
+function aevoraTidyTray(tray) {
+    var inner = desktopById(tray.readConfig("SystrayContainmentId"));
+    if (!inner) return;
+    inner.currentConfigGroup = ["General"];
+    inner.writeConfig("shownItems", AEVORA_TRAY_SHOWN);
+    inner.writeConfig("hiddenItems", AEVORA_TRAY_HIDDEN);
+}
+aevoraTidyTray(aevoraTop.addWidget("org.kde.plasma.systemtray"));
 aevoraTop.addWidget("org.aevora.controlcentre");
 aevoraSet(aevoraTop.addWidget("org.kde.plasma.digitalclock"), ["Appearance"],
           {"dateFormat": "custom", "customDateFormat": "ddd d MMM",

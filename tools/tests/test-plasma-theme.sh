@@ -34,7 +34,10 @@ for svg in sorted((rt / "desktoptheme/aevora").rglob("*.svg")):
     if data.startswith(b"\xef\xbb\xbf"):
         fails.append(f"{svg.name} has a byte-order mark")
     ids = {e.get("id") for e in ET.fromstring(data).iter() if e.get("id")}
-    for prefix in ("", "mask-"):
+    # Dock task indicators: one nine-piece frame per task state, no mask (H17).
+    prefixes = (["normal-", "minimized-", "hover-", "focus-", "attention-"] if svg.name == "tasks.svg"
+                else ["", "mask-"])
+    for prefix in prefixes:
         fails += [f"{svg.relative_to(rt)} missing {prefix}{p}" for p in pieces if prefix + p not in ids]
 # H13: the window frame's title bar must be square; the rounded-corners effect draws the curve.
 for svg in sorted((rt / "aurorae").glob("*/decoration.svg")):

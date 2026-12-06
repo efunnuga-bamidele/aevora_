@@ -69,7 +69,11 @@ class HistoryStore:
         self.db = sqlite3.connect(str(path))
         self.db.execute("PRAGMA foreign_keys = ON")
         self.db.execute("PRAGMA secure_delete = ON")  # freed pages are zeroed, not left readable
-        self._migrate()
+        try:
+            self._migrate()
+        except BaseException:  # wrong key, newer file: do not leave the file open
+            self.db.close()
+            raise
 
     def _migrate(self):
         version = self.db.execute("PRAGMA user_version").fetchone()[0]

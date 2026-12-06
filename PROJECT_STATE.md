@@ -62,8 +62,8 @@ then merged into `release/two`. `release/two` goes to `main` once, when everythi
 Dele has seen previews. Already in `release/two`: top bar 40 px + Inter clock + trash tile (H14, H15).
 
 **Cloud session (claude.ai) builds:**
-- R1 ECHO first run: `aevora-echo` passes `-c https://ota.waydro.id/system -v https://ota.waydro.id/vendor`
-  to `waydroid init` (Fedora's Waydroid has no default OTA; seen on the Chuwi 6 Dec 08:40).
+- R1 (superseded) The Android ECHO is removed: ECHO is the native app, and `aevora-echo` no longer
+  runs `waydroid init` (Waydroid itself stays installed for Android apps).
 - R2 System locale `en_GB.UTF-8` by default (login screen showed 12 h US time); boot menu entries
   read "Aevora" not "Aevora (development build)"; screenshot keys: Print = whole screen,
   Meta+Shift+S = region, Meta+Print = window.

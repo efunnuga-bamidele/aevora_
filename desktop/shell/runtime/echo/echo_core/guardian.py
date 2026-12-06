@@ -191,6 +191,7 @@ class ToolPlan:
     category: Category
     target_app: str = ""  # the .desktop id the action opens, if any
     target_name: str = ""
+    audit: str = ""  # generic words for audit.db: never what the person typed (summary has that)
 
     @property
     def tier(self):
@@ -336,8 +337,9 @@ class Guardian:
         return decision, reasons[decision]
 
     def _record(self, event, plan, reason):
+        # audit.db is plain: only the generic description goes in, never the summary
         self.audit.record(event, plan.tool, plan.category.name, plan.tier, self._preset, reason,
-                          plan.summary)
+                          plan.audit or plan.tool)
 
     def evaluate(self, plan):
         decision, reason = self._judge(plan)
@@ -415,7 +417,8 @@ class Guardian:
             raise GrantRefused("This approval was already used.")
 
     def record_outcome(self, plan, ok, detail):
-        self._record("done" if ok else "failed", plan, detail)
+        # detail can echo what the person typed (a sum, a label, a command's stderr): not kept
+        self._record("done" if ok else "failed", plan, "Done." if ok else "That did not work.")
 
     # --- kill switch -------------------------------------------------------------------
     def stop(self):

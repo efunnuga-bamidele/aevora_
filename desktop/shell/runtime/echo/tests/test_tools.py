@@ -3,6 +3,7 @@ and the chat intent parser."""
 import subprocess
 import tempfile
 import unittest
+import unittest.mock
 from datetime import datetime
 from fractions import Fraction
 from pathlib import Path
@@ -65,11 +66,11 @@ class ToolboxTest(unittest.TestCase):
         plan = self.box.plan_timer(60)
         self.assertEqual(plan.summary, "Set a 1 minute timer")
         self.assertEqual(self.box.commands(plan), [[
-            "systemd-run", "--user", "--unit=aevora-echo-timer-abcd1234",
+            "systemd-run", "--user", "--expand-environment=no", "--unit=aevora-echo-timer-abcd1234",
             "--description=ECHO timer: 1 minute", "--on-active=60s",
             "--timer-property=AccuracySec=1s", "--",
             "notify-send", "--app-name=ECHO", "--icon=org.aevora.echo", "--urgency=critical",
-            "--hint=string:sound-name:alarm-clock-elapsed", "Timer", "1 minute is up."]])
+            "--hint=string:sound-name:alarm-clock-elapsed", "--", "Timer", "1 minute is up."]])
         self.assertEqual(self.ran, [])  # nothing runs at planning time
         self.assertEqual(self.approve_and_run(plan).text, "Timer set for 1 minute.")
         self.assertEqual(self.ran, self.box.commands(plan))
@@ -86,6 +87,19 @@ class ToolboxTest(unittest.TestCase):
                          [["systemctl", "--user", "stop", "aevora-echo-*.timer"]])
         with self.assertRaises(ToolError):
             self.box.plan_alarm(datetime(2026, 12, 6, 7, 0))  # already passed
+
+    def test_reminder_text_is_never_read_as_options_or_expanded(self):
+        label = "--help ${USER}"
+        for plan in (self.box.plan_alarm(datetime(2026, 12, 7, 7, 0), label),
+                     self.box.plan_timer(60, "-u low")):
+            argv = self.box.commands(plan)[0]
+            self.assertIn("--expand-environment=no", argv)
+            self.assertLess(argv.index("--expand-environment=no"), argv.index("notify-send"))
+            notify = argv[argv.index("notify-send"):]
+            self.assertIn("--", notify)
+            self.assertEqual(notify[-3], "--")
+            self.assertEqual(notify[-1], plan.args["label"])  # verbatim, after the "--"
+        self.assertEqual(label, self.box.commands(self.box.plan_alarm(datetime(2026, 12, 7, 7, 0), label))[0][-1])
 
     def test_nothing_runs_without_a_valid_grant(self):
         plan = self.box.plan_timer(60)
@@ -120,6 +134,43 @@ class ToolboxTest(unittest.TestCase):
         result = self.box.execute(sneaky, grant)
         self.assertFalse(result.ok)
         self.assertEqual(self.ran, [])
+
+    def test_audit_descriptions_hold_none_of_the_typed_text(self):
+        plans = [self.box.plan_timer(900, "quokka reminder"),
+                 self.box.plan_alarm(datetime(2026, 12, 7, 7, 0), "quokka call"),
+                 self.box.plan_email("zebra@example.com", "narwhal budget", "body words"),
+                 self.box.plan_calendar("Quokka lunch", datetime(2026, 12, 7, 13, 0)),
+                 self.box.plan_map("quokka island"), self.box.plan_calc("7*13"),
+                 self.box.plan_open_app("dolphin")]
+        self.assertEqual([p.audit for p in plans],
+                         ["timer.set 15 minutes", "alarm.set", "email.draft to 1 recipient",
+                          "calendar.draft 1 event", "map.search", "calc",
+                          "app.open org.kde.dolphin"])
+
+    def test_calendar_drafts_live_privately_in_the_runtime_dir_and_stale_ones_go(self):
+        import os
+        runtime = self.tmp / "run"
+        runtime.mkdir()
+        with unittest.mock.patch.dict(os.environ, {"XDG_RUNTIME_DIR": str(runtime)}):
+            stale = runtime / "aevora-echo" / "drafts" / "echo-old.ics"
+            stale.parent.mkdir(parents=True)
+            stale.write_text("x")
+            fresh = stale.with_name("echo-new.ics")
+            fresh.write_text("x")
+            other = stale.with_name("keep.txt")
+            other.write_text("x")
+            os.utime(stale, (1, 1))
+            os.utime(other, (1, 1))
+            box = Toolbox(self.guardian, run=self.box.run, dirs=[], token=lambda: "abcd1234")
+            self.assertFalse(stale.exists())
+            self.assertTrue(fresh.exists() and other.exists())  # only old echo-*.ics go
+            plan = box.plan_calendar("Lunch", datetime(2026, 12, 7, 13, 0))
+            verdict = self.guardian.evaluate(plan)
+            box.execute(plan, self.guardian.approve(plan, verdict))
+        ics = Path(self.ran[-1][1])
+        self.assertEqual(ics.parent, runtime / "aevora-echo" / "drafts")
+        self.assertEqual(ics.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(ics.parent.stat().st_mode & 0o777, 0o700)
 
     def test_email_map_and_calendar_hand_offs(self):
         mail = self.box.plan_email("bob@example.com", "lunch & a chat")

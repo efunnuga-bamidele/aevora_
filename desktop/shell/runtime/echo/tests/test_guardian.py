@@ -131,6 +131,34 @@ class GuardianTest(unittest.TestCase):
         self.g.evaluate(long)
         self.assertLessEqual(len(self.audit.recent(1)[0]["summary"]), 120)
 
+    def test_audit_rows_hold_generic_words_never_what_was_typed(self):
+        path = Path(tempfile.mkdtemp()) / "audit.db"
+        audit = AuditLog(path)
+        g = Guardian(audit)
+        plans = [
+            dataclasses.replace(TIMER, summary="Set a 1 minute timer for “quokka reminder”",
+                                args=dict(TIMER.args, label="quokka reminder"),
+                                audit="timer.set 1 minute"),
+            ToolPlan("email.draft", {"to": "zebra@example.com", "subject": "narwhal budget", "body": ""},
+                     "Draft an email to zebra@example.com about “narwhal budget”", Category.DRAFT,
+                     audit="email.draft to 1 recipient"),
+            ToolPlan("calc.evaluate", {"expression": "7*13"}, "Work out 7*13 = 91", Category.COMPUTE,
+                     audit="calc"),
+        ]
+        for plan in plans:
+            verdict = g.evaluate(plan)
+            if verdict.decision is Decision.ASK_FIRST:
+                g.redeem(g.approve(plan, verdict), plan.tool, plan.args)
+            g.record_outcome(plan, True, f"{plan.summary} done")
+            g.record_outcome(plan, False, f"stderr echoed {plan.summary}")
+        rows = audit.recent()
+        audit.close()
+        everything = repr(rows).encode() + path.read_bytes()
+        for word in (b"quokka", b"narwhal", b"zebra", b"7*13", b"example.com"):
+            self.assertNotIn(word, everything)
+        self.assertIn("timer.set 1 minute", {r["summary"] for r in rows})
+        self.assertIn("email.draft to 1 recipient", {r["summary"] for r in rows})
+
     def test_audit_lives_in_a_file(self):
         path = Path(tempfile.mkdtemp()) / "echo" / "audit.db"
         audit = AuditLog(path)

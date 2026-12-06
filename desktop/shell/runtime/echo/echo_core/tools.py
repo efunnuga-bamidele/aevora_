@@ -24,6 +24,7 @@ from .guardian import Category, ToolPlan, is_sensitive_app
 
 UNIT_PREFIX = "aevora-echo-"
 ICON = "org.aevora.echo"
+DRAFT_MAX_AGE = 3600  # seconds a calendar draft may linger
 
 
 class ToolError(Exception):
@@ -215,15 +216,30 @@ class Toolbox:
         self.run = run
         self.now = now
         self.dirs = dirs if dirs is not None else app_dirs()
-        self.drafts_dir = Path(drafts_dir) if drafts_dir else paths.cache_dir() / "drafts"
+        # drafts hold what the person typed: the per-session runtime dir, not the cache
+        self.drafts_dir = Path(drafts_dir) if drafts_dir else paths.runtime_dir() / "drafts"
         self.which = which
         self.token = token
+        self._sweep_drafts()
+
+    def _sweep_drafts(self):
+        """Leftover echo-*.ics drafts older than an hour are deleted."""
+        cutoff = time.time() - DRAFT_MAX_AGE
+        try:
+            for path in self.drafts_dir.glob("echo-*.ics"):
+                try:
+                    if path.stat().st_mtime < cutoff:
+                        path.unlink()
+                except OSError:
+                    pass
+        except OSError:
+            pass
 
     # --- planners ----------------------------------------------------------------------
     def plan_calc(self, expression):
         result = format_number(calculate(expression))  # a bad sum fails here, before review
         return ToolPlan("calc.evaluate", {"expression": expression.strip()},
-                        f"Work out {expression.strip()} = {result}", Category.COMPUTE)
+                        f"Work out {expression.strip()} = {result}", Category.COMPUTE, audit="calc")
 
     def plan_timer(self, seconds, label=""):
         if not 1 <= seconds <= 7 * 24 * 3600:
@@ -231,7 +247,7 @@ class Toolbox:
         args = {"seconds": int(seconds), "label": label, "unit": f"{UNIT_PREFIX}timer-{self.token()}"}
         what = f" for “{label}”" if label else ""
         return ToolPlan("timer.set", args, f"Set a {duration_text(int(seconds))} timer{what}",
-                        Category.CREATE_EVENT)
+                        Category.CREATE_EVENT, audit=f"timer.set {duration_text(int(seconds))}")
 
     def plan_alarm(self, when, label=""):
         if when <= self.now():
@@ -240,14 +256,15 @@ class Toolbox:
                 "unit": f"{UNIT_PREFIX}alarm-{self.token()}"}
         what = f": {label}" if label else ""
         return ToolPlan("alarm.set", args, f"Remind you {when.strftime('%a %d %b at %H:%M')}{what}",
-                        Category.CREATE_EVENT)
+                        Category.CREATE_EVENT, audit="alarm.set")
 
     def plan_timer_list(self):
-        return ToolPlan("timer.list", {}, "List ECHO's timers and reminders", Category.COMPUTE)
+        return ToolPlan("timer.list", {}, "List ECHO's timers and reminders", Category.COMPUTE,
+                        audit="timer.list")
 
     def plan_timer_cancel(self):
         return ToolPlan("timer.cancel", {}, "Cancel all of ECHO's timers and reminders",
-                        Category.CREATE_EVENT)
+                        Category.CREATE_EVENT, audit="timer.cancel")
 
     def plan_open_app(self, name):
         found = find_app(name, self.dirs)
@@ -255,7 +272,8 @@ class Toolbox:
             raise ToolError(f"I could not find an app called “{name}” on this computer.")
         app_id, display, _ = found
         return ToolPlan("app.open", {"app": app_id}, f"Open {display}", Category.OPEN,
-                        target_app=app_id, target_name=display)
+                        target_app=app_id, target_name=display,
+                        audit=f"app.open {app_id}")
 
     def plan_email(self, to, subject="", body=""):
         if not re.fullmatch(r"[^@\s,;<>]+@[^@\s,;<>]+\.[A-Za-z]{2,}", to):
@@ -263,19 +281,19 @@ class Toolbox:
         about = f" about “{subject}”" if subject else ""
         return ToolPlan("email.draft", {"to": to, "subject": subject, "body": body},
                         f"Draft an email to {to}{about} in your mail app (you send it)",
-                        Category.DRAFT)
+                        Category.DRAFT, audit="email.draft to 1 recipient")
 
     def plan_calendar(self, title, start, minutes=60):
         args = {"title": title, "start": start.strftime("%Y-%m-%dT%H:%M"), "minutes": int(minutes),
                 "uid": f"{self.token()}{self.token()}@echo.aevora"}
         return ToolPlan("calendar.draft", args,
                         f"Draft “{title}” on {start.strftime('%a %d %b at %H:%M')} in your "
-                        "calendar app (you save it)", Category.DRAFT)
+                        "calendar app (you save it)", Category.DRAFT, audit="calendar.draft 1 event")
 
     def plan_map(self, query):
         return ToolPlan("map.search", {"query": query},
                         f"Search OpenStreetMap for “{query}” in your browser (the search goes "
-                        "to openstreetmap.org)", Category.WEB)
+                        "to openstreetmap.org)", Category.WEB, audit="map.search")
 
     def plan(self, intent):
         """intents.Intent -> ToolPlan."""
@@ -286,15 +304,15 @@ class Toolbox:
         """The exact argument lists a plan runs, in order."""
         a = plan.args
         notify = ["notify-send", f"--app-name=ECHO", f"--icon={ICON}", "--urgency=critical",
-                  "--hint=string:sound-name:alarm-clock-elapsed"]
+                  "--hint=string:sound-name:alarm-clock-elapsed", "--"]  # then summary and body, never options
         if plan.tool == "timer.set":
             text = a["label"] or f"{duration_text(a['seconds'])} is up."
-            return [["systemd-run", "--user", f"--unit={a['unit']}",
+            return [["systemd-run", "--user", "--expand-environment=no", f"--unit={a['unit']}",
                      f"--description=ECHO timer: {duration_text(a['seconds'])}",
                      f"--on-active={a['seconds']}s", "--timer-property=AccuracySec=1s", "--",
                      *notify, "Timer", text]]
         if plan.tool == "alarm.set":
-            return [["systemd-run", "--user", f"--unit={a['unit']}",
+            return [["systemd-run", "--user", "--expand-environment=no", f"--unit={a['unit']}",
                      f"--description=ECHO reminder: {a['at']}", f"--on-calendar={a['at']}",
                      "--timer-property=AccuracySec=1s", "--",
                      *notify, "Reminder", a["label"] or "It is time."]]
@@ -349,8 +367,12 @@ class Toolbox:
         if plan.tool == "app.open" and is_sensitive_app(plan.target_app, plan.target_name):
             raise ToolError("Guardian keeps that app off-limits.")  # even with a grant
         if plan.tool == "calendar.draft":
-            self.drafts_dir.mkdir(parents=True, exist_ok=True)
-            self._ics_path(a).write_text(self.ics_text(a), encoding="utf-8")
+            self.drafts_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+            os.chmod(self.drafts_dir, 0o700)
+            fd = os.open(self._ics_path(a), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8", newline="") as f:
+                f.write(self.ics_text(a))
+            os.chmod(self._ics_path(a), 0o600)
         outputs = []
         for argv in self.commands(plan):
             done = self.run(argv)

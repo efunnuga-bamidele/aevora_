@@ -13,8 +13,8 @@ update. Nobody at Aevora builds or signs a browser.
 | Piece | Where |
 |-------|-------|
 | Installed on first start (Flathub) | `desktop/shell/runtime/flatpak/aevora-browser.preinstall` |
-| Default for web pages and links, so the dock's browser icon (`preferred://browser`) opens it | `desktop/shell/runtime/kde-mimeapps.list` |
-| Dock icon before it has finished installing | `desktop/shell/runtime/applications/first-boot/org.chromium.Chromium.desktop` |
+| Default for web pages and links, so the dock's browser icon (`preferred://browser`) opens it; each web type lists Chromium, then Firefox | `desktop/shell/runtime/kde-mimeapps.list` |
+| Until Chromium has downloaded | Firefox stays the default (second in each web type's list in `kde-mimeapps.list`); no stand-in launcher for the browser |
 | Home favourite, the AI launchers' "no browser yet" offer | `bin/aevora-home`, `bundles/browser.list`, `bin/aevora-open-web` |
 | Aevora settings (policies) | `desktop/shell/runtime/browser/chromium/policies/recommended/aevora.json` |
 | Start page (offline) | `desktop/shell/runtime/browser/chromium/start/index.html` |
@@ -150,7 +150,8 @@ a real machine. Then:
 ## Decisions for Dele
 
 1. **Chromium becomes the default browser**: the dock's browser icon, links and web pages open
-   it, and it replaces Firefox in Home's favourites. **Firefox stays installed**: `flatpak
+   it, and it replaces Firefox in Home's favourites. **Firefox stays installed**, and is the
+   default while Chromium is still downloading, so an existing machine never has no browser: `flatpak
    preinstall` synchronises, so removing Firefox from the list would uninstall it from the
    Chuwi on the next start. Say if Firefox should go (new installs only is not possible with
    preinstall alone).
@@ -179,7 +180,9 @@ a real machine. Then:
 
 ## Check on the Chuwi before merging
 
-After `bootc upgrade` and a restart: `ls -l /var/lib/flatpak/extension/org.chromium.Chromium.Policy.aevora/x86_64/`
+After `bootc upgrade` and a restart: `flatpak info --show-metadata org.chromium.Chromium` still
+shows `[Extension org.chromium.Chromium.Policy]` with `version=1` (the tmpfiles rule links the
+policy folder in as version 1; build.sh cannot check this); `ls -l /var/lib/flatpak/extension/org.chromium.Chromium.Policy.aevora/x86_64/`
 shows the link; Chromium opens on the start page; `chrome://policy` lists the Aevora policies;
 install one site as an app and open it from Home. ECHO: the extension appears in the
 extensions menu; its panel's **Ask ECHO** opens ECHO with the question copied and no prompt.

@@ -222,15 +222,14 @@ printf '[Formats]\nLANG=en_GB.UTF-8\n' > "${PROFILE}/plasma-localerc"
 put_exec "${RUNTIME}/bin/aevora-run-exe" /usr/bin/aevora-run-exe
 put "${RUNTIME}/applications/org.aevora.windows-app.desktop" /usr/share/applications/org.aevora.windows-app.desktop
 put "${RUNTIME}/kde-mimeapps.list" /etc/xdg/kde-mimeapps.list
-# First start: the browser and app store arrive from Flathub a few minutes after login. Until
-# then their dock icons would be blank; these stand-ins show the icon and say "still installing".
+# First start: the app store arrives from Flathub a few minutes after login. Until then its dock
+# icon would be blank; this stand-in shows the icon and says "still installing". (The browser has
+# none: people updating from an image with Firefox keep it as the default until Chromium arrives.)
 # Flatpak's exports come earlier in XDG_DATA_DIRS (its environment generator), so the real
 # entries replace these as soon as they are installed.
 test -x /usr/lib/systemd/user-environment-generators/60-flatpak \
     || { echo "flatpak environment generator missing: stand-ins would not be replaced" >&2; exit 1; }
-for app in org.chromium.Chromium io.github.kolunmi.Bazaar; do
-    put "${RUNTIME}/applications/first-boot/${app}.desktop" "/usr/share/applications/${app}.desktop"
-done
+put "${RUNTIME}/applications/first-boot/io.github.kolunmi.Bazaar.desktop" /usr/share/applications/io.github.kolunmi.Bazaar.desktop
 # Fingerprint sign-in (login, lock screen, sudo) once a finger is enrolled in Settings > Users.
 authselect enable-feature with-fingerprint
 authselect apply-changes
@@ -743,8 +742,8 @@ test -s /usr/share/flatpak/preinstall.d/aevora-bottles.preinstall
 # The Aevora browser: preinstalled, the default for web pages, its policies valid and pointing at
 # the start page the sandbox sees, and the boot-time link into Flatpak's extension folder.
 assert_line /usr/share/flatpak/preinstall.d/aevora-browser.preinstall '[Flatpak Preinstall org.chromium.Chromium]'
-assert_line /etc/xdg/kde-mimeapps.list 'x-scheme-handler/https=org.chromium.Chromium.desktop'
-assert_line /etc/xdg/kde-mimeapps.list 'text/html=org.chromium.Chromium.desktop'
+assert_line /etc/xdg/kde-mimeapps.list 'x-scheme-handler/https=org.chromium.Chromium.desktop;org.mozilla.firefox.desktop;'
+assert_line /etc/xdg/kde-mimeapps.list 'text/html=org.chromium.Chromium.desktop;org.mozilla.firefox.desktop;'
 test -s /usr/share/aevora/chromium/start/index.html || { echo "browser start page missing" >&2; exit 1; }
 python3 - /usr/share/aevora/chromium/policies/recommended/aevora.json <<'PY'
 import json, sys
@@ -757,16 +756,34 @@ assert_line /usr/lib/tmpfiles.d/aevora-chromium-policy.conf \
     'L+ /var/lib/flatpak/extension/org.chromium.Chromium.Policy.aevora/x86_64/1 - - - - /usr/share/aevora/chromium'
 # The ECHO side panel: packed and signed, installed by policy from its own update manifest, its
 # links allowed from its own origin only, and the desktop handler for those links registered.
-[[ "${ECHO_ID}" =~ ^[a-p]{32}$ ]] || { echo "ECHO extension id not made" >&2; exit 1; }
-[[ "$(head -c 4 /usr/share/aevora/chromium/echo/echo.crx)" == Cr24 ]] || { echo "ECHO extension not packed" >&2; exit 1; }
-assert_line /usr/share/aevora/chromium/echo/update.xml "  <app appid='${ECHO_ID}'>"
-python3 - /usr/share/aevora/chromium/policies/managed/aevora-echo.json "${ECHO_ID}" <<'PY'
-import json, sys
-p = json.load(open(sys.argv[1], encoding="utf-8"))
-ext = sys.argv[2]
-if p != {"ExtensionInstallForcelist": [f"{ext};file:///app/chromium/policies/aevora/echo/update.xml"],
-         "AutoLaunchProtocolsFromOrigins": [{"protocol": "aevora-echo", "allowed_origins": [f"chrome-extension://{ext}"]}]}:
-    sys.exit("ECHO policies do not install the ECHO extension and allow its links from its origin only")
+# One check that can fail: the id the generator printed, the one in the policies and the one in
+# the update manifest all equal the id the CRX carries (read back from its own header here).
+python3 - /usr/share/aevora/chromium "${ECHO_ID}" <<'PY'
+import json, struct, sys
+root, printed = sys.argv[1:]
+crx = open(f"{root}/echo/echo.crx", "rb").read()
+if crx[:4] != b"Cr24" or struct.unpack("<II", crx[4:12])[0] != 3:
+    sys.exit("ECHO extension is not a CRX3 file")
+def varint(buf, i):
+    v = shift = 0
+    while True:
+        b = buf[i]; i += 1; v |= (b & 0x7F) << shift; shift += 7
+        if not b & 0x80: return v, i
+def field(buf, number):  # the bytes of a length-delimited protobuf field
+    i = 0
+    while i < len(buf):
+        key, i = varint(buf, i); n, i = varint(buf, i)
+        if key >> 3 == number: return buf[i:i + n]
+        i += n
+    sys.exit("ECHO extension header incomplete")
+header = crx[12:12 + struct.unpack("<I", crx[8:12])[0]]
+ext = field(field(header, 10000), 1).hex().translate(str.maketrans("0123456789abcdef", "abcdefghijklmnop"))
+p = json.load(open(f"{root}/policies/managed/aevora-echo.json", encoding="utf-8"))
+if printed != ext \
+        or p["ExtensionInstallForcelist"] != [f"{ext};file:///app/chromium/policies/aevora/echo/update.xml"] \
+        or p["AutoLaunchProtocolsFromOrigins"][0]["allowed_origins"] != [f"chrome-extension://{ext}"] \
+        or f"<app appid='{ext}'>" not in open(f"{root}/echo/update.xml", encoding="utf-8").read():
+    sys.exit("ECHO id differs between the CRX, the policies and the update manifest")
 PY
 assert_line /etc/xdg/kde-mimeapps.list 'x-scheme-handler/aevora-echo=org.aevora.echo-link.desktop'
 assert_line /usr/share/applications/org.aevora.echo-link.desktop 'Exec=aevora-home ask-url %u'
@@ -790,9 +807,7 @@ test -s /usr/share/polkit-1/rules.d/49-aevora-updates.rules
 command -v notify-send >/dev/null || { echo "notify-send missing" >&2; exit 1; }
 grep -qx -- '- with-fingerprint' <<< "$(authselect current)" || { echo "fingerprint sign-in not enabled" >&2; exit 1; }
 grep -q pam_fprintd /etc/pam.d/fingerprint-auth || { echo "fingerprint PAM missing" >&2; exit 1; }
-for app in org.chromium.Chromium io.github.kolunmi.Bazaar; do
-    test -s "/usr/share/applications/${app}.desktop" || { echo "first-boot stand-in ${app} missing" >&2; exit 1; }
-done
+test -s /usr/share/applications/io.github.kolunmi.Bazaar.desktop || { echo "first-boot stand-in Bazaar missing" >&2; exit 1; }
 # Everyday tools (item 10). Task Manager: renamed in every language, actions untouched, the
 # shortcut its own, and pinned in the default dock.
 assert_line "${SYSMON}" 'Name=Task Manager'

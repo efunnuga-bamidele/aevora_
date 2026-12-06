@@ -230,7 +230,8 @@ def cmd_ask(question):
 
 
 def echo_link_question(url):
-    """The question in an aevora-echo:ask?q=... link, or None if the link is anything else.
+    """The question in an aevora-echo:ask?q=... link, or None if the link is anything else
+    or the question is empty.
 
     Any web page can try to open such a link (Chromium asks the person first; only the ECHO
     extension may open it without asking), so the link is untrusted: one action, "ask", one
@@ -247,10 +248,13 @@ def echo_link_question(url):
     if len(params) > 1 or any(name != "q" for name, _ in params):
         return None
     question = params[0][1] if params else ""
-    # Control characters (NUL included, which no argument can carry) become spaces;
-    # line breaks and tabs are kept.
-    question = "".join(" " if unicodedata.category(c) == "Cc" and c not in "\n\t" else c for c in question)
-    return question.strip()[:QUESTION_LIMIT]
+    # Control characters (NUL included, which no argument can carry) and invisible format or
+    # separator characters (Cf, Zl, Zp: right-to-left override, line/paragraph separators)
+    # become spaces; line breaks and tabs are kept.
+    question = "".join(" " if (unicodedata.category(c) == "Cc" and c not in "\n\t")
+                       or unicodedata.category(c) in ("Cf", "Zl", "Zp") else c for c in question)
+    question = question.strip()[:QUESTION_LIMIT].strip()
+    return question or None
 
 
 def qdbus():
@@ -322,7 +326,7 @@ def main(argv):
     elif command == "ask-url":
         question = echo_link_question(args[0]) if len(args) == 1 else None
         if question is None:
-            fail("refused: only an aevora-echo:ask?q=QUESTION link is accepted")
+            fail("refused: only an aevora-echo:ask?q=QUESTION link with a question is accepted")
         return cmd_ask(question)
     elif command == "power":
         if len(args) != 1:

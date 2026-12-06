@@ -123,7 +123,9 @@ done
 result "Elisa is the default for common music types" "${ok}"
 grep -qxF 'application/x-ms-dos-executable=org.aevora.windows-app.desktop' <<<"${defaults}"
 result "existing Windows-program defaults are kept" $?
-[[ -z "$(grep -E '^[a-z]+/[^=]+=' "${MIME}" | sort | uniq -d)" ]]; result "no duplicate entries" $?
+# A key appears once in each section (the two sections may carry the same line).
+[[ -z "$(grep -E '^[a-z]+/[^=]+=' <<<"${defaults}" | cut -d= -f1 | sort | uniq -d)" \
+   && -z "$(grep -E '^[a-z]+/[^=]+=' <<<"${added}" | cut -d= -f1 | sort | uniq -d)" ]]; result "no duplicate entries" $?
 
 # --- Phone link ------------------------------------------------------------------------
 builds "build.sh names KDE Connect Aevora Link" \

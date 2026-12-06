@@ -21,7 +21,6 @@ START="${RT}/browser/chromium/start/index.html"
 TMPFILES="${RT}/browser/aevora-chromium-policy.conf"
 PREINSTALL="${RT}/flatpak/aevora-browser.preinstall"
 MIME="${RT}/kde-mimeapps.list"
-STANDIN="${RT}/applications/first-boot/org.chromium.Chromium.desktop"
 pass=0; fail=0
 result() {  # result DESCRIPTION STATUS
     if [[ "$2" -eq 0 ]]; then echo "ok   $1"; pass=$((pass+1)); else echo "FAIL $1"; fail=$((fail+1)); fi
@@ -102,17 +101,46 @@ defaults="$(sed -n '/^\[Default Applications\]$/,/^\[/p' "${MIME}")"
 added="$(sed -n '/^\[Added Associations\]$/,$p' "${MIME}")"
 ok=0
 for t in text/html application/xhtml+xml x-scheme-handler/http x-scheme-handler/https; do
-    grep -qxF "${t}=org.chromium.Chromium.desktop" <<<"${defaults}" || ok=1
-    grep -qxF "${t}=org.chromium.Chromium.desktop;" <<<"${added}" || ok=1
+    grep -qxF "${t}=org.chromium.Chromium.desktop;org.mozilla.firefox.desktop;" <<<"${defaults}" || ok=1
+    grep -qxF "${t}=org.chromium.Chromium.desktop;org.mozilla.firefox.desktop;" <<<"${added}" || ok=1
 done
-result "Chromium is the default for web pages and links (the dock's preferred://browser)" "${ok}"
-has "${STANDIN}" 'Name=Chromium' && has "${STANDIN}" 'MimeType=text/html;x-scheme-handler/http;x-scheme-handler/https;'
-result "first-start stand-in for the browser" $?
+result "Chromium is the default for web pages and links, Firefox next while it is missing" "${ok}"
+[[ ! -e "${RT}/applications/first-boot/org.chromium.Chromium.desktop" ]]; st=$?
+result "no first-start stand-in for the browser (Firefox serves until Chromium has downloaded)" "${st}"
 grep -qF '"org.chromium.Chromium.desktop",' "${RT}/bin/aevora-home" && ! grep -q 'org.mozilla.firefox' "${RT}/bin/aevora-home"
 result "Home favourites show the Aevora browser" $?
 has "${RT}/bundles/browser.list" 'org.chromium.Chromium|Aevora browser (Chromium): web browser' \
     && grep -qF -- '--install browser org.chromium.Chromium' "${RT}/bin/aevora-open-web"
 result "the AI launchers offer the Aevora browser when none is installed" $?
+
+# aevora-open-web with Firefox only: the default list names Chromium (missing) first, Firefox is
+# found and used; with neither installed it still offers to install the browser. A copy with the
+# system folders pointed away, so the machine running the test does not matter.
+mkdir -p "${WORK}/web/bin" "${WORK}/web/data/applications"
+sed -e 's# /var/lib/flatpak/exports/share# /nonexistent#' -e 's# /usr/local/share /usr/share; do# /nonexistent; do#' \
+    "${RT}/bin/aevora-open-web" > "${WORK}/web/aevora-open-web"
+printf '#!/usr/bin/bash\necho org.chromium.Chromium.desktop\n' > "${WORK}/web/bin/xdg-mime"
+cat > "${WORK}/web/bin/xdg-open" <<'SH'
+#!/usr/bin/bash
+echo "$@" >> "${WEB_LOG}"
+SH
+cat > "${WORK}/web/bin/kdialog" <<'SH'
+#!/usr/bin/bash
+echo asked >> "${WEB_LOG}"
+exit 1
+SH
+chmod +x "${WORK}/web/bin/"*
+open_web() {  # open_web: run the copy with the stand-ins; prints what they were asked
+    : > "${WORK}/web/log"
+    env PATH="${WORK}/web/bin:${PATH}" HOME="${WORK}/home" XDG_DATA_HOME="${WORK}/web/data" WEB_LOG="${WORK}/web/log" \
+        bash "${WORK}/web/aevora-open-web" https://example.org/ >/dev/null 2>&1
+    cat "${WORK}/web/log"
+}
+[[ "$(grep -c '/nonexistent' "${WORK}/web/aevora-open-web")" -eq 2 ]]; st=$?
+[[ "${st}" -eq 0 && "$(open_web)" == asked ]]; st=$?
+touch "${WORK}/web/data/applications/org.mozilla.firefox.desktop"
+[[ "${st}" -eq 0 && "$(open_web)" == "https://example.org/" ]]; st=$?
+result "aevora-open-web offers the browser when none is installed and uses Firefox while Chromium is missing" "${st}"
 
 builds "build.sh installs the policies" \
     "put \"\${RUNTIME}/browser/chromium/policies/recommended/aevora.json\" /usr/share/aevora/chromium/policies/recommended/aevora.json"
@@ -120,12 +148,12 @@ builds "build.sh installs the start page" \
     "put \"\${RUNTIME}/browser/chromium/start/index.html\" /usr/share/aevora/chromium/start/index.html"
 builds "build.sh installs the boot rule" \
     "put \"\${RUNTIME}/browser/aevora-chromium-policy.conf\" /usr/lib/tmpfiles.d/aevora-chromium-policy.conf"
-[[ "$(grep -cxF 'for app in org.chromium.Chromium io.github.kolunmi.Bazaar; do' "${BUILD}")" -eq 2 ]]; st=$?
-result "build.sh installs and checks the browser stand-in" "${st}"
+[[ "$(grep -c 'applications/first-boot/' "${BUILD}")" -eq 1 && "$(grep -c 'first-boot/org.chromium' "${BUILD}")" -eq 0 ]]; st=$?
+result "build.sh installs only the app store stand-in" "${st}"
 builds "build.sh asserts the preinstall" \
     "assert_line /usr/share/flatpak/preinstall.d/aevora-browser.preinstall '[Flatpak Preinstall org.chromium.Chromium]'"
 builds "build.sh asserts the default browser" \
-    "assert_line /etc/xdg/kde-mimeapps.list 'x-scheme-handler/https=org.chromium.Chromium.desktop'"
+    "assert_line /etc/xdg/kde-mimeapps.list 'x-scheme-handler/https=org.chromium.Chromium.desktop;org.mozilla.firefox.desktop;'"
 grep -qF '"browser policies do not point at the Aevora start page and colour"' "${BUILD}"
 result "build.sh checks the installed policies" $?
 
@@ -158,7 +186,8 @@ result "the panel sends the question as an encoded aevora-echo:ask link" $?
 result "the panel loads nothing from the network and runs only its own script" "${st}"
 
 # --- ECHO side panel: packed and named in policy at build time ----------------------------
-id="$(python3 -I "${PACK}" "${EXT}" "${WORK}/chromium")"
+mkdir -p "${WORK}/tmp"
+id="$(TMPDIR="${WORK}/tmp" python3 -I "${PACK}" "${EXT}" "${WORK}/chromium")"
 [[ "${id}" =~ ^[a-p]{32}$ ]]; st=$?; result "pack-echo.py prints an extension id" "${st}"
 python3 -I - "${WORK}/chromium" "${id}" "${EXT}" "${WORK}" <<'PY'
 import hashlib, json, pathlib, struct, subprocess, sys, zipfile, io
@@ -208,7 +237,7 @@ if f"<app appid='{ext_id}'>" not in xml or "codebase='file:///app/chromium/polic
     sys.exit("update manifest does not point at the CRX")
 PY
 result "pack-echo.py: signed CRX3 of exactly the extension, id from its key, update manifest, policies naming that id" $?
-! grep -rqa 'PRIVATE KEY' "${WORK}/chromium" && [[ -z "$(find "${ROOT}/desktop" -name '*.pem' -o -name '*.crx')" ]] \
+! grep -rqa 'PRIVATE KEY' "${WORK}/chromium" && [[ -z "$(ls -A "${WORK}/tmp")" ]] && [[ -z "$(find "${ROOT}/desktop" -name '*.pem' -o -name '*.crx')" ]] \
     && ! grep -rqa -- '-----BEGIN [A-Z ]*PRIVATE KEY' "${ROOT}/desktop"
 result "no signing key is written out or kept in the repository" $?
 other="$(python3 -I "${PACK}" "${EXT}" "${WORK}/again")"
@@ -251,11 +280,14 @@ result "control characters in the question become spaces" "${st}"
 ask_url "aevora-echo:ask?q=$(printf 'x%.0s' $(seq 2500))"
 [[ "${rc}" -eq 0 && "$(echo_got)" == "$(printf "1\n'%s'" "$(printf 'x%.0s' $(seq 2000))")" ]]; st=$?
 result "a very long question is cut to 2000 characters" "${st}"
+ask_url $'aevora-echo:ask?q=a%E2%80%AEb%E2%80%A8c%E2%80%A9d%C2%A0e%E2%80%8Bf'
+[[ "${rc}" -eq 0 && "$(echo_got)" == $'1\n\'a b c d\\xa0e f\'' ]]; st=$?
+result "format and line/paragraph separator characters (U+202E, U+2028...) become spaces" "${st}"
 refused=0
 for bad in 'aevora-echo:launch?q=konsole' 'aevora-echo:open?q=x' 'aevora-echo:run?cmd=rm' \
            'aevora-echo://ask?q=x' 'aevora-echo:ask/../launch?q=x' 'aevora-echo:ask?q=x&cmd=y' \
            'aevora-echo:ask?cmd=y' 'aevora-echo:ask?q=a&q=b' 'aevora-echo:ask?q=x#run' \
-           'aevora-echo:ask?q=%FF' 'https://example.org/ask?q=x' 'file:///usr/bin/konsole' ''; do
+           'aevora-echo:ask?q=%FF' 'aevora-echo:ask' 'aevora-echo:ask?q=' 'aevora-echo:ask?q=%20%0A%09%20' 'aevora-echo:ask?q=%E2%80%AE' 'https://example.org/ask?q=x' 'file:///usr/bin/konsole' ''; do
     ask_url "${bad}"
     [[ "${rc}" -eq 2 ]] || { refused=1; echo "     not refused: ${bad}"; }
 done
@@ -276,7 +308,7 @@ builds "build.sh installs the link handler" \
     "put \"\${RUNTIME}/applications/org.aevora.echo-link.desktop\" /usr/share/applications/org.aevora.echo-link.desktop"
 builds "build.sh asserts the link handler is the default" \
     "assert_line /etc/xdg/kde-mimeapps.list 'x-scheme-handler/aevora-echo=org.aevora.echo-link.desktop'"
-grep -qF '"ECHO policies do not install the ECHO extension and allow its links from its origin only"' "${BUILD}"
+grep -qF '"ECHO id differs between the CRX, the policies and the update manifest"' "${BUILD}"
 result "build.sh checks the installed ECHO policies" $?
 
 echo "${pass} passed, ${fail} failed"

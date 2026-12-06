@@ -1,0 +1,21 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Aevora project"
+            }
+        ],
+        "Category": "Windows and Tasks",
+        "Description": "The Aevora dock: pinned and open apps that magnify under the pointer, bounce while starting, and the trash",
+        "Icon": "user-desktop",
+        "Id": "org.aevora.dock",
+        "License": "GPL-2.0-or-later",
+        "Name": "Aevora Dock",
+        "Version": "0.1"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-Provides": [
+        "org.kde.plasma.multitasking"
+    ]
+}

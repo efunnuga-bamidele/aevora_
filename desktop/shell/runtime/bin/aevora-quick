@@ -9,6 +9,7 @@
 #   aevora-quick volume <0-100>
 #   aevora-quick brightness <0-100>
 #   aevora-quick phone               open Aevora Link (KDE Connect) to pair or reach a phone
+#   aevora-quick dock aevora|classic the Aevora Dock or Plasma's own dock (aevora-dock)
 # Anything a machine does not have (no Wi-Fi, no Bluetooth, no backlight) is reported empty,
 # and the Control Centre hides or dims that control.
 set -uo pipefail
@@ -128,6 +129,7 @@ case "${1:-}" in
     phone)
         command -v kdeconnect-app >/dev/null || exit 1
         kdeconnect-app ;;
+    dock) exec aevora-dock "${@:2}" ;;
     *)
         sed -n '2,11s/^# \{0,1\}//p' "$0" >&2
         exit 2 ;;

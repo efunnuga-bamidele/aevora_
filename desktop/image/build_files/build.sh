@@ -542,6 +542,15 @@ for f in metadata.json contents/ui/main.qml; do
     put "${RUNTIME}/plasmoids/org.aevora.home/${f}" "/usr/share/plasma/plasmoids/org.aevora.home/${f}"
 done
 put_exec "${RUNTIME}/bin/aevora-home" /usr/bin/aevora-home
+# Aevora Dock (Release five, Dele 6 Dec): the Signature layout's dock, with macOS-style
+# magnification and bounce and the trash built in; `aevora-dock classic|aevora` switches between it
+# and Plasma's own dock (the one-time update in plasma-updates/ moves existing docks over).
+AEVORA_DOCK_FILES=(metadata.json contents/config/main.xml contents/code/magnify.js contents/code/dock.js
+                   contents/ui/main.qml contents/ui/DockIcon.qml)
+for f in "${AEVORA_DOCK_FILES[@]}"; do
+    put "${RUNTIME}/plasmoids/org.aevora.dock/${f}" "/usr/share/plasma/plasmoids/org.aevora.dock/${f}"
+done
+put_exec "${RUNTIME}/bin/aevora-dock" /usr/bin/aevora-dock
 # ECHO, the offline assistant: one launcher for the dock, Home and the AI menu, and the
 # helper behind it that sets up the Android layer and installs ECHO on first use (asking first).
 put "${RUNTIME}/applications/org.aevora.echo.desktop" /usr/share/applications/org.aevora.echo.desktop
@@ -905,6 +914,21 @@ for lnf in org.aevora.dawn.desktop org.aevora.dusk.desktop; do
     layout="/usr/share/plasma/look-and-feel/${lnf}/contents/layouts/org.kde.plasma.desktop-layout.js"
     if ! grep -q 'org.aevora.home' "${layout}" || grep -q 'org.kde.plasma.kickoff' "${layout}"; then
         echo "${lnf} layout does not use Aevora Home" >&2; exit 1
+    fi
+done
+# Aevora Dock: every file of the plasmoid, its helper and one-time update, and the Signature
+# layouts (Dawn, Dusk) use it rather than Plasma's Icons-only Task Manager.
+for f in "${AEVORA_DOCK_FILES[@]}"; do
+    test -s "/usr/share/plasma/plasmoids/org.aevora.dock/${f}" || { echo "Aevora Dock missing ${f}" >&2; exit 1; }
+done
+grep -q '"Id": "org.aevora.dock"' /usr/share/plasma/plasmoids/org.aevora.dock/metadata.json \
+    || { echo "Aevora Dock metadata has the wrong id" >&2; exit 1; }
+test -x /usr/bin/aevora-dock && test -s "${PLASMA_UPDATES}/aevora-2026-12-dock.js" \
+    || { echo "aevora-dock or its update script missing" >&2; exit 1; }
+for lnf in org.aevora.dawn.desktop org.aevora.dusk.desktop; do
+    layout="/usr/share/plasma/look-and-feel/${lnf}/contents/layouts/org.kde.plasma.desktop-layout.js"
+    if ! grep -q '"org.aevora.dock"' "${layout}" || grep -q 'org.kde.plasma.icontasks' "${layout}"; then
+        echo "${lnf} layout does not use the Aevora Dock" >&2; exit 1
     fi
 done
 test -x /usr/bin/aevora-files && test -s /usr/share/plasma/plasmoids/org.aevora.files/contents/ui/FilesView.qml

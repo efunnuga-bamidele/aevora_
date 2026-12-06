@@ -39,6 +39,12 @@ PlasmoidItem {
         { id: "ember", name: i18n("Ember"), surface: "#130E11", accent: "#F2A65A" },
         { id: "graphite", name: i18n("Graphite"), surface: "#111214", accent: "#D1D5DB" }
     ]
+    // Tile colours when on (macOS Tahoe's Control Centre): Apple's system colours, with their
+    // dark-appearance values on dark surfaces (Dusk, Ember, Graphite).
+    readonly property bool darkSurface: Kirigami.Theme.backgroundColor.hslLightness < 0.5
+    readonly property var tileColours: darkSurface
+        ? { blue: "#0A84FF", green: "#30D158", orange: "#FF9F0A", redOrange: "#FF453A" }
+        : { blue: "#007AFF", green: "#34C759", orange: "#FF9500", redOrange: "#FF3B30" }
     function themeLabel(id) {
         for (let i = 0; i < themes.length; i++) if (themes[i].id === id) return themes[i].name;
         return i18n("Dawn");
@@ -189,6 +195,7 @@ PlasmoidItem {
                 Layout.fillWidth: true
                 iconName: "network-wireless-symbolic"
                 title: i18n("Wi-Fi")
+                onColor: root.tileColours.blue
                 visible: root.wifi !== ""
                 on: root.wifi === "enabled"
                 detail: !on ? i18n("Off") : (root.ssid !== "" ? root.ssid : i18n("Not connected"))
@@ -198,6 +205,7 @@ PlasmoidItem {
                 Layout.fillWidth: true
                 iconName: "network-bluetooth-symbolic"
                 title: i18n("Bluetooth")
+                onColor: root.tileColours.blue
                 visible: root.bluetooth !== ""
                 on: root.bluetooth === "yes"
                 detail: on ? i18n("On") : i18n("Off")
@@ -209,6 +217,7 @@ PlasmoidItem {
                 readonly property bool dark: root.theme === "dusk" || root.theme === "ember" || root.theme === "graphite"
                 iconName: dark ? "weather-clear-night-symbolic" : "weather-clear-symbolic"
                 title: dark ? i18n("Dark") : i18n("Light")
+                onColor: root.tileColours.orange
                 detail: root.themeLabel(root.theme)
                 on: dark
                 onToggled: root.run("aevora-quick theme " + (dark ? "dawn" : "dusk"))
@@ -314,7 +323,10 @@ PlasmoidItem {
                 visible: root.phone !== ""
                 iconName: "smartphone-symbolic"
                 title: i18n("Phone")
-                detail: i18n("Aevora Link")
+                // Green while a paired phone is reachable (aevora-quick: phone=connected).
+                on: root.phone === "connected"
+                onColor: root.tileColours.green
+                detail: on ? i18n("Connected") : i18n("Aevora Link")
                 onToggled: { root.expanded = false; root.run("aevora-quick phone"); }
             }
             // Updates: automatic on or off, and download now or restart when one is ready.
@@ -323,6 +335,7 @@ PlasmoidItem {
                 visible: root.updAuto !== ""
                 iconName: "system-software-update-symbolic"
                 title: i18n("Auto updates")
+                onColor: root.tileColours.green
                 detail: on ? i18n("On") : i18n("Off")
                 on: root.updAuto === "on"
                 onToggled: root.run("aevora-update auto " + (on ? "off" : "on"))
@@ -351,6 +364,7 @@ PlasmoidItem {
                 visible: root.agent !== ""
                 iconName: "media-record-symbolic"
                 title: i18n("Aevora Agent")
+                onColor: root.tileColours.redOrange
                 detail: root.agentError !== "" ? root.agentError
                       : on ? i18n("On: Claude can see and use the screen") : i18n("Off")
                 on: root.agent === "on"

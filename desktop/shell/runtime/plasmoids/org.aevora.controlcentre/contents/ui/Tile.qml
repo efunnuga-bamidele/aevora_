@@ -1,5 +1,7 @@
-// One Control Centre tile: a round icon well and a label, filled with the accent colour
-// when on. Wide tiles show a second line (for example the Wi-Fi network name).
+// One Control Centre tile: a round icon well and a label; when on, the well fills with the
+// tile's own colour (onColor, as in the macOS Tahoe Control Centre) and the glyph turns white,
+// or near-black where white would fall below 3:1 on that colour. Wide tiles show a second line
+// (for example the Wi-Fi network name).
 import QtQuick
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
@@ -11,7 +13,15 @@ Rectangle {
     property string detail
     property bool on: false
     property bool busy: false
+    property color onColor: Kirigami.Theme.highlightColor
     signal toggled()
+
+    // WCAG relative luminance; white glyph when it reaches 3:1 on the fill, else near-black.
+    function luminance(c) {
+        const lin = v => v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+        return 0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b);
+    }
+    readonly property color onGlyph: 1.05 / (luminance(onColor) + 0.05) >= 3 ? "#ffffff" : "#1d1d1f"
 
     implicitHeight: Kirigami.Units.gridUnit * 3.4
     radius: height / 2
@@ -37,14 +47,14 @@ Rectangle {
             Layout.preferredWidth: tile.height - Kirigami.Units.smallSpacing * 4
             Layout.preferredHeight: Layout.preferredWidth
             radius: width / 2
-            color: tile.on ? Kirigami.Theme.highlightColor : Qt.alpha(Kirigami.Theme.textColor, 0.12)
+            color: tile.on ? tile.onColor : Qt.alpha(Kirigami.Theme.textColor, 0.12)
             Behavior on color { ColorAnimation { duration: Kirigami.Units.shortDuration } }
             Kirigami.Icon {
                 anchors.centerIn: parent
                 width: Kirigami.Units.iconSizes.smallMedium
                 height: width
                 source: tile.iconName
-                color: tile.on ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.textColor
+                color: tile.on ? tile.onGlyph : Kirigami.Theme.textColor
                 isMask: true
                 opacity: tile.busy ? 0.5 : 1
             }

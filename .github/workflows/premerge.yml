@@ -46,6 +46,9 @@ jobs:
       - name: Aevora icon themes
         run: bash tools/tests/test-icons.sh
 
+      - name: Status colours (tray state accents and Control Centre tile colours)
+        run: bash tools/tests/test-status-colours.sh
+
       - name: Windows programs open safely
         run: bash tools/tests/test-run-exe.sh
 

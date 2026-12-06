@@ -21,7 +21,11 @@ import sys
 KINDS = {
     # floating top bar and dock
     "panel":   dict(r=14, fill={"base": 0.40, "translucent": 0.84, "solid": 1.0},
-                    hi=0.30, line=0.10, shadow=0, margin=4),
+                    hi=0.30, line=0.10, shadow=0, margin=4,
+                    # The top bar ("north-", Plasma's prefix for a top panel) is clearer glass,
+                    # close to macOS Tahoe's see-through menu bar (Dele, 6 Dec); KWin's blur and
+                    # the contrast effect (plasmarc) keep its text readable. The dock keeps "".
+                    prefix_fill={"north-": {"base": 0.22, "translucent": 0.72, "solid": 1.0}}),
     # every pop-up: launcher, calendar, tray, notifications, menus drawn by Plasma
     "dialog":  dict(r=18, fill={"base": 0.54, "translucent": 0.90, "solid": 1.0},
                     hi=0.32, line=0.12, shadow=24, margin=12),
@@ -207,8 +211,8 @@ def build_svg(rel, variant):
     x = 0
     y = 0
     for i, prefix in enumerate(prefixes):
-        d, size = frame(sheet, prefix, x, y, k["r"], k["fill"][variant], k["hi"], k["line"],
-                        f"c{i}")
+        fill = k.get("prefix_fill", {}).get(prefix, k["fill"])[variant]
+        d, size = frame(sheet, prefix, x, y, k["r"], fill, k["hi"], k["line"], f"c{i}")
         defs += d
         y += size + 8
     # one mask set (Plasma blurs only inside the shape, so the glass keeps its corners)

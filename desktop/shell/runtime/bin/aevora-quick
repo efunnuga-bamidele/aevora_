@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # aevora-quick: the commands behind the Aevora Control Centre.
-#   aevora-quick status              print key=value lines (wifi, ssid, bt, theme, volume, brightness, phone)
+#   aevora-quick status              print key=value lines (wifi, ssid, bt, theme, volume, brightness,
+#                                    phone: "" none, yes KDE Connect, connected a paired phone in reach)
 #   aevora-quick wifi on|off
 #   aevora-quick bluetooth on|off
 #   aevora-quick theme dawn|dusk|coast|sage|ember|graphite
@@ -55,7 +56,10 @@ has_bluetooth() {
 }
 
 status() {
-    local wifi ssid bt vol bri max
+    local wifi ssid bt vol bri max phone="" reach
+    # Ask KDE Connect for paired phones in reach (one id per line) alongside the other queries,
+    # so its time limit does not add to theirs.
+    exec {reach}< <(command -v kdeconnect-app >/dev/null && ${T} kdeconnect-cli --list-available --id-only 2>/dev/null)
     wifi="$(${T} nmcli -t -f WIFI radio 2>/dev/null)"
     ssid="$(${T} nmcli -t -f active,ssid dev wifi list --rescan no 2>/dev/null | sed -n 's/^yes://p' | head -n1)"
     bt=""
@@ -67,8 +71,14 @@ status() {
     max="$(${T} "${QDBUS}" org.kde.ScreenBrightness "${SCREEN}" MaxBrightness 2>/dev/null)"
     printf 'wifi=%s\nssid=%s\nbluetooth=%s\n' "${wifi}" "${ssid}" "${bt}"
     printf 'theme=%s\n' "$(current_theme)"
-    # The Phone tile shows only where KDE Connect is installed.
-    printf 'phone=%s\n' "$(command -v kdeconnect-app >/dev/null && echo yes)"
+    # The Phone tile shows only where KDE Connect is installed, and turns green while a paired
+    # phone is in reach (kdeconnect-cli prints one id per such device).
+    if command -v kdeconnect-app >/dev/null; then
+        phone=yes
+        [[ -n "$(cat <&"${reach}")" ]] && phone=connected
+    fi
+    exec {reach}<&-
+    printf 'phone=%s\n' "${phone}"
     printf 'volume=%s\n' "${vol}"
     if [[ "${bri}" =~ ^[0-9]+$ && "${max}" =~ ^[0-9]+$ && "${max}" -gt 0 ]]; then
         printf 'brightness=%s\n' $(( bri * 100 / max ))
@@ -113,6 +123,6 @@ case "${1:-}" in
         command -v kdeconnect-app >/dev/null || exit 1
         kdeconnect-app ;;
     *)
-        sed -n '2,10s/^# \{0,1\}//p' "$0" >&2
+        sed -n '2,11s/^# \{0,1\}//p' "$0" >&2
         exit 2 ;;
 esac

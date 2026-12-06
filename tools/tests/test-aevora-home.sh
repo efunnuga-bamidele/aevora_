@@ -42,7 +42,18 @@ app "${SYS}" missing-tool.desktop "Name=Missing tool" "TryExec=no-such-program-a
 app "${SYS}" tabbed.desktop "Name=Tab	Name" "Icon=x"
 printf '[Desktop Entry]\nType=Link\nName=A link\nURL=https://example.org\n' > "${SYS}/link.desktop"
 for t in gio notify-send waydroid wl-copy qdbus-qt6 loginctl systemctl; do fake "$t" <<< 'exit 0'; done
-export PATH="${WORK}/bin:${PATH}" HOME="${WORK}/home" XDG_CONFIG_HOME="${WORK}/home/.config" \
+# The host's own programs without Aevora's helpers and Waydroid: on an installed Aevora,
+# /usr/bin/aevora-echo would otherwise answer the "without ECHO" cases.
+mkdir -p "${WORK}/sys"
+IFS=: read -r -a host_path <<< "${PATH}"
+for dir in "${host_path[@]}"; do
+    for prog in "${dir}"/*; do
+        name="${prog##*/}"
+        case "${name}" in aevora-*|waydroid) continue ;; esac
+        [[ -x "${prog}" && ! -e "${WORK}/sys/${name}" ]] && ln -s "${prog}" "${WORK}/sys/${name}"
+    done
+done
+export PATH="${WORK}/bin:${WORK}/sys" HOME="${WORK}/home" XDG_CONFIG_HOME="${WORK}/home/.config" \
        XDG_DATA_HOME="${WORK}/home/.local/share" XDG_DATA_DIRS="${WORK}/share" CALLS="${LOG}" LANG=C
 FAVS="${WORK}/home/.config/aevora/home-favourites"
 

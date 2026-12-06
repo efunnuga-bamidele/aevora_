@@ -7,6 +7,7 @@
 #   3. ECHO not installed: offer ~/Downloads/Aevora ECHO.apk (or another *ECHO*.apk there),
 #      or let the person choose the file; always show the file and ask before installing.
 #   4. Open ECHO. Its Android package id is remembered in ~/.config/aevora/echo.conf.
+# Every Waydroid call has a time limit: Waydroid itself can wait many minutes for Android.
 # The APK is not part of Aevora; the person brings it. File paths are only ever passed as
 # arguments (never through a shell). Output from Waydroid goes to ~/.local/state/aevora/echo.log.
 set -euo pipefail
@@ -19,39 +20,71 @@ LOG="${STATE_DIR}/echo.log"
 DOWNLOADS="${HOME}/Downloads"
 DEFAULT_APK="${DOWNLOADS}/Aevora ECHO.apk"
 WAIT="${AEVORA_ECHO_WAIT:-120}"   # seconds to wait for Android to start or an install to finish
+QUERY_LIMIT="${AEVORA_ECHO_QUERY_TIMEOUT:-15}"     # seconds for one "waydroid status" or "app list"
+INSTALL_LIMIT="${AEVORA_ECHO_INSTALL_TIMEOUT:-120}" # seconds for "waydroid app install"
 PACKAGE_RE='^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$'
 
 notice() {  # notice TITLE BODY
-    notify-send --app-name=Aevora --icon=aevora "$1" "$2" >/dev/null 2>&1 || true
+    notify-send --app-name=Aevora --icon=aevora "$1" "$2" >/dev/null 2>&1 9>&- || true
 }
 
 problem() {  # problem MESSAGE: tell the person, then stop
-    kdialog --title "${TITLE}" --error "$1" >/dev/null 2>&1 || notice "ECHO" "$1"
+    kdialog --title "${TITLE}" --error "$1" >/dev/null 2>&1 9>&- || notice "ECHO" "$1"
     exit 1
 }
 
 ask() {  # ask YES-LABEL NO-LABEL TEXT: 0 when the person says yes
-    kdialog --title "${TITLE}" --yes-label "$1" --no-label "$2" --yesno "$3" >/dev/null 2>&1
+    kdialog --title "${TITLE}" --yes-label "$1" --no-label "$2" --yesno "$3" >/dev/null 2>&1 9>&-
+}
+
+waydroid_within() {  # waydroid_within SECONDS ARGS...: run waydroid, giving up after SECONDS
+    local limit="$1" rc=0
+    shift
+    timeout "${limit}" waydroid "$@" 9>&- || rc=$?
+    [[ ${rc} -ne 124 ]] || printf 'aevora-echo: "waydroid %s" gave up after %s s\n' "$*" "${limit}" >> "${LOG}"
+    return "${rc}"
 }
 
 initialised() {  # Waydroid prints this for every command until "waydroid init" has run
-    ! grep -q 'not initialized' <<< "$(waydroid status 2>/dev/null)"
+    local status rc=0
+    status="$(waydroid_within "${QUERY_LIMIT}" status 2>/dev/null)" || rc=$?
+    [[ ${rc} -ne 124 ]] || problem "The Android layer isn't answering. Try restarting the computer. Details are in ${LOG}"
+    ! grep -q 'not initialized' <<< "${status}"
 }
 
 session_running() {
-    grep -q '^Session:[[:space:]]*RUNNING' <<< "$(waydroid status 2>/dev/null)"
+    grep -q '^Session:[[:space:]]*RUNNING' <<< "$(waydroid_within "${QUERY_LIMIT}" status 2>/dev/null)"
+}
+
+app_list() {
+    waydroid_within "${QUERY_LIMIT}" app list 2>/dev/null || true
+}
+
+valid_packages() {  # keeps only lines that are Android package ids
+    grep -E "${PACKAGE_RE}" || true
 }
 
 packages() {  # installed Android package ids, sorted
-    waydroid app list 2>/dev/null | sed -n 's/^packageName: *//p' | sort -u
+    app_list | sed -n 's/^packageName: *//p' | valid_packages | sort -u
 }
 
-package_named_echo() {  # the one app called ECHO, if exactly one is installed
+package_named_echo() {  # the one app called exactly "ECHO" or "Aevora ECHO", if there is one
     local found
-    found="$(waydroid app list 2>/dev/null | awk '
-        /^Name: / { name = substr($0, 7) }
-        /^packageName: / { if (toupper(name) ~ /ECHO/) print substr($0, 14) }' | sort -u)"
+    found="$(app_list | awk '
+        /^Name: / { name = toupper(substr($0, 7)) }
+        /^packageName: / { if (name == "ECHO" || name == "AEVORA ECHO") print substr($0, 14) }' \
+        | valid_packages | sort -u)"
     [[ -n "${found}" && "$(wc -l <<< "${found}")" -eq 1 ]] && printf '%s\n' "${found}"
+    return 0
+}
+
+pick_package() {  # pick_package IDS: asks which of several new apps is ECHO; prints it
+    local choice
+    local -a menu=()
+    while IFS= read -r id; do menu+=("${id}" "${id}"); done <<< "$1"
+    choice="$(kdialog --title "${TITLE}" --menu "This file added more than one app. Which one is ECHO?" \
+        "${menu[@]}" 2>/dev/null 9>&-)" || return 0
+    grep -qxF -- "${choice}" <<< "$1" && printf '%s\n' "${choice}"
     return 0
 }
 
@@ -74,13 +107,19 @@ set_up_waydroid() {
 
 Setting it up downloads the Android system (about 1 GB) and takes a few minutes. You'll be asked for your password once.
 
+Android keeps running in the background after you close ECHO, so it opens faster next time. Restarting the computer stops it.
+
 Set it up now?" || exit 0
     notice "Setting up ECHO" "Downloading the Android system (about 1 GB). This takes a few minutes; ECHO carries on by itself when it's ready."
     waydroid_path="$(command -v waydroid)"
-    pkexec "${waydroid_path}" init >> "${LOG}" 2>&1 || rc=$?
-    if [[ ${rc} -eq 126 || ${rc} -eq 127 ]]; then
+    # No time limit: this is a 1 GB download, and pkexec runs it as root, out of our reach.
+    pkexec "${waydroid_path}" init >> "${LOG}" 2>&1 9>&- || rc=$?
+    if [[ ${rc} -eq 126 ]]; then   # the password prompt was dismissed
         notice "ECHO setup cancelled" "Nothing was changed. Open ECHO again to set it up."
         exit 0
+    fi
+    if [[ ${rc} -eq 127 ]]; then   # not authorised, or no password prompt could be shown
+        problem "Setting up ECHO needs an administrator account. Sign in as an administrator, or ask one, and open ECHO again. Details are in ${LOG}"
     fi
     if [[ ${rc} -ne 0 ]] || ! initialised; then
         problem "The Android layer couldn't be set up. Check the internet connection and try again. Details are in ${LOG}"
@@ -89,15 +128,14 @@ Set it up now?" || exit 0
 }
 
 start_session() {
-    local waited=0
+    local deadline=$((SECONDS + WAIT))
     session_running && return 0
     notice "Starting ECHO" "The Android layer is starting. This can take a minute."
     nohup waydroid session start >> "${LOG}" 2>&1 < /dev/null 9>&- &
     disown
     until session_running && [[ -n "$(packages)" ]]; do
-        (( waited >= WAIT )) && problem "The Android layer didn't start. Try restarting the computer. Details are in ${LOG}"
+        (( SECONDS >= deadline )) && problem "The Android layer didn't start. Try restarting the computer. Details are in ${LOG}"
         sleep 1
-        waited=$((waited + 1))
     done
 }
 
@@ -116,7 +154,7 @@ choose_apk() {  # prints the APK the person agreed to install; nothing if they s
         ask "Choose file" "Not now" "ECHO isn't installed yet, and its install file wasn't found in your Downloads folder.
 
 The file is called 'Aevora ECHO.apk'. Choose where it is?" || return 0
-        candidate="$(kdialog --title "${TITLE}" --getopenfilename "${DOWNLOADS}" "*.apk" 2>/dev/null)" || return 0
+        candidate="$(kdialog --title "${TITLE}" --getopenfilename "${DOWNLOADS}" "*.apk" 2>/dev/null 9>&-)" || return 0
         [[ -n "${candidate}" ]] || return 0
     fi
     [[ -f "${candidate}" ]] || problem "This file can't be read: ${candidate}"
@@ -128,21 +166,22 @@ ${apk}" || return 0
 }
 
 install_echo() {  # install_echo APK: prints the new package id
-    local apk="$1" before after new waited=0
+    local apk="$1" before after new rc=0 deadline=$((SECONDS + WAIT))
     before="$(packages)"
     notice "Installing ECHO" "This takes a moment."
-    waydroid app install "${apk}" >> "${LOG}" 2>&1 \
-        || problem "ECHO couldn't be installed from ${apk}. Details are in ${LOG}"
+    waydroid_within "${INSTALL_LIMIT}" app install "${apk}" >> "${LOG}" 2>&1 || rc=$?
+    [[ ${rc} -ne 124 ]] || problem "Installing ECHO didn't finish in time. Try again, or restart the computer first. Details are in ${LOG}"
+    [[ ${rc} -eq 0 ]] || problem "ECHO couldn't be installed from ${apk}. Details are in ${LOG}"
     while :; do
         after="$(packages)"
         new="$(comm -13 <(printf '%s\n' "${before}") <(printf '%s\n' "${after}") | sed '/^$/d')"
         [[ -n "${new}" ]] && break
-        (( waited >= WAIT )) && break
+        (( SECONDS >= deadline )) && break
         sleep 1
-        waited=$((waited + 1))
     done
     # Nothing new: the file may have updated an ECHO that was already there.
     [[ -n "${new}" ]] || new="$(package_named_echo)"
+    [[ -z "${new}" || "$(wc -l <<< "${new}")" -eq 1 ]] || new="$(pick_package "${new}")"
     if [[ -z "${new}" || "$(wc -l <<< "${new}")" -ne 1 || ! "${new}" =~ ${PACKAGE_RE} ]]; then
         problem "ECHO couldn't be installed from ${apk}. Is it the right file? Details are in ${LOG}"
     fi
@@ -176,11 +215,14 @@ main() {
         package="$(install_echo "${apk}")"
     fi
     remember_package "${package}"
+    # Done with setup: let go of the lock before starting anything that outlives this script
+    # (wl-copy stays in the background holding the clipboard).
+    exec 9>&-
 
     if [[ -n "${question}" ]] && command -v wl-copy >/dev/null 2>&1; then
         wl-copy -- "${question}" && notice "ECHO is opening" "Your question is copied: paste it into ECHO."
     fi
-    exec waydroid app launch "${package}" 9>&-
+    exec waydroid app launch "${package}"
 }
 
 main "$@"

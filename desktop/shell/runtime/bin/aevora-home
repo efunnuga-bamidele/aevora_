@@ -19,11 +19,13 @@ import locale
 import os
 import pathlib
 import pwd
+import re
 import shutil
 import subprocess
 import sys
 
 ECHO_ANDROID = "org.aevora.pocket"  # until aevora-echo has remembered the installed package id
+PACKAGE_RE = re.compile(r"[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+")  # as in aevora-echo
 DEFAULT_FAVOURITES = [
     "org.kde.dolphin.desktop",
     "org.mozilla.firefox.desktop",
@@ -153,25 +155,35 @@ def run_quietly(argv, timeout=5):
         return None
 
 
-def echo_package():
-    """The Android package id aevora-echo found when it installed ECHO."""
+def remembered_echo_package():
+    """The Android package id aevora-echo found when it installed ECHO, if it is a valid one."""
     base = os.environ.get("XDG_CONFIG_HOME") or str(pathlib.Path.home() / ".config")
     try:
         lines = (pathlib.Path(base) / "aevora" / "echo.conf").read_text(encoding="utf-8").splitlines()
     except OSError:
         lines = []
-    ids = [line[len("package="):].strip() for line in lines if line.startswith("package=")]
-    return ids[-1] if ids and ids[-1] else ECHO_ANDROID
+    ids = [line[len("package="):] for line in lines if line.startswith("package=")]
+    return ids[-1] if ids and PACKAGE_RE.fullmatch(ids[-1]) else None
+
+
+def echo_package():
+    return remembered_echo_package() or ECHO_ANDROID
 
 
 def echo_kind():
     # aevora-echo (the ECHO launcher) is always there; ECHO itself is the Android app.
-    if shutil.which("waydroid"):
+    if not shutil.which("waydroid"):
+        return "missing"
+    status = run_quietly(["waydroid", "status"], timeout=3)
+    running = bool(status and re.search(r"^Session:\s*RUNNING", status.stdout, re.MULTILINE))
+    if running:
+        # Android is up: ask it. If it doesn't answer in time, go by what was remembered.
         listing = run_quietly(["waydroid", "app", "list"], timeout=3)
-        if listing and listing.returncode == 0 and \
-                f"packageName: {echo_package()}" in listing.stdout.splitlines():
-            return "android"
-    return "missing"
+        if listing and listing.returncode == 0:
+            installed = f"packageName: {echo_package()}" in listing.stdout.splitlines()
+            return "android" if installed else "missing"
+    # Android is stopped (as after a restart): aevora-echo starts it when ECHO is opened.
+    return "android" if remembered_echo_package() else "missing"
 
 
 def first_name():

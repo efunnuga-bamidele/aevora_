@@ -87,7 +87,8 @@ result "ask without ECHO says so plainly" $?
 grep -qx 'echo=missing' <<< "$(python3 "${SCRIPT}" info)"; result "info reports ECHO as missing" $?
 
 fake waydroid <<'BODY'
-[[ "$1 $2" == "app list" ]] && echo "Name: Aevora ECHO" && echo "packageName: org.aevora.pocket"
+[[ "$1" == status ]] && printf 'Session:\tRUNNING\n'
+[[ "$1 ${2:-}" == "app list" ]] && echo "Name: Aevora ECHO" && echo "packageName: org.aevora.pocket"
 exit 0
 BODY
 : > "${LOG}"
@@ -97,12 +98,24 @@ result "ask with the Android ECHO opens it and copies the question" $?
 grep -qx 'echo=android' <<< "$(python3 "${SCRIPT}" info)"; result "info reports the Android ECHO" $?
 
 mkdir -p "${WORK}/home/.config/aevora"; echo 'package=com.example.echo' > "${WORK}/home/.config/aevora/echo.conf"
-grep -qx 'echo=missing' <<< "$(python3 "${SCRIPT}" info)"; result "info looks for the package id aevora-echo remembered" $?
+grep -qx 'echo=missing' <<< "$(python3 "${SCRIPT}" info)"
+result "info looks for the package id aevora-echo remembered (Android running, ECHO gone)" $?
 fake waydroid <<'BODY'
-[[ "$1 $2" == "app list" ]] && echo "Name: ECHO" && echo "packageName: com.example.echo"
+[[ "$1" == status ]] && printf 'Session:\tRUNNING\n'
+[[ "$1 ${2:-}" == "app list" ]] && echo "Name: ECHO" && echo "packageName: com.example.echo"
 exit 0
 BODY
 grep -qx 'echo=android' <<< "$(python3 "${SCRIPT}" info)"; result "info finds ECHO by its remembered package id" $?
+
+# After a restart Android is stopped and lists nothing: what aevora-echo remembered counts.
+fake waydroid <<'BODY'
+[[ "$1" == status ]] && printf 'Session:\tSTOPPED\n'
+exit 0
+BODY
+grep -qx 'echo=android' <<< "$(python3 "${SCRIPT}" info)"
+result "Android stopped (after a restart): a remembered ECHO still counts as installed" $?
+echo "package=\$(touch x) y" > "${WORK}/home/.config/aevora/echo.conf"
+grep -qx 'echo=missing' <<< "$(python3 "${SCRIPT}" info)"; result "a damaged echo.conf does not count as ECHO installed" $?
 rm -f "${WORK}/home/.config/aevora/echo.conf"
 
 fake aevora-echo <<< 'exit 0'

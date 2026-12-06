@@ -178,6 +178,30 @@ done
 authselect enable-feature with-fingerprint
 authselect apply-changes
 
+# --- Everyday tools (PROJECT_STATE item 10) ------------------------------------------
+# rename_app FILE NAME: the app's menu name becomes NAME in every language. Only the main entry
+# changes; the app's actions keep their names, and its command follows the package.
+rename_app() {
+    [[ -f "$1" ]] || { echo "cannot rename $1: not installed" >&2; exit 1; }
+    sed -i -e "/^\[Desktop Entry\]\$/,/^\[/{/^Name\[/d;s/^Name=.*/Name=$2/}" "$1"
+}
+# Task Manager: System Monitor under its familiar name, in the dock (layouts), and on
+# Ctrl+Shift+Esc as well as Meta+Esc. The shortcut is the entry's own default, which Plasma
+# reads for every user, existing ones included.
+SYSMON=/usr/share/applications/org.kde.plasma-systemmonitor.desktop
+rename_app "${SYSMON}" "Task Manager"
+sed -i -e '/^\[Desktop Entry\]$/,/^\[/s/^X-KDE-Shortcuts=.*/X-KDE-Shortcuts=Meta+Esc,Ctrl+Shift+Esc/' "${SYSMON}"
+# Claude Code – Aevora: Konsole on the Aevora source, continuing the last conversation.
+put_exec "${RUNTIME}/bin/aevora-claude-code" /usr/bin/aevora-claude-code
+put "${RUNTIME}/applications/aevora-claude-code.desktop" /usr/share/applications/aevora-claude-code.desktop
+# Media players from Flathub on first start: VLC opens video, Elisa music (kde-mimeapps.list).
+put "${RUNTIME}/flatpak/aevora-media.preinstall" /usr/share/flatpak/preinstall.d/aevora-media.preinstall
+# Phone link: KDE Connect (in Aurora) is "Aevora Link"; its ports are opened in the default
+# firewall zone by firewalld's own kdeconnect service (1714-1764 TCP and UDP).
+rename_app /usr/share/applications/org.kde.kdeconnect.app.desktop "Aevora Link"
+FW_ZONE="$(firewall-offline-cmd --get-default-zone)"
+firewall-offline-cmd --zone="${FW_ZONE}" --add-service=kdeconnect
+
 # --- Step B: Aurora branding no longer default -----------------------------------
 rm -rf /usr/share/plasma/look-and-feel/dev.getaurora.aurora.desktop \
        /usr/share/plasma/look-and-feel/dev.getaurora.auroralight.desktop \
@@ -573,4 +597,44 @@ grep -q pam_fprintd /etc/pam.d/fingerprint-auth || { echo "fingerprint PAM missi
 for app in org.mozilla.firefox io.github.kolunmi.Bazaar; do
     test -s "/usr/share/applications/${app}.desktop" || { echo "first-boot stand-in ${app} missing" >&2; exit 1; }
 done
+# Everyday tools (item 10). Task Manager: renamed in every language, actions untouched, the
+# shortcut its own, and pinned in the default dock.
+assert_line "${SYSMON}" 'Name=Task Manager'
+assert_line "${SYSMON}" 'Exec=plasma-systemmonitor'
+assert_line "${SYSMON}" 'Name=Open Processes Page'
+assert_line "${SYSMON}" 'X-KDE-Shortcuts=Meta+Esc,Ctrl+Shift+Esc'
+[[ -z "$(sed -n '/^\[Desktop Entry\]$/,/^\[/{/^Name\[/p}' "${SYSMON}")" ]] || { echo "Task Manager keeps translated names" >&2; exit 1; }
+SHORTCUT_OWNERS="$(grep -rlE '^X-KDE-Shortcuts=.*Ctrl\+Shift\+Esc' /usr/share/applications /usr/share/kglobalaccel 2>/dev/null || true)"
+[[ "${SHORTCUT_OWNERS}" == "${SYSMON}" ]] || { echo "Ctrl+Shift+Esc claimed by: ${SHORTCUT_OWNERS}" >&2; exit 1; }
+grep -q '"applications:org.kde.plasma-systemmonitor.desktop"' /usr/share/plasma/look-and-feel/org.aevora.dawn.desktop/contents/layouts/org.kde.plasma.desktop-layout.js \
+    || { echo "Task Manager not pinned in the dock" >&2; exit 1; }
+# Claude Code – Aevora.
+test -x /usr/bin/aevora-claude-code || { echo "Claude Code launcher missing" >&2; exit 1; }
+command -v konsole >/dev/null || { echo "Konsole missing: the Claude Code launcher opens in it" >&2; exit 1; }
+assert_line /usr/share/applications/aevora-claude-code.desktop 'Exec=konsole -e bash -l /usr/bin/aevora-claude-code'
+# Media players: preinstalled, defaults set, every type a name shared-mime-info knows.
+assert_line /usr/share/flatpak/preinstall.d/aevora-media.preinstall '[Flatpak Preinstall org.videolan.VLC]'
+assert_line /usr/share/flatpak/preinstall.d/aevora-media.preinstall '[Flatpak Preinstall org.kde.elisa]'
+assert_line /etc/xdg/kde-mimeapps.list 'video/mp4=org.videolan.VLC.desktop'
+assert_line /etc/xdg/kde-mimeapps.list 'audio/mpeg=org.kde.elisa.desktop'
+MIME_TYPES="$(cat /usr/share/mime/types)"
+while IFS='=' read -r type _; do
+    grep -qxF -- "${type}" <<<"${MIME_TYPES}" || { echo "kde-mimeapps.list: ${type} is not a known MIME type" >&2; exit 1; }
+done < <(grep -E '^(audio|video)/' /etc/xdg/kde-mimeapps.list)
+# Phone link: KDE Connect daemon, app and tray widget present; Aevora Link; firewall open.
+for tool in kdeconnectd kdeconnect-app; do
+    command -v "${tool}" >/dev/null || { echo "KDE Connect missing (${tool})" >&2; exit 1; }
+done
+test -s /etc/xdg/autostart/org.kde.kdeconnect.daemon.desktop || { echo "KDE Connect does not start at login" >&2; exit 1; }
+python3 - /usr/share/plasma/plasmoids/org.kde.kdeconnect/metadata.json <<'PY'
+import json, sys
+m = json.load(open(sys.argv[1], encoding="utf-8"))
+if not (m.get("X-Plasma-NotificationArea") == "true" and m["KPlugin"].get("EnabledByDefault") is True):
+    sys.exit("KDE Connect is no longer a default system tray entry")
+PY
+assert_line /usr/share/applications/org.kde.kdeconnect.app.desktop 'Name=Aevora Link'
+[[ "$(firewall-offline-cmd --get-default-zone)" == "${FW_ZONE}" ]] || { echo "firewall default zone changed" >&2; exit 1; }
+grep -qx yes <<<"$(firewall-offline-cmd --zone="${FW_ZONE}" --query-service=kdeconnect)" || { echo "kdeconnect not open in ${FW_ZONE}" >&2; exit 1; }
+grep -q 'ports: 1714-1764/tcp 1714-1764/udp' <<<"$(firewall-offline-cmd --info-service=kdeconnect)" || { echo "kdeconnect firewall service changed" >&2; exit 1; }
+grep -q 'aevora-quick phone' /usr/share/plasma/plasmoids/org.aevora.controlcentre/contents/ui/main.qml || { echo "Phone tile missing" >&2; exit 1; }
 echo "Aevora defaults verified"

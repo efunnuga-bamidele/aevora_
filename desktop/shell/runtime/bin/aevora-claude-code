@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# aevora-claude-code: the "Claude Code – Aevora" launcher. Run in Konsole as a login shell, so
+# the user's own PATH (where Claude Code is installed) applies. Opens the Aevora source in
+# ~/aevora_ (or AEVORA_SOURCE) and continues the last conversation, or starts a new one.
+# Without the source it starts in the home folder; without Claude Code it says so and waits,
+# instead of a terminal that closes at once.
+set -uo pipefail
+
+SOURCE="${AEVORA_SOURCE:-${HOME}/aevora_}"
+# Claude Code's own installer puts it here; a login shell usually has it, but not always.
+[[ -d "${HOME}/.local/bin" ]] && PATH="${HOME}/.local/bin:${PATH}"
+
+if [[ -d "${SOURCE}" ]]; then
+    cd "${SOURCE}" || exit 1
+else
+    echo "The Aevora source is not in ${SOURCE}: starting in your home folder."
+    cd "${HOME}" || exit 1
+fi
+
+if ! command -v claude >/dev/null; then
+    echo "Claude Code is not installed on this computer yet."
+    echo "To install it, run:  curl -fsSL https://claude.ai/install.sh | bash"
+    read -r -p "Press Enter to close this window. " _
+    exit 1
+fi
+
+claude --continue || claude

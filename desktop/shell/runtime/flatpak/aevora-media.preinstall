@@ -1,0 +1,7 @@
+[Flatpak Preinstall org.videolan.VLC]
+Branch=stable
+IsRuntime=false
+
+[Flatpak Preinstall org.kde.elisa]
+Branch=stable
+IsRuntime=false

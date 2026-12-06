@@ -90,3 +90,5 @@ Status: **done** = in this tree and covered by a test; **built** = also seen in 
 | H11 | Fingerprint sign-in on by default (`authselect` with-fingerprint); Dele enabled it by hand on the Chuwi, 6 Dec | done, not built |
 | H12 | Dark line round every window (rounded-corners effect outline): outline off, soft shadow kept; Dele fixed it by hand on the Chuwi, 6 Dec | done, not built |
 | H13 | Dark fringe on the top window corners: the title bar (Aurorae) draws its own arc and the shadow shows through its edge pixels. Fix: square title-bar corners, let the rounded-corners effect draw the one curve | done, not built |
+| H14 | Top bar 27 px felt cramped and the clock text was scaled up in another face: bar 40 px (Dele chose 40), clock in Inter 10, no auto-size; existing desktops via a one-time Plasma update script | done, not built |
+| H15 | Dock trash much smaller than the app icons and a bare can: now a silver tile like the apps. Still to check on the Chuwi: whether the trash widget itself sits smaller than the launchers | done, not built |

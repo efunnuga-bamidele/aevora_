@@ -27,7 +27,8 @@ function aevoraTranslucent(panel) {
 
 var aevoraTop = new Panel;
 aevoraTop.location = "top";
-aevoraTop.height = Math.max(26, Math.round(gridUnit * 1.5));
+// 40 px (Dele, 6 Dec): room for the icons and text, close to a macOS menu bar.
+aevoraTop.height = Math.max(40, Math.round(gridUnit * 2.2));
 aevoraTop.hiding = "none";
 aevoraTop.floating = true;
 aevoraTranslucent(aevoraTop);
@@ -41,7 +42,9 @@ aevoraTop.addWidget("org.kde.plasma.systemtray");
 aevoraTop.addWidget("org.aevora.controlcentre");
 aevoraSet(aevoraTop.addWidget("org.kde.plasma.digitalclock"), ["Appearance"],
           {"dateFormat": "custom", "customDateFormat": "ddd d MMM",
-           "dateDisplayFormat": "BesideTime", "showDate": true});
+           "dateDisplayFormat": "BesideTime", "showDate": true,
+           // Same face and size as the rest of the bar, not scaled to the bar's height.
+           "autoFontAndSize": false, "fontFamily": "Inter", "fontSize": 10});
 
 var aevoraDock = new Panel;
 aevoraDock.location = "bottom";

@@ -18,7 +18,7 @@ HUES = {
     "blue": ("#5b9cff", "#2f6fe4"), "sky": ("#58c3f0", "#2b8fd0"), "teal": ("#3fcfb4", "#159a86"),
     "green": ("#5ad27e", "#24a253"), "amber": ("#ffc55a", "#f0962e"), "coral": ("#ff8a7a", "#e5534b"),
     "pink": ("#ff8fc7", "#e0559c"), "violet": ("#a98bff", "#7356e8"), "slate": ("#8c96a8", "#5d6678"),
-    "ink": ("#41444f", "#24262d"), "sand": ("#d9b58c", "#b0855a"),
+    "ink": ("#41444f", "#24262d"), "silver": ("#b9c0cd", "#8790a3"), "sand": ("#d9b58c", "#b0855a"),
 }
 
 
@@ -97,13 +97,13 @@ def page_glyph(hue, path):
 
 
 def trash(full):
-    defs = SHADOW + grad("g", "slate")
-    paper = ('<path fill="#ffffff" d="M22 10h14l4 4v10H22z"/><path fill="#e8ebf2" d="M28 12h16v12H28z" transform="rotate(10 36 18)"/>'
+    """Trash as an app-style tile (slate) with a white bin, so it matches the dock icons.
+    Full: a sheet of paper rises out of the bin."""
+    paper = ('<path fill="#ffffff" fill-opacity="0.9" d="M26 15h10l3 3v6H26z" transform="rotate(-8 32 20)"/>'
              if full else "")
-    body = (f'{paper}<g filter="url(#sh)"><rect x="12" y="20" width="40" height="7" rx="3.5" fill="url(#g)"/>'
-            '<path fill="url(#g)" d="M15 28h34l-3 26a4 4 0 0 1-4 3.5H22a4 4 0 0 1-4-3.5z"/></g>'
-            '<path fill="none" stroke="#ffffff" stroke-opacity="0.75" stroke-width="2.4" stroke-linecap="round" d="M26 34v17M32 34v17M38 34v17"/>')
-    return svg(body, defs)
+    glyph = (f'{paper}<path {LINE} d="M20 25h24M28 25v-3h8v3M23 25l2 19a3 3 0 0 0 3 2.6h8a3 3 0 0 0 3-2.6l2-19"/>'
+             '<path fill="none" stroke="#ffffff" stroke-opacity="0.8" stroke-width="2.2" stroke-linecap="round" d="M29 31v10M35 31v10"/>')
+    return tile("silver", glyph)
 
 
 def drive(hue, removable):

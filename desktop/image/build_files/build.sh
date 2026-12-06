@@ -167,6 +167,12 @@ for lnf in org.aevora.dawn.desktop org.aevora.dusk.desktop org.aevora.coast.desk
     cat "${RUNTIME}/layouts/global-theme-prelude.js" "${RUNTIME}/layouts/signature.js" \
         > "/usr/share/plasma/look-and-feel/${lnf}/contents/layouts/org.kde.plasma.desktop-layout.js"
 done
+# Changes to the layout for desktops that already exist: Plasma runs each script once per user.
+PLASMA_UPDATES=/usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates
+test -d "${PLASMA_UPDATES}" || { echo "Plasma update scripts folder missing: ${PLASMA_UPDATES}" >&2; exit 1; }
+for script in "${RUNTIME}"/plasma-updates/*.js; do
+    put "${script}" "${PLASMA_UPDATES}/$(basename "${script}")"
+done
 SPLASH=/usr/share/plasma/look-and-feel/org.aevora.dawn.desktop/contents/splash
 put "${RUNTIME}/splash/Splash.qml" "${SPLASH}/Splash.qml"
 put "${ART}/logos/aevora-boot-white-256.png" "${SPLASH}/images/aevora-boot-white.png"
@@ -738,4 +744,7 @@ WATERMARK_SUM="$(sha256_of /usr/share/plymouth/themes/spinner/watermark.png)"
 for f in "${BOOT_WATERMARKS[@]}"; do
     [[ "$(sha256_of "${f}")" == "${WATERMARK_SUM}" ]] || { echo "${f} is not the Aevora watermark" >&2; exit 1; }
 done
+test -s /usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/aevora-2026-12-topbar.js
+grep -q 'autoFontAndSize": false' /usr/share/plasma/look-and-feel/org.aevora.dawn.desktop/contents/layouts/org.kde.plasma.desktop-layout.js \
+    || { echo "clock still auto-sized in the layout" >&2; exit 1; }
 echo "Aevora defaults verified"

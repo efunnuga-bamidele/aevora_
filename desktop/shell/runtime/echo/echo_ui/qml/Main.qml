@@ -12,7 +12,21 @@ Kirigami.ApplicationWindow {
 
     pageStack.initialPage: ChatPage {
         onOpenLibrary: root.pageStack.layers.push(libraryPage)
+        onOpenMemory: root.pageStack.layers.push(memoryPage)  // memory (E12)
     }
+
+    // --- memory (E12): the Memory page and the locked-wallet banner ---------------------
+    Component {
+        id: memoryPage
+        MemoryPage {}
+    }
+    header: Kirigami.InlineMessage {
+        visible: echo.memoryPaused !== ""
+        type: Kirigami.MessageType.Warning
+        position: Kirigami.InlineMessage.Position.Header
+        text: echo.memoryPaused
+    }
+    // --- end memory (E12) ---------------------------------------------------------------
 
     Component {
         id: libraryPage

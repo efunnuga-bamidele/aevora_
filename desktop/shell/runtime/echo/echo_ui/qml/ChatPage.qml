@@ -6,6 +6,7 @@ import org.kde.kirigami as Kirigami
 Kirigami.Page {
     id: page
     signal openLibrary()
+    signal openMemory()  // memory (E12)
     title: "ECHO"
     padding: 0
 
@@ -20,6 +21,11 @@ Kirigami.Page {
             text: qsTr("Models")
             icon.name: "view-list-details"
             onTriggered: page.openLibrary()
+        },
+        Kirigami.Action {  // memory (E12)
+            text: qsTr("Memory")
+            icon.name: "brain"
+            onTriggered: page.openMemory()
         }
     ]
 

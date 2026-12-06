@@ -6,9 +6,11 @@ Python threads; results come back to the UI thread through queued Qt signals.
 import threading
 
 from PySide6.QtCore import (Property, QAbstractListModel, QByteArray, QModelIndex, QObject, Qt,
-                            Signal, Slot)
+                            QUrl, Signal, Slot)
 
 from echo_core import download as dl
+from echo_core import backup as memory_backup  # memory (E12)
+from echo_core import memory as memory_core    # memory (E12)
 from echo_core.engine import EngineError
 from echo_core.sse import StreamError
 
@@ -219,6 +221,7 @@ class EchoBridge(QObject):
         self.history.add_message(self._current, "user", text)
         context = [{"role": m.role, "content": m.text}
                    for m in self.history.messages(self._current)][-HISTORY_TURNS:]
+        context = self._with_memory(text, context)  # memory (E12): relevant notes, cited
         self._assistant_id = self.history.add_message(self._current, "assistant", "")
         self.conversationsChanged.emit()
         self._messages.append("user", text)
@@ -240,6 +243,9 @@ class EchoBridge(QObject):
         self._answered.emit(error)
 
     def _on_answered(self, error):
+        if not error and self._sources:  # memory (E12): "Where this came from"
+            self._messages.extend_last("\n\n" + self._sources)
+        self._sources = ""
         self._messages.finish_last()
         self.history.update_message(self._assistant_id, self._messages.last_text())
         self._set_busy(False)
@@ -361,8 +367,109 @@ class EchoBridge(QObject):
                              "fetching the lighter model.")
             self.downloadModel(chosen)
 
+    # --- memory (E12): notes, documents, search, forget, .echomem backup ------------------
+    # Set by attach_memory() after construction; None while the wallet is locked.
+    memory = None
+    _memory_paused = ""
+    _memory_query = ""
+    _memory_status = ""
+    _sources = ""
+    memoryChanged = Signal()
+
+    def attach_memory(self, store, paused=""):
+        self.memory, self._memory_paused = store, paused
+        self.memoryChanged.emit()
+
+    def _with_memory(self, question, context):
+        found = memory_core.context_for(self.memory, question)
+        self._sources = found.sources_text()
+        return ([{"role": "system", "content": found.prompt}] if found.prompt else []) + context
+
+    def _memory_result(self, status):
+        self._memory_status = status
+        self.memoryChanged.emit()
+
+    @Property(bool, notify=memoryChanged)
+    def memoryAvailable(self):
+        return self.memory is not None
+
+    @Property(str, notify=memoryChanged)
+    def memoryPaused(self):
+        return self._memory_paused
+
+    @Property(str, notify=memoryChanged)
+    def memoryStatus(self):
+        return self._memory_status
+
+    @Property("QVariantList", notify=memoryChanged)
+    def memoryItems(self):
+        if self.memory is None:
+            return []
+        if self._memory_query.strip():
+            return [{"id": h.item_id, "kind": h.kind, "title": h.title, "text": h.passage,
+                     "neverLeaves": h.label == "NEVER_LEAVES"}
+                    for h in self.memory.search(self._memory_query, limit=50)]
+        return [{"id": i.id, "kind": i.kind, "title": i.title, "text": i.text,
+                 "neverLeaves": i.label == "NEVER_LEAVES"} for i in self.memory.items()]
+
+    @Slot(str)
+    def searchMemory(self, query):
+        self._memory_query = query
+        self.memoryChanged.emit()
+
+    @Slot(str, bool)
+    def addNote(self, text, never_leaves):
+        if self.memory is None:
+            return
+        try:
+            self.memory.add_note(text, never_leaves)
+            self._memory_result("Saved.")
+        except memory_core.MemoryRefused as e:
+            self._memory_result(str(e))
+
+    @Slot(str, bool)
+    def importDocument(self, url, never_leaves):
+        if self.memory is None:
+            return
+        try:
+            self.memory.add_document(QUrl(url).toLocalFile() or url, never_leaves)
+            self._memory_result("Document added to memory.")
+        except memory_core.MemoryRefused as e:
+            self._memory_result(str(e))
+
+    @Slot(int)
+    def forgetMemory(self, item_id):
+        if self.memory is not None and self.memory.forget(item_id):
+            self._memory_result("Forgotten.")
+
+    @Slot(str, result=str)
+    def exportBackup(self, url):
+        """Write a .echomem file; returns the recovery key to show once ("" on failure)."""
+        if self.memory is None:
+            return ""
+        try:
+            key = memory_backup.export(self.memory, QUrl(url).toLocalFile() or url)
+        except (memory_backup.BackupError, OSError) as e:
+            self._memory_result(str(e))
+            return ""
+        self._memory_result("Backup saved. Keep the recovery key separately from the backup.")
+        return key
+
+    @Slot(str, str)
+    def importBackup(self, url, recovery_key):
+        if self.memory is None:
+            return
+        try:
+            added = memory_backup.restore(self.memory, QUrl(url).toLocalFile() or url, recovery_key)
+            self._memory_result(f"Restored {added} item(s) from the backup.")
+        except (memory_backup.BackupError, memory_core.MemoryRefused) as e:
+            self._memory_result(str(e))
+    # --- end memory (E12) ---------------------------------------------------------------
+
     def shutdown(self):
         for cancel in self._cancel_by_id.values():
             cancel.set()
         self.engine.stop()
         self.history.close()
+        if self.memory is not None:  # memory (E12)
+            self.memory.close()

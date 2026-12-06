@@ -611,18 +611,21 @@ LLAMA_HELP="$(/usr/libexec/aevora/echo-llama-server --help 2>&1)"
 for flag in --api-key-file --no-webui --offline --host --port; do
     grep -q -- "${flag}" <<< "${LLAMA_HELP}" || { echo "echo-llama-server lacks ${flag}: ECHO relies on it" >&2; exit 1; }
 done
-# The app: Python core and Kirigami window. PySide6 is Fedora's (LGPL-3.0), added only if the
-# parent lacks it and only so that nothing already in the image changes.
-if ! rpm -q python3-pyside6 >/dev/null; then
+# The app: Python core and Kirigami window. PySide6 (LGPL-3.0), cryptography (Apache-2.0 or
+# BSD-3-Clause, AES-GCM sealing for chats and memory) and secretstorage (BSD-3-Clause, the key in
+# KWallet) are Fedora's, added only if the parent lacks them and only so that nothing already in
+# the image changes.
+ECHO_PY_RPMS="$(for p in python3-pyside6 python3-cryptography python3-secretstorage; do rpm -q "${p}" >/dev/null || echo "${p}"; done)"
+if [[ -n "${ECHO_PY_RPMS}" ]]; then
     rpm -qa --qf '%{NAME}\n' | sort -u > /tmp/rpms-before
     rpm -qa --qf '%{NAME}-%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\n' | sort > /tmp/nevra-before
-    printf '%s\n' python3-pyside6 | sort -u > /tmp/rpms-wanted
+    printf '%s\n' ${ECHO_PY_RPMS} | sort -u > /tmp/rpms-wanted
     PYSIDE_EXCLUDE="$(comm -23 /tmp/rpms-before /tmp/rpms-wanted | paste -sd,)"
-    dnf -y install --setopt=install_weak_deps=False --setopt=exclude="${PYSIDE_EXCLUDE}" python3-pyside6
+    dnf -y install --setopt=install_weak_deps=False --setopt=exclude="${PYSIDE_EXCLUDE}" ${ECHO_PY_RPMS}
     rpm -qa --qf '%{NAME}-%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\n' | sort > /tmp/nevra-after
     comm -23 /tmp/nevra-before /tmp/nevra-after > /tmp/nevra-lost
     if [[ -s /tmp/nevra-lost ]]; then
-        echo "installing python3-pyside6 changed packages that were already in the image:" >&2
+        echo "installing ECHO's Python packages changed packages that were already in the image:" >&2
         cat /tmp/nevra-lost >&2
         exit 1
     fi
@@ -630,6 +633,9 @@ if ! rpm -q python3-pyside6 >/dev/null; then
 fi
 install -D -m 0644 /dev/stdin /usr/share/licenses/aevora/pyside6.txt <<EOF_NOTE
 PySide6 ($(rpm -q --qf '%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}' python3-pyside6)), LGPL-3.0-only, Fedora package, unmodified. Used by ECHO's window.
+EOF_NOTE
+install -D -m 0644 /dev/stdin /usr/share/licenses/aevora/echo-python.txt <<EOF_NOTE
+$(rpm -q --qf '%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}' python3-cryptography), Apache-2.0 OR BSD-3-Clause; $(rpm -q --qf '%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}' python3-secretstorage), BSD-3-Clause. Fedora packages, unmodified. Used by ECHO to seal chats and memory with a key kept in the wallet.
 EOF_NOTE
 while IFS= read -r -d '' f; do
     put "${f}" "/usr/lib/aevora/echo/${f#"${RUNTIME}/echo/"}"
@@ -648,14 +654,16 @@ while IFS= read -r -d '' f; do
     put "${f}" "/usr/share/aevora/echo/companions/${f##*/}"
 done < <(find "${RUNTIME}/echo/companions" -maxdepth 1 -type f -name '*.png' -print0)
 python3 -I -m compileall -q /usr/lib/aevora/echo
-for qml in Main ChatPage MessageBubble LibraryPage FirstRunPage; do
+for qml in Main ChatPage MessageBubble LibraryPage FirstRunPage MemoryPage; do
     test -s "/usr/lib/aevora/echo/echo_ui/qml/${qml}.qml" || { echo "ECHO window file ${qml}.qml missing" >&2; exit 1; }
 done
 for module in org/kde/kirigami org/kde/desktop; do
     test -d "/usr/lib64/qt6/qml/${module}" || { echo "QML module ${module} missing: the ECHO window needs it" >&2; exit 1; }
 done
 python3 -I -c 'import sys; sys.path.insert(0, "/usr/lib/aevora/echo")
-import PySide6.QtQml, PySide6.QtQuickControls2, PySide6.QtWidgets, echo_ui.bridge
+import PySide6.QtQml, PySide6.QtQuickControls2, PySide6.QtWidgets, echo_ui.bridge, secretstorage
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from echo_core import backup, keys, memory, seal, vault
 from echo_core import catalogue
 c = catalogue.load()
 assert c.default == "gemma4-e4b" and c.fallback == "gemma4-e2b", "ECHO default model changed"

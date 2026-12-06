@@ -64,6 +64,9 @@ jobs:
       - name: Claude Desktop launcher (Ubuntu Distrobox setup)
         run: bash tools/tests/test-claude-desktop.sh
 
+      - name: ChatGPT launcher (Ubuntu Distrobox setup, signed .deb, pinned key)
+        run: bash tools/tests/test-chatgpt-desktop.sh
+
       - name: Snap layouts and snap assist (KWin script)
         run: bash tools/tests/test-snap-layouts.sh
 
@@ -106,6 +109,7 @@ jobs:
           tools/tests/test-aevora-browser.sh desktop/shell/runtime/bin/aevora-open-web
           desktop/installer/aevora-disk-guard tools/installer-config.sh tools/tests/test-installer-guard.sh tools/vm-test-installer-guard.sh
           tools/tests/test-aevora-agent.sh
+          desktop/shell/runtime/lib/aevora/distrobox-app.sh desktop/shell/runtime/bin/aevora-chatgpt-desktop tools/tests/test-chatgpt-desktop.sh
 
   smoke-build:
     name: Unprivileged smoke build (no push)

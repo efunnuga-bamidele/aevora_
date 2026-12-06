@@ -20,32 +20,23 @@
 # Removing it:
 #   distrobox enter aevora-claude -- distrobox-export --app /usr/share/applications/com.anthropic.Claude.desktop --delete
 #   distrobox rm --force aevora-claude
-# Output goes to ~/.local/state/aevora/claude-desktop.log.
+# Output goes to ~/.local/state/aevora/claude-desktop.log. The Distrobox part is shared with
+# ChatGPT: /usr/lib/aevora/distrobox-app.sh.
 set -euo pipefail
 
+NAME=aevora-claude-desktop
 TITLE="Claude Desktop"
 BOX="${AEVORA_CLAUDE_BOX:-aevora-claude}"
-# The image is pinned by digest. To refresh it, take the new digest from
-#   skopeo inspect --format '{{.Digest}}' docker://docker.io/library/ubuntu:24.04
-# and put it in IMAGE_DIGEST. Containers made earlier from the bare tag still count as ours:
-# they are compared by repository name (IMAGE_REPO), whatever the tag or digest.
-IMAGE_REPO="docker.io/library/ubuntu"
-IMAGE_DIGEST="sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391"
-IMAGE="${IMAGE_REPO}:24.04@${IMAGE_DIGEST}"
+STATE=claude-desktop
 APP_ID="com.anthropic.Claude"   # the package's desktop entry (and Wayland app id)
-STATE_DIR="${XDG_STATE_HOME:-${HOME}/.local/state}/aevora"
-LOG="${STATE_DIR}/claude-desktop.log"
-READY="${STATE_DIR}/claude-desktop.ready"       # setup finished; holds the container name
-CHECKED="${STATE_DIR}/claude-desktop.checked"   # last update check, seconds since 1970
-UPDATE_EVERY=86400
-# distrobox-export writes into the host home it is given (DISTROBOX_HOST_HOME), else $HOME.
-EXPORTED="${DISTROBOX_HOST_HOME:-${HOME}}/.local/share/applications/${BOX}-${APP_ID}.desktop"
+PACKAGE=claude-desktop
+COMMAND=claude-desktop
+LAUNCHER=org.aevora.claude-desktop.desktop   # Aevora's visible launcher, in the image
 # From https://code.claude.com/docs/en/desktop-linux (Install, step 1).
 KEY=/usr/share/keyrings/claude-desktop-archive-keyring.asc
 KEY_NEW="${KEY}.new"   # the download, until it has been checked
 KEY_URL=https://downloads.claude.ai/claude-desktop/key.asc
 KEY_FINGERPRINT=31DDDE24DDFAB679F42D7BD2BAA929FF1A7ECACE
-LAUNCHER=org.aevora.claude-desktop.desktop   # Aevora's visible launcher, in the image
 REPO_LIST=/etc/apt/sources.list.d/claude-desktop.list
 REPO_LINE="deb [arch=amd64,arm64 signed-by=${KEY}] https://downloads.claude.ai/claude-desktop/apt/stable stable main"
 # Without Recommends: those add gnome-keyring (it conflicts with KDE Wallet, which the app
@@ -53,130 +44,24 @@ REPO_LINE="deb [arch=amd64,arm64 signed-by=${KEY}] https://downloads.claude.ai/c
 # container). The other Recommends are kept: sound, tray icon, certificates, Claude Code tools.
 PACKAGES=(claude-desktop libasound2t64 libpulse0 libayatana-appindicator3-1 ca-certificates
           bubblewrap socat openssh-client)
-# An interrupted apt or dpkg leaves dpkg half-configured, and every later apt-get fails.
-DPKG_REPAIR=(env DEBIAN_FRONTEND=noninteractive dpkg --configure -a
-             --force-confdef --force-confold)
-APT_NONINTERACTIVE=(env DEBIAN_FRONTEND=noninteractive apt-get -y
-                    -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold)
-
-log() {
-    printf '%s aevora-claude-desktop: %s\n' "$(date '+%F %T')" "$*" >> "${LOG}"
-}
-
-notice() {  # notice TITLE BODY
-    notify-send --app-name=Aevora --icon=aevora "$1" "$2" >/dev/null 2>&1 9>&- || true
-}
-
-problem() {  # problem MESSAGE: tell the person, then stop
-    log "stopped: $1"
-    kdialog --title "${TITLE}" --error "$1" >/dev/null 2>&1 9>&- || notice "${TITLE}" "$1"
-    exit 1
-}
-
-ask() {  # ask YES-LABEL NO-LABEL TEXT: 0 when the person says yes
-    kdialog --title "${TITLE}" --yes-label "$1" --no-label "$2" --yesno "$3" >/dev/null 2>&1 9>&-
-}
-
-in_box() {  # in_box COMMAND...: run in the container. Starting it leaves podman's monitor
-            # running, so it must not inherit the lock.
-    distrobox enter --name "${BOX}" -- "$@" < /dev/null 9>&-
-}
-
-step() {  # step MESSAGE COMMAND...: run in the container; MESSAGE when it fails
-    local message="$1"
-    shift
-    log "in ${BOX}: $*"
-    in_box "$@" >> "${LOG}" 2>&1 || problem "${message} Details are in ${LOG}"
-}
-
-box_image() {  # the image the container called ${BOX} was made from; empty when there is none
-    # awk reads all of the list: stopping early would kill distrobox with SIGPIPE, and
-    # pipefail would turn that into a failure of the whole script.
-    distrobox list --no-color 2>> "${LOG}" 9>&- | awk -F'|' -v box="${BOX}" '
-        NR > 1 { for (i = 2; i <= 4; i++) gsub(/^[ \t]+|[ \t]+$/, "", $i)
-                 if ($2 == box && !found) { print $4; found = 1 } }'
-}
-
-box_exists() {
-    [[ -n "$(box_image)" ]]
-}
-
-ready() {
-    [[ "$(cat "${READY}" 2>/dev/null)" == "${BOX}" ]] && box_exists
-}
-
-key_is_anthropics() {  # key_is_anthropics FILE: it holds one primary key, with Anthropic's fingerprint
-    local listing primaries
-    # A throwaway gpg home: the container shares the person's home, and ~/.gnupg is theirs.
-    listing="$(in_box sh -c 'd="$(mktemp -d)" || exit 1
-        gpg --homedir "$d" --batch --with-colons --show-keys "$1"; rc=$?; rm -rf "$d"; exit "$rc"' \
-        sh "$1" 2>> "${LOG}")" || return 1
-    primaries="$(awk -F: '$1 == "pub" { want = 1; next } $1 == "fpr" && want { print $10; want = 0 }' \
-        <<< "${listing}")"
-    log "signing key fingerprint(s): ${primaries//$'\n'/ }"
-    [[ "${primaries}" == "${KEY_FINGERPRINT}" ]]
-}
-
-aevora_launcher_installed() {
-    local dir dirs
-    IFS=: read -ra dirs <<< "${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
-    for dir in "${dirs[@]}"; do
-        [[ -f "${dir}/applications/${LAUNCHER}" ]] && return 0
-    done
-    return 1
-}
-
-export_entry() {  # the exported entry: there, and hidden when Aevora's launcher is the visible one
-    if [[ ! -f "${EXPORTED}" ]]; then
-        log "in ${BOX}: exporting ${APP_ID}.desktop"
-        in_box distrobox-export --app "/usr/share/applications/${APP_ID}.desktop" --export-label none \
-            >> "${LOG}" 2>&1 || return 1
-        [[ -f "${EXPORTED}" ]] || return 1
-    fi
-    aevora_launcher_installed || return 0
-    if grep -qx 'NoDisplay=true' "${EXPORTED}"; then
-        return 0
-    elif grep -q '^NoDisplay=' "${EXPORTED}"; then
-        sed -i 's/^NoDisplay=.*/NoDisplay=true/' "${EXPORTED}"
-    else
-        sed -i '0,/^\[Desktop Entry\]$/s//[Desktop Entry]\nNoDisplay=true/' "${EXPORTED}"
-    fi
-}
-
-set_up() {
-    local image
-    image="$(box_image)"
-    local repo="${image%%@*}"   # the repository: no digest, no tag
-    repo="${repo%:*}"
-    if [[ -n "${image}" && "${repo}" != "${IMAGE_REPO}" ]]; then
-        problem "There's already a container called ${BOX}, made from ${image}, not from Ubuntu 24.04. Aevora left it alone. Remove or rename it, then open Claude Desktop again."
-    fi
-    ask "Set up" "Not now" "Claude Desktop is Anthropic's app for Chat, Cowork and Claude Code.
+REACH=(curl -fsS --max-time 30 -o /dev/null "${KEY_URL}")
+REACH_HOST=downloads.claude.ai
+SETUP_QUESTION="Claude Desktop is Anthropic's app for Chat, Cowork and Claude Code.
 
 Anthropic makes it for Ubuntu, so Aevora runs it in a small Ubuntu container on this computer. Setting it up downloads Ubuntu and the app (about 500 MB, using about 1.7 GB of disk space) and takes a few minutes. No password is needed.
 
 Updates come from Anthropic: when you open Claude Desktop, Aevora checks for them at most once a day.
 
-Set it up now?" || exit 0
-    log "setting up ${BOX} from ${IMAGE}"
-    curl -fsS --max-time 30 -o /dev/null "${KEY_URL}" >> "${LOG}" 2>&1 9>&- \
-        || problem "Claude Desktop needs an internet connection to set up, and downloads.claude.ai can't be reached. Nothing was changed. Connect to the internet, then open Claude Desktop again."
-    notice "Setting up Claude Desktop" "Downloading Ubuntu and the app (about 500 MB). This takes a few minutes; Claude Desktop opens by itself when it's ready."
-    if [[ -z "${image}" ]]; then
-        distrobox create --yes --no-entry --name "${BOX}" --image "${IMAGE}" \
-            >> "${LOG}" 2>&1 < /dev/null 9>&- \
-            || problem "The Ubuntu container for Claude Desktop couldn't be created. Check the internet connection and try again. Details are in ${LOG}"
-    fi
-    # The first command in a new container also prepares it (a few hundred MB from Ubuntu).
-    step "The Ubuntu container couldn't be made ready for installing. Check the internet connection and try again." \
-        sudo "${DPKG_REPAIR[@]}"
-    step "The Ubuntu container couldn't reach Ubuntu's software sources. Check the internet connection and try again." \
-        sudo apt-get update
-    step "The Ubuntu container couldn't install its download tools. Check the internet connection and try again." \
-        sudo "${APT_NONINTERACTIVE[@]}" install curl gnupg ca-certificates
+Set it up now?"
+SETUP_NOTICE="Downloading Ubuntu and the app (about 500 MB). This takes a few minutes; Claude Desktop opens by itself when it's ready."
+READY_TEXT="It's opening now. Sign in with your Anthropic account."
+# shellcheck source=desktop/shell/runtime/lib/aevora/distrobox-app.sh
+source "${BASH_SOURCE[0]%/*}/../lib/aevora/distrobox-app.sh"
+
+install_app() {  # Anthropic's apt repository, as their Linux install guide says, then the app
     step "Anthropic's signing key couldn't be downloaded. Check the internet connection and try again." \
         sudo curl -fsSLo "${KEY_NEW}" "${KEY_URL}"
-    if ! key_is_anthropics "${KEY_NEW}"; then
+    if ! key_has_fingerprint "${KEY_NEW}" "${KEY_FINGERPRINT}"; then
         in_box sudo rm -f "${KEY_NEW}" "${KEY}" "${REPO_LIST}" >> "${LOG}" 2>&1 \
             || log "couldn't remove the rejected key and repository from ${BOX}"
         problem "The key downloaded from downloads.claude.ai is not Anthropic's signing key, so nothing was installed. Try again later. Details are in ${LOG}"
@@ -190,65 +75,6 @@ Set it up now?" || exit 0
     notice "Installing Claude Desktop" "Nearly there."
     step "Claude Desktop couldn't be installed from Anthropic's software source. Check the internet connection and try again." \
         sudo "${APT_NONINTERACTIVE[@]}" install --no-install-recommends "${PACKAGES[@]}"
-    export_entry || problem "Claude Desktop was installed but couldn't be added to the app menu. Open Claude Desktop again to try again. Details are in ${LOG}"
-    date +%s > "${CHECKED}"   # just installed: no update check today
-    printf '%s\n' "${BOX}" > "${READY}"
-    log "set up"
-    notice "Claude Desktop is ready" "It's opening now. Sign in with your Anthropic account."
 }
 
-installed_version() {
-    in_box dpkg-query -W -f="\${Version}" claude-desktop 2>> "${LOG}" || true
-}
-
-update_due() {
-    local last
-    last="$(cat "${CHECKED}" 2>/dev/null || true)"
-    [[ "${last}" =~ ^[0-9]+$ ]] || last=0
-    (( $(date +%s) - last >= UPDATE_EVERY ))
-}
-
-update_in_background() {  # apt in the container, as Anthropic's guide says to update
-    local before after
-    before="$(installed_version)"
-    if in_box sudo "${DPKG_REPAIR[@]}" && in_box sudo apt-get update && in_box sudo "${APT_NONINTERACTIVE[@]}" upgrade --with-new-pkgs; then
-        after="$(installed_version)"
-        log "update check done: claude-desktop ${before:-?} -> ${after:-?}"
-        if [[ -n "${after}" && "${after}" != "${before}" ]]; then
-            notice "Claude Desktop updated" "Version ${after} is installed. Quit Claude Desktop and open it again to use it."
-        fi
-    else
-        log "update check failed; trying again next time"
-        rm -f "${CHECKED}"
-    fi
-}
-
-main() {
-    mkdir -p "${STATE_DIR}"
-    # One at a time: a second click during setup must not start a second setup.
-    exec 9> "${STATE_DIR}/claude-desktop.lock"
-    if ! flock -n 9; then
-        notice "Claude Desktop is getting ready" "It opens by itself when it's ready."
-        exit 0
-    fi
-    command -v distrobox >/dev/null 2>&1 \
-        || problem "Claude Desktop needs Distrobox, which isn't on this computer."
-    if ready; then
-        export_entry || log "couldn't export the entry; trying again next time"
-    else
-        set_up
-    fi
-    # Let go of the lock before starting anything that outlives this script: the update check
-    # and the app itself would otherwise keep every later click waiting.
-    exec 9>&-
-    if update_due; then
-        date +%s > "${CHECKED}"
-        log "checking for updates in the background"
-        update_in_background >> "${LOG}" 2>&1 < /dev/null &
-        disown
-    fi
-    log "opening Claude Desktop"
-    exec distrobox enter --name "${BOX}" -- claude-desktop "$@"
-}
-
-main "$@"
+app_main "$@"

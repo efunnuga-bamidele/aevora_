@@ -36,7 +36,7 @@ DEFAULT_FAVOURITES = [
     "org.kde.konsole.desktop",
     "io.github.kolunmi.Bazaar.desktop",
     "org.aevora.echo.desktop",
-    "org.aevora.ai.claude.desktop",
+    "org.aevora.claude-desktop.desktop",
     "systemsettings.desktop",
 ]
 QDBUS_NAMES = ("qdbus-qt6", "qdbus6", "qdbus")

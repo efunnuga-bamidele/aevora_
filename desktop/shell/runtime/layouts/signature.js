@@ -8,7 +8,7 @@ var AEVORA_LAUNCHERS = [
     "applications:org.kde.konsole.desktop",
     "applications:io.github.kolunmi.Bazaar.desktop",
     "applications:org.aevora.echo.desktop",
-    "applications:org.aevora.ai.claude.desktop",
+    "applications:org.aevora.claude-desktop.desktop",
     "applications:org.kde.plasma-systemmonitor.desktop",
     "applications:systemsettings.desktop"
 ];

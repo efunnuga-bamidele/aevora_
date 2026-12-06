@@ -150,7 +150,8 @@ put "${RUNTIME}/applications/org.aevora.welcome-autostart.desktop" /etc/xdg/auto
 for entry in engineering developer; do
     put "${RUNTIME}/applications/org.aevora.bundle.${entry}.desktop" "/usr/share/applications/org.aevora.bundle.${entry}.desktop"
 done
-for app in chatgpt claude gemini perplexity deepseek copilot install-local; do
+# Claude and ChatGPT are the vendors' desktop apps (below), not web launchers.
+for app in gemini perplexity deepseek copilot install-local; do
     put "${RUNTIME}/ai/applications/org.aevora.ai.${app}.desktop" "/usr/share/applications/org.aevora.ai.${app}.desktop"
 done
 put "${RUNTIME}/ai/menu/aevora-ai.menu" /etc/xdg/menus/applications-merged/aevora-ai.menu
@@ -447,13 +448,18 @@ put_exec "${RUNTIME}/bin/aevora-home" /usr/bin/aevora-home
 # helper behind it that sets up the Android layer and installs ECHO on first use (asking first).
 put "${RUNTIME}/applications/org.aevora.echo.desktop" /usr/share/applications/org.aevora.echo.desktop
 put_exec "${RUNTIME}/bin/aevora-echo" /usr/bin/aevora-echo
-# Claude Desktop (decision 3A): Anthropic's app runs in an Ubuntu Distrobox that the
-# helper creates on first use, asking first. Nothing of Anthropic's is in the image.
+# Claude Desktop (decision 3A) and ChatGPT: each vendor's app runs in its own Ubuntu Distrobox
+# that the helper creates on first use, asking first. Nothing of Anthropic's or OpenAI's is in
+# the image except OpenAI's public signing key, which the ChatGPT helper checks the .deb with.
 [[ -x /usr/bin/distrobox && -x /usr/bin/podman ]] \
-    || { echo "distrobox or podman missing: Claude Desktop relies on them" >&2; exit 1; }
+    || { echo "distrobox or podman missing: Claude Desktop and ChatGPT rely on them" >&2; exit 1; }
+put "${RUNTIME}/lib/aevora/distrobox-app.sh" /usr/lib/aevora/distrobox-app.sh
 put "${RUNTIME}/applications/org.aevora.claude-desktop.desktop" /usr/share/applications/org.aevora.claude-desktop.desktop
 put_exec "${RUNTIME}/bin/aevora-claude-desktop" /usr/bin/aevora-claude-desktop
 [[ -x /usr/bin/aevora-claude-desktop ]] || { echo "aevora-claude-desktop not installed" >&2; exit 1; }
+put "${RUNTIME}/keys/openai-codex-linux.asc" /usr/share/aevora/keys/openai-codex-linux.asc
+put "${RUNTIME}/applications/org.aevora.chatgpt-desktop.desktop" /usr/share/applications/org.aevora.chatgpt-desktop.desktop
+put_exec "${RUNTIME}/bin/aevora-chatgpt-desktop" /usr/bin/aevora-chatgpt-desktop
 # Keep the application style (Kvantum) in step with the active theme, however it was chosen.
 for unit in aevora-style-sync.service aevora-style-sync.path; do
     put "${RUNTIME}/systemd/${unit}" "/usr/lib/systemd/user/${unit}"
@@ -830,6 +836,20 @@ grep -q '"applications:org.kde.plasma-systemmonitor.desktop"' /usr/share/plasma/
 test -x /usr/bin/aevora-claude-code || { echo "Claude Code launcher missing" >&2; exit 1; }
 command -v konsole >/dev/null || { echo "Konsole missing: the Claude Code launcher opens in it" >&2; exit 1; }
 assert_line /usr/share/applications/aevora-claude-code.desktop 'Exec=konsole -e bash -l /usr/bin/aevora-claude-code'
+# Claude Desktop and ChatGPT: helpers, their shared library, launchers in the AI menu, the
+# web launchers they replace gone, and OpenAI's key as pinned in the ChatGPT helper.
+test -s /usr/lib/aevora/distrobox-app.sh || { echo "distrobox-app.sh missing" >&2; exit 1; }
+for app in claude chatgpt; do
+    test -x "/usr/bin/aevora-${app}-desktop" || { echo "aevora-${app}-desktop missing" >&2; exit 1; }
+    assert_line "/usr/share/applications/org.aevora.${app}-desktop.desktop" "Exec=aevora-${app}-desktop %U"
+    assert_line "/usr/share/applications/org.aevora.${app}-desktop.desktop" 'Categories=Utility;X-Aevora-AI;'
+    [[ ! -e "/usr/share/applications/org.aevora.ai.${app}.desktop" ]] || { echo "web launcher org.aevora.ai.${app} still installed" >&2; exit 1; }
+done
+assert_line /usr/share/applications/org.aevora.chatgpt-desktop.desktop 'Icon=org.aevora.ai.chatgpt'
+assert_line /usr/share/applications/org.aevora.chatgpt-desktop.desktop 'StartupWMClass=ChatGPT'
+# (tools/tests/test-chatgpt-desktop.sh checks the key file's fingerprint against the helper's.)
+[[ "$(sha256_of /usr/share/aevora/keys/openai-codex-linux.asc)" == "$(sha256_of "${RUNTIME}/keys/openai-codex-linux.asc")" ]] \
+    || { echo "OpenAI's signing key missing or changed in the image" >&2; exit 1; }
 # Media players: preinstalled, defaults set, every type a name shared-mime-info knows.
 assert_line /usr/share/flatpak/preinstall.d/aevora-media.preinstall '[Flatpak Preinstall org.videolan.VLC]'
 assert_line /usr/share/flatpak/preinstall.d/aevora-media.preinstall '[Flatpak Preinstall org.kde.elisa]'

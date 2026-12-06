@@ -51,6 +51,20 @@ def command_line(pid):
         return ""
 
 
+def is_indicator(pid):
+    """True when pid runs "aevora-agent indicator" (so a pid reused by another program is not)."""
+    try:
+        with open(f"/proc/{pid}/cmdline", "rb") as cmdline:
+            args = cmdline.read().split(b"\0")[:-1]
+    except OSError:
+        return False
+    return len(args) >= 2 and args[-1] == b"indicator" and os.path.basename(args[-2]) == b"aevora-agent"
+
+
+def indicator_running():
+    return any(is_indicator(pid) for pid, _ in recorded("indicator"))
+
+
 def stop_processes():
     """Stop every process Aevora Agent recorded, by pid, after checking it is still ours."""
     stopping = []
@@ -89,7 +103,7 @@ def switch_on():
     os.makedirs(state_dir(), mode=0o700, exist_ok=True)
     with open(on_file(), "w", encoding="utf-8") as state:
         state.write(f"{int(time.time())}\n")
-    if any(PROCESSES["indicator"] in command_line(pid) for pid, _ in recorded("indicator")):
+    if indicator_running():
         return 0
     child = subprocess.Popen([sys.executable, "-I", os.path.abspath(__file__), "indicator"],
                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
@@ -109,7 +123,9 @@ def switch_on():
 
 def indicator():
     """A system tray entry (StatusNotifierItem) shown while Aevora Agent is on. Clicking it
-    switches Aevora Agent off. It ends when the on-state goes (off, logout or restart)."""
+    switches Aevora Agent off. It ends when the on-state goes (off, logout or restart), and when
+    it ends for any other reason (stopped, killed) the server refuses calls (it checks the indicator
+    is running) and, where it can still clean up, the on-state is removed."""
     import dbus
     import dbus.service
     from dbus.mainloop.glib import DBusGMainLoop
@@ -186,11 +202,22 @@ def indicator():
 
     bus.watch_name_owner("org.kde.StatusNotifierWatcher", register)
     GLib.timeout_add(500, still_on)
-    loop.run()
+    for signum in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+        GLib.unix_signal_add(GLib.PRIORITY_HIGH, signum, lambda: loop.quit() or False)
     try:
-        os.unlink(record)
-    except OSError:
-        pass
+        loop.run()
+    finally:
+        # Without the indicator the owner cannot see that Aevora Agent is on: when it ends, for
+        # any reason, Aevora Agent goes off (unless a newer indicator is already showing).
+        try:
+            os.unlink(record)
+        except OSError:
+            pass
+        if not indicator_running():
+            try:
+                os.unlink(on_file())
+            except OSError:
+                pass
     return 0
 
 
@@ -225,7 +252,7 @@ def claude_desktop_config(apply):
 def main(argv):
     command = argv[1] if len(argv) > 1 else ""
     if command == "status" and len(argv) == 2:
-        print("agent=on" if agent_on() else "agent=off")
+        print("agent=on" if agent_on() and indicator_running() else "agent=off")
         return 0
     if command == "on" and len(argv) == 2:
         return switch_on()

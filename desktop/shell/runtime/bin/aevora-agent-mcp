@@ -7,7 +7,8 @@ D-Bus), click, type_text and press_keys (ydotool).
 
 Safety (docs/AEVORA-AGENT.md):
 - Every tools/call first checks that Aevora Agent is on for this session
-  ($XDG_RUNTIME_DIR/aevora-agent/on, written by "aevora-agent on" from the Control Centre).
+  ($XDG_RUNTIME_DIR/aevora-agent/on, written by "aevora-agent on" from the Control Centre) and
+  that its tray indicator is still running.
   When it is off, the call is refused and nothing runs.
 - Each running server registers its pid, so "aevora-agent off" can stop it.
 - Input needs ydotool and write access to /dev/uinput, which the owner grants; until then the
@@ -66,8 +67,26 @@ def state_dir():
     return os.path.join(runtime, "aevora-agent")
 
 
+def is_indicator(pid):
+    """True when pid runs "aevora-agent indicator" (so a pid reused by another program is not)."""
+    try:
+        with open(f"/proc/{pid}/cmdline", "rb") as cmdline:
+            args = cmdline.read().split(b"\0")[:-1]
+    except OSError:
+        return False
+    return len(args) >= 2 and args[-1] == b"indicator" and os.path.basename(args[-2]) == b"aevora-agent"
+
+
 def agent_on():
-    return os.path.isfile(os.path.join(state_dir(), "on"))
+    """On only while the on-state exists and its tray indicator (recorded in indicator/, the same
+    check "aevora-agent on" makes) is running: with the indicator gone, the owner cannot see it."""
+    if not os.path.isfile(os.path.join(state_dir(), "on")):
+        return False
+    try:
+        names = os.listdir(os.path.join(state_dir(), "indicator"))
+    except OSError:
+        return False
+    return any(name.isdigit() and is_indicator(int(name)) for name in names)
 
 
 def register(kind, pid):

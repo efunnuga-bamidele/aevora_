@@ -321,6 +321,30 @@ python3 -I -c 'import dbus, sys; dbus.SessionBus().get_object(sys.argv[1], "/Sta
 for _ in $(seq 30); do [[ "$(python3 -I "${HELPER}" status)" == agent=off ]] && break; sleep 0.1; done
 [[ "$(python3 -I "${HELPER}" status)" == agent=off ]]; rc=$?; result "clicking the tray indicator switches off" "${rc}"
 
+# The indicator is how the owner sees that Aevora Agent is on. Killed: the next call is refused.
+# Ended (SIGTERM): Aevora Agent switches off.
+python3 -I "${HELPER}" on
+start_server AEVORA_AGENT_UINPUT="${WORK}/no-such-uinput"
+call 60 list_windows '{}'
+jq_py 'not r["result"]["isError"]'; result "on again: calls work" $?
+live_indicator() { local p; for p in $(ls "${STATE}/indicator"); do kill -0 "${p}" 2>/dev/null && echo "${p}"; done; }
+indicator_pid="$(live_indicator)"
+kill -KILL "${indicator_pid}"
+for _ in $(seq 30); do kill -0 "${indicator_pid}" 2>/dev/null || break; sleep 0.1; done
+: > "${CALLS}"
+call 61 list_windows '{}'
+jq_py "r[\"result\"][\"isError\"] and \"Aevora Agent is off\" in ${text_of}" && [[ ! -s "${CALLS}" ]]
+result "a killed tray indicator makes the next call refuse (KWin not asked)" $?
+[[ "$(python3 -I "${HELPER}" status)" == agent=off ]]; rc=$?; result "and status reports off" "${rc}"
+python3 -I "${HELPER}" on
+indicator_pid="$(live_indicator)"
+kill -TERM "${indicator_pid}"
+for _ in $(seq 30); do [[ -e "${STATE}/on" ]] || break; sleep 0.1; done
+[[ ! -e "${STATE}/on" ]]; rc=$?; result "an indicator that ends switches Aevora Agent off" "${rc}"
+call 62 list_windows '{}'
+jq_py "r[\"result\"][\"isError\"] and \"Aevora Agent is off\" in ${text_of}"; result "and the next call is refused" $?
+stop_server
+
 # No tray, no screen control: on fails and stays off.
 DBUS_SESSION_BUS_ADDRESS="unix:path=${WORK}/no-bus" python3 -I "${HELPER}" on 2>/dev/null; rc=$?
 [[ ${rc} -ne 0 && "$(python3 -I "${HELPER}" status)" == agent=off ]]; rc=$?; result "without a tray indicator Aevora Agent stays off" "${rc}"

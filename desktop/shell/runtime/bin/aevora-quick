@@ -54,16 +54,39 @@ current_theme() {  # one of THEMES or EXTRA_LOOKS (dawn for anything else)
 }
 
 sync_style() {  # point Kvantum at the active look's theme; leaves other Kvantum settings alone
-    local family kdeglobals="${XDG_CONFIG_HOME:-${HOME}/.config}/kdeglobals"
+    local family before kdeglobals="${XDG_CONFIG_HOME:-${HOME}/.config}/kdeglobals"
+    local kvconfig="${XDG_CONFIG_HOME:-${HOME}/.config}/Kvantum/kvantum.kvconfig"
+    local lock="${XDG_RUNTIME_DIR:-/tmp}/aevora-style-bounce"
+    # A bounce (below) is rewriting kdeglobals; aevora-style-sync.path must not undo it mid-way.
+    if [[ -e "${lock}" ]] && (( $(date +%s) - $(stat -c %Y "${lock}") < 10 )); then return 0; fi
     family="$(family_of "$(current_theme)")"
     # Without [KDE] widgetStyle Qt falls back to kvantum-dark, which looks for <theme>Dark and
     # draws Kvantum's plain default when that is missing (white, unstyled menus).
     if [[ "$(kreadconfig6 --file "${kdeglobals}" --group KDE --key widgetStyle 2>/dev/null)" != kvantum ]]; then
         kwriteconfig6 --file "${kdeglobals}" --group KDE --key widgetStyle kvantum
     fi
+    before="$(${T} kreadconfig6 --file "${kvconfig}" --group General --key theme 2>/dev/null)"
     mkdir -p "${XDG_CONFIG_HOME:-${HOME}/.config}/Kvantum"
-    kwriteconfig6 --file "${XDG_CONFIG_HOME:-${HOME}/.config}/Kvantum/kvantum.kvconfig" \
-        --group General --key theme "${family}"
+    kwriteconfig6 --file "${kvconfig}" --group General --key theme "${family}"
+    # No personal kvconfig yet means apps run on /etc/xdg's theme=Aevora.
+    [[ "${before:-Aevora}" == "${family}" ]] || bounce_style "${kdeglobals}" "${lock}"
+}
+
+bounce_style() {  # make running apps pick up the Kvantum theme that sync_style just changed
+    # Kvantum reads its theme once, when an app creates the style, so after a look change every
+    # running app, plasmashell's own dialogs included, keeps the old theme's controls on the new
+    # colours (Chuwi, 6 Dec: Dusk fields and buttons in a Dawn clock dialog, R7-9). plasma-integration
+    # recreates the style on KGlobalSettings' StyleChanged signal, but only when the name changes,
+    # so widgetStyle goes through Qt's built-in Fusion and back to kvantum, one signal each.
+    local kdeglobals="$1" lock="$2" gdbus
+    gdbus="$(command -v gdbus || true)"; [[ -n "${gdbus}" ]] || return 0
+    : > "${lock}"
+    kwriteconfig6 --file "${kdeglobals}" --group KDE --key widgetStyle Fusion
+    "${gdbus}" emit --session --object-path /KGlobalSettings --signal org.kde.KGlobalSettings.notifyChange 2 0
+    sleep 0.5   # apps must read Fusion before kvantum is back, or they see no change at all
+    kwriteconfig6 --file "${kdeglobals}" --group KDE --key widgetStyle kvantum
+    "${gdbus}" emit --session --object-path /KGlobalSettings --signal org.kde.KGlobalSettings.notifyChange 2 0
+    rm -f "${lock}"
 }
 
 # System Settings' animation speed: "off" at Instant (kdeglobals [KDE] AnimationDurationFactor=0),

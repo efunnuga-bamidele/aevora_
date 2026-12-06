@@ -538,6 +538,8 @@ The Android system images are not part of Aevora: Waydroid downloads them when t
 agrees to set up ECHO (waydroid init). The ECHO app is not part of this image either.
 EOF_NOTE
 put "${RUNTIME}/systemd/aevora-waydroid.tmpfiles.conf" /usr/lib/tmpfiles.d/aevora-waydroid.conf
+# R7-8: room for every app that watches files (KDE warned at 90 % of 256 instances on the Chuwi).
+put "${RUNTIME}/systemd/aevora-inotify.sysctl.conf" /usr/lib/sysctl.d/60-aevora-inotify.conf
 [[ -x /usr/bin/waydroid ]] || { echo "waydroid missing" >&2; exit 1; }
 [[ -e /usr/lib/systemd/system/waydroid-container.service ]] \
     || { echo "waydroid-container.service missing" >&2; exit 1; }
@@ -938,6 +940,7 @@ fi
 # the installed plasma-setup looks for (its QML is compressed inside the binary). If any of
 # these change upstream, the screen would go back to white, so the build stops instead.
 assert_line /usr/lib/tmpfiles.d/aevora-plasma-setup.conf 'L /run/plasma-setup/.local/share/wallpapers/Aurora/contents/images/3840x2160.jxl - - - - /usr/share/wallpapers/Aevora/contents/images_dark/3840x2160.png'
+assert_line /usr/lib/sysctl.d/60-aevora-inotify.conf 'fs.inotify.max_user_instances = 1024'
 assert_line /usr/lib/tmpfiles.d/aevora-plasma-setup.conf 'L /run/plasma-setup/.local/share/wallpapers/Aurora/contents/images/1440x2960.png - - - - /usr/share/wallpapers/Aevora/contents/images_dark/3840x2160.png'
 test -s /usr/share/wallpapers/Aevora/contents/images_dark/3840x2160.png || { echo "setup screen wallpaper missing" >&2; exit 1; }
 grep -qE '^u plasma-setup .* /run/plasma-setup ' /usr/lib/sysusers.d/plasma-setup-sysuser.conf || { echo "plasma-setup user home changed" >&2; exit 1; }

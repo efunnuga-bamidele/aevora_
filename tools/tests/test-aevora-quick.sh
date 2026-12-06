@@ -19,17 +19,20 @@ fake() {  # fake NAME < body: a stand-in that logs its arguments, then runs the 
 fake kreadconfig6 <<'BODY'
 case "$*" in
     *AnimationDurationFactor*) cat "${FAKEROOT}/factor" 2>/dev/null ;;   # kdeglobals: animation speed
+    *kvantum.kvconfig*) cat "${FAKEROOT}/kvtheme" 2>/dev/null ;;   # Kvantum: [General] theme
     *--file*) cat "${FAKEROOT}/widgetstyle" 2>/dev/null ;;   # kdeglobals: [KDE] widgetStyle
     *) cat "${FAKEROOT}/lnf" 2>/dev/null ;;
 esac
 BODY
 fake kwriteconfig6 <<< 'exit 0'
 fake systemctl <<< 'exit 0'
+fake gdbus <<< 'exit 0'
 fake plasma-apply-lookandfeel <<'BODY'
 printf '%s' "$2" > "${FAKEROOT}/lnf"
 BODY
 for t in nmcli wpctl qdbus-qt6 bluetoothctl; do fake "$t" <<< 'exit 1'; done
-export PATH="${WORK}/bin:${PATH}" HOME="${WORK}/home" XDG_CONFIG_HOME="${WORK}/home/.config" CALLS="${LOG}" FAKEROOT="${WORK}"
+mkdir -p "${WORK}/run"
+export PATH="${WORK}/bin:${PATH}" HOME="${WORK}/home" XDG_CONFIG_HOME="${WORK}/home/.config" XDG_RUNTIME_DIR="${WORK}/run" CALLS="${LOG}" FAKEROOT="${WORK}"
 
 printf 'org.aevora.ember.desktop' > "${WORK}/lnf"
 out="$(bash "${SCRIPT}" status)"
@@ -125,6 +128,22 @@ out="$(PATH="${WORK}/bare" "$(command -v bash)" "${SCRIPT}" status)"
 grep -qx 'phone=' <<< "${out}"; result "without KDE Connect the Phone tile is hidden" $?
 PATH="${WORK}/bare" "$(command -v bash)" "${SCRIPT}" phone; rc=$?
 if [[ ${rc} -eq 1 ]]; then ok=0; else ok=1; fi; result "phone without KDE Connect fails cleanly" "${ok}"
+
+# R7-9: running apps keep the Kvantum theme they started with. When sync-style changes the theme it
+# bounces widgetStyle through Fusion and back to kvantum, a KGlobalSettings StyleChanged signal each.
+SIG='^gdbus emit --session --object-path /KGlobalSettings --signal org.kde.KGlobalSettings.notifyChange 2 0$'
+: > "${LOG}"; printf 'org.aevora.dusk.desktop' > "${WORK}/lnf"; printf 'Aevora' > "${WORK}/kvtheme"; printf 'kvantum' > "${WORK}/widgetstyle"
+bash "${SCRIPT}" sync-style
+{ grep -q '^kwriteconfig6 .*--key widgetStyle Fusion$' "${LOG}" && [[ "$(grep -c "${SIG}" "${LOG}")" == 2 ]] \
+    && [[ "$(grep 'widgetStyle' "${LOG}" | tail -1)" == *" widgetStyle kvantum" ]] && [[ ! -e "${WORK}/run/aevora-style-bounce" ]]; }
+result "sync-style: a changed Kvantum theme is bounced through Fusion and back into running apps" $?
+: > "${LOG}"; printf 'AevoraDark' > "${WORK}/kvtheme"
+bash "${SCRIPT}" sync-style
+! grep -q '^gdbus\|widgetStyle Fusion' "${LOG}"; result "sync-style: an unchanged theme is not bounced" $?
+: > "${LOG}"; printf 'Aevora' > "${WORK}/kvtheme"; : > "${WORK}/run/aevora-style-bounce"
+bash "${SCRIPT}" sync-style
+! grep -q '^kwriteconfig6' "${LOG}"; result "sync-style: steps aside while a bounce holds the lock (path unit re-entry)" $?
+rm -f "${WORK}/run/aevora-style-bounce" "${WORK}/kvtheme" "${WORK}/widgetstyle"
 
 for t in nmcli wpctl qdbus-qt6 kreadconfig6 kdeconnect-cli; do fake "$t" <<< 'sleep 30'; done
 start=$(date +%s); bash "${SCRIPT}" status >/dev/null; took=$(( $(date +%s) - start ))

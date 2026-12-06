@@ -26,6 +26,8 @@ PlasmoidItem {
     property bool updStaged: false
     property string updVersion: ""
     property bool updRequested: false
+    // Aevora Agent (aevora-agent status): "on", "off" or "" (not installed).
+    property string agent: ""
     // The six Aevora themes (design/tokens.json): surface colour and accent for the picker dots.
     readonly property var themes: [
         { id: "dawn", name: i18n("Dawn"), surface: "#F5F5F7", accent: "#2F6FEB" },
@@ -44,7 +46,7 @@ PlasmoidItem {
     switchHeight: Kirigami.Units.gridUnit * 18
     Plasmoid.icon: "preferences-system"
     toolTipMainText: i18n("Control Centre")
-    toolTipSubText: i18n("Wi-Fi, Bluetooth, theme, sound, brightness, phone and updates")
+    toolTipSubText: i18n("Wi-Fi, Bluetooth, theme, sound, brightness, phone, updates and Aevora Agent")
 
     P5Support.DataSource {
         id: shell
@@ -54,6 +56,9 @@ PlasmoidItem {
                 root.read(data["stdout"] || "");
             } else if (source === "aevora-update status") {
                 root.readUpdates(data["stdout"] || "");
+            } else if (source === "aevora-agent status") {
+                const out = (data["stdout"] || "").trim();
+                root.agent = out.startsWith("agent=") ? out.slice(6) : "";
             } else {
                 Qt.callLater(root.refresh);
             }
@@ -62,7 +67,7 @@ PlasmoidItem {
     }
 
     function run(command) { shell.connectSource(command); }
-    function refresh() { run("aevora-quick status"); run("aevora-update status"); }
+    function refresh() { run("aevora-quick status"); run("aevora-update status"); run("aevora-agent status"); }
     function readUpdates(text) {
         const lines = text.split("\n");
         for (let i = 0; i < lines.length; i++) {
@@ -323,6 +328,18 @@ PlasmoidItem {
                     if (root.updStaged) root.run("systemctl reboot");
                     else if (!checking) { root.updRequested = true; root.run("aevora-update check"); }
                 }
+            }
+            // Aevora Agent: lets Claude see and control the screen, for this session only. While on,
+            // a red tray entry shows it; clicking that entry or this tile switches it off.
+            Tile {
+                Layout.columnSpan: 2
+                Layout.fillWidth: true
+                visible: root.agent !== ""
+                iconName: "media-record-symbolic"
+                title: i18n("Aevora Agent")
+                detail: on ? i18n("On: Claude can see and use the screen") : i18n("Off")
+                on: root.agent === "on"
+                onToggled: root.run("aevora-agent " + (on ? "off" : "on"))
             }
             Tile {
                 Layout.columnSpan: 2

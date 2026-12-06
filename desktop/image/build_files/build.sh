@@ -433,6 +433,11 @@ for f in metadata.json contents/ui/main.qml contents/ui/Tile.qml contents/ui/Sli
     put "${RUNTIME}/plasmoids/org.aevora.controlcentre/${f}" "/usr/share/plasma/plasmoids/org.aevora.controlcentre/${f}"
 done
 put_exec "${RUNTIME}/bin/aevora-quick" /usr/bin/aevora-quick
+# Aevora Agent: screen control for Claude (MCP server), off by default, switched on per session
+# from the Control Centre with a tray indicator while on. Input uses ydotool, which is not
+# installed: input waits for the owner's yes (docs/AEVORA-AGENT.md).
+put_exec "${RUNTIME}/bin/aevora-agent-mcp" /usr/bin/aevora-agent-mcp
+put_exec "${RUNTIME}/bin/aevora-agent" /usr/bin/aevora-agent
 # Aevora Home (top bar, Meta key) and the helper that lists apps, keeps favourites and opens ECHO.
 for f in metadata.json contents/ui/main.qml; do
     put "${RUNTIME}/plasmoids/org.aevora.home/${f}" "/usr/share/plasma/plasmoids/org.aevora.home/${f}"
@@ -850,6 +855,17 @@ assert_line /usr/share/applications/org.kde.kdeconnect.app.desktop 'Name=Aevora 
 grep -qx yes <<<"$(firewall-offline-cmd --zone="${FW_ZONE}" --query-service=kdeconnect)" || { echo "kdeconnect not open in ${FW_ZONE}" >&2; exit 1; }
 grep -q 'ports: 1714-1764/tcp 1714-1764/udp' <<<"$(firewall-offline-cmd --info-service=kdeconnect)" || { echo "kdeconnect firewall service changed" >&2; exit 1; }
 grep -q 'aevora-quick phone' /usr/share/plasma/plasmoids/org.aevora.controlcentre/contents/ui/main.qml || { echo "Phone tile missing" >&2; exit 1; }
+# Aevora Agent: server and switch installed, the Control Centre tile present, the Python modules
+# they use in the image, and no device rule of Aevora's (input waits for the owner's yes).
+test -x /usr/bin/aevora-agent-mcp && test -x /usr/bin/aevora-agent || { echo "Aevora Agent missing" >&2; exit 1; }
+grep -q 'aevora-agent status' /usr/share/plasma/plasmoids/org.aevora.controlcentre/contents/ui/main.qml || { echo "Aevora Agent tile missing" >&2; exit 1; }
+python3 -I -c 'import dbus, dbus.service, dbus.mainloop.glib; from gi.repository import GLib' \
+    || { echo "python3-dbus or python3-gobject missing: Aevora Agent needs them" >&2; exit 1; }
+python3 -I -c 'import ast, sys; [ast.parse(open(f).read(), f) for f in sys.argv[1:]]' /usr/bin/aevora-agent-mcp /usr/bin/aevora-agent \
+    || { echo "Aevora Agent is not valid Python" >&2; exit 1; }
+if grep -qs aevora-agent /etc/udev/rules.d/* /usr/lib/udev/rules.d/*; then
+    echo "an Aevora Agent device rule is installed without the owner's yes" >&2; exit 1
+fi
 # Boot splash (H4): the Aevora mark in the image; initramfs.sh checks the rebuilt initramfs.
 assert_plymouth_theme
 WATERMARK_SUM="$(sha256_of /usr/share/plymouth/themes/spinner/watermark.png)"

@@ -162,7 +162,7 @@ put "${RUNTIME}/ai/menu/aevora-ai.directory" /usr/share/desktop-directories/aevo
 # Aevora Global Themes (light and dark): colours, wallpaper, Signature layout, splash.
 # The theme layout is the wallpaper prelude followed by the Signature layout (one source).
 require_file "${RUNTIME}/layouts/global-theme-prelude.js"
-for lnf in org.aevora.dawn.desktop org.aevora.dusk.desktop org.aevora.coast.desktop org.aevora.sage.desktop org.aevora.ember.desktop org.aevora.graphite.desktop org.aevora.mac.desktop org.aevora.eleven.desktop; do
+for lnf in org.aevora.dawn.desktop org.aevora.dusk.desktop org.aevora.coast.desktop org.aevora.sage.desktop org.aevora.ember.desktop org.aevora.graphite.desktop org.aevora.mac.desktop org.aevora.macdusk.desktop org.aevora.eleven.desktop; do
     for f in metadata.json contents/defaults; do
         put "${RUNTIME}/look-and-feel/${lnf}/${f}" "/usr/share/plasma/look-and-feel/${lnf}/${f}"
     done
@@ -493,6 +493,13 @@ systemctl --global enable aevora-theme-cache.service
     || { echo "theme cache refresh not installed" >&2; exit 1; }
 test -L /etc/systemd/user/plasma-workspace.target.wants/aevora-theme-cache.service \
     || { echo "theme cache refresh not enabled" >&2; exit 1; }
+# R5-looks: once per person, a look that is no longer installed (the stock ones are removed
+# below) moves to Aevora Dawn after login instead of Plasma's now-hidden Breeze.
+put_exec "${RUNTIME}/libexec/aevora-looks-fallback" /usr/libexec/aevora/aevora-looks-fallback
+put "${RUNTIME}/systemd/aevora-looks-fallback.service" /usr/lib/systemd/user/aevora-looks-fallback.service
+systemctl --global enable aevora-looks-fallback.service
+test -L /etc/systemd/user/plasma-workspace.target.wants/aevora-looks-fallback.service \
+    || { echo "looks fallback not enabled" >&2; exit 1; }
 # Aevora Updates: switch and "Check now" in the Control Centre, and a restart offer when an
 # update has downloaded. Downloading is Aurora's uupd; administrators may start these units
 # without a password (polkit rule, three units, "start" only).
@@ -780,6 +787,28 @@ done
 # Kvantum and other packages installed above bring colour schemes too: remove all but Aevora's.
 find /usr/share/color-schemes -maxdepth 1 -type f -name '*.colors' ! -name 'Aevora*.colors' -delete
 [[ -z "$(find /usr/share/color-schemes -maxdepth 1 -name '*.colors' ! -name 'Aevora*.colors')" ]] || { echo "stock colour schemes still installed" >&2; exit 1; }
+# R5-looks (Dele, 6 Dec: "remove all the old themes from fedora era"): every theme list offers
+# Aevora's looks only. Allow-lists, logged removals and reference checks in prune-looks.py;
+# Plasma's own fallbacks (Breeze Global Theme, "default" Plasma style, Breeze icons, Breeze
+# cursors) stay, hidden where Plasma allows it. Runs after every package that ships looks.
+python3 /ctx/prune-looks.py /
+for lnf in org.aevora.dawn.desktop org.aevora.dusk.desktop org.aevora.coast.desktop org.aevora.sage.desktop org.aevora.ember.desktop org.aevora.graphite.desktop org.aevora.mac.desktop org.aevora.macdusk.desktop org.aevora.eleven.desktop; do
+    test -s "/usr/share/plasma/look-and-feel/${lnf}/metadata.json" && test -s "/usr/share/plasma/look-and-feel/${lnf}/contents/defaults" \
+        || { echo "Aevora Global Theme ${lnf} missing after pruning" >&2; exit 1; }
+done
+test -s /usr/share/plasma/look-and-feel/org.kde.breeze.desktop/metadata.json || { echo "Breeze fallback Global Theme removed" >&2; exit 1; }
+test -d /usr/share/plasma/desktoptheme/default || { echo "fallback Plasma style removed" >&2; exit 1; }
+for theme in breeze breeze-dark; do
+    assert_line "/usr/share/icons/${theme}/index.theme" 'Hidden=true'
+done
+test -d /usr/share/icons/breeze_cursors/cursors || { echo "Breeze cursors removed" >&2; exit 1; }
+test -s /usr/share/wallpapers/Aevora/contents/images/3840x2160.png || { echo "Aevora wallpaper removed" >&2; exit 1; }
+[[ "$(readlink /usr/share/wallpapers/Next)" == Aevora ]] || { echo "Next wallpaper is not the Aevora link" >&2; exit 1; }
+assert_line /usr/share/plasma/look-and-feel/org.aevora.mac.desktop/contents/defaults 'theme=__aurorae__svg__WhiteSur'
+assert_line /usr/share/plasma/look-and-feel/org.aevora.macdusk.desktop/contents/defaults 'theme=__aurorae__svg__WhiteSur-dark'
+assert_line /usr/share/plasma/look-and-feel/org.aevora.macdusk.desktop/contents/defaults 'Theme=WhiteSur-dark'
+assert_line /usr/share/plasma/look-and-feel/org.aevora.macdusk.desktop/contents/defaults 'ColorScheme=AevoraDusk'
+test -s /usr/share/icons/WhiteSur-dark/index.theme || { echo "WhiteSur-dark icons missing" >&2; exit 1; }
 test -x /usr/bin/aevora-home && test -s /usr/share/plasma/plasmoids/org.aevora.home/contents/ui/main.qml
 grep -q '"org.kde.plasma.launchermenu"' /usr/share/plasma/plasmoids/org.aevora.home/metadata.json
 for lnf in org.aevora.dawn.desktop org.aevora.dusk.desktop; do

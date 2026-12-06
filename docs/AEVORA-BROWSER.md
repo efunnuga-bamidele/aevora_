@@ -15,6 +15,8 @@ no step from Aevora. uBlock Origin Lite updates itself from the Chrome Web Store
 parts (settings, start page, ECHO panel, the name and icon) change with each Aevora image update.
 To see the version: the menu, Help, About Chromium, or `flatpak info org.chromium.Chromium`.
 
+The menu entry is a copy that freezes Flathub's Exec, MimeType and Actions (including `--arch=x86_64`); Aevora refreshes it with image updates, so a Flathub change to its own entry reaches the menu with the next Aevora update (an entry you have edited yourself is left as it is).
+
 ## What it is
 
 Chromium from Flathub (`org.chromium.Chromium`), unchanged. Aevora adds settings and a start

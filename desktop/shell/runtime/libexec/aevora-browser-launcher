@@ -6,7 +6,8 @@
 # names that id (the default browser, the dock's preferred://browser, Home) shows Aevora Browser.
 # Runs at login, before the desktop starts:
 #   - the first time, it writes the entry;
-#   - after an update, it refreshes the entry while it is still Aevora's copy (marked);
+#   - after an update, it refreshes the entry while it is still exactly what was last written
+#     (the stamp holds its sha256); once the person has edited it, it is left alone for good;
 #   - a file the person made themselves (no mark), or a link, is never touched;
 #   - if the person deletes the entry, it stays deleted (a stamp remembers it was written).
 set -euo pipefail
@@ -22,6 +23,8 @@ if [[ -e "${DEST}" || -L "${DEST}" ]]; then
         exit 0
     fi
     cmp -s "${SRC}" "${DEST}" && exit 0
+    # Edited since we wrote it (or no record of what we wrote): the person's now.
+    [[ "$(sha256sum < "${DEST}" | cut -d' ' -f1)" == "$(cat "${STAMP}" 2>/dev/null || true)" ]] || exit 0
 elif [[ -e "${STAMP}" ]]; then
     exit 0
 fi
@@ -30,4 +33,4 @@ tmp="$(mktemp "${APPS}/.org.chromium.Chromium.desktop.XXXXXX")"
 cat "${SRC}" > "${tmp}"
 chmod 0644 "${tmp}"
 mv -f "${tmp}" "${DEST}"
-touch "${STAMP}"
+sha256sum < "${DEST}" | cut -d' ' -f1 > "${STAMP}"

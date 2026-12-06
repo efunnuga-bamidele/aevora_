@@ -146,6 +146,7 @@ result "the AI launchers offer the Aevora browser when none is installed" $?
 # aevora-open-web with Firefox only: the default list names Chromium (missing) first, Firefox is
 # found and used; with neither installed it still offers to install the browser. A copy with the
 # system folders pointed away, so the machine running the test does not matter.
+ENTRY_SRC="${RT}/browser/org.chromium.Chromium.desktop"
 mkdir -p "${WORK}/web/bin" "${WORK}/web/data/applications"
 sed -e 's# /var/lib/flatpak/exports/share# /nonexistent#' -e 's# /usr/local/share /usr/share; do# /nonexistent; do#' \
     "${RT}/bin/aevora-open-web" > "${WORK}/web/aevora-open-web"
@@ -171,6 +172,15 @@ open_web() {  # open_web: run the copy with the stand-ins; prints what they were
 touch "${WORK}/web/data/applications/org.mozilla.firefox.desktop"
 [[ "${st}" -eq 0 && "$(open_web)" == "https://example.org/" ]]; st=$?
 result "aevora-open-web offers the browser when none is installed and uses Firefox while Chromium is missing" "${st}"
+# The login step writes Aevora's Chromium entry for everyone: with Chromium (its TryExec) and
+# Firefox both absent that file must not count as a browser, so the offer shows and xdg-open stays unused.
+rm -f "${WORK}/web/data/applications/org.mozilla.firefox.desktop"
+sed "s#^TryExec=.*#TryExec=${WORK}/web/absent/org.chromium.Chromium#" "${ENTRY_SRC}" > "${WORK}/web/data/applications/org.chromium.Chromium.desktop"
+[[ "$(open_web)" == asked ]]; st=$?
+mkdir -p "${WORK}/web/absent"; printf '#!/bin/sh\n' > "${WORK}/web/absent/org.chromium.Chromium"; chmod +x "${WORK}/web/absent/org.chromium.Chromium"
+[[ "${st}" -eq 0 && "$(open_web)" == "https://example.org/" ]]; st=$?
+rm -f "${WORK}/web/data/applications/org.chromium.Chromium.desktop"
+result "aevora-open-web: Aevora's browser entry without Chromium installed offers the install and does not run xdg-open" "${st}"
 
 builds "build.sh installs the policies" \
     "put \"\${RUNTIME}/browser/chromium/policies/recommended/aevora.json\" /usr/share/aevora/chromium/policies/recommended/aevora.json"
@@ -223,6 +233,19 @@ printf '[Desktop Entry]\nName=Mine\n' > "${dest}"; launch && [[ "$(cat "${dest}"
 rm -f "${dest}"; rm -rf "${WORK}/lh/state"; printf 'X-Aevora-Managed=browser\n' > "${WORK}/target"
 ln -s "${WORK}/target" "${dest}"; launch && [[ -L "${dest}" && "$(cat "${WORK}/target")" == X-Aevora-Managed=browser ]] || st=1
 result "login step writes the entry once, refreshes Aevora's copy, never touches the person's own file or a link" "${st}"
+# A person's edit survives later logins even though the mark stays (the KDE menu editor keeps it).
+rm -f "${dest}"; rm -rf "${WORK}/lh/state"; cp "${ENTRY}" "${WORK}/entry.desktop"
+launch; echo 'Name=My browser' >> "${dest}"; cp "${dest}" "${WORK}/edited"
+echo 'Comment=image changed again' >> "${WORK}/entry.desktop"
+launch; launch
+cmp -s "${WORK}/edited" "${dest}"; result "edited Aevora copy is kept across logins" $?
+# And an untouched copy still follows the image.
+rm -f "${dest}"; rm -rf "${WORK}/lh/state"; cp "${ENTRY}" "${WORK}/entry.desktop"
+launch; launch
+echo 'Comment=image v2' >> "${WORK}/entry.desktop"
+launch; cmp -s "${WORK}/entry.desktop" "${dest}"; st=$?
+echo 'Comment=image v3' >> "${WORK}/entry.desktop"
+launch; [[ "${st}" -eq 0 ]] && cmp -s "${WORK}/entry.desktop" "${dest}"; result "untouched copy is refreshed when the image's version changes" $?
 builds "build.sh installs the Aevora Browser entry" \
     "put \"\${RUNTIME}/browser/org.chromium.Chromium.desktop\" /usr/share/aevora/browser/org.chromium.Chromium.desktop"
 builds "build.sh installs the login step" \

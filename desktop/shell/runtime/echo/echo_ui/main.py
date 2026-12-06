@@ -9,7 +9,7 @@ from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuickControls2 import QQuickStyle
 from PySide6.QtWidgets import QApplication
 
-from echo_core import catalogue, handoff, paths
+from echo_core import catalogue, handoff, options, paths
 from echo_core.engine import Engine
 from echo_core.history import HistoryStore
 from echo_core.library import ModelLibrary, Settings
@@ -23,7 +23,9 @@ def build_bridge():
     library = ModelLibrary(cat, paths.models_dir(), paths.cache_dir() / "downloads",
                            Settings(paths.config_dir() / "settings.json"))
     paths.state_dir().mkdir(parents=True, exist_ok=True)
-    engine = Engine(log_path=paths.state_dir() / "engine.log")
+    opts = options.load(library.settings)  # Settings page (E14): context size and threads
+    engine = Engine(context=opts.context, threads=opts.threads or None,
+                    log_path=paths.state_dir() / "engine.log")
     history = HistoryStore(paths.data_dir() / "chats.db")
     return EchoBridge(library, engine, history)
 

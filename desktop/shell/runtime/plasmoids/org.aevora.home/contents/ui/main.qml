@@ -165,6 +165,7 @@ PlasmoidItem {
         border.width: 1
         border.color: Qt.alpha(Kirigami.Theme.textColor, 0.10)
         implicitHeight: column.implicitHeight + Kirigami.Units.largeSpacing * 2
+        clip: true  // nothing inside a card may spill over the next one (H18)
         ColumnLayout {
             id: column
             anchors.fill: parent
@@ -263,7 +264,7 @@ PlasmoidItem {
         id: home
         readonly property bool browsing: root.query !== "" || root.showAll
         Layout.preferredWidth: Kirigami.Units.gridUnit * 44
-        Layout.preferredHeight: Kirigami.Units.gridUnit * 32
+        Layout.preferredHeight: Kirigami.Units.gridUnit * 36
         Layout.minimumWidth: Kirigami.Units.gridUnit * 30
         Layout.minimumHeight: Kirigami.Units.gridUnit * 24
 
@@ -459,7 +460,8 @@ PlasmoidItem {
                 // ECHO: where it runs, and a few questions to start with.
                 Card {
                     Layout.fillWidth: true
-                    Layout.fillHeight: true
+                    Layout.minimumHeight: implicitHeight
+                    Layout.preferredHeight: implicitHeight
                     title: i18n("ECHO")
                     action: root.echoKind === "missing" ? "" : i18n("Open")
                     onActionTriggered: root.ask("")
@@ -473,6 +475,7 @@ PlasmoidItem {
                     }
                     Flow {
                         Layout.fillWidth: true
+                        Layout.preferredHeight: implicitHeight
                         visible: root.echoKind !== "missing"
                         spacing: Kirigami.Units.smallSpacing
                         Repeater {
@@ -540,9 +543,11 @@ PlasmoidItem {
                 }
             }
 
+            Item { Layout.fillHeight: true; visible: !home.browsing }
             // Hint and session buttons
             RowLayout {
                 Layout.fillWidth: true
+                Layout.topMargin: Kirigami.Units.smallSpacing
                 Text {
                     Layout.fillWidth: true
                     text: i18n("Right-click an app to add or remove it from Favourites.")

@@ -1,0 +1,10 @@
+[Desktop Entry]
+# Stand-in until Bazaar (the app store) arrives from Flathub on first start. Flatpak's own entry
+# has the same name and comes earlier in XDG_DATA_DIRS, so it replaces this one once installed.
+Type=Application
+Name=Bazaar
+GenericName=App Store
+Comment=Still installing on first start
+Icon=io.github.kolunmi.Bazaar
+Exec=notify-send --app-name=Aevora --icon=io.github.kolunmi.Bazaar "Bazaar is still installing" "It arrives a few minutes after the first start. Please try again shortly."
+Categories=System;PackageManager;

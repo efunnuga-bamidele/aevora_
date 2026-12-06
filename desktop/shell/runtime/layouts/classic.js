@@ -6,6 +6,7 @@ var AEVORA_LAUNCHERS = [
     "preferred://browser",
     "applications:org.kde.konsole.desktop",
     "applications:io.github.kolunmi.Bazaar.desktop",
+    "applications:org.kde.plasma-systemmonitor.desktop",
     "applications:systemsettings.desktop"
 ];
 

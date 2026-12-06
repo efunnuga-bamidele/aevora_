@@ -56,6 +56,43 @@ grep -q '^VARIANT=' /usr/lib/os-release || echo 'VARIANT="Development build"' >>
 put "${ART}/logos/aevora-logo-256.png" /usr/share/pixmaps/aevora-logo.png
 put "${ART}/logos/aevora-boot-white-256.png" /usr/share/pixmaps/aevora-boot-white.png
 put "${ART}/logos/aevora-mark.svg" /usr/share/icons/hicolor/scalable/apps/aevora.svg
+# Boot splash (H4). Plymouth's default theme, bgrt, draws the firmware logo, a spinner and the
+# spinner theme's watermark.png, which Aurora sets to its wordmark (kinoite-watermark.png is a
+# copy). dracut also copies system-logo-white.png, Aurora's mark, into the initramfs. All of
+# them become the Aevora mark; initramfs.sh rebuilds the initramfs in the next build step.
+# The watermark is the validated white mark scaled to 64 px by fixed code.
+assert_plymouth_theme() {
+    if ! grep -qx 'Theme=bgrt' /usr/share/plymouth/plymouthd.defaults \
+        || ! grep -qx 'ImageDir=/usr/share/plymouth/themes//spinner' /usr/share/plymouth/themes/bgrt/bgrt.plymouth \
+        || grep -qE '^[[:space:]]*Theme[[:space:]]*=' /etc/plymouth/plymouthd.conf; then
+        echo "boot splash is no longer bgrt drawing from the spinner theme: review H4" >&2
+        exit 1
+    fi
+}
+assert_plymouth_theme
+sha256_of() { sha256sum < "$1" | cut -d' ' -f1; }
+BOOT_WATERMARKS=()
+while IFS= read -r -d '' f; do
+    BOOT_WATERMARKS+=("${f}")
+done < <(find /usr/share/plymouth/themes -name '*watermark*.png' -print0 | sort -z)
+[[ " ${BOOT_WATERMARKS[*]} " == *" /usr/share/plymouth/themes/spinner/watermark.png "* ]] \
+    || { echo "Plymouth spinner watermark not found: review H4" >&2; exit 1; }
+BOOT_LOGO=/usr/share/pixmaps/system-logo-white.png
+require_file "${ART}/logos/aevora-boot-white-256.png"
+python3 - "${ART}/logos/aevora-boot-white-256.png" /tmp/aevora-watermark.png <<'PY'
+import sys
+from PIL import Image
+im = Image.open(sys.argv[1])
+im.load()
+if im.size != (256, 256) or im.mode != "RGBA":
+    sys.exit("boot logo: expected a 256x256 RGBA image")
+im.resize((64, 64), Image.Resampling.LANCZOS).save(sys.argv[2], format="PNG")
+PY
+for f in "${BOOT_WATERMARKS[@]}"; do
+    install -m 0644 /tmp/aevora-watermark.png "${f}"
+done
+rm -f /tmp/aevora-watermark.png
+put "${ART}/logos/aevora-boot-white-256.png" "${BOOT_LOGO}"
 # The panel launcher must follow the colour scheme (dark on Dawn, light on Dusk). Plasma
 # recolours symbolic icons through the "current-color-scheme" stylesheet, so the validated
 # source is rewritten here by fixed code: one fixed <style> element, one fixed class.
@@ -149,6 +186,9 @@ put "${RUNTIME}/welcome/intro-customization.desktop" /usr/share/plasma/plasma-we
 rm -f /usr/share/plasma/plasma-welcome/extra-pages/02-Donate.qml
 # Aevora Welcome replaces the automatic Plasma Welcome tour at first login (still in the menu).
 put "${RUNTIME}/welcome/plasma-welcomerc" "${PROFILE}/plasma-welcomerc"
+# First-run setup (plasma-setup, H5): the Aevora wallpaper behind the setup screen instead of a
+# white window, linked into the setup user's own data folder (see the file for why).
+put "${RUNTIME}/setup/aevora-plasma-setup.conf" /usr/lib/tmpfiles.d/aevora-plasma-setup.conf
 # A web browser is needed for the cloud AI launchers; Aurora ships none in the image.
 # Installed on first boot by Aurora's own flatpak-preinstall service (proposal, see 041).
 put "${RUNTIME}/flatpak/aevora-browser.preinstall" /usr/share/flatpak/preinstall.d/aevora-browser.preinstall
@@ -162,6 +202,47 @@ printf '[Formats]\nLANG=en_GB.UTF-8\n' > "${PROFILE}/plasma-localerc"
 put_exec "${RUNTIME}/bin/aevora-run-exe" /usr/bin/aevora-run-exe
 put "${RUNTIME}/applications/org.aevora.windows-app.desktop" /usr/share/applications/org.aevora.windows-app.desktop
 put "${RUNTIME}/kde-mimeapps.list" /etc/xdg/kde-mimeapps.list
+# First start: the browser and app store arrive from Flathub a few minutes after login. Until
+# then their dock icons would be blank; these stand-ins show the icon and say "still installing".
+# Flatpak's exports come earlier in XDG_DATA_DIRS (its environment generator), so the real
+# entries replace these as soon as they are installed.
+test -x /usr/lib/systemd/user-environment-generators/60-flatpak \
+    || { echo "flatpak environment generator missing: stand-ins would not be replaced" >&2; exit 1; }
+for app in org.mozilla.firefox io.github.kolunmi.Bazaar; do
+    put "${RUNTIME}/applications/first-boot/${app}.desktop" "/usr/share/applications/${app}.desktop"
+done
+# Fingerprint sign-in (login, lock screen, sudo) once a finger is enrolled in Settings > Users.
+authselect enable-feature with-fingerprint
+authselect apply-changes
+
+# --- Everyday tools (PROJECT_STATE item 10) ------------------------------------------
+# rename_app FILE NAME: the app's menu name becomes NAME in every language. Only the main entry
+# changes; the app's actions keep their names, and its command follows the package.
+rename_app() {
+    [[ -f "$1" ]] || { echo "cannot rename $1: not installed" >&2; exit 1; }
+    [[ "$2" != *[/\&\\]* ]] || { echo "rename_app: '$2' has a character sed would treat specially" >&2; exit 1; }
+    sed -i -e "/^\[Desktop Entry\]\$/,/^\[/{/^Name\[/d;s/^Name=.*/Name=$2/}" "$1"
+}
+# Task Manager: System Monitor under its familiar name, in the dock (layouts), and on
+# Ctrl+Shift+Esc as well as Meta+Esc. The shortcut is the entry's own default, which Plasma
+# reads for every user, existing ones included.
+SYSMON=/usr/share/applications/org.kde.plasma-systemmonitor.desktop
+rename_app "${SYSMON}" "Task Manager"
+sed -i -e '/^\[Desktop Entry\]$/,/^\[/s/^X-KDE-Shortcuts=.*/X-KDE-Shortcuts=Meta+Esc,Ctrl+Shift+Esc/' "${SYSMON}"
+# The shortcut daemon reads its own copy in /usr/share/kglobalaccel (a hard link in the parent,
+# which sed -i breaks). Point it at the edited entry, as the image already does for Konsole.
+ln -sf "${SYSMON}" /usr/share/kglobalaccel/org.kde.plasma-systemmonitor.desktop
+# Claude Code – Aevora: Konsole on the Aevora source, continuing the last conversation.
+put_exec "${RUNTIME}/bin/aevora-claude-code" /usr/bin/aevora-claude-code
+put "${RUNTIME}/applications/aevora-claude-code.desktop" /usr/share/applications/aevora-claude-code.desktop
+# Media players from Flathub on first start: VLC opens video, Elisa music (kde-mimeapps.list).
+put "${RUNTIME}/flatpak/aevora-media.preinstall" /usr/share/flatpak/preinstall.d/aevora-media.preinstall
+# Phone link: KDE Connect (in Aurora) is "Aevora Link". Aurora's default zone already opens
+# 1025-65535, which covers KDE Connect's 1714-1764; firewalld's kdeconnect service is added so
+# the zone names it, and stays open if those wide ranges are ever closed.
+rename_app /usr/share/applications/org.kde.kdeconnect.app.desktop "Aevora Link"
+FW_ZONE="$(firewall-offline-cmd --get-default-zone)"
+firewall-offline-cmd --zone="${FW_ZONE}" --add-service=kdeconnect
 
 # --- Step B: Aurora branding no longer default -----------------------------------
 rm -rf /usr/share/plasma/look-and-feel/dev.getaurora.aurora.desktop \
@@ -281,6 +362,33 @@ The stock themes of kvantum-data are removed. The Aevora and AevoraDark themes a
 Aevora work generated by desktop/shell/runtime/tools/make-kvantum-themes.py.
 EOF_NOTE
 [[ -e /usr/lib64/qt6/plugins/styles/libkvantum.so ]] || { echo "Kvantum style plugin missing" >&2; exit 1; }
+# ECHO on Android (E2): Waydroid runs the Android ECHO app. Fedora's package (GPL-3.0-only),
+# installed so that nothing already in the image changes. The Android system is not in the
+# image: aevora-echo asks before downloading it (waydroid init, about 1 GB) on first use, and
+# the person brings the ECHO APK. Fedora's preset enables waydroid-container.service.
+rpm -qa --qf '%{NAME}\n' | sort -u > /tmp/rpms-before
+rpm -qa --qf '%{NAME}-%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\n' | sort > /tmp/nevra-before
+printf '%s\n' waydroid | sort -u > /tmp/rpms-wanted
+WD_EXCLUDE="$(comm -23 /tmp/rpms-before /tmp/rpms-wanted | paste -sd,)"
+dnf -y install --setopt=install_weak_deps=False --setopt=exclude="${WD_EXCLUDE}" waydroid
+rpm -qa --qf '%{NAME}-%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\n' | sort > /tmp/nevra-after
+comm -23 /tmp/nevra-before /tmp/nevra-after > /tmp/nevra-lost
+if [[ -s /tmp/nevra-lost ]]; then
+    echo "installing waydroid changed packages that were already in the image:" >&2
+    cat /tmp/nevra-lost >&2
+    exit 1
+fi
+WD_NEVRA="$(rpm -q --qf '%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}' waydroid)"
+rm -rf /tmp/rpms-* /tmp/nevra-* /run/dnf
+install -D -m 0644 /dev/stdin /usr/share/licenses/aevora/waydroid.txt <<EOF_NOTE
+Waydroid (${WD_NEVRA}), GPL-3.0-only, https://github.com/waydroid/waydroid, Fedora package, unmodified.
+The Android system images are not part of Aevora: Waydroid downloads them when the person
+agrees to set up ECHO (waydroid init). The ECHO app is not part of this image either.
+EOF_NOTE
+put "${RUNTIME}/systemd/aevora-waydroid.tmpfiles.conf" /usr/lib/tmpfiles.d/aevora-waydroid.conf
+[[ -x /usr/bin/waydroid ]] || { echo "waydroid missing" >&2; exit 1; }
+[[ -e /usr/lib/systemd/system/waydroid-container.service ]] \
+    || { echo "waydroid-container.service missing" >&2; exit 1; }
 # Aevora Plasma theme (glass top bar, dock, pop-ups, tooltips, desktop widgets) and the
 # Aevora Workspaces pill switcher. Both are original Aevora work generated or written in
 # desktop/shell/runtime (tools/make-plasma-theme.py, plasmoids/org.aevora.workspaces).
@@ -300,8 +408,10 @@ for f in metadata.json contents/ui/main.qml; do
     put "${RUNTIME}/plasmoids/org.aevora.home/${f}" "/usr/share/plasma/plasmoids/org.aevora.home/${f}"
 done
 put_exec "${RUNTIME}/bin/aevora-home" /usr/bin/aevora-home
-# ECHO, the offline assistant: one launcher for the dock, Home and the AI menu.
+# ECHO, the offline assistant: one launcher for the dock, Home and the AI menu, and the
+# helper behind it that sets up the Android layer and installs ECHO on first use (asking first).
 put "${RUNTIME}/applications/org.aevora.echo.desktop" /usr/share/applications/org.aevora.echo.desktop
+put_exec "${RUNTIME}/bin/aevora-echo" /usr/bin/aevora-echo
 # Keep the application style (Kvantum) in step with the active theme, however it was chosen.
 for unit in aevora-style-sync.service aevora-style-sync.path; do
     put "${RUNTIME}/systemd/${unit}" "/usr/lib/systemd/user/${unit}"
@@ -329,6 +439,11 @@ for f in metadata.json contents/ui/main.qml contents/ui/FilesView.qml; do
 done
 put_exec "${RUNTIME}/bin/aevora-files" /usr/bin/aevora-files
 put "${RUNTIME}/applications/org.aevora.files.desktop" /usr/share/applications/org.aevora.files.desktop
+# Aevora Snap Layouts (D10, D11): drag a window to the top middle to pick a layout, then fill
+# the rest from the open windows. A declarative KWin script, enabled in look/kwinrc.
+for f in metadata.json contents/ui/main.qml contents/ui/Picker.qml contents/ui/Assist.qml contents/code/layouts.js; do
+    put "${RUNTIME}/kwin-scripts/org.aevora.snaplayouts/${f}" "/usr/share/kwin/scripts/org.aevora.snaplayouts/${f}"
+done
 # Aevora window frames (KWin Aurorae themes, generated by tools/make-window-frames.py).
 for theme in AevoraDawn AevoraDusk; do
     for f in metadata.desktop "${theme}rc" decoration.svg close.svg minimize.svg maximize.svg restore.svg; do
@@ -440,10 +555,47 @@ if grep -rIl -i 'aurora' /usr/share/plasma/plasma-welcome/intro-customization.de
     echo "Aurora branding still in the welcome page or distributor logo" >&2
     exit 1
 fi
+# First-run setup background (H5): the link, its target, the setup user's home, and the names
+# the installed plasma-setup looks for (its QML is compressed inside the binary). If any of
+# these change upstream, the screen would go back to white, so the build stops instead.
+assert_line /usr/lib/tmpfiles.d/aevora-plasma-setup.conf 'L /run/plasma-setup/.local/share/wallpapers/Aurora/contents/images/3840x2160.jxl - - - - /usr/share/wallpapers/Aevora/contents/images_dark/3840x2160.png'
+assert_line /usr/lib/tmpfiles.d/aevora-plasma-setup.conf 'L /run/plasma-setup/.local/share/wallpapers/Aurora/contents/images/1440x2960.png - - - - /usr/share/wallpapers/Aevora/contents/images_dark/3840x2160.png'
+test -s /usr/share/wallpapers/Aevora/contents/images_dark/3840x2160.png || { echo "setup screen wallpaper missing" >&2; exit 1; }
+grep -qE '^u plasma-setup .* /run/plasma-setup ' /usr/lib/sysusers.d/plasma-setup-sysuser.conf || { echo "plasma-setup user home changed" >&2; exit 1; }
+# Nothing system-wide may provide the names it looks for instead of the links.
+# Tested by path, not find: Aurora ships wallpapers/Aurora as a symbolic link, which find skips.
+for d in /usr/share /usr/local/share; do
+    [[ ! -e "${d}/wallpapers/Aurora/contents/images/3840x2160.jxl" ]] || { echo "an Aurora setup wallpaper would hide Aevora's (${d})" >&2; exit 1; }
+done
+python3 - /usr/libexec/plasma-setup <<'PY'
+import re, sys
+from compression import zstd
+data = open(sys.argv[1], "rb").read()
+qml = []
+for m in re.finditer(rb"\x28\xb5\x2f\xfd", data):
+    try:
+        qml.append(zstd.ZstdDecompressor().decompress(data[m.start():]).decode("utf-8", "replace"))
+    except zstd.ZstdError:
+        pass
+landing = [q for q in qml if "backgroundImage" in q]
+ok = len(landing) == 1 and all(re.search(p, landing[0]) for p in (
+    r'landscapeFile\s*=\s*"3840x2160\.jxl"',
+    r'portraitFile\s*=\s*"1440x2960\.png"',
+    r'lightFolder\s*=\s*"wallpapers/Aurora/contents/images/"',
+    r'StandardPaths\.locate\(StandardPaths\.GenericDataLocation',
+    r'locate\(primary\)\s*\|\|\s*locate\(secondary\)',
+))
+if not ok:
+    sys.exit(f"plasma-setup no longer looks for wallpapers/Aurora/contents/images/3840x2160.jxl and "
+             f"1440x2960.png (H5): {len(qml)} zstd streams decoded, {len(landing)} landing QML matched")
+PY
 assert_line "${PROFILE}/kwinrc" 'kwin4_effect_shapecornersEnabled=true'
 assert_line "${PROFILE}/kwinrc" 'Name_1=Work'
 assert_line "${PROFILE}/kwinrc" 'BottomRight=ShowDesktop'
 assert_line "${PROFILE}/kwinrc" 'LayoutName=thumbnail_grid'
+assert_line "${PROFILE}/kwinrc" 'org.aevora.snaplayoutsEnabled=true'
+assert_line /etc/xdg/kwinrc 'org.aevora.snaplayoutsEnabled=true'
+[[ -f /usr/share/kwin/scripts/org.aevora.snaplayouts/metadata.json ]] || { echo "Snap Layouts script missing" >&2; exit 1; }
 assert_line "${PROFILE}/kdeglobals" 'font=Inter,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1'
 for f in /etc/xdg/kdeglobals "${PROFILE}/kdeglobals"; do
     assert_line "${f}" 'widgetStyle=kvantum'
@@ -474,6 +626,16 @@ assert_line /usr/share/plasma/look-and-feel/org.aevora.dusk.desktop/contents/def
 grep -q 'org.aevora.controlcentre' /usr/share/plasma/look-and-feel/org.aevora.dawn.desktop/contents/layouts/org.kde.plasma.desktop-layout.js
 test -x /usr/bin/aevora-quick
 test -s /usr/share/applications/org.aevora.echo.desktop
+test -x /usr/bin/aevora-echo
+# Every Waydroid/LXC folder in /var is also created at boot (machines that update into this image).
+for d in /var/lib/lxc /var/lib/lxcfs /var/lib/waydroid; do
+    grep -qE "^d ${d} " /usr/lib/tmpfiles.d/aevora-waydroid.conf || { echo "no tmpfiles entry for ${d}" >&2; exit 1; }
+done
+[[ "$(systemctl is-enabled waydroid-container.service)" == enabled ]] \
+    || { echo "waydroid-container.service is not enabled" >&2; exit 1; }
+for tool in kdialog pkexec; do
+    command -v "${tool}" >/dev/null || { echo "${tool} missing: aevora-echo needs it" >&2; exit 1; }
+done
 # Kvantum and other packages installed above bring colour schemes too: remove all but Aevora's.
 find /usr/share/color-schemes -maxdepth 1 -type f -name '*.colors' ! -name 'Aevora*.colors' -delete
 [[ -z "$(find /usr/share/color-schemes -maxdepth 1 -name '*.colors' ! -name 'Aevora*.colors')" ]] || { echo "stock colour schemes still installed" >&2; exit 1; }
@@ -521,4 +683,59 @@ test -L /etc/systemd/user/timers.target.wants/aevora-update-notify.timer
 test -x /usr/bin/aevora-update
 test -s /usr/share/polkit-1/rules.d/49-aevora-updates.rules
 command -v notify-send >/dev/null || { echo "notify-send missing" >&2; exit 1; }
+grep -qx -- '- with-fingerprint' <<< "$(authselect current)" || { echo "fingerprint sign-in not enabled" >&2; exit 1; }
+grep -q pam_fprintd /etc/pam.d/fingerprint-auth || { echo "fingerprint PAM missing" >&2; exit 1; }
+for app in org.mozilla.firefox io.github.kolunmi.Bazaar; do
+    test -s "/usr/share/applications/${app}.desktop" || { echo "first-boot stand-in ${app} missing" >&2; exit 1; }
+done
+# Everyday tools (item 10). Task Manager: renamed in every language, actions untouched, the
+# shortcut its own, and pinned in the default dock.
+assert_line "${SYSMON}" 'Name=Task Manager'
+assert_line "${SYSMON}" 'Exec=plasma-systemmonitor'
+assert_line "${SYSMON}" 'Name=Open Processes Page'
+assert_line "${SYSMON}" 'X-KDE-Shortcuts=Meta+Esc,Ctrl+Shift+Esc'
+[[ -z "$(sed -n '/^\[Desktop Entry\]$/,/^\[/{/^Name\[/p}' "${SYSMON}")" ]] || { echo "Task Manager keeps translated names" >&2; exit 1; }
+[[ "$(readlink -f /usr/share/kglobalaccel/org.kde.plasma-systemmonitor.desktop)" == "${SYSMON}" ]] \
+    || { echo "the shortcut daemon does not read the Task Manager entry" >&2; exit 1; }
+SHORTCUT_OWNERS="$(readlink -f /usr/share/applications/*.desktop /usr/share/kglobalaccel/*.desktop | sort -u | xargs grep -lE '^X-KDE-Shortcuts=.*Ctrl\+Shift\+Esc' 2>/dev/null || true)"
+[[ "${SHORTCUT_OWNERS}" == "${SYSMON}" ]] || { echo "Ctrl+Shift+Esc claimed by: ${SHORTCUT_OWNERS}" >&2; exit 1; }
+grep -q '"applications:org.kde.plasma-systemmonitor.desktop"' /usr/share/plasma/look-and-feel/org.aevora.dawn.desktop/contents/layouts/org.kde.plasma.desktop-layout.js \
+    || { echo "Task Manager not pinned in the dock" >&2; exit 1; }
+# Claude Code – Aevora.
+test -x /usr/bin/aevora-claude-code || { echo "Claude Code launcher missing" >&2; exit 1; }
+command -v konsole >/dev/null || { echo "Konsole missing: the Claude Code launcher opens in it" >&2; exit 1; }
+assert_line /usr/share/applications/aevora-claude-code.desktop 'Exec=konsole -e bash -l /usr/bin/aevora-claude-code'
+# Media players: preinstalled, defaults set, every type a name shared-mime-info knows.
+assert_line /usr/share/flatpak/preinstall.d/aevora-media.preinstall '[Flatpak Preinstall org.videolan.VLC]'
+assert_line /usr/share/flatpak/preinstall.d/aevora-media.preinstall '[Flatpak Preinstall org.kde.elisa]'
+assert_line /etc/xdg/kde-mimeapps.list 'video/mp4=org.videolan.VLC.desktop'
+assert_line /etc/xdg/kde-mimeapps.list 'audio/mpeg=org.kde.elisa.desktop'
+MIME_TYPES="$(cat /usr/share/mime/types)"
+while IFS='=' read -r type _; do
+    grep -qxF -- "${type}" <<<"${MIME_TYPES}" || { echo "kde-mimeapps.list: ${type} is not a known MIME type" >&2; exit 1; }
+done < <(grep -E '^(audio|video)/' /etc/xdg/kde-mimeapps.list)
+# Phone link: KDE Connect daemon, app and tray widget present; Aevora Link; firewall open.
+for tool in kdeconnectd kdeconnect-app; do
+    command -v "${tool}" >/dev/null || { echo "KDE Connect missing (${tool})" >&2; exit 1; }
+done
+test -s /etc/xdg/autostart/org.kde.kdeconnect.daemon.desktop || { echo "KDE Connect does not start at login" >&2; exit 1; }
+python3 - /usr/share/plasma/plasmoids/org.kde.kdeconnect/metadata.json <<'PY'
+import json, sys
+m = json.load(open(sys.argv[1], encoding="utf-8"))
+if not (m.get("X-Plasma-NotificationArea") == "true" and m["KPlugin"].get("EnabledByDefault") is True):
+    sys.exit("KDE Connect is no longer a default system tray entry")
+PY
+assert_line /usr/share/applications/org.kde.kdeconnect.app.desktop 'Name=Aevora Link'
+[[ "$(firewall-offline-cmd --get-default-zone)" == "${FW_ZONE}" ]] || { echo "firewall default zone changed" >&2; exit 1; }
+grep -qx yes <<<"$(firewall-offline-cmd --zone="${FW_ZONE}" --query-service=kdeconnect)" || { echo "kdeconnect not open in ${FW_ZONE}" >&2; exit 1; }
+grep -q 'ports: 1714-1764/tcp 1714-1764/udp' <<<"$(firewall-offline-cmd --info-service=kdeconnect)" || { echo "kdeconnect firewall service changed" >&2; exit 1; }
+grep -q 'aevora-quick phone' /usr/share/plasma/plasmoids/org.aevora.controlcentre/contents/ui/main.qml || { echo "Phone tile missing" >&2; exit 1; }
+# Boot splash (H4): the Aevora mark in the image; initramfs.sh checks the rebuilt initramfs.
+assert_plymouth_theme
+WATERMARK_SUM="$(sha256_of /usr/share/plymouth/themes/spinner/watermark.png)"
+[[ "$(sha256_of "${BOOT_LOGO}")" == "$(sha256_of "${ART}/logos/aevora-boot-white-256.png")" ]] \
+    || { echo "${BOOT_LOGO} is not the Aevora boot mark" >&2; exit 1; }
+for f in "${BOOT_WATERMARKS[@]}"; do
+    [[ "$(sha256_of "${f}")" == "${WATERMARK_SUM}" ]] || { echo "${f} is not the Aevora watermark" >&2; exit 1; }
+done
 echo "Aevora defaults verified"

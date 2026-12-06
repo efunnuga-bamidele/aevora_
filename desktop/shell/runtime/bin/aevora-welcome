@@ -8,6 +8,11 @@ marker="${XDG_CONFIG_HOME:-${HOME}/.config}/aevora-welcome-done"
 if [[ "${1:-}" == "--first-run" && -e "${marker}" ]]; then
     exit 0
 fi
+# The first-run setup wizard runs in a Plasma session of its own temporary user, before any
+# account exists; the tour is for the account made there, at its first login.
+if [[ "${1:-}" == "--first-run" && "$(id -un)" == plasma-setup ]]; then
+    exit 0
+fi
 mkdir -p "$(dirname "${marker}")"
 touch "${marker}"
 

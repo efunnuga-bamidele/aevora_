@@ -36,6 +36,13 @@ for svg in sorted((rt / "desktoptheme/aevora").rglob("*.svg")):
     ids = {e.get("id") for e in ET.fromstring(data).iter() if e.get("id")}
     for prefix in ("", "mask-"):
         fails += [f"{svg.relative_to(rt)} missing {prefix}{p}" for p in pieces if prefix + p not in ids]
+# H13: the window frame's title bar must be square; the rounded-corners effect draws the curve.
+for svg in sorted((rt / "aurorae").glob("*/decoration.svg")):
+    for e in ET.fromstring(svg.read_bytes()).iter():
+        if (e.get("id") or "").endswith(("topleft", "topright")):
+            for child in e:
+                if child.tag.endswith("path") and "A" in (child.get("d") or ""):
+                    fails.append(f"{svg.relative_to(rt)} {e.get('id')} draws its own arc")
 meta = json.loads((rt / "plasmoids/org.aevora.workspaces/metadata.json").read_text(encoding="utf-8"))
 if meta["KPlugin"]["Id"] != "org.aevora.workspaces":
     fails.append("workspaces plasmoid has the wrong id")

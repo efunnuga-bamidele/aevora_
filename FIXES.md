@@ -41,16 +41,25 @@ Status: **done** = in this tree and covered by a test; **built** = also seen in 
 | D7 | Screen corners: top left Overview, bottom left this workspace's windows, bottom right show desktop | done, not built |
 | D8 | Alt+Tab with large live previews (thumbnail grid) | done, not built |
 | D9 | Drag to side, corner or top edge for half, quarter or full screen | done, not built |
-| D10 | Snap layouts: drag a window to the top middle, choose from several split layouts | open (KWin script to write) |
-| D11 | Snap assist: after placing one window, offer the other open apps for the remaining space | open (same script) |
+| D10 | Snap layouts: drag a window to the top middle, choose from several split layouts | done, not built |
+| D11 | Snap assist: after placing one window, offer the other open apps for the remaining space | done, not built |
 | D6 | Aevora Files opens a folder path, then becomes the default file manager | open |
+
+## Everyday tools (PROJECT_STATE item 10)
+
+| # | Item | Status |
+|---|------|--------|
+| T1 | Task Manager: System Monitor renamed (every language), pinned in the dock (Signature, Classic), Ctrl+Shift+Esc as well as Meta+Esc (the entry's own `X-KDE-Shortcuts`) | done, not built |
+| T2 | Claude Code – Aevora launcher: Konsole in `~/aevora_` (home folder if missing, with a note), `claude --continue` or a new conversation, a clear message if Claude Code is not installed | done, not built |
+| T3 | Media players: VLC and Elisa from Flathub on first start (`aevora-media.preinstall`); VLC default for video, Elisa for music | done, not built |
+| T4 | Phone link: KDE Connect named Aevora Link, `kdeconnect` firewall service in the default zone (FedoraWorkstation), tray entry on by default, Phone tile in the Control Centre | done, not built |
 
 ## ECHO (offline AI)
 
 | # | Item | Status |
 |---|------|--------|
 | E1 | ECHO launcher in the dock, Home favourites and AI menu (`org.aevora.echo.desktop`) | done, not built |
-| E2 | Android ECHO via Waydroid: add Waydroid to the image, first-run setup, install the APK | open (needs the APK) |
+| E2 | Android ECHO via Waydroid: add Waydroid to the image, first-run setup, install the APK | done, not built; needs a check on the Chuwi |
 | E3 | Native ECHO for the desktop (`aevora-echo`): Linux build of the engine | open (needs the engine source) |
 | E4 | Aevora Agent: ECHO and Claude Code can see and act on the desktop | open |
 
@@ -70,11 +79,14 @@ Status: **done** = in this tree and covered by a test; **built** = also seen in 
 | H1 | Office suite: LibreOffice installs on first boot (Flathub) | done, not built |
 | H2 | Dates, numbers and currency in British format by default (`plasma-localerc`) | done, not built |
 | H3 | Aurora terminal greeting (name, links, tips) removed | done, not built |
-| H4 | Boot splash shows the Aurora mark: Plymouth `bgrt` theme, `spinner/watermark.png`, also inside the initramfs. Needs the watermark replaced and the initramfs rebuilt; test in a VM before it ships | open |
-| H5 | First-run setup says "Welcome to Plasma Desktop" on a white background (`plasma-setup`, `/etc/xdg/plasmasetuprc`) | open |
+| H4 | Boot splash shows the Aurora mark: Plymouth `bgrt` theme, `spinner/watermark.png`, also inside the initramfs. Needs the watermark replaced and the initramfs rebuilt; test in a VM before it ships | built, seen in a VM (6 Dec, local rootless build installed with `bcvk to-disk`, booted under QEMU/OVMF): the splash shows the Aevora mark from the first frame, then first-run setup. The initramfs is rebuilt in its own build step (`initramfs.sh`) and must match the parent's apart from the logos, `initrd-release` and the setuid bit on `usr/bin/mount` and `usr/bin/umount`, which dracut's copies lose in rootless builds (harmless: the initramfs runs as root). LUKS, TPM2 and FIDO2 unlock not tested in the VM |
+| H5 | First-run setup says "Welcome to Plasma Desktop" on a white background (`plasma-setup`, `/etc/xdg/plasmasetuprc`) | partly done, seen in a VM: background is the Aevora wallpaper (dark), linked into the setup user's data folder under both names the screen looks for (`/usr/lib/tmpfiles.d/aevora-plasma-setup.conf`; with only the portrait `.png` name a landscape screen stayed grey); the build fails if plasma-setup stops looking there. The Aevora Welcome tour no longer opens in the setup wizard's own session (user `plasma-setup`), only at a real account's first login. Title open: "Welcome to Plasma Desktop" is text inside the plasma-setup program; "Powered by" already shows Aevora |
 | H6 | Login screen background: was white on the installer build; confirm on the published build before changing anything (`/usr/lib/plasmalogin/defaults.conf` has the Aevora image and both plugin keys) | check |
 | H7 | Hostname reads `aurora` on the installed machine: written by the installer, not by the image. Laptop: `sudo hostnamectl set-hostname aevora`. Installer: set it in the kickstart | open |
 | H8 | Ragged right edge on selected list rows (Kvantum) | open |
-| H9 | Dock icons blank until the first-boot Flatpaks arrive (browser, Bazaar): show a placeholder or a note | open |
+| H9 | Dock icons blank until the first-boot Flatpaks arrive (browser, Bazaar): stand-in launchers with the icon and a "still installing" note | done, not built |
 | H10 | KWin crashed once at login while the mouse moved (`InputRedirection::syncTabletWithMouse`, KWin 6.8.3, upstream). Watch; pin a fixed KWin if it repeats | check |
 | U1 | Aevora Updates: Auto updates switch, Check now / Restart to update in the Control Centre, "update ready" notification with Restart now; no password (built on Aurora's uupd) | done, not built |
+| H11 | Fingerprint sign-in on by default (`authselect` with-fingerprint); Dele enabled it by hand on the Chuwi, 6 Dec | done, not built |
+| H12 | Dark line round every window (rounded-corners effect outline): outline off, soft shadow kept; Dele fixed it by hand on the Chuwi, 6 Dec | done, not built |
+| H13 | Dark fringe on the top window corners: the title bar (Aurorae) draws its own arc and the shadow shows through its edge pixels. Fix: square title-bar corners, let the rounded-corners effect draw the one curve | done, not built |

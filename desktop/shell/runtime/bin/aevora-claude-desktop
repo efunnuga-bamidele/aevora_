@@ -4,8 +4,8 @@
 # Anthropic makes Claude Desktop for Ubuntu and Debian only, so it runs in an Ubuntu 24.04
 # container (Distrobox, rootless podman, no password). Nothing of Anthropic's is in the image.
 # On first use, asking first, this:
-#   1. creates the container "aevora-claude" from docker.io/library/ubuntu:24.04 (the tag, so a
-#      new container starts from Ubuntu's current security fixes; apt updates it after that);
+#   1. creates the container "aevora-claude" from docker.io/library/ubuntu:24.04, pinned by
+#      digest (apt brings it up to date after that);
 #   2. adds Anthropic's apt repository as Anthropic's Linux install guide says: their signing
 #      key from downloads.claude.ai, checked against the published fingerprint before use;
 #   3. installs claude-desktop and exports its launcher to the host. The exported entry carries
@@ -25,7 +25,13 @@ set -euo pipefail
 
 TITLE="Claude Desktop"
 BOX="${AEVORA_CLAUDE_BOX:-aevora-claude}"
-IMAGE="docker.io/library/ubuntu:24.04"
+# The image is pinned by digest. To refresh it, take the new digest from
+#   skopeo inspect --format '{{.Digest}}' docker://docker.io/library/ubuntu:24.04
+# and put it in IMAGE_DIGEST. Containers made earlier from the bare tag still count as ours:
+# they are compared by repository name (IMAGE_REPO), whatever the tag or digest.
+IMAGE_REPO="docker.io/library/ubuntu"
+IMAGE_DIGEST="sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391"
+IMAGE="${IMAGE_REPO}:24.04@${IMAGE_DIGEST}"
 APP_ID="com.anthropic.Claude"   # the package's desktop entry (and Wayland app id)
 STATE_DIR="${XDG_STATE_HOME:-${HOME}/.local/state}/aevora"
 LOG="${STATE_DIR}/claude-desktop.log"
@@ -36,6 +42,7 @@ UPDATE_EVERY=86400
 EXPORTED="${DISTROBOX_HOST_HOME:-${HOME}}/.local/share/applications/${BOX}-${APP_ID}.desktop"
 # From https://code.claude.com/docs/en/desktop-linux (Install, step 1).
 KEY=/usr/share/keyrings/claude-desktop-archive-keyring.asc
+KEY_NEW="${KEY}.new"   # the download, until it has been checked
 KEY_URL=https://downloads.claude.ai/claude-desktop/key.asc
 KEY_FINGERPRINT=31DDDE24DDFAB679F42D7BD2BAA929FF1A7ECACE
 LAUNCHER=org.aevora.claude-desktop.desktop   # Aevora's visible launcher, in the image
@@ -46,6 +53,9 @@ REPO_LINE="deb [arch=amd64,arm64 signed-by=${KEY}] https://downloads.claude.ai/c
 # container). The other Recommends are kept: sound, tray icon, certificates, Claude Code tools.
 PACKAGES=(claude-desktop libasound2t64 libpulse0 libayatana-appindicator3-1 ca-certificates
           bubblewrap socat openssh-client)
+# An interrupted apt or dpkg leaves dpkg half-configured, and every later apt-get fails.
+DPKG_REPAIR=(env DEBIAN_FRONTEND=noninteractive dpkg --configure -a
+             --force-confdef --force-confold)
 APT_NONINTERACTIVE=(env DEBIAN_FRONTEND=noninteractive apt-get -y
                     -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold)
 
@@ -80,9 +90,11 @@ step() {  # step MESSAGE COMMAND...: run in the container; MESSAGE when it fails
 }
 
 box_image() {  # the image the container called ${BOX} was made from; empty when there is none
+    # awk reads all of the list: stopping early would kill distrobox with SIGPIPE, and
+    # pipefail would turn that into a failure of the whole script.
     distrobox list --no-color 2>> "${LOG}" 9>&- | awk -F'|' -v box="${BOX}" '
         NR > 1 { for (i = 2; i <= 4; i++) gsub(/^[ \t]+|[ \t]+$/, "", $i)
-                 if ($2 == box) { print $4; exit } }'
+                 if ($2 == box && !found) { print $4; found = 1 } }'
 }
 
 box_exists() {
@@ -93,12 +105,12 @@ ready() {
     [[ "$(cat "${READY}" 2>/dev/null)" == "${BOX}" ]] && box_exists
 }
 
-key_is_anthropics() {  # the key file holds one primary key, with Anthropic's fingerprint
+key_is_anthropics() {  # key_is_anthropics FILE: it holds one primary key, with Anthropic's fingerprint
     local listing primaries
     # A throwaway gpg home: the container shares the person's home, and ~/.gnupg is theirs.
     listing="$(in_box sh -c 'd="$(mktemp -d)" || exit 1
         gpg --homedir "$d" --batch --with-colons --show-keys "$1"; rc=$?; rm -rf "$d"; exit "$rc"' \
-        sh "${KEY}" 2>> "${LOG}")" || return 1
+        sh "$1" 2>> "${LOG}")" || return 1
     primaries="$(awk -F: '$1 == "pub" { want = 1; next } $1 == "fpr" && want { print $10; want = 0 }' \
         <<< "${listing}")"
     log "signing key fingerprint(s): ${primaries//$'\n'/ }"
@@ -134,7 +146,9 @@ export_entry() {  # the exported entry: there, and hidden when Aevora's launcher
 set_up() {
     local image
     image="$(box_image)"
-    if [[ -n "${image}" && "${image}" != "${IMAGE}" ]]; then
+    local repo="${image%%@*}"   # the repository: no digest, no tag
+    repo="${repo%:*}"
+    if [[ -n "${image}" && "${repo}" != "${IMAGE_REPO}" ]]; then
         problem "There's already a container called ${BOX}, made from ${image}, not from Ubuntu 24.04. Aevora left it alone. Remove or rename it, then open Claude Desktop again."
     fi
     ask "Set up" "Not now" "Claude Desktop is Anthropic's app for Chat, Cowork and Claude Code.
@@ -154,16 +168,21 @@ Set it up now?" || exit 0
             || problem "The Ubuntu container for Claude Desktop couldn't be created. Check the internet connection and try again. Details are in ${LOG}"
     fi
     # The first command in a new container also prepares it (a few hundred MB from Ubuntu).
+    step "The Ubuntu container couldn't be made ready for installing. Check the internet connection and try again." \
+        sudo "${DPKG_REPAIR[@]}"
     step "The Ubuntu container couldn't reach Ubuntu's software sources. Check the internet connection and try again." \
         sudo apt-get update
     step "The Ubuntu container couldn't install its download tools. Check the internet connection and try again." \
         sudo "${APT_NONINTERACTIVE[@]}" install curl gnupg ca-certificates
     step "Anthropic's signing key couldn't be downloaded. Check the internet connection and try again." \
-        sudo curl -fsSLo "${KEY}" "${KEY_URL}"
-    if ! key_is_anthropics; then
-        in_box sudo rm -f "${KEY}" >> "${LOG}" 2>&1 || true
+        sudo curl -fsSLo "${KEY_NEW}" "${KEY_URL}"
+    if ! key_is_anthropics "${KEY_NEW}"; then
+        in_box sudo rm -f "${KEY_NEW}" "${KEY}" "${REPO_LIST}" >> "${LOG}" 2>&1 \
+            || log "couldn't remove the rejected key and repository from ${BOX}"
         problem "The key downloaded from downloads.claude.ai is not Anthropic's signing key, so nothing was installed. Try again later. Details are in ${LOG}"
     fi
+    step "Anthropic's signing key couldn't be put in place." \
+        sudo mv -f "${KEY_NEW}" "${KEY}"
     step "Anthropic's software source couldn't be added." \
         sudo sh -c 'printf "%s\n" "$1" > "$2"' sh "${REPO_LINE}" "${REPO_LIST}"
     step "Anthropic's software source couldn't be reached. Check the internet connection and try again." \
@@ -192,7 +211,7 @@ update_due() {
 update_in_background() {  # apt in the container, as Anthropic's guide says to update
     local before after
     before="$(installed_version)"
-    if in_box sudo apt-get update && in_box sudo "${APT_NONINTERACTIVE[@]}" upgrade --with-new-pkgs; then
+    if in_box sudo "${DPKG_REPAIR[@]}" && in_box sudo apt-get update && in_box sudo "${APT_NONINTERACTIVE[@]}" upgrade --with-new-pkgs; then
         after="$(installed_version)"
         log "update check done: claude-desktop ${before:-?} -> ${after:-?}"
         if [[ -n "${after}" && "${after}" != "${before}" ]]; then

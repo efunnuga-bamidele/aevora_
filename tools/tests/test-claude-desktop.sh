@@ -28,6 +28,10 @@ case "$1" in
     list)
         echo 'ID           | NAME                 | STATUS             | IMAGE'
         [[ -e "${F}/box" ]] && echo "c6cd044b4c69 | $(cat "${F}/box") | Up 1 minute | $(cat "${F}/image" 2>/dev/null || echo docker.io/library/ubuntu:24.04)"
+        # ${F}/other-rows: that many more containers after it (enough output to fill the pipe)
+        for ((n = 0; n < $(cat "${F}/other-rows" 2>/dev/null || echo 0); n++)); do
+            echo "000000000$n | other-container-number-$n | Exited (0) 2 days ago | registry.example.org/some/long/image/name:$n"
+        done
         exit 0 ;;
     create)
         [[ -e "${F}/fail-create" ]] && exit 1
@@ -38,21 +42,34 @@ esac
 [[ "$2 $4" == "--name --" && -e "${F}/box" ]] || exit 1
 shift 4
 case "$*" in
+    "sudo env DEBIAN_FRONTEND=noninteractive dpkg --configure -a --force-confdef --force-confold")
+        [[ -e "${F}/fail-dpkg" ]] && exit 1
+        echo dpkg >> "${F}/dpkg-repairs"
+        # dpkg is broken until it has been repaired: apt-get update needs that first
+        rm -f "${F}/dpkg-broken"; exit 0 ;;
     "sudo apt-get update")
+        [[ -e "${F}/dpkg-broken" ]] && exit 100
         [[ -e "${F}/fail-apt" ]] && exit 100
         echo update >> "${F}/apt-updates"; exit 0 ;;
     "sudo env DEBIAN_FRONTEND=noninteractive apt-get -y "*" install curl gnupg ca-certificates") exit 0 ;;
-    "sudo curl -fsSLo ${KEY} https://downloads.claude.ai/claude-desktop/key.asc")
+    "sudo curl -fsSLo ${KEY}.new https://downloads.claude.ai/claude-desktop/key.asc")
         [[ -e "${F}/fail-curl" ]] && exit 22
-        touch "${F}/key"; exit 0 ;;
-    "sh -c "*gpg*" sh ${KEY}")
-        [[ -e "${F}/key" ]] || exit 2
+        touch "${F}/key-new"; exit 0 ;;
+    "sudo mv -f ${KEY}.new ${KEY}")
+        [[ -e "${F}/key-new" ]] || exit 1
+        mv "${F}/key-new" "${F}/key"; exit 0 ;;
+    "sh -c "*gpg*" sh ${KEY}.new")
+        [[ -e "${F}/key-new" ]] || exit 2
+        # ${F}/gpg-output: what gpg reports for the file, when a case sets its own
+        if [[ -e "${F}/gpg-output" ]]; then cat "${F}/gpg-output"; exit 0; fi
         printf 'pub:-:4096:1:BAA929FF1A7ECACE:1774907248:::-:::escESC::::::23::0:\nfpr:::::::::%s:\n' \
             "$(cat "${F}/fingerprint")"
         printf 'uid:-::::1774907248::CA::Anthropic Claude Code Release Signing <security@anthropic.com>:\n'
         printf 'sub:-:4096:1:0123456789ABCDEF:1774907248::::::e::::::23:\nfpr:::::::::00000000000000000000000000000000DEADBEEF:\n'
         exit 0 ;;
-    "sudo rm -f ${KEY}") rm -f "${F}/key"; exit 0 ;;
+    "sudo rm -f ${KEY}.new ${KEY} /etc/apt/sources.list.d/claude-desktop.list")
+        [[ -e "${F}/fail-rm" ]] && exit 1
+        rm -f "${F}/key-new" "${F}/key" "${F}/repo"; exit 0 ;;
     "sudo sh -c "*" sh deb "*" /etc/apt/sources.list.d/claude-desktop.list")
         printf '%s\n' "$6" > "${F}/repo"; exit 0 ;;
     "sudo env DEBIAN_FRONTEND=noninteractive apt-get -y "*" install --no-install-recommends claude-desktop "*)
@@ -112,7 +129,9 @@ in_order() {  # in_order TEXT...: each TEXT first appears after the one before i
         prev="${n}"
     done
 }
+IMAGE="docker.io/library/ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391"
 E="distrobox enter --name aevora-claude --"
+DPKG="sudo env DEBIAN_FRONTEND=noninteractive dpkg --configure -a --force-confdef --force-confold"
 APT="sudo env DEBIAN_FRONTEND=noninteractive apt-get -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold"
 set_up_already() {  # a person who set Claude Desktop up earlier today
     echo aevora-claude > "${F}/box"; echo 1.0 > "${F}/version"
@@ -132,13 +151,17 @@ result "declined: nothing is created, installed or opened" $?
 # 2. Accepted: the container, Anthropic's repository as documented, export, then open.
 reset; echo yes > "${F}/answer-Set_up"
 bash "${SCRIPT}" >/dev/null 2>&1; rc=$?
-{ [[ ${rc} -eq 0 ]] && logged "distrobox create --yes --no-entry --name aevora-claude --image docker.io/library/ubuntu:24.04"; }
-result "accepted: creates aevora-claude from docker.io/library/ubuntu:24.04" $?
+{ [[ ${rc} -eq 0 ]] && logged "distrobox create --yes --no-entry --name aevora-claude --image ${IMAGE}"; }
+result "accepted: creates aevora-claude from the Ubuntu 24.04 image, pinned by digest" $?
+grep -q -- '--image docker.io/library/ubuntu:24.04@sha256:[0-9a-f]\{64\}$' <<< "$(grep '^distrobox create' "${LOG}")"
+result "the image is pinned by a sha256 digest" $?
 in_order "kdialog " "distrobox create" \
+    "${E} ${DPKG}" \
     "${E} sudo apt-get update" \
     "${E} ${APT} install curl gnupg ca-certificates" \
-    "${E} sudo curl -fsSLo ${KEY} https://downloads.claude.ai/claude-desktop/key.asc" \
+    "${E} sudo curl -fsSLo ${KEY}.new https://downloads.claude.ai/claude-desktop/key.asc" \
     "${E} sh -c " \
+    "${E} sudo mv -f ${KEY}.new ${KEY}" \
     "${E} sudo sh -c " \
     "${E} ${APT} install --no-install-recommends claude-desktop " \
     "${E} distrobox-export --app /usr/share/applications/com.anthropic.Claude.desktop --export-label none" \
@@ -191,8 +214,38 @@ failing "export fails: says so" fail-export "couldn't be added to the app menu"
 reset; echo yes > "${F}/answer-Set_up"; echo 0000000000000000000000000000000000000000 > "${F}/fingerprint"
 bash "${SCRIPT}" >/dev/null 2>&1; rc=$?
 { [[ ${rc} -ne 0 ]] && grep -q "^kdialog .*--error .*not Anthropic's signing key" "${LOG}" && [[ ! -e "${F}/key" ]] \
-    && [[ ! -e "${F}/repo" ]] && ! grep -q 'install --no-install-recommends' "${LOG}"; }
+    && [[ ! -e "${F}/key-new" ]] && [[ ! -e "${F}/repo" ]] && ! grep -q 'install --no-install-recommends' "${LOG}"; }
 result "wrong key fingerprint: removed, no repository, nothing installed" $?
+grep -qxF "${E} sudo rm -f ${KEY}.new ${KEY} /etc/apt/sources.list.d/claude-desktop.list" "${LOG}"
+result "rejected key: the download, any earlier key and the repository list are all removed" $?
+! grep -qxF "${E} sudo mv -f ${KEY}.new ${KEY}" "${LOG}"
+result "rejected key: never moved into place" $?
+
+# A rejected key whose cleanup fails: the person is still told, and the failure is in the log.
+reset; echo yes > "${F}/answer-Set_up"; echo 0000000000000000000000000000000000000000 > "${F}/fingerprint"; touch "${F}/fail-rm"
+bash "${SCRIPT}" >/dev/null 2>&1; rc=$?
+{ [[ ${rc} -ne 0 ]] && grep -q "^kdialog .*--error .*not Anthropic's signing key" "${LOG}" \
+    && grep -q "couldn't remove the rejected key" "${STATE}/claude-desktop.log"; }
+result "rejected key, cleanup fails: still stops with the message, and logs the cleanup failure" $?
+
+# The key check must see the whole file: Anthropic's fingerprint is not enough on its own.
+ANTHROPIC=31DDDE24DDFAB679F42D7BD2BAA929FF1A7ECACE
+OTHER=1111111111111111111111111111111111111111
+rejected_key() {  # rejected_key DESCRIPTION: gpg's report is in ${F}/gpg-output
+    local d="$1"
+    bash "${SCRIPT}" >/dev/null 2>&1; rc=$?
+    { [[ ${rc} -ne 0 ]] && grep -q "^kdialog .*--error .*not Anthropic's signing key" "${LOG}" \
+        && [[ ! -e "${F}/key" && ! -e "${F}/repo" ]] && ! grep -q 'install --no-install-recommends' "${LOG}"; }
+    result "${d}" $?
+}
+reset; echo yes > "${F}/answer-Set_up"
+printf 'pub:-:4096:1:BAA929FF1A7ECACE:1774907248:::-:::escESC::::::23::0:\nfpr:::::::::%s:\n' "${ANTHROPIC}" > "${F}/gpg-output"
+printf 'pub:-:4096:1:1111111111111111:1774907248:::-:::escESC::::::23::0:\nfpr:::::::::%s:\n' "${OTHER}" >> "${F}/gpg-output"
+rejected_key "key file with Anthropic's key and another primary key: rejected"
+reset; echo yes > "${F}/answer-Set_up"
+printf 'pub:-:4096:1:1111111111111111:1774907248:::-:::escESC::::::23::0:\nfpr:::::::::%s:\n' "${OTHER}" > "${F}/gpg-output"
+printf 'sub:-:4096:1:BAA929FF1A7ECACE:1774907248::::::e::::::23:\nfpr:::::::::%s:\n' "${ANTHROPIC}" >> "${F}/gpg-output"
+rejected_key "Anthropic's fingerprint only as a subkey of another key: rejected"
 
 reset; echo yes > "${F}/answer-Set_up"
 mkdir -p "${WORK}/minbin"
@@ -272,9 +325,40 @@ bash "${SCRIPT}" >/dev/null 2>&1; sleep 0.5
 result "checked today: no second update check" $?
 reset; set_up_already; echo 0 > "${STATE}/claude-desktop.checked"
 bash "${SCRIPT}" >/dev/null 2>&1
-wait_for "${F}/upgraded"; sleep 0.5
-! grep -q '^notify-send .*updated' "${LOG}"
-result "nothing new: no update notification" $?
+wait_for "${F}/upgraded"; ok=$?; sleep 0.5
+{ [[ ${ok} -eq 0 ]] && ! grep -q '^notify-send .*updated' "${LOG}"; }
+result "nothing new: the update ran, and there is no update notification" $?
+# An interrupted dpkg is repaired before the background upgrade (apt-get update fails until then).
+reset; set_up_already; echo 0 > "${STATE}/claude-desktop.checked"; touch "${F}/dpkg-broken"
+bash "${SCRIPT}" >/dev/null 2>&1
+wait_for "${F}/upgraded"; ok=$?; sleep 0.5
+{ [[ ${ok} -eq 0 ]] && in_order "${E} ${DPKG}" "${E} sudo apt-get update" "${E} ${APT} upgrade --with-new-pkgs"; }
+result "update: dpkg --configure -a runs first, so an interrupted dpkg doesn't block the upgrade" $?
+
+# Interrupted dpkg during setup: repaired before apt-get update, which would fail otherwise.
+reset; echo yes > "${F}/answer-Set_up"; echo aevora-claude > "${F}/box"; touch "${F}/dpkg-broken"
+bash "${SCRIPT}" >/dev/null 2>&1
+{ [[ -e "${F}/launched" ]] && in_order "${E} ${DPKG}" "${E} sudo apt-get update"; }
+result "setup: dpkg --configure -a runs before the first apt-get update" $?
+
+# Resume with other containers listed after ours: distrobox must not die of SIGPIPE.
+reset; echo aevora-claude > "${F}/box"; echo yes > "${F}/answer-Set_up"; echo 3000 > "${F}/other-rows"
+bash "${SCRIPT}" >/dev/null 2>&1; rc=$?
+{ [[ ${rc} -eq 0 && -e "${F}/launched" ]] && grep -q '^kdialog .*--yesno' "${LOG}" && ! grep -q '^distrobox create' "${LOG}"; }
+result "unfinished setup, many containers listed after ours: asks, finishes in the existing one" $?
+reset; echo aevora-claude > "${F}/box"; echo yes > "${F}/answer-Set_up"; echo 3000 > "${F}/other-rows"
+echo registry.fedoraproject.org/fedora-toolbox:45 > "${F}/image"
+bash "${SCRIPT}" >/dev/null 2>&1; rc=$?
+{ [[ ${rc} -ne 0 ]] && grep -q "^kdialog .*--error .*already a container called aevora-claude.*fedora-toolbox" "${LOG}"; }
+result "other image, many containers listed after ours: still told, not a silent exit" $?
+
+# A container made earlier from the bare tag (or shown with the digest) is still ours.
+for img in docker.io/library/ubuntu:24.04 "${IMAGE}" docker.io/library/ubuntu@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391; do
+    reset; echo aevora-claude > "${F}/box"; echo yes > "${F}/answer-Set_up"; echo "${img}" > "${F}/image"
+    bash "${SCRIPT}" >/dev/null 2>&1
+    { grep -q '^kdialog .*--yesno' "${LOG}" && ! grep -q -e '^kdialog .*--error' -e '^distrobox create' "${LOG}" && [[ -e "${F}/launched" ]]; }
+    result "existing container from ${img}: recognised as ours" $?
+done
 
 echo "aevora-claude-desktop: ${pass} passed, ${fail} failed"
 exit $(( fail > 0 ))

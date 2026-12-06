@@ -96,3 +96,4 @@ Status: **done** = in this tree and covered by a test; **built** = also seen in 
 | H18 | Home: ECHO chips overlap the hint text and the power row crowds the ECHO card; ECHO shows the Aevora A, not its avatar; "Claude" has a compass icon | open |
 | H19 | ECHO (APK) is ARM-only (arm64-v8a): needs libhoudini on Intel (waydroid_script, installed by hand 6 Dec, not in the image: proprietary). ECHO setup should offer it, and pick org.aevora.pocket itself instead of asking | open |
 | H20 | ECHO opens Android full screen with no minimise: set persist.waydroid.multi_windows true | open |
+| R4 | Aevora status icons (184: Wi-Fi, wired, battery and charging, Bluetooth, sound, microphone, brightness, night light, notifications, clipboard, media, phone) in light and dark; tidy tray: phone, sound, network, battery shown, the rest behind the arrow (layout and one-time update) | done, not built |

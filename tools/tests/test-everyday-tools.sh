@@ -135,7 +135,16 @@ builds "build.sh asserts the Aevora Link name" \
 grep -qF -- '--query-service=kdeconnect' "${BUILD}" && grep -qF 'ports: 1714-1764/tcp 1714-1764/udp' "${BUILD}"
 result "build.sh checks the zone has kdeconnect and its ports" $?
 grep -qF 'KDE Connect is no longer a default system tray entry' "${BUILD}"; result "build.sh checks the tray entry is on by default" $?
-! grep -qE 'extraItems|hiddenItems' "${RT}"/layouts/*.js; result "layouts leave the system tray's default entries alone" $?
+# The tray is tidied (Dele, 6 Dec: macOS-like, few icons), but the phone link must stay in
+# view: listed as shown, never hidden, in the layout and in the update for existing desktops.
+tray_ok=0
+for f in "${RT}"/layouts/signature.js "${RT}"/plasma-updates/aevora-2026-12-tray.js; do
+    grep -qE '"org\.kde\.kdeconnect"' "$f" || { echo "     no kdeconnect in $f"; tray_ok=1; }
+    if grep -A6 -E '(AEVORA_TRAY_HIDDEN|var hidden) =' "$f" | grep -qE '"org\.kde\.kdeconnect"'; then
+        echo "     kdeconnect hidden in $f"; tray_ok=1
+    fi
+done
+result "the tidy tray keeps the phone link shown" "${tray_ok}"
 grep -qF 'root.run("aevora-quick phone")' "${QML}" && grep -qF 'title: i18n("Phone")' "${QML}" \
     && grep -qF 'visible: root.phone !== ""' "${QML}" && grep -qF 'else if (key === "phone") phone = value;' "${QML}"
 result "Control Centre has a Phone tile, shown when KDE Connect is installed" $?

@@ -13,6 +13,9 @@ output is deterministic (UTF-8, LF, no BOM).
 import os
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from status_icons import STATUS_ICONS  # noqa: E402  (tray icons, kept in their own module)
+
 # Aevora palette: (top, bottom) gradient stops per hue.
 HUES = {
     "blue": ("#5b9cff", "#2f6fe4"), "sky": ("#58c3f0", "#2b8fd0"), "teal": ("#3fcfb4", "#159a86"),
@@ -210,7 +213,7 @@ Comment=Aevora icons (original Aevora artwork); other icons come from {parent_la
 Inherits={parent},hicolor
 Example=folder
 DisplayDepth=32
-Directories=scalable/apps,scalable/places,scalable/devices,scalable/mimetypes
+Directories=scalable/apps,scalable/places,scalable/devices,scalable/mimetypes,scalable/status
 
 [scalable/apps]
 Size=64
@@ -239,6 +242,13 @@ MinSize=16
 MaxSize=512
 Context=MimeTypes
 Type=Scalable
+
+[scalable/status]
+Size=22
+MinSize=16
+MaxSize=256
+Context=Status
+Type=Scalable
 """
 
 
@@ -258,7 +268,14 @@ def main():
         write(os.path.join(root, "index.theme"), INDEX.format(name=name, parent=parent, parent_label=label))
         for rel, make in sorted(ICONS.items()):
             write(os.path.join(root, "scalable", rel), make())
-    print(f"Aevora icons: {len(ICONS)} in Aevora and AevoraDark")
+        # Tray icons are monochrome; Plasma recolours them, and this is only their colour
+        # before it does: dark on Dawn, light on Dusk (as Breeze and Breeze Dark).
+        for icon, make in sorted(STATUS_ICONS.items()):
+            text = make()
+            if name == "AevoraDark":
+                text = text.replace(".ColorScheme-Text{color:#232629;}", ".ColorScheme-Text{color:#fcfcfc;}")
+            write(os.path.join(root, "scalable", "status", icon + ".svg"), text)
+    print(f"Aevora icons: {len(ICONS)} + {len(STATUS_ICONS)} status in Aevora and AevoraDark")
 
 
 if __name__ == "__main__":

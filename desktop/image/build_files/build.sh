@@ -207,6 +207,11 @@ put "${RUNTIME}/flatpak/aevora-browser.preinstall" /usr/share/flatpak/preinstall
 put "${RUNTIME}/browser/chromium/policies/recommended/aevora.json" /usr/share/aevora/chromium/policies/recommended/aevora.json
 put "${RUNTIME}/browser/chromium/start/index.html" /usr/share/aevora/chromium/start/index.html
 put "${RUNTIME}/browser/aevora-chromium-policy.conf" /usr/lib/tmpfiles.d/aevora-chromium-policy.conf
+# The ECHO side panel: a small extension, signed here with a key made for this build and then
+# deleted (none is kept anywhere), force-installed from the same folder; the policies naming its
+# id are written next to it. Its aevora-echo: links go to "aevora-home ask-url".
+ECHO_ID="$(python3 /ctx/pack-echo.py "${RUNTIME}/browser/echo-extension" /usr/share/aevora/chromium)"
+put "${RUNTIME}/applications/org.aevora.echo-link.desktop" /usr/share/applications/org.aevora.echo-link.desktop
 # Windows programs (.exe, .msi) open by double-click through Bottles (Wine) in its Flatpak sandbox.
 # Bottles comes from Flathub on first start like the browser; aevora-run-exe asks once per program.
 put "${RUNTIME}/flatpak/aevora-bottles.preinstall" /usr/share/flatpak/preinstall.d/aevora-bottles.preinstall
@@ -750,6 +755,21 @@ if p.get("HomepageLocation") != start or p.get("NewTabPageLocation") != start or
 PY
 assert_line /usr/lib/tmpfiles.d/aevora-chromium-policy.conf \
     'L+ /var/lib/flatpak/extension/org.chromium.Chromium.Policy.aevora/x86_64/1 - - - - /usr/share/aevora/chromium'
+# The ECHO side panel: packed and signed, installed by policy from its own update manifest, its
+# links allowed from its own origin only, and the desktop handler for those links registered.
+[[ "${ECHO_ID}" =~ ^[a-p]{32}$ ]] || { echo "ECHO extension id not made" >&2; exit 1; }
+[[ "$(head -c 4 /usr/share/aevora/chromium/echo/echo.crx)" == Cr24 ]] || { echo "ECHO extension not packed" >&2; exit 1; }
+assert_line /usr/share/aevora/chromium/echo/update.xml "  <app appid='${ECHO_ID}'>"
+python3 - /usr/share/aevora/chromium/policies/managed/aevora-echo.json "${ECHO_ID}" <<'PY'
+import json, sys
+p = json.load(open(sys.argv[1], encoding="utf-8"))
+ext = sys.argv[2]
+if p != {"ExtensionInstallForcelist": [f"{ext};file:///app/chromium/policies/aevora/echo/update.xml"],
+         "AutoLaunchProtocolsFromOrigins": [{"protocol": "aevora-echo", "allowed_origins": [f"chrome-extension://{ext}"]}]}:
+    sys.exit("ECHO policies do not install the ECHO extension and allow its links from its origin only")
+PY
+assert_line /etc/xdg/kde-mimeapps.list 'x-scheme-handler/aevora-echo=org.aevora.echo-link.desktop'
+assert_line /usr/share/applications/org.aevora.echo-link.desktop 'Exec=aevora-home ask-url %u'
 test -s /usr/share/flatpak/preinstall.d/aevora-office.preinstall
 [[ ! -e /etc/profile.d/ublue-motd.sh ]] || { echo "Aurora terminal greeting still installed" >&2; exit 1; }
 assert_line "${PROFILE}/plasma-localerc" 'LANG=en_GB.UTF-8'

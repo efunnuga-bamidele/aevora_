@@ -8,6 +8,8 @@
   aevora-home launch ID                 open an app by its desktop id
   aevora-home ask [QUESTION]            open ECHO, setting it up first if needed (the question
                                         is copied for pasting)
+  aevora-home ask-url URL               the aevora-echo: link handler (the browser's ECHO side
+                                        panel): only aevora-echo:ask?q=QUESTION is accepted
   aevora-home power lock|sleep|logout|restart|shutdown
 
 Apps are read from the standard application folders, the same ones the rest of the
@@ -23,6 +25,8 @@ import re
 import shutil
 import subprocess
 import sys
+import unicodedata
+import urllib.parse
 
 ECHO_ANDROID = "org.aevora.pocket"  # until aevora-echo has remembered the installed package id
 PACKAGE_RE = re.compile(r"[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+")  # as in aevora-echo
@@ -36,6 +40,7 @@ DEFAULT_FAVOURITES = [
     "systemsettings.desktop",
 ]
 QDBUS_NAMES = ("qdbus-qt6", "qdbus6", "qdbus")
+QUESTION_LIMIT = 2000  # characters taken from an aevora-echo: link
 
 
 def fail(message):
@@ -224,6 +229,30 @@ def cmd_ask(question):
     return 0
 
 
+def echo_link_question(url):
+    """The question in an aevora-echo:ask?q=... link, or None if the link is anything else.
+
+    Any web page can try to open such a link (Chromium asks the person first; only the ECHO
+    extension may open it without asking), so the link is untrusted: one action, "ask", one
+    optional parameter, "q", and the question is only ever passed on as data.
+    """
+    parts = urllib.parse.urlsplit(url)
+    if parts.scheme.lower() != "aevora-echo" or parts.netloc or parts.fragment or parts.path != "ask":
+        return None
+    try:
+        params = urllib.parse.parse_qsl(parts.query, keep_blank_values=True, strict_parsing=bool(parts.query),
+                                        errors="strict")
+    except (ValueError, UnicodeDecodeError):
+        return None
+    if len(params) > 1 or any(name != "q" for name, _ in params):
+        return None
+    question = params[0][1] if params else ""
+    # Control characters (NUL included, which no argument can carry) become spaces;
+    # line breaks and tabs are kept.
+    question = "".join(" " if unicodedata.category(c) == "Cc" and c not in "\n\t" else c for c in question)
+    return question.strip()[:QUESTION_LIMIT]
+
+
 def qdbus():
     return next((shutil.which(n) for n in QDBUS_NAMES if shutil.which(n)), None)
 
@@ -253,7 +282,7 @@ def main(argv):
     except locale.Error:
         pass
     if not argv:
-        fail("usage: aevora-home info|apps|favourites|favourite|launch|ask|power")
+        fail("usage: aevora-home info|apps|favourites|favourite|launch|ask|ask-url|power")
     command, args = argv[0], argv[1:]
     if command == "info":
         print(f"name={first_name()}")
@@ -290,6 +319,11 @@ def main(argv):
         detach(["gio", "launch", str(apps[args[0]]["path"])])
     elif command == "ask":
         return cmd_ask(" ".join(args).strip())
+    elif command == "ask-url":
+        question = echo_link_question(args[0]) if len(args) == 1 else None
+        if question is None:
+            fail("refused: only an aevora-echo:ask?q=QUESTION link is accepted")
+        return cmd_ask(question)
     elif command == "power":
         if len(args) != 1:
             fail("usage: aevora-home power lock|sleep|logout|restart|shutdown")

@@ -112,4 +112,4 @@ Status: **done** = in this tree and covered by a test; **built** = also seen in 
 | B2 | Aevora settings as recommended policies (Aevora blue, start page on home, new tab and startup) through Flatpak's `org.chromium.Chromium.Policy` extension, linked in at boot | prototype, not merged; seen applied in Flathub Chromium 158 (headless) |
 | B3 | Offline start page: greeting, clock, the person's own shortcuts; no search box, no network | prototype, not merged |
 | B4 | Websites as apps: Chromium's "Install page as app"; Flathub's Chromium already has home access, so no override | prototype, not merged; check on the Chuwi |
-| B5 | ECHO sidebar | open: waits for native ECHO with a local endpoint (E3) |
+| B5 | ECHO side panel: a small extension (text box, Ask ECHO) force-installed by policy, signed at build time with a key that is not kept; it opens `aevora-echo:ask?q=...`, which `aevora-home ask-url` alone accepts and hands to ECHO as data; only the extension may open that link without a prompt | done, not built; seen installed and enabled in Flathub Chromium 158 (headless); the button end to end is a Chuwi check |

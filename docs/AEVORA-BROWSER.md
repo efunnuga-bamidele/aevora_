@@ -1,7 +1,7 @@
-# Aevora browser (option A): a prototype
+# Aevora browser (option A)
 
-Status: prototype on `feat/aevora-browser`, not merged. Dele has not chosen between option A
-and option B yet (`docs/RELEASE-ONE-DECISIONS.md`, section 5). This page says what option A
+Status: on `feat/l2-aevora-browser` (release two, L2), not merged. Dele chose option A (5A):
+Chromium from Flathub, configured for Aevora, with the ECHO side panel. This page says what it
 gives, what it cannot give, and the evidence for each claim.
 
 ## What it is
@@ -19,12 +19,16 @@ update. Nobody at Aevora builds or signs a browser.
 | Aevora settings (policies) | `desktop/shell/runtime/browser/chromium/policies/recommended/aevora.json` |
 | Start page (offline) | `desktop/shell/runtime/browser/chromium/start/index.html` |
 | How Flatpak finds them | `desktop/shell/runtime/browser/aevora-chromium-policy.conf` (tmpfiles rule) |
+| ECHO side panel (extension) | `desktop/shell/runtime/browser/echo-extension/` |
+| ECHO packed, signed and named in policy at build time | `desktop/image/build_files/pack-echo.py` |
+| `aevora-echo:` link handler | `bin/aevora-home ask-url`, `applications/org.aevora.echo-link.desktop`, `kde-mimeapps.list` |
 | Checks | `tools/tests/test-aevora-browser.sh`; build.sh asserts the installed files |
 
 ### Settings
 
 All are **recommended** policies: they are the starting point, and the person can change each
-one in Chromium's settings. Nothing is enforced and no search engine is chosen for them.
+one in Chromium's settings. No search engine is chosen for them. The only enforced
+(managed) policies are the two that install the ECHO side panel and let it open its links (below).
 
 | Policy | Value | Effect |
 |--------|-------|--------|
@@ -64,11 +68,57 @@ address is `file:///app/chromium/policies/aevora/start/index.html`.
 ### Websites as apps
 
 Chromium's own "Install page as app" needs to write `~/.local/share/applications` and
-`~/.local/share/icons`. Flathub's Chromium already has `filesystems=home` in its metadata, which
-covers both, so **no Flatpak override is needed** (and none is shipped). The app's
+`~/.local/share/icons`. Flathub's Chromium already has `filesystems=home` in its metadata (checked again
+for 158.0.8127.107 on 6 Dec: `filesystems=home;/run/.heim_org.h5l.kcm-socket;`), which covers both, so **no Flatpak override is needed** (and none is shipped). The app's
 `xdg-desktop-menu` is Flathub's helper (`flextop`), which marks the entries it writes with
 `X-Flatpak-Part-Of` and checks their `Exec=` line, so an installed web app starts through the
 Flatpak. Not yet seen on the Chuwi: install one page as an app and check it opens from Home.
+
+## ECHO side panel
+
+ECHO is still the Android app in Waydroid, so the panel does not talk to it directly. It is a
+small Manifest V3 extension named ECHO: the toolbar button opens a side panel with a text box
+and an **Ask ECHO** button. Sending opens the link `aevora-echo:ask?q=<question, URL-encoded>`.
+On the desktop that link goes to `aevora-home ask-url`, which does what Home's ECHO search does
+(`aevora-home ask`): sets ECHO up on first use, opens it and copies the question for pasting.
+
+- **The link is untrusted.** Any web page can try to open an `aevora-echo:` link. Chromium asks
+  the person first for those; the policy `AutoLaunchProtocolsFromOrigins` lets only the ECHO
+  extension's own origin (`chrome-extension://<id>`) open it without asking. The handler
+  accepts exactly `aevora-echo:ask` with at most one parameter, `q`, and refuses everything
+  else (another action, a host part, other parameters, a fragment, bad encoding: exit 2). The
+  question is passed on as one argument, never through a shell; control characters become
+  spaces and it is cut to 2000 characters. The worst a web page can do, after the person says
+  yes, is open ECHO with some text on the clipboard.
+- **The extension** asks for the `sidePanel` permission only: no access to any site, no content
+  scripts, nothing loaded from the network.
+
+### How the ECHO extension is installed
+
+What Flathub's Chromium 158 offers, from its metadata and binary:
+
+| Way | Verdict |
+|-----|---------|
+| `ExtensionInstallForcelist` with a `file://` update manifest | **Used.** Verified: installed and enabled at first start |
+| External-extension JSON (`<id>.json` in `/app/chromium/extensions/extensions`, fed by the `org.chromium.Chromium.Extension` point) | Not used: a second Flatpak extension and boot link, and the person could remove ECHO only for it to come back with the next image's new id |
+| An unpacked extension with a public `key` in its manifest | Not possible: neither path above takes an unpacked folder; both need a signed CRX |
+| `--load-extension` | Not possible: Flathub's launcher is not Aevora's to change |
+
+So the extension ships as a signed CRX3 file next to the policies, in the same Policy
+extension folder (`/usr/share/aevora/chromium/echo/`, seen as
+`/app/chromium/policies/aevora/echo/`), with an update manifest pointing at it by `file://`.
+`policies/managed/aevora-echo.json` force-installs it from that manifest and holds the
+`AutoLaunchProtocolsFromOrigins` rule. Both are **managed** (mandatory) policies:
+`ExtensionInstallForcelist` cannot be recommended, and keeping the link rule beside it means it
+always names the installed id.
+
+**No private key is in the repository or the image.** A CRX must be signed, and the extension id
+is derived from the signing key. `pack-echo.py` generates a key during the image build, signs
+the CRX, writes the id into the update manifest and the policies, and deletes the key. The cost:
+every image build gives ECHO a new id. Chromium removes the old copy when its id leaves the
+force-install list and installs the new one, so nothing is left behind, but anything tied to the
+id (the toolbar pin, the panel left open) starts fresh after each update. A fixed id would need
+the key kept as a build secret; that is Dele's call, not made here.
 
 ## Evidence (Chromium 158.0.8127.107 from Flathub, 6 Dec 2026)
 
@@ -87,6 +137,15 @@ a real machine. Then:
   `ShowHomeButton true`.
 - The first tab at start-up was `file:///app/chromium/policies/aevora/start/index.html`,
   title "Aevora", and a new tab (`chrome://newtab/`) also showed the page titled "Aevora".
+- ECHO side panel (L2, same method, a fresh profile; the folder made by `pack-echo.py` exactly
+  as build.sh runs it, id `kklcekajlkjdbfaloegcjbnclninkckn` for that run): `chrome://policy`
+  listed `ExtensionInstallForcelist` and `AutoLaunchProtocolsFromOrigins` as *Platform, Machine,
+  Mandatory, OK* beside the seven recommended ones, all OK. DevTools `Target.getTargets` showed
+  the service worker `chrome-extension://kklcekajlkjdbfaloegcjbnclninkckn/background.js`, and
+  `chrome://extensions-internals` showed ECHO 1.0, `EXTERNAL_POLICY_DOWNLOAD`, `ENABLED`, no
+  disable reasons, permissions `sidePanel` only. `panel.html` opened as a page titled "ECHO".
+  (DevTools may not attach to a force-installed extension's pages, Chromium's own rule, so the
+  button was not pressed headless: that would also have asked the real desktop to open the link.)
 
 ## Decisions for Dele
 
@@ -103,16 +162,17 @@ a real machine. Then:
 4. **Settings are suggestions, not locks** (recommended, not mandatory). If the colour and
    start page should stay put, they can move to `policies/managed`.
 
+5. **ECHO is force-installed**: the person cannot remove or turn off the ECHO extension, and
+   its button is not pinned to the toolbar (it sits in the extensions menu; the panel is also in
+   Chromium's side panel list). Pinning it (`ExtensionSettings` `toolbar_pin: force_pinned`)
+   would stop the person unpinning it.
+6. **ECHO's id changes with every image build** (no key is kept; see above).
+
 ## What option A cannot give
 
-- **ECHO sidebar: deferred until E3.** A side panel is a Chromium extension page (`side_panel`,
-  Manifest V3). ECHO today is the Android app in Waydroid with no web interface, and a web page
-  cannot start a desktop app, so the panel could only show a link that does nothing useful.
-  Once native ECHO (E3) offers a local HTTP endpoint, a small extension can show it in the side
-  panel. Shipping it then needs an extension in the same Flatpak extension folder (the
-  `org.chromium.Chromium.Extension` point merges `extensions`) or a force-install policy;
-  `ExtensionInstallForcelist` needs an update address, which Chromium expects to be a web
-  address, so that part needs a check when it is built. Nothing is built for it now.
+- **ECHO answering inside the panel.** ECHO is an Android app with no local endpoint, so the
+  panel hands the question over and ECHO opens beside the browser. Once native ECHO (E3) has a
+  local endpoint, the same panel can show its answers.
 - **A full Aevora look** (tab strip, toolbar, icons, the name in About) needs a fork, which is
   option B. Option A changes only the colour Chromium builds its theme from.
 - **Start page tiles for Aevora apps**: a web page cannot open desktop apps.
@@ -121,4 +181,8 @@ a real machine. Then:
 
 After `bootc upgrade` and a restart: `ls -l /var/lib/flatpak/extension/org.chromium.Chromium.Policy.aevora/x86_64/`
 shows the link; Chromium opens on the start page; `chrome://policy` lists the Aevora policies;
-install one site as an app and open it from Home.
+install one site as an app and open it from Home. ECHO: the extension appears in the
+extensions menu; its panel's **Ask ECHO** opens ECHO with the question copied and no prompt.
+Whether the desktop portal opens the link straight away or first asks which app to use (it
+can, the first time, for a link type) is only visible there. From a web page, an
+`aevora-echo:` link must still bring up Chromium's prompt.

@@ -79,7 +79,7 @@ jobs:
       - name: Everyday tools (Task Manager, Claude Code launcher, media players, phone link)
         run: bash tools/tests/test-everyday-tools.sh
 
-      - name: Aevora browser (Chromium policies, offline start page, default browser)
+      - name: Aevora browser (Chromium policies, offline start page, default browser, ECHO side panel and its link handler)
         run: bash tools/tests/test-aevora-browser.sh
 
       - name: Shell lint

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=ECHO
+Comment=Opens ECHO with a question from the browser's ECHO side panel
+Exec=aevora-home ask-url %u
+Icon=aevora
+NoDisplay=true
+MimeType=x-scheme-handler/aevora-echo;

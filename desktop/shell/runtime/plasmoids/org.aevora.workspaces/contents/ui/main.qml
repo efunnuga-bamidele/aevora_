@@ -21,7 +21,7 @@ PlasmoidItem {
     // `aevora-quick desktop <id>` (R8-2). The id comes from VirtualDesktopInfo, never from the user.
     function switchTo(index) {
         const id = desktops.desktopIds[index];
-        if (id)  desktopShell.connectSource("aevora-quick desktop " + id);
+        if (id) desktopShell.connectSource("aevora-quick desktop " + id);
     }
     P5Support.DataSource {
         id: desktopShell

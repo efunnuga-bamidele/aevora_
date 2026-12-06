@@ -230,6 +230,31 @@ def rounded_box(sheet, name, r, fill=None, layers=(), fill_opacity=1.0, grad=Non
     edge("left", r, SEG, lambda ox, oy, i, wd: (ox + i, oy, wd, SEG))
     edge("right", r, SEG, lambda ox, oy, i, wd: (ox + r - i - wd, oy, wd, SEG))
 
+def inset_box(sheet, name, r, gap, fill):
+    """A filled rounded rectangle drawn `gap` px inside nine pieces of frame width r (R8-9).
+
+    Kvantum stretches a list row's highlight over the whole row, so selected rows next to each
+    other merged into one block. The outer `gap` px of every piece stay transparent: each row's
+    highlight is inset, with 2 x gap between neighbours. Set frame.* = r in the kvconfig.
+    """
+    ir = r - gap
+    sheet.cell(name, SEG, SEG, lambda ox, oy: f'<rect x="{ox}" y="{oy}" width="{SEG}" height="{SEG}" fill="{fill}"/>')
+    for kind, suffix in (("tl", "topleft"), ("tr", "topright"), ("bl", "bottomleft"), ("br", "bottomright")):
+        def body(ox, oy, kind=kind):
+            # The inner quarter disc of radius ir sits in the corner of the r x r cell next to
+            # the interior; the gap-wide outer band stays empty.
+            dx = gap if kind[1] == "l" else 0
+            dy = gap if kind[0] == "t" else 0
+            fill_d, _ = corner(kind, ir, ox + dx, oy + dy)
+            return path(fill_d(), fill=fill)
+        sheet.cell(f"{name}-{suffix}", r, r, body)
+    rect = lambda x, y, w, h: f'<rect x="{fmt(x)}" y="{fmt(y)}" width="{fmt(w)}" height="{fmt(h)}" fill="{fill}"/>'
+    sheet.cell(f"{name}-top", SEG, r, lambda ox, oy: rect(ox, oy + gap, SEG, ir))
+    sheet.cell(f"{name}-bottom", SEG, r, lambda ox, oy: rect(ox, oy, SEG, ir))
+    sheet.cell(f"{name}-left", r, SEG, lambda ox, oy: rect(ox + gap, oy, ir, SEG))
+    sheet.cell(f"{name}-right", r, SEG, lambda ox, oy: rect(ox, oy, ir, SEG))
+
+
 def frame_only(sheet, name, r, layers):
     """Outline pieces without an interior (group boxes, tab pages)."""
     rounded_box(sheet, name, r, None, layers)
@@ -346,6 +371,8 @@ R_BUTTON, R_FIELD, R_TAB, R_MENU, R_ITEM, R_GROUP = 8, 8, 8, 12, 6, 8
 SCROLL_LANE = 14
 # Menus (R8-6): shadow depth in px and how opaque the menu surface is.
 MENU_SHADOW, MENU_OPACITY = 10, 0.9
+# List rows (R8-9): transparent margin around each row's highlight.
+ROW_GAP = 2
 
 # Control shapes per style. "aevora" holds the values above and draws exactly what it always
 # did. Keys: radii (button, tbutton, field, tab, menu, item, group, check_rx), button_frame
@@ -430,9 +457,10 @@ def build_svg(p, shape="aevora"):
                        [edge], p["shadow"], p["menuShadowAlpha"])
     rounded_box(s, "tooltip-normal", rf, p["surface"], [edge])
     # Item views (sidebar rows, lists): hover, press and selected.
-    rounded_box(s, "itemview-focused", rf, p["hover"], [])
-    rounded_box(s, "itemview-pressed", rf, p["pressed"], [])
-    rounded_box(s, "itemview-toggled", rf, p["accent"], [])
+    # Rows sit ROW_GAP px inside their row, so neighbouring selected rows stay apart (R8-9).
+    inset_box(s, "itemview-focused", rf, ROW_GAP, p["hover"])
+    inset_box(s, "itemview-pressed", rf, ROW_GAP, p["pressed"])
+    inset_box(s, "itemview-toggled", rf, ROW_GAP, p["accent"])
     # Table headers.
     rounded_box(s, "header-normal", 2, None, [])
     rounded_box(s, "header-focused", 2, p["hover"], [])

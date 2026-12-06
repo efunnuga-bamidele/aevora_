@@ -137,6 +137,23 @@ for theme in themes:
         shapes = [] if g is None else [e for e in list(g)[1:] if e.get("fill") not in (None, "none")]
         if not shapes:
             failures.append(f"{theme}.svg menuitem-{state} draws no fill; hovered menu text would sit on the bare menu")
+    # List rows (R8-9): a row's highlight keeps a transparent margin inside its piece, so two
+    # selected rows next to each other do not merge into one block.
+    for state in ("focused", "pressed", "toggled"):
+        for side, attr in (("top", "y"), ("bottom", "y"), ("left", "x"), ("right", "x")):
+            g = next((e for e in tree.iter() if e.get("id") == f"itemview-{state}-{side}"), None)
+            kids = [] if g is None else list(g)
+            if len(kids) < 2:
+                failures.append(f"{theme}.svg itemview-{state}-{side} missing or empty")
+                continue
+            box, shape = kids[0], kids[1]
+            if side in ("top", "left"):
+                inset = float(shape.get(attr)) - float(box.get(attr))
+            else:
+                size = "height" if attr == "y" else "width"
+                inset = (float(box.get(attr)) + float(box.get(size))) - (float(shape.get(attr)) + float(shape.get(size)))
+            if inset < 1:
+                failures.append(f"{theme}.svg itemview-{state}-{side} fills to the edge; selected rows would touch")
     for key, value in re.findall(r"^(frame\.element|interior\.element)=(.+)$", cfg, re.M):
         if not any(i.startswith(value + "-") for i in have):
             failures.append(f"{theme}.kvconfig {key}={value} has no matching elements")

@@ -32,12 +32,13 @@ Window {
     // Where the window will go.
     Rectangle {
         readonly property var target: picker.hoverLayout >= 0 && picker.hoverZone >= 0
-            ? Layouts.layoutRects(picker.plainArea, Layouts.LAYOUTS[picker.hoverLayout])[picker.hoverZone] : null
+            ? Layouts.windowRects(picker.plainArea, Layouts.LAYOUTS[picker.hoverLayout])[picker.hoverZone] : null
         visible: target !== null
-        x: target ? target.x - picker.area.x + 6 : 0
-        y: target ? target.y - picker.area.y + 6 : 0
-        width: target ? target.width - 12 : 0
-        height: target ? target.height - 12 : 0
+        // Exactly where the window will land, gaps included.
+        x: target ? target.x - picker.area.x : 0
+        y: target ? target.y - picker.area.y : 0
+        width: target ? target.width : 0
+        height: target ? target.height : 0
         radius: 14
         color: Qt.alpha(Kirigami.Theme.highlightColor, 0.18)
         border.color: Kirigami.Theme.highlightColor

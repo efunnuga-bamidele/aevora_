@@ -96,3 +96,4 @@ Status: **done** = in this tree and covered by a test; **built** = also seen in 
 | R5 | More looks: WhiteSur, Fluent, Colloid and Papirus icon sets; WhiteSur and Fluent window styles; global themes Aevora Mac (WhiteSur, top bar and dock) and Aevora Eleven (Fluent, Windows 11-like taskbar); all pinned and checked. Klassy still to come | done, not built |
 | R1 | ECHO first run: Waydroid init gets the download addresses (Fedora has none built in) | done, not built |
 | R2 | Boot menu and About read "Aevora"; Print = whole screen, Meta+Shift+S = box, Meta+Print = window; system language British English (login screen) | done, not built |
+| R3 | Snap layouts: 8 px gaps between snapped windows and at the edges (picker and assist outlines match); thin accent outline on the focused window only, existing desktops via a one-time update | done, not built |

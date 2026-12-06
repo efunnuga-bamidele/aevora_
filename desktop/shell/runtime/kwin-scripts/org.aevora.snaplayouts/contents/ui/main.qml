@@ -93,7 +93,7 @@ Item {
         if (layout < 0 || zone < 0) return;
         // Escape during the drag: KWin has put the window back and still reports a finish.
         if (Layouts.isCancelledDrag(start, plainRect(w.frameGeometry))) return;
-        place(w, Layouts.layoutRects(area, Layouts.LAYOUTS[layout])[zone]);
+        place(w, Layouts.windowRects(area, Layouts.LAYOUTS[layout])[zone]);
         startAssist(w, layout, zone, area);
     }
 
@@ -127,7 +127,7 @@ Item {
 
     function assistPick(w) {
         if (assistZone < 0) return;
-        const rect = Layouts.layoutRects(plainRect(assistArea), Layouts.LAYOUTS[assistLayout])[assistZone];
+        const rect = Layouts.windowRects(plainRect(assistArea), Layouts.LAYOUTS[assistLayout])[assistZone];
         place(w, rect);  // raised and focused when the offer ends
         assistPlaced = assistPlaced.concat([w]);
         assistFilled = assistFilled.concat([assistZone]);

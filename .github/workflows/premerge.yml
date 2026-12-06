@@ -61,6 +61,11 @@ jobs:
       - name: ECHO launcher (Waydroid setup and install)
         run: bash tools/tests/test-aevora-echo.sh
 
+      - name: ECHO native core (engine against a fake llama-server, downloads, model choice, history)
+        run: |
+          find desktop/shell/runtime/echo -name '*.py' -print0 | xargs -0 python3 -m py_compile desktop/shell/runtime/bin/aevora-echo-native
+          python3 -m unittest discover -v -s desktop/shell/runtime/echo/tests -t desktop/shell/runtime/echo
+
       - name: Claude Desktop launcher (Ubuntu Distrobox setup)
         run: bash tools/tests/test-claude-desktop.sh
 

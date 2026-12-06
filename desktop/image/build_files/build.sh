@@ -296,6 +296,8 @@ put_exec "${RUNTIME}/bin/aevora-vscode" /usr/bin/aevora-vscode
 put "${RUNTIME}/applications/org.aevora.vscode.desktop" /usr/share/applications/org.aevora.vscode.desktop
 # Media players from Flathub on first start: VLC opens video, Elisa music (kde-mimeapps.list).
 put "${RUNTIME}/flatpak/aevora-media.preinstall" /usr/share/flatpak/preinstall.d/aevora-media.preinstall
+# Surfshark (R8-9): Surfshark's verified Flathub app on first start, like the media players.
+put "${RUNTIME}/flatpak/aevora-surfshark.preinstall" /usr/share/flatpak/preinstall.d/aevora-surfshark.preinstall
 # Phone link: KDE Connect (in Aurora) is "Aevora Link". Aurora's default zone already opens
 # 1025-65535, which covers KDE Connect's 1714-1764; firewalld's kdeconnect service is added so
 # the zone names it, and stays open if those wide ranges are ever closed.
@@ -549,6 +551,86 @@ put "${RUNTIME}/systemd/aevora-inotify.sysctl.conf" /usr/lib/sysctl.d/60-aevora-
 [[ -x /usr/bin/waydroid ]] || { echo "waydroid missing" >&2; exit 1; }
 [[ -e /usr/lib/systemd/system/waydroid-container.service ]] \
     || { echo "waydroid-container.service missing" >&2; exit 1; }
+# --- R8-9: NordVPN (Dele, 6 Dec) ---------------------------------------------------------------
+# NordVPN's own Linux app (daemon, command line and GUI) from NordVPN's signed RPM repository;
+# gpgcheck makes a wrong repository or key fail the build. Installed like Waydroid: nothing
+# already in the image may change. The repository file goes again after the install: an Aevora
+# gets NordVPN updates with the image, as it gets everything else.
+cat > /etc/yum.repos.d/nordvpn.repo <<'EOF_REPO'
+[nordvpn]
+name=NordVPN
+baseurl=https://repo.nordvpn.com/yum/nordvpn/centos/x86_64
+enabled=1
+gpgcheck=1
+repo_gpgcheck=0
+gpgkey=https://repo.nordvpn.com/gpg/nordvpn_public.asc
+EOF_REPO
+rpm -qa --qf '%{NAME}\n' | sort -u > /tmp/rpms-before
+rpm -qa --qf '%{NAME}-%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\n' | sort > /tmp/nevra-before
+printf '%s\n' nordvpn nordvpn-gui | sort -u > /tmp/rpms-wanted
+NORD_EXCLUDE="$(comm -23 /tmp/rpms-before /tmp/rpms-wanted | paste -sd,)"
+# nordvpn-gui installs under /opt, which on an image system is a link to /var/opt: the install
+# gets a real /opt, the app then moves to /usr/lib/nordvpn-gui and /opt is put back as it was.
+OPT_LINK=""
+if [[ -L /opt ]]; then OPT_LINK="$(readlink /opt)"; rm /opt; mkdir /opt; fi
+dnf -y install --setopt=install_weak_deps=False --setopt=exclude="${NORD_EXCLUDE}" nordvpn nordvpn-gui
+[[ -d /opt/nordvpn-gui ]] || { echo "nordvpn-gui did not install under /opt" >&2; exit 1; }
+mv /opt/nordvpn-gui /usr/lib/nordvpn-gui
+rmdir /opt || { echo "something besides nordvpn-gui installed under /opt" >&2; ls -la /opt >&2; exit 1; }
+if [[ -n "${OPT_LINK}" ]]; then ln -s "${OPT_LINK}" /opt; else mkdir /opt; fi
+rpm -qa --qf '%{NAME}-%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\n' | sort > /tmp/nevra-after
+comm -23 /tmp/nevra-before /tmp/nevra-after > /tmp/nevra-lost
+if [[ -s /tmp/nevra-lost ]]; then
+    echo "installing NordVPN changed packages that were already in the image:" >&2
+    cat /tmp/nevra-lost >&2
+    exit 1
+fi
+rm -f /etc/yum.repos.d/nordvpn.repo
+rm -rf /tmp/rpms-* /tmp/nevra-* /run/dnf
+NORD_NEVRA="$(rpm -q --qf '%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH} (%{LICENSE})\n' nordvpn nordvpn-gui)"
+install -D -m 0644 /dev/stdin /usr/share/licenses/aevora/nordvpn.txt <<EOF_NOTE
+NordVPN's Linux app, from NordVPN's RPM repository (https://repo.nordvpn.com), unmodified:
+${NORD_NEVRA}
+EOF_NOTE
+# /var in the image reaches a computer only when Aevora is first installed, so whatever the
+# packages put there moves to /usr/share/aevora/nordvpn-var and tmpfiles makes it at boot:
+# directories always, files copied when missing (the daemon may update them itself).
+NORD_VAR=/usr/share/aevora/nordvpn-var
+# /opt/nordvpn-gui (through /var/opt on an image system) points at the app moved to /usr/lib.
+printf '%s\n' 'd /var/opt 0755 root root -' 'L+ /var/opt/nordvpn-gui - - - - /usr/lib/nordvpn-gui' > /tmp/nordvpn-tmpfiles
+while IFS= read -r path; do
+    [[ "${path}" == /var/* && -e "${path}" && ! -L "${path}" ]] || continue
+    if [[ -d "${path}" ]]; then
+        read -r mode owner group < <(stat -c '%a %U %G' "${path}")
+        printf 'd %s %s %s %s -\n' "${path}" "${mode}" "${owner}" "${group}" >> /tmp/nordvpn-tmpfiles
+    else
+        install -D -m "$(stat -c '%a' "${path}")" "${path}" "${NORD_VAR}${path}"
+        printf 'C %s - - - - %s\n' "${path}" "${NORD_VAR}${path}" >> /tmp/nordvpn-tmpfiles
+    fi
+done < <(rpm -ql nordvpn nordvpn-gui | sort -u)
+install -D -m 0644 /tmp/nordvpn-tmpfiles /usr/lib/tmpfiles.d/aevora-nordvpn.conf
+rm -f /tmp/nordvpn-tmpfiles
+# The group the daemon answers to, made at boot; administrators join it (takes effect at login).
+put "${RUNTIME}/vpn/aevora-nordvpn.sysusers.conf" /usr/lib/sysusers.d/aevora-nordvpn.conf
+put_exec "${RUNTIME}/vpn/aevora-nordvpn-group" /usr/libexec/aevora/aevora-nordvpn-group
+put "${RUNTIME}/vpn/aevora-nordvpn-group.service" /usr/lib/systemd/system/aevora-nordvpn-group.service
+systemctl enable aevora-nordvpn-group.service
+NORD_UNITS=()
+for unit in nordvpnd.socket nordvpnd.service; do
+    [[ -e "/usr/lib/systemd/system/${unit}" ]] && NORD_UNITS+=("${unit}")
+done
+(( ${#NORD_UNITS[@]} )) || { echo "NordVPN's daemon unit (nordvpnd) missing" >&2; exit 1; }
+systemctl enable "${NORD_UNITS[@]}"
+[[ -x /usr/bin/nordvpn ]] || { echo "nordvpn command missing" >&2; exit 1; }
+{ [[ -d /usr/lib/nordvpn-gui ]] && grep -qxF 'L+ /var/opt/nordvpn-gui - - - - /usr/lib/nordvpn-gui' /usr/lib/tmpfiles.d/aevora-nordvpn.conf; } \
+    || { echo "NordVPN app not linked from /opt" >&2; exit 1; }
+rpm -q nordvpn-gui >/dev/null || { echo "NordVPN GUI missing" >&2; exit 1; }
+rpm -q gpg-pubkey --qf '%{SUMMARY}\n' | grep -qi nord || { echo "NordVPN signing key not imported" >&2; exit 1; }
+[[ ! -e /etc/yum.repos.d/nordvpn.repo ]] || { echo "NordVPN repository left enabled" >&2; exit 1; }
+for unit in "${NORD_UNITS[@]}" aevora-nordvpn-group.service; do
+    systemctl is-enabled "${unit}" >/dev/null || { echo "${unit} not enabled" >&2; exit 1; }
+done
+grep -qx 'g nordvpn -' /usr/lib/sysusers.d/aevora-nordvpn.conf || { echo "nordvpn group not made at boot" >&2; exit 1; }
 # --- ECHO native, phase 1 (E5, docs/echo-native/ARCHITECTURE.md) ----------------------
 # The engine: llama.cpp's llama-server (MIT) built from a pinned release tag, CPU only. Every
 # x86-64 CPU variant is built and the best one for the computer is picked at run time (AVX2 on
@@ -1310,6 +1392,8 @@ for icon in chatgpt claude gemini deepseek copilot github-copilot vscode; do
     done
 done
 # Media players: preinstalled, defaults set, every type a name shared-mime-info knows.
+assert_line /usr/share/flatpak/preinstall.d/aevora-surfshark.preinstall '[Flatpak Preinstall com.surfshark.Surfshark]'
+[[ ! -e /var/lib/flatpak/app/com.surfshark.Surfshark ]] || { echo "Surfshark is in the image; it must come from Flathub on first start" >&2; exit 1; }
 assert_line /usr/share/flatpak/preinstall.d/aevora-media.preinstall '[Flatpak Preinstall org.videolan.VLC]'
 assert_line /usr/share/flatpak/preinstall.d/aevora-media.preinstall '[Flatpak Preinstall org.kde.elisa]'
 assert_line /etc/xdg/kde-mimeapps.list 'video/mp4=org.videolan.VLC.desktop'

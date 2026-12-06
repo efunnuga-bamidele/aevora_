@@ -56,6 +56,43 @@ grep -q '^VARIANT=' /usr/lib/os-release || echo 'VARIANT="Development build"' >>
 put "${ART}/logos/aevora-logo-256.png" /usr/share/pixmaps/aevora-logo.png
 put "${ART}/logos/aevora-boot-white-256.png" /usr/share/pixmaps/aevora-boot-white.png
 put "${ART}/logos/aevora-mark.svg" /usr/share/icons/hicolor/scalable/apps/aevora.svg
+# Boot splash (H4). Plymouth's default theme, bgrt, draws the firmware logo, a spinner and the
+# spinner theme's watermark.png, which Aurora sets to its wordmark (kinoite-watermark.png is a
+# copy). dracut also copies system-logo-white.png, Aurora's mark, into the initramfs. All of
+# them become the Aevora mark; initramfs.sh rebuilds the initramfs in the next build step.
+# The watermark is the validated white mark scaled to 64 px by fixed code.
+assert_plymouth_theme() {
+    if ! grep -qx 'Theme=bgrt' /usr/share/plymouth/plymouthd.defaults \
+        || ! grep -qx 'ImageDir=/usr/share/plymouth/themes//spinner' /usr/share/plymouth/themes/bgrt/bgrt.plymouth \
+        || grep -qE '^[[:space:]]*Theme[[:space:]]*=' /etc/plymouth/plymouthd.conf; then
+        echo "boot splash is no longer bgrt drawing from the spinner theme: review H4" >&2
+        exit 1
+    fi
+}
+assert_plymouth_theme
+sha256_of() { sha256sum < "$1" | cut -d' ' -f1; }
+BOOT_WATERMARKS=()
+while IFS= read -r -d '' f; do
+    BOOT_WATERMARKS+=("${f}")
+done < <(find /usr/share/plymouth/themes -name '*watermark*.png' -print0 | sort -z)
+[[ " ${BOOT_WATERMARKS[*]} " == *" /usr/share/plymouth/themes/spinner/watermark.png "* ]] \
+    || { echo "Plymouth spinner watermark not found: review H4" >&2; exit 1; }
+BOOT_LOGO=/usr/share/pixmaps/system-logo-white.png
+require_file "${ART}/logos/aevora-boot-white-256.png"
+python3 - "${ART}/logos/aevora-boot-white-256.png" /tmp/aevora-watermark.png <<'PY'
+import sys
+from PIL import Image
+im = Image.open(sys.argv[1])
+im.load()
+if im.size != (256, 256) or im.mode != "RGBA":
+    sys.exit("boot logo: expected a 256x256 RGBA image")
+im.resize((64, 64), Image.Resampling.LANCZOS).save(sys.argv[2], format="PNG")
+PY
+for f in "${BOOT_WATERMARKS[@]}"; do
+    install -m 0644 /tmp/aevora-watermark.png "${f}"
+done
+rm -f /tmp/aevora-watermark.png
+put "${ART}/logos/aevora-boot-white-256.png" "${BOOT_LOGO}"
 # The panel launcher must follow the colour scheme (dark on Dawn, light on Dusk). Plasma
 # recolours symbolic icons through the "current-color-scheme" stylesheet, so the validated
 # source is rewritten here by fixed code: one fixed <style> element, one fixed class.
@@ -686,4 +723,12 @@ assert_line /usr/share/applications/org.kde.kdeconnect.app.desktop 'Name=Aevora 
 grep -qx yes <<<"$(firewall-offline-cmd --zone="${FW_ZONE}" --query-service=kdeconnect)" || { echo "kdeconnect not open in ${FW_ZONE}" >&2; exit 1; }
 grep -q 'ports: 1714-1764/tcp 1714-1764/udp' <<<"$(firewall-offline-cmd --info-service=kdeconnect)" || { echo "kdeconnect firewall service changed" >&2; exit 1; }
 grep -q 'aevora-quick phone' /usr/share/plasma/plasmoids/org.aevora.controlcentre/contents/ui/main.qml || { echo "Phone tile missing" >&2; exit 1; }
+# Boot splash (H4): the Aevora mark in the image; initramfs.sh checks the rebuilt initramfs.
+assert_plymouth_theme
+WATERMARK_SUM="$(sha256_of /usr/share/plymouth/themes/spinner/watermark.png)"
+[[ "$(sha256_of "${BOOT_LOGO}")" == "$(sha256_of "${ART}/logos/aevora-boot-white-256.png")" ]] \
+    || { echo "${BOOT_LOGO} is not the Aevora boot mark" >&2; exit 1; }
+for f in "${BOOT_WATERMARKS[@]}"; do
+    [[ "$(sha256_of "${f}")" == "${WATERMARK_SUM}" ]] || { echo "${f} is not the Aevora watermark" >&2; exit 1; }
+done
 echo "Aevora defaults verified"

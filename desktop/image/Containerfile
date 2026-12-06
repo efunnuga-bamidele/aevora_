@@ -27,5 +27,15 @@ RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
     --mount=type=tmpfs,dst=/tmp \
     AEVORA_EDITION="${AEVORA_EDITION}" /ctx/build.sh
 
+# The initramfs, rebuilt with the Aevora boot mark (FIXES H4) once every file it copies is final.
+# A step of its own: the 240 MB file is then a layer that stays byte-identical, and is not
+# downloaded again, when an update changes nothing dracut reads. See build_files/initramfs.sh.
+RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
+    --mount=type=cache,dst=/var/cache \
+    --mount=type=cache,dst=/var/log \
+    --mount=type=tmpfs,dst=/tmp \
+    --mount=type=tmpfs,dst=/var/tmp \
+    /ctx/initramfs.sh
+
 # Verify the final image is a valid bootc image.
 RUN bootc container lint

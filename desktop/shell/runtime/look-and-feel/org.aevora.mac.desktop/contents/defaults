@@ -8,13 +8,13 @@ ColorScheme=AevoraDawn
 Theme=WhiteSur
 
 [plasmarc][Theme]
-name=aevora
+name=aevora-mac
 
 [Wallpaper]
 Image=Aevora
 
 [kcminputrc][Mouse]
-cursorTheme=breeze_cursors
+cursorTheme=AevoraMacCursors
 
 [kwinrc][org.kde.kdecoration2]
 library=org.kde.kwin.aurorae

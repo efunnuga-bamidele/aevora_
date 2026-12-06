@@ -1,5 +1,5 @@
 [kdeglobals][KDE]
-widgetStyle=kvantum-dark
+widgetStyle=kvantum
 
 [kdeglobals][General]
 ColorScheme=AevoraDusk
@@ -8,13 +8,13 @@ ColorScheme=AevoraDusk
 Theme=WhiteSur-dark
 
 [plasmarc][Theme]
-name=aevora
+name=aevora-mac
 
 [Wallpaper]
 Image=Aevora
 
 [kcminputrc][Mouse]
-cursorTheme=breeze_cursors
+cursorTheme=AevoraMacCursors
 
 [kwinrc][org.kde.kdecoration2]
 library=org.kde.kwin.aurorae

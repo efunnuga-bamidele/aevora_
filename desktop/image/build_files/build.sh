@@ -672,7 +672,7 @@ for variant in Fluent-round Fluent-round-dark; do
 done
 rm -rf "${LOOKS_SRC}"
 # Window manager, decoration and named workspaces (Work, Personal, Studio); launch feedback (klaunchrc).
-for cfg in kwinrc breezerc klaunchrc; do
+for cfg in kwinrc breezerc klaunchrc kcminputrc; do
     require_file "${RUNTIME}/look/${cfg}"
     python3 /ctx/merge-ini.py "${PROFILE}/${cfg}" "${RUNTIME}/look/${cfg}"
     python3 /ctx/merge-ini.py "/etc/xdg/${cfg}" "${RUNTIME}/look/${cfg}"
@@ -842,6 +842,9 @@ for theme in "${KV_THEMES[@]}"; do
     test -s "/usr/share/Kvantum/${theme}/${theme}.svg" && test -s "/usr/share/Kvantum/${theme}/${theme}.kvconfig"
 done
 assert_line "${PROFILE}/plasmarc" 'name=aevora'
+for f in /etc/xdg/kcminputrc "${PROFILE}/kcminputrc"; do
+    assert_line "${f}" 'cursorTheme=AevoraCursors'
+done
 for lnf in org.aevora.dawn.desktop org.aevora.dusk.desktop org.aevora.coast.desktop org.aevora.sage.desktop org.aevora.ember.desktop org.aevora.graphite.desktop; do
     assert_line "/usr/share/plasma/look-and-feel/${lnf}/contents/defaults" 'name=aevora'
     if grep -q 'org.kde.plasma.pager' "/usr/share/plasma/look-and-feel/${lnf}/contents/layouts/org.kde.plasma.desktop-layout.js"; then

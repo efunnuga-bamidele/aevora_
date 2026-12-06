@@ -1,5 +1,15 @@
 # Release one: decisions for Dele
 
+**Decided 6 Dec 2026, 08:13: Dele chose "all recommended".**
+
+| # | Item | Decision |
+|---|---|---|
+| 1 | Setup screen title (H5) | A: ask upstream (KDE, and Aurora who patch the file); no own package |
+| 2 | Installer safety (I1-I4) | A: keep Anaconda, add the `%pre` Windows-disk guard, rescue entry; test in a VM first |
+| 3 | Claude Desktop | A: Ubuntu container via Distrobox, Anthropic's apt repository, launcher exported to the dock |
+| 4 | Aevora Agent | Yes: build after Claude Desktop; off by default, switched on from the Control Centre, visible indicator; Dele says yes to the `/dev/uinput` rule for one group |
+| 5 | Aevora browser | A: Flathub Chromium, Aevora-configured (policies, start page, colours, ECHO side panel, install page as app) |
+
 Written overnight, 6–7 Dec 2026. Each item says what is blocked, the options, and the one
 I recommend. Nothing here has been built yet; say which way to go and it gets built.
 

@@ -25,6 +25,9 @@ item 10 everyday tools (Task Manager + Ctrl+Shift+Esc, Claude Code launcher, VLC
 Aevora Link). Prototypes waiting for Dele's choice, not merged: `feat/claude-desktop`
 (Distrobox), `feat/aevora-browser` (Flathub Chromium). Decisions: `docs/RELEASE-ONE-DECISIONS.md`.
 Still open: installer I1–I4 (needs sudo + VM), Aevora Agent E4, H5 title text.
+**Dele's decisions (6 Dec, 08:13): all recommended** (see `docs/RELEASE-ONE-DECISIONS.md`): next build
+Claude Desktop (3A), then the Aevora Agent (4), the browser (5A), installer guard (2A), and send the
+H5 heading change upstream (1A).
 Checks only the Chuwi can do: `desktop/shell/runtime/kwin-scripts/org.aevora.snaplayouts/TESTING.md`
 (Escape, items 7–8, must pass), ECHO first run on the Rust binder kernel, Ctrl+Shift+Esc.
 Rootless VM boot harness: see the H4/H5 notes in FIXES.md and the agent scratch scripts.

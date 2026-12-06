@@ -533,7 +533,7 @@ test -L /etc/systemd/user/timers.target.wants/aevora-update-notify.timer
 test -x /usr/bin/aevora-update
 test -s /usr/share/polkit-1/rules.d/49-aevora-updates.rules
 command -v notify-send >/dev/null || { echo "notify-send missing" >&2; exit 1; }
-authselect current | grep -qx -- '- with-fingerprint' || { echo "fingerprint sign-in not enabled" >&2; exit 1; }
+grep -qx -- '- with-fingerprint' <<<"$(authselect current)" || { echo "fingerprint sign-in not enabled" >&2; exit 1; }
 grep -q pam_fprintd /etc/pam.d/fingerprint-auth || { echo "fingerprint PAM missing" >&2; exit 1; }
 for app in org.mozilla.firefox io.github.kolunmi.Bazaar; do
     test -s "/usr/share/applications/${app}.desktop" || { echo "first-boot stand-in ${app} missing" >&2; exit 1; }

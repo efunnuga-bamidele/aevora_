@@ -57,7 +57,7 @@ same "apps are sorted by name and a tab inside a name cannot break the columns" 
 grep -qx $'org.kde.konsole.desktop\tKonsole\tutilities-terminal\t1' <<< "${out}"
 result "a default favourite is marked in the list" $?
 
-LANG=de_DE.UTF-8 python3 "${SCRIPT}" apps | grep -q $'^org.kde.konsole.desktop\tTerminal\t'
+grep -q $'^org.kde.konsole.desktop\tTerminal\t' <<<"$(LANG=de_DE.UTF-8 python3 "${SCRIPT}" apps)"
 result "app names follow the user's language" $?
 
 same "first use: the default favourites that are installed, in order" \
@@ -69,7 +69,9 @@ same "adding and removing a favourite is kept" \
 
 before="$(cat "${FAVS}")"
 python3 "${SCRIPT}" favourite add no-such.desktop 2>/dev/null; rc=$?
-{ [[ ${rc} -eq 2 ]] && [[ "$(cat "${FAVS}")" == "${before}" ]]; }; result "an unknown app is refused and the favourites stay as they were" $?
+refused=1
+[[ ${rc} -eq 2 && "$(cat "${FAVS}")" == "${before}" ]] && refused=0
+result "an unknown app is refused and the favourites stay as they were" "${refused}"
 
 : > "${LOG}"
 python3 "${SCRIPT}" launch kde-okular.desktop
@@ -84,7 +86,7 @@ sleep 0.5
 python3 "${SCRIPT}" ask "what is the boiler pressure"; rc=$?
 { [[ ${rc} -eq 1 ]] && grep -q "notify-send .*ECHO isn't installed yet" "${LOG}"; }
 result "ask without ECHO says so plainly" $?
-python3 "${SCRIPT}" info | grep -qx 'echo=missing'; result "info reports ECHO as missing" $?
+grep -qx 'echo=missing' <<<"$(python3 "${SCRIPT}" info)"; result "info reports ECHO as missing" $?
 
 fake waydroid <<'BODY'
 [[ "$1 $2" == "app list" ]] && echo "Name: Aevora ECHO" && echo "packageName: org.aevora.pocket"
@@ -94,7 +96,7 @@ BODY
 python3 "${SCRIPT}" ask "what is the boiler pressure"
 { logged "waydroid app launch org.aevora.pocket" && grep -q "wl-copy -- what is the boiler pressure" "${LOG}"; }
 result "ask with the Android ECHO opens it and copies the question" $?
-python3 "${SCRIPT}" info | grep -qx 'echo=android'; result "info reports the Android ECHO" $?
+grep -qx 'echo=android' <<<"$(python3 "${SCRIPT}" info)"; result "info reports the Android ECHO" $?
 
 fake aevora-echo <<< 'exit 0'
 : > "${LOG}"

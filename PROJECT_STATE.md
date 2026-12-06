@@ -1,6 +1,6 @@
 # Aevora: project state (handover)
 
-Last updated: 6 Dec 2026, 02:30. Read this first in any new session.
+Last updated: 6 Dec 2026, 03:15. Read this first in any new session.
 
 ## Where things stand
 
@@ -15,15 +15,43 @@ Last updated: 6 Dec 2026, 02:30. Read this first in any new session.
 - Not in this tree: git history before 5 Dec, ADRs, `CHANGELOG.md`, `Mobile/`, the tablet
   launcher (`Aevora-TabS9FE`), `design/tokens.json`. The original roadmap is in `docs/ROADMAP.md`.
 
-## Order of work
+## Order of work: one big release (Dele, 6 Dec 2026)
 
-1. **First-boot findings** (FIXES.md, H1-H9). The boot splash (H4) rebuilds the initramfs,
-   so it is tested in a VM before it ships.
-2. **Installer hardening** (FIXES.md, I1-I4), before the installer is used again.
-3. **Aevora Agent**: screen control for Claude Code (screenshot portal, ydotool, KWin/D-Bus)
-   as a local tool; the same machinery ECHO will use.
-4. ECHO on the desktop (Waydroid with the APK from Drive, then a native build); snap layouts
-   (D10, D11); wallpapers for Coast, Sage, Ember, Graphite; mobile.
+Dele wants everything below built, tested and shipped as **one update** he installs once.
+Work on the branch `release/one` (based on `main`). If a part cannot reach the same quality
+in time, tell Dele and let him choose: wait, or ship without it.
+
+1. **Small fixes** (branch `feat/first-boot-polish`, pushed, not merged; merge it into
+   `release/one`): fingerprint default (H11), first-start dock icons (H9), no window outline
+   (H12). Still to do: square title-bar corners (H13, `tools/make-window-frames.py`).
+2. **Snap layouts** (D10, D11): drag a window to the top middle, choose a split, then offer the
+   other open apps for the remaining space (KWin script).
+3. **Boot logo** (H4): Plymouth `bgrt`/`spinner` watermark is Aurora's and sits in the
+   initramfs; replace it and rebuild the initramfs. Test in a VM before it ships.
+4. **Setup screen** (H5): "Welcome to Aevora" on the Aevora background (`plasma-setup`).
+5. **Installer safety** (I1-I4): no disk pre-selected, typed confirmation for a Windows disk,
+   plain summary before writing, rescue entry.
+6. **ECHO on the desktop** (E2): Waydroid in the image, first-run setup, install the ECHO APK
+   ("Aevora ECHO.apk" in Dele's Google Drive), launcher in the dock.
+7. **Claude Desktop** (P3): Anthropic's official Linux app is Ubuntu/Debian only (beta since
+   30 Jun 2026); repackage it unchanged for Aevora. Computer Use is not in the Linux app.
+8. **Aevora Agent** (E4): local screen control (screenshot portal, ydotool, KWin D-Bus) as an
+   MCP server for Claude Desktop and Claude Code; on only when Dele switches it on, with a
+   visible indicator.
+9. **Aevora browser**: Chromium-based, Aevora look, start page, ECHO sidebar; security
+   updates from upstream.
+10. **Final test** of everything together on the Chuwi, then merge `release/one` to `main`.
+
+Merging: Dele said "merge" for the pieces built on 6 Dec. For the big release, merge to
+`main` only when all parts are ready and Dele agrees.
+
+## Working on the laptop
+
+From 6 Dec Claude Code runs on the Chuwi itself (clone in `~/aevora_`). Look-and-feel can be
+tried live with `kwriteconfig6` and `qdbus-qt6 org.kde.KWin /KWin reconfigure`; permanent
+changes still go through the image (`/usr` is read-only), then `bootc upgrade`.
+Updates on the laptop: the Control Centre's **Auto updates** and **Check now** (U1), built on
+Aurora's `uupd`; no terminal needed.
 
 ## How Dele wants this run
 

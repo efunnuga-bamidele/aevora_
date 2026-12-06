@@ -45,6 +45,15 @@ Status: **done** = in this tree and covered by a test; **built** = also seen in 
 | D11 | Snap assist: after placing one window, offer the other open apps for the remaining space | open (same script) |
 | D6 | Aevora Files opens a folder path, then becomes the default file manager | open |
 
+## Everyday tools (PROJECT_STATE item 10)
+
+| # | Item | Status |
+|---|------|--------|
+| T1 | Task Manager: System Monitor renamed (every language), pinned in the dock (Signature, Classic), Ctrl+Shift+Esc as well as Meta+Esc (the entry's own `X-KDE-Shortcuts`) | done, not built |
+| T2 | Claude Code – Aevora launcher: Konsole in `~/aevora_` (home folder if missing, with a note), `claude --continue` or a new conversation, a clear message if Claude Code is not installed | done, not built |
+| T3 | Media players: VLC and Elisa from Flathub on first start (`aevora-media.preinstall`); VLC default for video, Elisa for music | done, not built |
+| T4 | Phone link: KDE Connect named Aevora Link, `kdeconnect` firewall service in the default zone (FedoraWorkstation), tray entry on by default, Phone tile in the Control Centre | done, not built |
+
 ## ECHO (offline AI)
 
 | # | Item | Status |

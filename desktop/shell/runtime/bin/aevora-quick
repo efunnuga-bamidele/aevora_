@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # aevora-quick: the commands behind the Aevora Control Centre.
-#   aevora-quick status              print key=value lines (wifi, ssid, bt, theme, volume, brightness)
+#   aevora-quick status              print key=value lines (wifi, ssid, bt, theme, volume, brightness, phone)
 #   aevora-quick wifi on|off
 #   aevora-quick bluetooth on|off
 #   aevora-quick theme dawn|dusk|coast|sage|ember|graphite
 #   aevora-quick sync-style          match the application style (Kvantum) to the active theme
 #   aevora-quick volume <0-100>
 #   aevora-quick brightness <0-100>
+#   aevora-quick phone               open Aevora Link (KDE Connect) to pair or reach a phone
 # Anything a machine does not have (no Wi-Fi, no Bluetooth, no backlight) is reported empty,
 # and the Control Centre hides or dims that control.
 set -uo pipefail
@@ -66,6 +67,8 @@ status() {
     max="$(${T} "${QDBUS}" org.kde.ScreenBrightness "${SCREEN}" MaxBrightness 2>/dev/null)"
     printf 'wifi=%s\nssid=%s\nbluetooth=%s\n' "${wifi}" "${ssid}" "${bt}"
     printf 'theme=%s\n' "$(current_theme)"
+    # The Phone tile shows only where KDE Connect is installed.
+    printf 'phone=%s\n' "$(command -v kdeconnect-app >/dev/null && echo yes)"
     printf 'volume=%s\n' "${vol}"
     if [[ "${bri}" =~ ^[0-9]+$ && "${max}" =~ ^[0-9]+$ && "${max}" -gt 0 ]]; then
         printf 'brightness=%s\n' $(( bri * 100 / max ))
@@ -106,7 +109,10 @@ case "${1:-}" in
         max="$(${T} "${QDBUS}" org.kde.ScreenBrightness "${SCREEN}" MaxBrightness)"
         [[ "${max}" =~ ^[0-9]+$ && "${max}" -gt 0 ]] || exit 1
         ${T} "${QDBUS}" org.kde.ScreenBrightness "${SCREEN}" SetBrightness $(( $2 * max / 100 )) 0 ;;
+    phone)
+        command -v kdeconnect-app >/dev/null || exit 1
+        kdeconnect-app ;;
     *)
-        sed -n '2,9s/^# \{0,1\}//p' "$0" >&2
+        sed -n '2,10s/^# \{0,1\}//p' "$0" >&2
         exit 2 ;;
 esac

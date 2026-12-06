@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Claude Code – Aevora
+Comment=Continue building Aevora with Claude
+Icon=aevora
+Exec=konsole -e bash -l /usr/bin/aevora-claude-code
+Terminal=false
+Categories=Development;

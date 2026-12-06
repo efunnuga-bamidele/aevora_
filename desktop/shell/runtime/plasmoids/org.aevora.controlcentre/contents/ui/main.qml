@@ -19,6 +19,7 @@ PlasmoidItem {
     property string theme: "dawn"
     property int volume: -1
     property int brightness: -1
+    property string phone: ""
     // Aevora Updates (aevora-update status): auto is "on", "off" or "" (no updater).
     property string updAuto: ""
     property string updState: "idle"
@@ -43,7 +44,7 @@ PlasmoidItem {
     switchHeight: Kirigami.Units.gridUnit * 18
     Plasmoid.icon: "preferences-system"
     toolTipMainText: i18n("Control Centre")
-    toolTipSubText: i18n("Wi-Fi, Bluetooth, theme, sound, brightness and updates")
+    toolTipSubText: i18n("Wi-Fi, Bluetooth, theme, sound, brightness, phone and updates")
 
     P5Support.DataSource {
         id: shell
@@ -96,6 +97,7 @@ PlasmoidItem {
             else if (key === "theme") theme = value;
             else if (key === "volume") volume = value === "" ? -1 : parseInt(value);
             else if (key === "brightness") brightness = value === "" ? -1 : parseInt(value);
+            else if (key === "phone") phone = value;
         }
     }
 
@@ -285,6 +287,16 @@ PlasmoidItem {
                 highIcon: "brightness-high-symbolic"
                 value: Math.max(0, root.brightness) / 100
                 onMoved: v => root.run("aevora-quick brightness " + Math.round(v * 100))
+            }
+            // Phone: opens Aevora Link (KDE Connect) to pair a phone, send files or find it.
+            Tile {
+                Layout.columnSpan: 2
+                Layout.fillWidth: true
+                visible: root.phone !== ""
+                iconName: "smartphone-symbolic"
+                title: i18n("Phone")
+                detail: i18n("Aevora Link")
+                onToggled: { root.expanded = false; root.run("aevora-quick phone"); }
             }
             // Updates: automatic on or off, and download now or restart when one is ready.
             Tile {

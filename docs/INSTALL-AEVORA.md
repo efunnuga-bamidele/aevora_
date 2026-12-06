@@ -12,6 +12,12 @@ system starts from your computer's boot menu, so nothing changes Windows' own st
   Windows ask for it.
 - Back up anything important. This is good practice before any install.
 
+> **Warning: do not use an installer built before the disk guard.** An ISO made by the earlier
+> `tools/build-installer.sh` (before `tools/installer-config.sh` gave it a kickstart) erases
+> **every disk** in the computer without asking. Delete any such ISO and rewrite the stick.
+> The guarded installer is not ready yet either: it still needs one check inside the real
+> installer in a VM (see FIXES.md, Installer).
+
 ## 1. Build the installer (once per release)
 
 In WSL (FedoraLinux-44), as root, after the image build has passed:

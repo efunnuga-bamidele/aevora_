@@ -8,13 +8,28 @@ Status: **done** = in this tree and covered by a test; **built** = also seen in 
 | # | Item | Status |
 |---|------|--------|
 | I1 | No disk pre-selected: the person must choose the target | done: `desktop/installer/aevora-disk-guard`, run from the kickstart %pre (`tools/installer-config.sh`), covered by `test-installer-guard.sh`; ISO not built yet, not yet seen inside Anaconda |
-| I2 | A disk holding Windows (NTFS / Microsoft EFI entry) needs typed confirmation, named in plain words | done: listed as "has Windows on it", needs ERASE WINDOWS (ERASE alone refused); same guard and test; ISO not built yet |
+| I2 | A disk holding Windows (NTFS / Microsoft EFI entry) needs typed confirmation, named in plain words | done: listed as "has Windows on it" (NTFS, BitLocker, Microsoft reserved/recovery, dynamic disk, Storage Spaces, Microsoft/Boot on the EFI partition, also inside an Intel RST or other RAID set), needs ERASE WINDOWS (ERASE alone refused); any RAID member disk needs ERASE WINDOWS too; disks under 32 GB listed as too small and refused; same guard and test; ISO not built yet |
 | I3 | Plain summary before writing: target disk, size, what will be erased | done: same guard and test; ISO not built yet |
 | I4 | Rescue entry on the stick (shell with testdisk, photorec, ntfs-3g, efibootmgr) | open: bootc-image-builder has no setting for extra boot entries or extra installer packages; needs a follow-up |
 | I5 | Aevora branding in the installer (the side panel still shows the Fedora logo) | open |
 | I6 | English (UK) formats as the default; keyboard stays US (Dele's Chuwi is US with Portuguese second legends) | open |
 | I7 | Progress that moves during the image copy (or a note that it takes 20-40 minutes) | open |
 | I8 | Show internal disks the firmware hides from Windows (the 58 GB drive) clearly labelled | open |
+
+**Do not use an installer ISO built before the disk guard.** An ISO made by the earlier
+`tools/build-installer.sh` (no kickstart in its config) gets bootc-image-builder's own
+kickstart: `clearpart --all` and automatic partitioning, so it erases **every disk** in the
+computer without asking. Delete any such ISO and any stick written from it.
+
+**Still owed before any ISO with the guard ships** (stand-in tests and the VM harness check
+the guard on its own, not inside Anaconda). One run in a VM, ISO built by bootc-image-builder
+(the pinned build, bib v89), two virtual disks, checking:
+- Cancel (C, or no answer) restarts the VM and clears nothing: both disks unchanged after.
+- A guard that exits 0 without writing `/tmp/aevora-storage.ks` stops Anaconda (a missing
+  `%include` is fatal in the main kickstart pass), rather than installing with defaults.
+- Whether a getty (login prompt) on tty6 competes with the guard for the keyboard.
+- Whether Anaconda starts installing straight after the guard (the kickstart is complete
+  enough to skip the hub) or stops on its summary screen first; the docs say which.
 
 ## Look and feel
 

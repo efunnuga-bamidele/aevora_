@@ -250,7 +250,7 @@ for l in dawn dusk coast sage ember graphite mac macdusk eleven; do
     result "look ${l}: sets [kdeglobals][KDE] widgetStyle explicitly" $?
 done
 { grep -q "for lnf in dusk ember graphite macdusk; do" "${BUILD}" && ! grep -q "widgetStyle=kvantum-dark" "${BUILD}" \
-    && grep -q '<Theme>Dark aliases' "${BUILD}" && grep -q 'ln -s "../${target}/${target}.${ext}"' "${BUILD}"; }
+    && grep -q '<Theme>Dark aliases' "${BUILD}" && grep -qF "ln -s \"../\${target}/\${target}.\${ext}\"" "${BUILD}"; }
 result "build.sh asserts widgetStyle=kvantum on the dark looks and links the <Theme>Dark aliases" $?
 
 echo "looks: ${pass} passed, ${fail} failed"

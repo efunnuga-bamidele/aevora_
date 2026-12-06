@@ -29,9 +29,9 @@ echo "ok  committed themes match the generator"
 # looks for <theme>Dark: it must resolve, with a non-empty kvconfig and svg, for every theme.
 BUILD="${HERE}/../../desktop/image/build_files/build.sh"
 KVROOT="${WORK}/kv-root"; mkdir -p "${KVROOT}"
-KV_THEMES=($(list_themes "${RUNTIME}/kvantum")); KV_ALIASES=()
+mapfile -t KV_THEMES < <(list_themes "${RUNTIME}/kvantum"); KV_ALIASES=()
 for t in "${KV_THEMES[@]}"; do cp -R "${RUNTIME}/kvantum/${t}" "${KVROOT}/${t}"; done
-sed -n '/^# <Theme>Dark aliases/,/^KV_THEMES+=("\${KV_ALIASES/p' "${BUILD}" | sed "s|/usr/share/Kvantum|${KVROOT}|g" > "${WORK}/alias-block.sh"
+sed -n '/^# <Theme>Dark aliases/,/^KV_THEMES+=(/p' "${BUILD}" | sed "s|/usr/share/Kvantum|${KVROOT}|g" > "${WORK}/alias-block.sh"
 [[ -s "${WORK}/alias-block.sh" ]] || { echo "FAIL build.sh has no <Theme>Dark alias block"; exit 1; }
 # shellcheck disable=SC1091
 source "${WORK}/alias-block.sh"
@@ -43,8 +43,9 @@ for t in "${KV_THEMES[@]}"; do
 done
 [[ "$(cmp "${KVROOT}/AevoraMacDuskDark/AevoraMacDuskDark.svg" "${KVROOT}/AevoraMacDusk/AevoraMacDusk.svg" && echo same)" == same \
    && "$(cmp "${KVROOT}/AevoraMacDawnDark/AevoraMacDawnDark.kvconfig" "${KVROOT}/AevoraMacDusk/AevoraMacDusk.kvconfig" && echo same)" == same \
-   && "$(cmp "${KVROOT}/AevoraElevenDawnDark/AevoraElevenDawnDark.svg" "${KVROOT}/AevoraElevenDusk/AevoraElevenDusk.svg" && echo same)" == same ]] \
-    || { echo "FAIL a Dark alias doesn't resolve to its Dusk theme"; fails=1; }
+   && "$(cmp "${KVROOT}/AevoraElevenDawnDark/AevoraElevenDawnDark.svg" "${KVROOT}/AevoraElevenDusk/AevoraElevenDusk.svg" && echo same)" == same \
+   && " ${KV_ALIASES[*]} " == *" AevoraMacDawnDark:AevoraMacDusk "* && " ${KV_ALIASES[*]} " == *" AevoraElevenDuskDark:AevoraElevenDusk "* ]] \
+    || { echo "FAIL a Dark alias doesn't resolve to its Dusk theme, or build.sh's KV_ALIASES list misses one"; fails=1; }
 [[ -L "${KVROOT}/AevoraDark" || ! -f "${KVROOT}/AevoraDark/AevoraDark.kvconfig" || -L "${KVROOT}/AevoraDark/AevoraDark.kvconfig" ]] \
     && { echo "FAIL a real dark theme (AevoraDark) was replaced by an alias"; fails=1; }
 mkdir -p "${WORK}/prune-root/usr/share"; cp -R "${KVROOT}" "${WORK}/prune-root/usr/share/Kvantum"

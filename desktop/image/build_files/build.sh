@@ -996,8 +996,8 @@ for lnf in dusk ember graphite macdusk; do
     assert_line "/usr/share/plasma/look-and-feel/org.aevora.${lnf}.desktop/contents/defaults" 'widgetStyle=kvantum'
 done
 for pair in "${KV_ALIASES[@]}"; do   # every <Theme>Dark alias resolves to a non-empty theme
-    test -s "/usr/share/Kvantum/${pair%%:*}/${pair%%:*}.kvconfig" && test -s "/usr/share/Kvantum/${pair%%:*}/${pair%%:*}.svg" \
-        && [[ "$(readlink -f "/usr/share/Kvantum/${pair%%:*}/${pair%%:*}.svg")" == "/usr/share/Kvantum/${pair#*:}/${pair#*:}.svg" ]] \
+    { test -s "/usr/share/Kvantum/${pair%%:*}/${pair%%:*}.kvconfig" && test -s "/usr/share/Kvantum/${pair%%:*}/${pair%%:*}.svg" \
+        && [[ "$(readlink -f "/usr/share/Kvantum/${pair%%:*}/${pair%%:*}.svg")" == "/usr/share/Kvantum/${pair#*:}/${pair#*:}.svg" ]]; } \
         || { echo "Kvantum alias ${pair} is broken" >&2; exit 1; }
 done
 [[ "${KV_ALIASES[*]}" == *AevoraMacDuskDark:AevoraMacDusk* && "${KV_ALIASES[*]}" == *AevoraMacDawnDark:AevoraMacDusk* ]] \

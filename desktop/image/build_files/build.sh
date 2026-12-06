@@ -149,6 +149,9 @@ put "${RUNTIME}/welcome/intro-customization.desktop" /usr/share/plasma/plasma-we
 rm -f /usr/share/plasma/plasma-welcome/extra-pages/02-Donate.qml
 # Aevora Welcome replaces the automatic Plasma Welcome tour at first login (still in the menu).
 put "${RUNTIME}/welcome/plasma-welcomerc" "${PROFILE}/plasma-welcomerc"
+# First-run setup (plasma-setup, H5): the Aevora wallpaper behind the setup screen instead of a
+# white window, linked into the setup user's own data folder (see the file for why).
+put "${RUNTIME}/setup/aevora-plasma-setup.conf" /usr/lib/tmpfiles.d/aevora-plasma-setup.conf
 # A web browser is needed for the cloud AI launchers; Aurora ships none in the image.
 # Installed on first boot by Aurora's own flatpak-preinstall service (proposal, see 041).
 put "${RUNTIME}/flatpak/aevora-browser.preinstall" /usr/share/flatpak/preinstall.d/aevora-browser.preinstall
@@ -452,6 +455,38 @@ if grep -rIl -i 'aurora' /usr/share/plasma/plasma-welcome/intro-customization.de
     echo "Aurora branding still in the welcome page or distributor logo" >&2
     exit 1
 fi
+# First-run setup background (H5): the link, its target, the setup user's home, and the names
+# the installed plasma-setup looks for (its QML is compressed inside the binary). If any of
+# these change upstream, the screen would go back to white, so the build stops instead.
+assert_line /usr/lib/tmpfiles.d/aevora-plasma-setup.conf 'L /run/plasma-setup/.local/share/wallpapers/Aurora/contents/images/1440x2960.png - - - - /usr/share/wallpapers/Aevora/contents/images_dark/3840x2160.png'
+test -s /usr/share/wallpapers/Aevora/contents/images_dark/3840x2160.png || { echo "setup screen wallpaper missing" >&2; exit 1; }
+grep -qE '^u plasma-setup .* /run/plasma-setup ' /usr/lib/sysusers.d/plasma-setup-sysuser.conf || { echo "plasma-setup user home changed" >&2; exit 1; }
+# Nothing may provide the first name it looks for, or that wins over the link.
+# Tested by path, not find: Aurora ships wallpapers/Aurora as a symbolic link, which find skips.
+for d in /usr/share /usr/local/share; do
+    [[ ! -e "${d}/wallpapers/Aurora/contents/images/3840x2160.jxl" ]] || { echo "an Aurora setup wallpaper would hide Aevora's (${d})" >&2; exit 1; }
+done
+python3 - /usr/libexec/plasma-setup <<'PY'
+import re, sys
+from compression import zstd
+data = open(sys.argv[1], "rb").read()
+qml = []
+for m in re.finditer(rb"\x28\xb5\x2f\xfd", data):
+    try:
+        qml.append(zstd.ZstdDecompressor().decompress(data[m.start():]).decode("utf-8", "replace"))
+    except zstd.ZstdError:
+        pass
+landing = [q for q in qml if "backgroundImage" in q]
+ok = len(landing) == 1 and all(re.search(p, landing[0]) for p in (
+    r'portraitFile\s*=\s*"1440x2960\.png"',
+    r'lightFolder\s*=\s*"wallpapers/Aurora/contents/images/"',
+    r'StandardPaths\.locate\(StandardPaths\.GenericDataLocation',
+    r'locate\(primary\)\s*\|\|\s*locate\(secondary\)',
+))
+if not ok:
+    sys.exit(f"plasma-setup no longer looks for wallpapers/Aurora/contents/images/1440x2960.png as its "
+             f"fallback (H5): {len(qml)} zstd streams decoded, {len(landing)} landing QML matched")
+PY
 assert_line "${PROFILE}/kwinrc" 'kwin4_effect_shapecornersEnabled=true'
 assert_line "${PROFILE}/kwinrc" 'Name_1=Work'
 assert_line "${PROFILE}/kwinrc" 'BottomRight=ShowDesktop'

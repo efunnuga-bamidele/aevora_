@@ -70,6 +70,9 @@ jobs:
       - name: Everyday tools (Task Manager, Claude Code launcher, media players, phone link)
         run: bash tools/tests/test-everyday-tools.sh
 
+      - name: Aevora browser (Chromium policies, offline start page, default browser)
+        run: bash tools/tests/test-aevora-browser.sh
+
       - name: Shell lint
         run: >-
           shellcheck desktop/image/build_files/build.sh tools/check-parent-pin.sh
@@ -83,6 +86,7 @@ jobs:
           desktop/shell/runtime/bin/aevora-welcome tools/tests/test-setup-screen.sh
           desktop/shell/runtime/bin/aevora-echo tools/tests/test-aevora-echo.sh
           tools/tests/test-everyday-tools.sh desktop/shell/runtime/bin/aevora-claude-code
+          tools/tests/test-aevora-browser.sh desktop/shell/runtime/bin/aevora-open-web
 
   smoke-build:
     name: Unprivileged smoke build (no push)

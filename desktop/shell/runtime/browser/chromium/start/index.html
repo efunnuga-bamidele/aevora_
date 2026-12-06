@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<!--
+  Aevora start page for the Aevora browser (Chromium from Flathub, docs/AEVORA-BROWSER.md).
+  Shipped in the image at /usr/share/aevora/chromium/start/index.html and seen by the browser
+  inside its Flatpak sandbox as /app/chromium/policies/aevora/start/index.html (the policy
+  extension). Offline: nothing is loaded from the network. Search is the address bar's job,
+  so the page has no search box and never picks a search provider for the user.
+  Shortcuts are the person's own, kept in this browser's local storage.
+  Colours: Aevora Dawn (light) and Dusk (dark), from desktop/shell/runtime/color-schemes.
+-->
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<title>Aevora</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --text: #1d1d1f; --muted: #6e6e73;
+    --accent: #2f6feb; --on-accent: #ffffff; --line: rgba(29, 29, 31, 0.10);
+    color-scheme: light dark;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #171719; --card: #252527; --text: #f5f5f7; --muted: #a1a1a6;
+      --accent: #7aa7ff; --on-accent: #141416; --line: rgba(245, 245, 247, 0.10);
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 2.5rem; background: var(--bg); color: var(--text);
+    font-family: "Inter", system-ui, sans-serif; font-size: 15px;
+  }
+  header { text-align: center; }
+  #clock { font-size: 5rem; font-weight: 300; letter-spacing: -0.03em; line-height: 1; }
+  #greeting { margin-top: 0.75rem; font-size: 1.35rem; font-weight: 600; }
+  #date { margin-top: 0.25rem; color: var(--muted); }
+  #tiles {
+    display: grid; grid-template-columns: repeat(auto-fill, 7.5rem); gap: 1rem;
+    justify-content: center; width: min(46rem, 92vw); padding: 0; margin: 0; list-style: none;
+  }
+  .tile { position: relative; }
+  .tile a, .tile button.add {
+    display: flex; flex-direction: column; align-items: center; gap: 0.6rem; width: 100%;
+    padding: 1rem 0.5rem 0.8rem; border-radius: 18px; background: var(--card);
+    border: 1px solid var(--line); color: var(--text); text-decoration: none; font: inherit;
+    cursor: pointer;
+  }
+  .tile a:hover, .tile a:focus-visible, .tile button.add:hover, .tile button.add:focus-visible {
+    outline: 2px solid var(--accent); outline-offset: 2px;
+  }
+  .badge {
+    width: 3rem; height: 3rem; border-radius: 14px; display: grid; place-items: center;
+    background: var(--accent); color: var(--on-accent); font-size: 1.35rem; font-weight: 600;
+  }
+  .label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.9rem; }
+  .remove {
+    position: absolute; top: 0.3rem; right: 0.3rem; width: 1.6rem; height: 1.6rem; border: 0;
+    border-radius: 50%; background: transparent; color: var(--muted); font-size: 1rem; cursor: pointer;
+    opacity: 0;
+  }
+  .tile:hover .remove, .remove:focus-visible { opacity: 1; }
+  .add .badge { background: transparent; color: var(--accent); border: 2px dashed var(--accent); }
+  dialog {
+    border: 1px solid var(--line); border-radius: 18px; background: var(--card); color: var(--text);
+    padding: 1.5rem; width: min(24rem, 90vw);
+  }
+  dialog::backdrop { background: rgba(0, 0, 0, 0.35); }
+  dialog h2 { margin: 0 0 1rem; font-size: 1.1rem; }
+  dialog label { display: block; margin-bottom: 0.8rem; color: var(--muted); font-size: 0.9rem; }
+  dialog input {
+    display: block; width: 100%; margin-top: 0.3rem; padding: 0.55rem 0.7rem; border-radius: 10px;
+    border: 1px solid var(--line); background: var(--bg); color: var(--text); font: inherit;
+  }
+  #error { min-height: 1.2rem; color: #d93025; font-size: 0.85rem; }
+  .buttons { display: flex; justify-content: flex-end; gap: 0.6rem; margin-top: 0.5rem; }
+  .buttons button {
+    padding: 0.5rem 1.1rem; border-radius: 10px; border: 1px solid var(--line); background: var(--bg);
+    color: var(--text); font: inherit; cursor: pointer;
+  }
+  .buttons button.primary { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+</style>
+</head>
+<body>
+<header>
+  <div id="clock" aria-live="off"></div>
+  <div id="greeting"></div>
+  <div id="date"></div>
+</header>
+<ul id="tiles" aria-label="Your shortcuts"></ul>
+
+<dialog id="editor">
+  <form method="dialog" id="editor-form">
+    <h2>Add a shortcut</h2>
+    <label>Name<input id="tile-name" maxlength="40" autocomplete="off"></label>
+    <label>Web address<input id="tile-url" required placeholder="example.org" autocomplete="off"></label>
+    <div id="error" role="alert"></div>
+    <div class="buttons">
+      <button type="button" id="cancel">Cancel</button>
+      <button type="submit" class="primary">Add</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+"use strict";
+const KEY = "aevora.start.tiles";
+const MAX_TILES = 12;
+
+function greetingFor(hour) {
+  if (hour < 5) return "Good evening";
+  if (hour < 12) return "Good morning";
+  if (hour < 18) return "Good afternoon";
+  return "Good evening";
+}
+
+function tick() {
+  const now = new Date();
+  document.getElementById("clock").textContent =
+    now.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+  document.getElementById("greeting").textContent = greetingFor(now.getHours());
+  document.getElementById("date").textContent =
+    now.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
+}
+
+function loadTiles() {
+  try {
+    const tiles = JSON.parse(localStorage.getItem(KEY) || "[]");
+    return Array.isArray(tiles) ? tiles.filter((t) => t && safeUrl(t.url)) : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function saveTiles(tiles) {
+  localStorage.setItem(KEY, JSON.stringify(tiles));
+}
+
+// Only web pages: a typed "example.org" becomes a secure address; other schemes are refused.
+function safeUrl(text) {
+  let value = String(text || "").trim();
+  if (!value) return null;
+  if (!/^[a-z][a-z0-9+.-]*:/i.test(value)) value = "https:" + "//" + value;
+  try {
+    const url = new URL(value);
+    return (url.protocol === "https:" || url.protocol === "http:") && url.hostname ? url.href : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function render() {
+  const list = document.getElementById("tiles");
+  const tiles = loadTiles();
+  list.replaceChildren();
+  tiles.forEach((tile, index) => {
+    const item = document.createElement("li");
+    item.className = "tile";
+    const link = document.createElement("a");
+    link.href = tile.url;
+    const name = tile.name || new URL(tile.url).hostname.replace(/^www\./, "");
+    const badge = document.createElement("span");
+    badge.className = "badge";
+    badge.textContent = name.charAt(0).toUpperCase();
+    const label = document.createElement("span");
+    label.className = "label";
+    label.textContent = name;
+    link.append(badge, label);
+    const remove = document.createElement("button");
+    remove.className = "remove";
+    remove.type = "button";
+    remove.textContent = "×";
+    remove.setAttribute("aria-label", "Remove " + name);
+    remove.addEventListener("click", () => {
+      tiles.splice(index, 1);
+      saveTiles(tiles);
+      render();
+    });
+    item.append(link, remove);
+    list.append(item);
+  });
+  if (tiles.length < MAX_TILES) {
+    const item = document.createElement("li");
+    item.className = "tile";
+    const add = document.createElement("button");
+    add.className = "add";
+    add.type = "button";
+    const badge = document.createElement("span");
+    badge.className = "badge";
+    badge.textContent = "+";
+    const label = document.createElement("span");
+    label.className = "label";
+    label.textContent = "Add shortcut";
+    add.append(badge, label);
+    add.addEventListener("click", openEditor);
+    item.append(add);
+    list.append(item);
+  }
+}
+
+function openEditor() {
+  document.getElementById("tile-name").value = "";
+  document.getElementById("tile-url").value = "";
+  document.getElementById("error").textContent = "";
+  document.getElementById("editor").showModal();
+}
+
+document.getElementById("cancel").addEventListener("click", () => document.getElementById("editor").close());
+document.getElementById("editor-form").addEventListener("submit", (event) => {
+  const url = safeUrl(document.getElementById("tile-url").value);
+  if (!url) {
+    event.preventDefault();
+    document.getElementById("error").textContent = "Please enter a web address, such as example.org.";
+    return;
+  }
+  const tiles = loadTiles();
+  tiles.push({ name: document.getElementById("tile-name").value.trim().slice(0, 40), url });
+  saveTiles(tiles);
+  render();
+});
+
+tick();
+setInterval(tick, 1000);
+render();
+</script>
+</body>
+</html>

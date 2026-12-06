@@ -1,0 +1,9 @@
+{
+  "BrowserThemeColor": "#2F6FEB",
+  "HomepageLocation": "file:///app/chromium/policies/aevora/start/index.html",
+  "HomepageIsNewTabPage": false,
+  "ShowHomeButton": true,
+  "RestoreOnStartup": 4,
+  "RestoreOnStartupURLs": ["file:///app/chromium/policies/aevora/start/index.html"],
+  "NewTabPageLocation": "file:///app/chromium/policies/aevora/start/index.html"
+}

@@ -28,7 +28,7 @@ ECHO_ANDROID = "org.aevora.pocket"  # until aevora-echo has remembered the insta
 PACKAGE_RE = re.compile(r"[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+")  # as in aevora-echo
 DEFAULT_FAVOURITES = [
     "org.kde.dolphin.desktop",
-    "org.mozilla.firefox.desktop",
+    "org.chromium.Chromium.desktop",
     "org.kde.konsole.desktop",
     "io.github.kolunmi.Bazaar.desktop",
     "org.aevora.echo.desktop",

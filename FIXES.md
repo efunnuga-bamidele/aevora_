@@ -90,3 +90,13 @@ Status: **done** = in this tree and covered by a test; **built** = also seen in 
 | H11 | Fingerprint sign-in on by default (`authselect` with-fingerprint); Dele enabled it by hand on the Chuwi, 6 Dec | done, not built |
 | H12 | Dark line round every window (rounded-corners effect outline): outline off, soft shadow kept; Dele fixed it by hand on the Chuwi, 6 Dec | done, not built |
 | H13 | Dark fringe on the top window corners: the title bar (Aurorae) draws its own arc and the shadow shows through its edge pixels. Fix: square title-bar corners, let the rounded-corners effect draw the one curve | done, not built |
+
+## Browser (PROJECT_STATE items 9 and 10, option A; docs/AEVORA-BROWSER.md)
+
+| # | Item | Status |
+|---|------|--------|
+| B1 | Aevora browser: Chromium from Flathub on first start, default for web pages and links (dock, Home); Firefox kept installed | prototype, not merged |
+| B2 | Aevora settings as recommended policies (Aevora blue, start page on home, new tab and startup) through Flatpak's `org.chromium.Chromium.Policy` extension, linked in at boot | prototype, not merged; seen applied in Flathub Chromium 158 (headless) |
+| B3 | Offline start page: greeting, clock, the person's own shortcuts; no search box, no network | prototype, not merged |
+| B4 | Websites as apps: Chromium's "Install page as app"; Flathub's Chromium already has home access, so no override | prototype, not merged; check on the Chuwi |
+| B5 | ECHO sidebar | open: waits for native ECHO with a local endpoint (E3) |

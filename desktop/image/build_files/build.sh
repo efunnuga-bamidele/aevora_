@@ -155,6 +155,12 @@ put "${RUNTIME}/setup/aevora-plasma-setup.conf" /usr/lib/tmpfiles.d/aevora-plasm
 # A web browser is needed for the cloud AI launchers; Aurora ships none in the image.
 # Installed on first boot by Aurora's own flatpak-preinstall service (proposal, see 041).
 put "${RUNTIME}/flatpak/aevora-browser.preinstall" /usr/share/flatpak/preinstall.d/aevora-browser.preinstall
+# The Aevora browser (docs/AEVORA-BROWSER.md): Flathub's Chromium, unchanged, with Aevora's start
+# page and colour as recommended policies the person can change. Flatpak sees them as an
+# extension linked in from /var at every boot (the tmpfiles rule explains the path).
+put "${RUNTIME}/browser/chromium/policies/recommended/aevora.json" /usr/share/aevora/chromium/policies/recommended/aevora.json
+put "${RUNTIME}/browser/chromium/start/index.html" /usr/share/aevora/chromium/start/index.html
+put "${RUNTIME}/browser/aevora-chromium-policy.conf" /usr/lib/tmpfiles.d/aevora-chromium-policy.conf
 # Windows programs (.exe, .msi) open by double-click through Bottles (Wine) in its Flatpak sandbox.
 # Bottles comes from Flathub on first start like the browser; aevora-run-exe asks once per program.
 put "${RUNTIME}/flatpak/aevora-bottles.preinstall" /usr/share/flatpak/preinstall.d/aevora-bottles.preinstall
@@ -171,7 +177,7 @@ put "${RUNTIME}/kde-mimeapps.list" /etc/xdg/kde-mimeapps.list
 # entries replace these as soon as they are installed.
 test -x /usr/lib/systemd/user-environment-generators/60-flatpak \
     || { echo "flatpak environment generator missing: stand-ins would not be replaced" >&2; exit 1; }
-for app in org.mozilla.firefox io.github.kolunmi.Bazaar; do
+for app in org.chromium.Chromium io.github.kolunmi.Bazaar; do
     put "${RUNTIME}/applications/first-boot/${app}.desktop" "/usr/share/applications/${app}.desktop"
 done
 # Fingerprint sign-in (login, lock screen, sudo) once a finger is enrolled in Settings > Users.
@@ -621,6 +627,21 @@ for theme in Aevora AevoraDark; do
 done
 test -x /usr/bin/aevora-run-exe
 test -s /usr/share/flatpak/preinstall.d/aevora-bottles.preinstall
+# The Aevora browser: preinstalled, the default for web pages, its policies valid and pointing at
+# the start page the sandbox sees, and the boot-time link into Flatpak's extension folder.
+assert_line /usr/share/flatpak/preinstall.d/aevora-browser.preinstall '[Flatpak Preinstall org.chromium.Chromium]'
+assert_line /etc/xdg/kde-mimeapps.list 'x-scheme-handler/https=org.chromium.Chromium.desktop'
+assert_line /etc/xdg/kde-mimeapps.list 'text/html=org.chromium.Chromium.desktop'
+test -s /usr/share/aevora/chromium/start/index.html || { echo "browser start page missing" >&2; exit 1; }
+python3 - /usr/share/aevora/chromium/policies/recommended/aevora.json <<'PY'
+import json, sys
+p = json.load(open(sys.argv[1], encoding="utf-8"))
+start = "file:///app/chromium/policies/aevora/start/index.html"
+if p.get("HomepageLocation") != start or p.get("NewTabPageLocation") != start or p.get("BrowserThemeColor") != "#2F6FEB":
+    sys.exit("browser policies do not point at the Aevora start page and colour")
+PY
+assert_line /usr/lib/tmpfiles.d/aevora-chromium-policy.conf \
+    'L+ /var/lib/flatpak/extension/org.chromium.Chromium.Policy.aevora/x86_64/1 - - - - /usr/share/aevora/chromium'
 test -s /usr/share/flatpak/preinstall.d/aevora-office.preinstall
 [[ ! -e /etc/profile.d/ublue-motd.sh ]] || { echo "Aurora terminal greeting still installed" >&2; exit 1; }
 assert_line "${PROFILE}/plasma-localerc" 'LANG=en_GB.UTF-8'
@@ -641,7 +662,7 @@ test -s /usr/share/polkit-1/rules.d/49-aevora-updates.rules
 command -v notify-send >/dev/null || { echo "notify-send missing" >&2; exit 1; }
 grep -qx -- '- with-fingerprint' <<< "$(authselect current)" || { echo "fingerprint sign-in not enabled" >&2; exit 1; }
 grep -q pam_fprintd /etc/pam.d/fingerprint-auth || { echo "fingerprint PAM missing" >&2; exit 1; }
-for app in org.mozilla.firefox io.github.kolunmi.Bazaar; do
+for app in org.chromium.Chromium io.github.kolunmi.Bazaar; do
     test -s "/usr/share/applications/${app}.desktop" || { echo "first-boot stand-in ${app} missing" >&2; exit 1; }
 done
 # Everyday tools (item 10). Task Manager: renamed in every language, actions untouched, the

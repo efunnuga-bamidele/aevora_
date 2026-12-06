@@ -1,2 +1,2 @@
-# Interim web browser (D29) until Aevora's own browser exists
-org.mozilla.firefox|Firefox: web browser
+# The Aevora browser: Chromium from Flathub with Aevora's start page and colours (docs/AEVORA-BROWSER.md)
+org.chromium.Chromium|Aevora browser (Chromium): web browser

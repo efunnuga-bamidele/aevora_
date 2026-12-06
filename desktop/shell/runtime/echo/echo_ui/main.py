@@ -1,4 +1,4 @@
-"""ECHO, native: the Kirigami window (app id org.aevora.echo-native)."""
+"""ECHO, native: the Kirigami window (app id org.aevora.echo, the dock's and Home's ECHO)."""
 import os
 import sys
 from pathlib import Path
@@ -9,7 +9,7 @@ from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuickControls2 import QQuickStyle
 from PySide6.QtWidgets import QApplication
 
-from echo_core import catalogue, paths
+from echo_core import catalogue, handoff, paths
 from echo_core.engine import Engine
 from echo_core.history import HistoryStore
 from echo_core.library import ModelLibrary, Settings
@@ -28,15 +28,25 @@ def build_bridge():
     return EchoBridge(library, engine, history)
 
 
-def main():
+def main(argv=None):
+    try:
+        question = handoff.parse_args(sys.argv[1:] if argv is None else argv)
+    except ValueError as e:
+        print(f"aevora-echo-native: {e}", file=sys.stderr)
+        return 2
+    lock = handoff.claim(handoff.lock_path())
+    if lock is None:  # ECHO is already open: it takes the question and comes forward
+        return 0 if handoff.hand_over(handoff.socket_path(), question) else 1
     if not os.environ.get("QT_QUICK_CONTROLS_STYLE"):
         QQuickStyle.setStyle("org.kde.desktop")  # Plasma's own controls, Dawn/Dusk colours
-    app = QApplication(sys.argv)
+    app = QApplication(sys.argv[:1])  # the question never reaches Qt's own option parsing
     app.setApplicationName("ECHO")
-    app.setDesktopFileName("org.aevora.echo-native")
-    app.setWindowIcon(QIcon.fromTheme("aevora"))
+    app.setDesktopFileName("org.aevora.echo")
+    app.setWindowIcon(QIcon.fromTheme("org.aevora.echo", QIcon.fromTheme("aevora")))
     bridge = build_bridge()
     app.aboutToQuit.connect(bridge.shutdown)
+    listener = handoff.Listener(handoff.socket_path(), lambda q: bridge.asked.emit(q))
+    app.aboutToQuit.connect(listener.close)
     idle = QTimer(interval=60_000)
     idle.timeout.connect(lambda: bridge.busy or bridge.engine.stop_if_idle())
     idle.start()
@@ -45,6 +55,8 @@ def main():
     engine.load(QUrl.fromLocalFile(str(QML)))
     if not engine.rootObjects():
         return 1
+    if question:
+        bridge.ask(question)
     return app.exec()
 
 

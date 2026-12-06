@@ -1,9 +1,9 @@
 [Desktop Entry]
 Type=Application
-Name=ECHO
+Name=ECHO (Android)
 GenericName=Offline assistant
-Comment=Ask ECHO, your offline AI, on this computer
+Comment=The phone version of ECHO, in Aevora's Android layer (kept as a backup)
 Exec=aevora-echo
 Icon=aevora
 Categories=Utility;X-Aevora-AI;
-Keywords=AI;assistant;offline;echo;ask;
+Keywords=AI;assistant;offline;echo;ask;android;

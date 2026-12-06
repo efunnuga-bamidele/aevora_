@@ -1,0 +1,5 @@
+# Aevora release seven: the dock's and Home's ECHO is the native ECHO. Runs once per user (kconf_update).
+Version=6
+
+Id=aevora-2026-12-echo-native-launcher
+Script=aevora-echo-native-launcher.py,python3

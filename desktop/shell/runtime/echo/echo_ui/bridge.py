@@ -72,6 +72,8 @@ class EchoBridge(QObject):
     modelsChanged = Signal()
     firstRunChanged = Signal()
     setupChanged = Signal()
+    askRequested = Signal(str)  # put this in the composer ("" = just bring the window forward)
+    asked = Signal(str)         # from the hand-over thread (a second start, Home, the browser)
     # From worker threads (queued to the UI thread).
     _piece = Signal(str)
     _loaded = Signal()
@@ -97,6 +99,7 @@ class EchoBridge(QObject):
         self._progress.connect(self._on_progress)
         self._downloaded.connect(self._on_downloaded)
         self._benchmarked.connect(self._on_benchmarked)
+        self.asked.connect(self.ask)
         chats = self.history.conversations()
         if chats:
             self.openChat(chats[0].id)
@@ -192,6 +195,13 @@ class EchoBridge(QObject):
         if conversation_id == self._current:
             self.newChat()
         self.conversationsChanged.emit()
+
+    @Slot(str)
+    def ask(self, question):
+        """A question from outside the window: a new chat with it in the composer, not sent."""
+        if question:
+            self.newChat()
+        self.askRequested.emit(question)
 
     @Slot(str)
     def send(self, text):

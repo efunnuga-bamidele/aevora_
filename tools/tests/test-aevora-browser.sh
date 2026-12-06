@@ -420,6 +420,18 @@ result "aevora-echo: links open the handler (hidden desktop entry)" $?
 grep -qxF 'x-scheme-handler/aevora-echo=org.aevora.echo-link.desktop' <<<"${defaults}" \
     && grep -qxF 'x-scheme-handler/aevora-echo=org.aevora.echo-link.desktop;' <<<"${added}"
 result "the handler is the default for aevora-echo: links" $?
+# Release seven: with the native ECHO installed, the link goes to it: --ask, then the question
+# as one argument (the Android launcher above is the fallback without it).
+cp "${WORK}/bin/aevora-echo" "${WORK}/bin/aevora-echo-native"
+mv "${WORK}/bin/aevora-echo" "${WORK}/aevora-echo.off"
+ask_url "${url}"
+want="$(printf "2\n'--ask'\n"; python3 -I -c 'import sys; print(repr(sys.argv[1]))' "${nasty}")"
+got="$(echo_got)"
+[[ "${rc}" -eq 0 && "${got}" == "${want}" && ! -e "${WORK}/pwned" ]]; st=$?
+result "with the native ECHO: the link's question reaches it after --ask, as one argument, never run" "${st}"
+[[ "${got}" == "${want}" ]] || printf '     got: %s\n' "${got}"
+mv "${WORK}/aevora-echo.off" "${WORK}/bin/aevora-echo"
+mv "${WORK}/bin/aevora-echo-native" "${WORK}/aevora-echo-native.off"
 # The panel's page actions, built by echo-link.js (node) from oversize, untidy page text: each
 # link is within what the handler keeps, ask-url accepts it, and ECHO gets the question whole.
 cat > "${WORK}/links.js" <<'JS'

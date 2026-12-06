@@ -605,7 +605,17 @@ while IFS= read -r -d '' f; do
 done < <(find "${RUNTIME}/echo/echo_core" "${RUNTIME}/echo/echo_ui" -type f \( -name '*.py' -o -name '*.qml' \) -print0)
 put "${RUNTIME}/echo/catalogue.json" /usr/share/aevora/echo/catalogue.json
 put_exec "${RUNTIME}/bin/aevora-echo-native" /usr/bin/aevora-echo-native
-put "${RUNTIME}/applications/org.aevora.echo-native.desktop" /usr/share/applications/org.aevora.echo-native.desktop
+# Release seven: the native ECHO is "the" ECHO, under the id the dock and Home already pin
+# (org.aevora.echo.desktop); the Waydroid one is "ECHO (Android)" below. Its icon is Dele's
+# companion avatar (tools/make-echo-icon.py), and the 16 companion characters are installed for
+# the window (Dele's own art from the ECHO app's assets, Dele's go-ahead 6 Dec).
+put "${RUNTIME}/applications/org.aevora.echo.desktop" /usr/share/applications/org.aevora.echo.desktop
+while IFS= read -r -d '' f; do
+    put "${f}" "/usr/share/icons/${f#"${RUNTIME}/echo/icons/"}"
+done < <(find "${RUNTIME}/echo/icons/hicolor" -type f -name 'org.aevora.echo.png' -print0)
+while IFS= read -r -d '' f; do
+    put "${f}" "/usr/share/aevora/echo/companions/${f##*/}"
+done < <(find "${RUNTIME}/echo/companions" -maxdepth 1 -type f -name '*.png' -print0)
 python3 -I -m compileall -q /usr/lib/aevora/echo
 for qml in Main ChatPage MessageBubble LibraryPage FirstRunPage; do
     test -s "/usr/lib/aevora/echo/echo_ui/qml/${qml}.qml" || { echo "ECHO window file ${qml}.qml missing" >&2; exit 1; }
@@ -620,8 +630,14 @@ c = catalogue.load()
 assert c.default == "gemma4-e4b" and c.fallback == "gemma4-e2b", "ECHO default model changed"
 assert {m.licence for m in c.models} == {"Apache-2.0"}, "a non-Apache-2.0 model in the catalogue"' \
     || { echo "ECHO native does not import, or its catalogue is wrong" >&2; exit 1; }
-grep -qxF 'Exec=aevora-echo-native' /usr/share/applications/org.aevora.echo-native.desktop \
-    || { echo "the ECHO (native) launcher does not start aevora-echo-native" >&2; exit 1; }
+grep -qxF 'Exec=aevora-echo-native' /usr/share/applications/org.aevora.echo.desktop \
+    || { echo "the ECHO launcher (org.aevora.echo.desktop) does not start aevora-echo-native" >&2; exit 1; }
+for size in 16 22 24 32 48 64 128 256 512; do
+    test -s "/usr/share/icons/hicolor/${size}x${size}/apps/org.aevora.echo.png" \
+        || { echo "ECHO icon ${size}x${size} missing" >&2; exit 1; }
+done
+[[ "$(find /usr/share/aevora/echo/companions -name '*.png' | wc -l)" -eq 19 ]] \
+    || { echo "ECHO companion art incomplete (16 characters and 3 pet sheets expected)" >&2; exit 1; }
 # Aevora Plasma theme (glass top bar, dock, pop-ups, tooltips, desktop widgets) and the
 # Aevora Workspaces pill switcher. Both are original Aevora work generated or written in
 # desktop/shell/runtime (tools/make-plasma-theme.py, plasmoids/org.aevora.workspaces).
@@ -655,9 +671,10 @@ for f in "${AEVORA_DOCK_FILES[@]}"; do
     put "${RUNTIME}/plasmoids/org.aevora.dock/${f}" "/usr/share/plasma/plasmoids/org.aevora.dock/${f}"
 done
 put_exec "${RUNTIME}/bin/aevora-dock" /usr/bin/aevora-dock
-# ECHO, the offline assistant: one launcher for the dock, Home and the AI menu, and the
-# helper behind it that sets up the Android layer and installs ECHO on first use (asking first).
-put "${RUNTIME}/applications/org.aevora.echo.desktop" /usr/share/applications/org.aevora.echo.desktop
+# ECHO (Android), the phone app through Waydroid, kept as a backup to the native ECHO: its
+# launcher, and the helper behind it that sets up the Android layer and installs ECHO on first
+# use (asking first).
+put "${RUNTIME}/applications/org.aevora.echo-android.desktop" /usr/share/applications/org.aevora.echo-android.desktop
 put_exec "${RUNTIME}/bin/aevora-echo" /usr/bin/aevora-echo
 # Run as root through pkexec, only after the person agreed: adds the ARM translation layer
 # (libhoudini, downloaded on the machine; never part of the image) for phone-only apps.
@@ -794,6 +811,10 @@ done
 # R5-motion: Meta+Tab opens Overview, once per user (kconf_update; kglobalacceld has no /etc/xdg layer).
 put "${RUNTIME}/kconf_update/aevora-motion-shortcuts.upd" /usr/share/kconf_update/aevora-motion-shortcuts.upd
 put "${RUNTIME}/kconf_update/aevora-motion-shortcuts.py" /usr/share/kconf_update/aevora-motion-shortcuts.py
+# Release seven: drop the Android launcher's old icon copy of org.aevora.echo.desktop, once per
+# user, so the dock's ECHO pin opens the native ECHO (kconf_update/aevora-echo-native-launcher.py).
+put "${RUNTIME}/kconf_update/aevora-echo-native-launcher.upd" /usr/share/kconf_update/aevora-echo-native-launcher.upd
+put "${RUNTIME}/kconf_update/aevora-echo-native-launcher.py" /usr/share/kconf_update/aevora-echo-native-launcher.py
 
 # Defaults for new users: Aevora Dawn (light) and Aevora Dusk (dark) Global Themes.
 # Written to /etc/xdg and to the kde-settings profile so they apply whichever is read.
@@ -976,6 +997,8 @@ assert_line /usr/share/plasma/look-and-feel/org.aevora.dusk.desktop/contents/def
 grep -q 'org.aevora.controlcentre' /usr/share/plasma/look-and-feel/org.aevora.dawn.desktop/contents/layouts/org.kde.plasma.desktop-layout.js
 test -x /usr/bin/aevora-quick
 test -s /usr/share/applications/org.aevora.echo.desktop
+test -s /usr/share/applications/org.aevora.echo-android.desktop
+[[ ! -e /usr/share/applications/org.aevora.echo-native.desktop ]] || { echo "a second native ECHO launcher" >&2; exit 1; }
 test -x /usr/bin/aevora-echo
 test -x /usr/libexec/aevora/aevora-echo-arm
 # Every Waydroid/LXC folder in /var is also created at boot (machines that update into this image).

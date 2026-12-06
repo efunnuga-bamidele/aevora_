@@ -18,7 +18,8 @@ Kirigami.Page {
 
         Kirigami.Icon {
             Layout.alignment: Qt.AlignHCenter
-            source: "aevora"
+            source: "org.aevora.echo"
+            fallback: "aevora"
             implicitWidth: Kirigami.Units.iconSizes.huge * 1.5
             implicitHeight: Kirigami.Units.iconSizes.huge * 1.5
         }

@@ -70,7 +70,10 @@ jobs:
       - name: ECHO launcher (Waydroid setup and install)
         run: bash tools/tests/test-aevora-echo.sh
 
-      - name: ECHO native core (engine against a fake llama-server, downloads, model choice, history)
+      - name: ECHO is the native ECHO (launcher ids, avatar icon, companion art, one-time pin update)
+        run: bash tools/tests/test-echo-native-launcher.sh
+
+      - name: ECHO native core (engine against a fake llama-server, downloads, model choice, history, one window)
         run: |
           find desktop/shell/runtime/echo -name '*.py' -print0 | xargs -0 python3 -m py_compile desktop/shell/runtime/bin/aevora-echo-native
           python3 -m unittest discover -v -s desktop/shell/runtime/echo/tests -t desktop/shell/runtime/echo
@@ -145,7 +148,7 @@ jobs:
           desktop/shell/runtime/bin/aevora-quick
           desktop/shell/runtime/bin/aevora-layout desktop/shell/runtime/bin/aevora-bundle
           desktop/shell/runtime/bin/aevora-welcome tools/tests/test-setup-screen.sh tools/tests/test-aevora-welcome.sh
-          desktop/shell/runtime/bin/aevora-echo tools/tests/test-aevora-echo.sh
+          desktop/shell/runtime/bin/aevora-echo tools/tests/test-aevora-echo.sh tools/tests/test-echo-native-launcher.sh
           tools/tests/test-everyday-tools.sh desktop/shell/runtime/bin/aevora-claude-code
           desktop/shell/runtime/bin/aevora-claude-desktop tools/tests/test-claude-desktop.sh
           tools/tests/test-aevora-browser.sh desktop/shell/runtime/bin/aevora-open-web

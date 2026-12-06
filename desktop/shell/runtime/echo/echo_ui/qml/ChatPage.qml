@@ -87,9 +87,10 @@ Kirigami.Page {
                     spacing: Kirigami.Units.largeSpacing
                     Kirigami.Icon {
                         Layout.alignment: Qt.AlignHCenter
-                        source: "aevora"
-                        implicitWidth: Kirigami.Units.iconSizes.huge
-                        implicitHeight: Kirigami.Units.iconSizes.huge
+                        source: "org.aevora.echo"  // Dele's companion avatar
+                        fallback: "aevora"
+                        implicitWidth: Kirigami.Units.iconSizes.enormous
+                        implicitHeight: Kirigami.Units.iconSizes.enormous
                     }
                     Kirigami.Heading {
                         Layout.fillWidth: true
@@ -142,6 +143,17 @@ Kirigami.Page {
                     onClicked: echo.busy ? echo.stop() : page.submit()
                 }
             }
+        }
+    }
+
+    // A question from Home, the browser or a second start: in the composer, ready to send.
+    Connections {
+        target: echo
+        function onAskRequested(question) {
+            if (question === "") return
+            composer.text = question
+            composer.cursorPosition = composer.length
+            composer.forceActiveFocus()
         }
     }
 

@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Window
 import org.kde.kirigami as Kirigami
 
 Kirigami.ApplicationWindow {
@@ -29,6 +30,11 @@ Kirigami.ApplicationWindow {
 
     Connections {
         target: echo
+        function onAskRequested(question) {  // ECHO was opened again: come forward
+            if (root.visibility === Window.Minimized) root.showNormal()
+            root.raise()
+            root.requestActivate()
+        }
         function onFirstRunChanged() {
             if (!echo.firstRun) {
                 while (root.pageStack.layers.depth > 1) root.pageStack.layers.pop()

@@ -171,6 +171,29 @@ sleep 0.5
 { logged "aevora-echo it's 5 bar; is that ok" && ! grep -q -e "waydroid app launch" -e "notify-send" "${LOG}"; }
 result "ask hands over to aevora-echo (which sets ECHO up if needed) with the question as one argument" $?
 
+# Release seven: the native ECHO is "the" ECHO. Home's box, its chips and Open hand over to it,
+# the question after --ask as one argument; the Android one is not touched.
+cat > "${WORK}/bin/aevora-echo-native" <<'SH'
+#!/usr/bin/bash
+if [[ $# -gt 0 ]]; then printf '%s\0' "$@"; fi > "${CALLS}.args"
+echo "aevora-echo-native $*" >> "${CALLS}"
+SH
+chmod +x "${WORK}/bin/aevora-echo-native"
+native_args() {  # wait up to 3 s for the stand-in, then print its arguments as a Python list
+    logged "^aevora-echo-native" && python3 -I -c 'import sys; print(open(sys.argv[1], "rb").read().split(b"\0")[:-1])' "${LOG}.args"
+}
+grep -qx 'echo=native' <<< "$(python3 "${SCRIPT}" info)"; result "info reports the native ECHO when it is installed" $?
+: > "${LOG}"
+python3 "${SCRIPT}" ask "it's 5 bar; \$(touch pwned) is that ok" "--help"
+same "ask hands the question to the native ECHO after --ask, as one argument" \
+    "$(native_args)" "[b'--ask', b\"it's 5 bar; \$(touch pwned) is that ok --help\"]"
+{ ! grep -q -e "^aevora-echo " -e "waydroid" "${LOG}" && [[ ! -e pwned ]]; }
+result "the Android ECHO is not opened when the native one is there" $?
+: > "${LOG}"
+python3 "${SCRIPT}" ask
+same "Open (no question) starts the native ECHO without --ask" "$(native_args)" "[]"
+mv "${WORK}/bin/aevora-echo-native" "${WORK}/aevora-echo-native.off"
+
 : > "${LOG}"
 python3 "${SCRIPT}" power restart
 grep -q "qdbus-qt6 org.kde.LogoutPrompt /LogoutPrompt org.kde.LogoutPrompt.promptReboot" "${LOG}"

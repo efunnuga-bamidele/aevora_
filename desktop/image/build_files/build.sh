@@ -829,8 +829,9 @@ for variant in Fluent-round Fluent-round-dark; do
     cp -R "${LOOKS_SRC}/Fluent-kde/aurorae/${variant}" "${AURORAE_DIR}/${variant}"
 done
 rm -rf "${LOOKS_SRC}"
-# Window manager, decoration and named workspaces (Work, Personal, Studio); launch feedback (klaunchrc).
-for cfg in kwinrc breezerc klaunchrc kcminputrc; do
+# Window manager, decoration and named workspaces (Work, Personal, Studio); launch feedback (klaunchrc);
+# Dolphin's defaults (R8-5: compact Places, icon-only toolbar, no selection badges).
+for cfg in kwinrc breezerc klaunchrc kcminputrc dolphinrc; do
     require_file "${RUNTIME}/look/${cfg}"
     python3 /ctx/merge-ini.py "${PROFILE}/${cfg}" "${RUNTIME}/look/${cfg}"
     python3 /ctx/merge-ini.py "/etc/xdg/${cfg}" "${RUNTIME}/look/${cfg}"
@@ -1014,6 +1015,12 @@ for theme in "${KV_THEMES[@]}"; do
     test -s "/usr/share/Kvantum/${theme}/${theme}.svg" && test -s "/usr/share/Kvantum/${theme}/${theme}.kvconfig"
 done
 assert_line "${PROFILE}/plasmarc" 'name=aevora'
+for f in /etc/xdg/dolphinrc "${PROFILE}/dolphinrc"; do
+    assert_line "${f}" 'ShowSelectionToggle=false'
+    assert_line "${f}" 'IconSize=16'
+    assert_line "${f}" 'ToolButtonStyle=IconOnly'
+    grep -qxF '[MainWindow][Toolbar mainToolBar]' "${f}" || { echo "${f}: Dolphin toolbar group missing" >&2; exit 1; }
+done
 for f in /etc/xdg/kcminputrc "${PROFILE}/kcminputrc"; do
     assert_line "${f}" 'cursorTheme=AevoraCursors'
 done

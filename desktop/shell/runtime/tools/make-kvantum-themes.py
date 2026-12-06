@@ -259,43 +259,84 @@ def chevron(ox, oy, direction, colour, size=9):
     return path(d, stroke=colour, width=1.5, extra=' stroke-linecap="round" stroke-linejoin="round"')
 
 
-def shadow_pieces(sheet, name, depth, colour, alpha):
-    """Soft shadow ring around a menu: radial corners and linear edges, no filters."""
-    sheet.defs.append(
-        f'<radialGradient id="{name}-rg" gradientUnits="objectBoundingBox" cx="0.5" cy="0.5" r="0.5">'
-        f'<stop offset="0.45" stop-color="{colour}" stop-opacity="{alpha * 0.5:g}"/>'
-        f'<stop offset="1" stop-color="{colour}" stop-opacity="0"/></radialGradient>')
+def menu_shadow_pieces(sheet, name, r, depth, fill, fill_opacity, layers, colour, alpha):
+    """A menu's rounded frame with its shadow, as Kvantum draws a composited menu.
 
-    def lin(suffix, x1, y1, x2, y2):
-        sheet.defs.append(
-            f'<linearGradient id="{name}-{suffix}-lg" x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}">'
-            f'<stop offset="0" stop-color="{colour}" stop-opacity="0"/>'
-            f'<stop offset="1" stop-color="{colour}" stop-opacity="{alpha * 0.5:g}"/></linearGradient>')
-    for suffix, (x1, y1, x2, y2) in {"top": (0, 0, 0, 1), "bottom": (0, 1, 0, 0),
-                                     "left": (0, 0, 1, 0), "right": (1, 0, 0, 0)}.items():
-        lin(suffix, x1, y1, x2, y2)
+    With menu_shadow_depth > 0 Kvantum paints a translucent menu as the `{name}` frame pieces
+    plus the menu-normal interior only; the menu-normal frame is skipped. So each piece here is
+    the shadow (outer `depth` px) and the menu's own rounded corner or edge (inner `r` px), and
+    the `{name}-hint-*` rectangles tell Kvantum how much of a piece is shadow (R8-6).
+    Set the menu's frame.* = r and menu_shadow_depth = depth in the kvconfig.
+    """
     d = depth
+    op = "" if fill_opacity >= 1 else f' fill-opacity="{fill_opacity:g}"'
+    # Darkest next to the menu, fading out over `depth`; eased, not linear.
+    fade = ((0, 1), (0.35, 0.45), (0.7, 0.12), (1, 0))
 
-    def rect_body(suffix, w, h):
-        return lambda ox, oy: (f'<rect x="{ox}" y="{oy}" width="{w}" height="{h}" '
-                               f'fill="url(#{name}-{suffix}-lg)"/>')
-    sheet.cell(f"{name}-top", SEG, d, rect_body("top", SEG, d))
-    sheet.cell(f"{name}-bottom", SEG, d, rect_body("bottom", SEG, d))
-    sheet.cell(f"{name}-left", d, SEG, rect_body("left", d, SEG))
-    sheet.cell(f"{name}-right", d, SEG, rect_body("right", d, SEG))
-    for suffix in ("topleft", "topright", "bottomleft", "bottomright"):
-        cx = d if "left" in suffix else 0
-        cy = d if "top" in suffix else 0
+    def stops(at):
+        return "".join(f'<stop offset="{at(t):g}" stop-color="{colour}" '
+                       f'stop-opacity="{alpha * a:g}"/>' for t, a in fade)
+    for side, (x1, y1, x2, y2) in {"top": (0, 1, 0, 0), "bottom": (0, 0, 0, 1),
+                                   "left": (1, 0, 0, 0), "right": (0, 0, 1, 0)}.items():
+        sheet.defs.append(f'<linearGradient id="{name}-{side}-lg" x1="{x1}" y1="{y1}" '
+                          f'x2="{x2}" y2="{y2}">{stops(lambda t: t)}</linearGradient>')
 
-        def body(ox, oy, cx=cx, cy=cy):
+    def band(ox, oy, w, h, side):
+        return f'<rect x="{fmt(ox)}" y="{fmt(oy)}" width="{fmt(w)}" height="{fmt(h)}" fill="url(#{name}-{side}-lg)"/>'
+
+    def body_fill(ox, oy, w, h):
+        return f'<rect x="{fmt(ox)}" y="{fmt(oy)}" width="{fmt(w)}" height="{fmt(h)}" fill="{fill}"{op}/>'
+
+    def strip(x, y, w, h):
+        return f'<rect x="{fmt(x)}" y="{fmt(y)}" width="{fmt(w)}" height="{fmt(h)}" fill="{{}}"/>'
+
+    # Corners: the menu's quarter disc of radius r, and around it a ring of shadow from r to r+d.
+    for kind, suffix, (dx, dy) in (("tl", "topleft", (d, d)), ("tr", "topright", (0, d)),
+                                   ("bl", "bottomleft", (d, 0)), ("br", "bottomright", (0, 0))):
+        def body(ox, oy, kind=kind, suffix=suffix, dx=dx, dy=dy):
+            cx = ox + (d + r if kind[1] == "l" else 0)
+            cy = oy + (d + r if kind[0] == "t" else 0)
+            gid = f"{name}-{suffix}-rg{ox}x{oy}"
+            inner = r / (r + d)
             sheet.defs.append(
-                f'<radialGradient id="{name}-{suffix}-rg{ox}x{oy}" gradientUnits="userSpaceOnUse" '
-                f'cx="{ox + cx}" cy="{oy + cy}" r="{d}">'
-                f'<stop offset="0" stop-color="{colour}" stop-opacity="{alpha * 0.5:g}"/>'
-                f'<stop offset="1" stop-color="{colour}" stop-opacity="0"/></radialGradient>')
-            return (f'<rect x="{ox}" y="{oy}" width="{d}" height="{d}" '
-                    f'fill="url(#{name}-{suffix}-rg{ox}x{oy})"/>')
-        sheet.cell(f"{name}-{suffix}", d, d, body)
+                f'<radialGradient id="{gid}" gradientUnits="userSpaceOnUse" cx="{fmt(cx)}" '
+                f'cy="{fmt(cy)}" r="{fmt(r + d)}">'
+                f'<stop offset="{inner:g}" stop-color="{colour}" stop-opacity="0"/>'
+                + stops(lambda t: inner + (1 - inner) * t) + '</radialGradient>')
+            out = f'<rect x="{ox}" y="{oy}" width="{r + d}" height="{r + d}" fill="url(#{gid})"/>'
+            fill_d, stroke_d = corner(kind, r, ox + dx, oy + dy)
+            out += path(fill_d(), fill=fill, extra=op)
+            for lc, width, inset in layers:
+                out += path(stroke_d(inset + width / 2, width), fill=lc)
+            return out
+        sheet.cell(f"{name}-{suffix}", r + d, r + d, body)
+
+    # Edges: a shadow band of depth d outside, the menu's edge row of r inside.
+    def edge(side, w, h):
+        def body(ox, oy):
+            if side == "top":
+                out = band(ox, oy, w, d, side) + body_fill(ox, oy + d, w, r)
+                rects = [(ox, oy + d + i, w, lw, c) for c, lw, i in layers]
+            elif side == "bottom":
+                out = body_fill(ox, oy, w, r) + band(ox, oy + r, w, d, side)
+                rects = [(ox, oy + r - i - lw, w, lw, c) for c, lw, i in layers]
+            elif side == "left":
+                out = band(ox, oy, d, h, side) + body_fill(ox + d, oy, r, h)
+                rects = [(ox + d + i, oy, lw, h, c) for c, lw, i in layers]
+            else:
+                out = body_fill(ox, oy, r, h) + band(ox + r, oy, d, h, side)
+                rects = [(ox + r - i - lw, oy, lw, h, c) for c, lw, i in layers]
+            for x, y, rw, rh, c in rects:
+                out += strip(x, y, rw, rh).format(c)
+            return out
+        sheet.cell(f"{name}-{side}", w, h, body)
+    edge("top", SEG, r + d)
+    edge("bottom", SEG, r + d)
+    edge("left", r + d, SEG)
+    edge("right", r + d, SEG)
+    # Hints: Kvantum takes shadow = margin x (hint extent / piece extent) on each side.
+    for side, (w, h) in {"top": (1, d), "bottom": (1, d), "left": (d, 1), "right": (d, 1)}.items():
+        sheet.cell(f"{name}-hint-{side}", w, h, lambda ox, oy: "")
 
 
 # Corner radii from the spec (logical px). Kvantum's frame width equals the radius.
@@ -303,6 +344,8 @@ def shadow_pieces(sheet, name, depth, colour, alpha):
 # 36 px; 8 px keeps the spec's 32 px height (recorded as a deviation in message 045).
 R_BUTTON, R_FIELD, R_TAB, R_MENU, R_ITEM, R_GROUP = 8, 8, 8, 12, 6, 8
 SCROLL_LANE = 14
+# Menus (R8-6): shadow depth in px and how opaque the menu surface is.
+MENU_SHADOW, MENU_OPACITY = 10, 0.9
 
 # Control shapes per style. "aevora" holds the values above and draws exactly what it always
 # did. Keys: radii (button, tbutton, field, tab, menu, item, group, check_rx), button_frame
@@ -373,13 +416,15 @@ def build_svg(p, shape="aevora"):
     frame_only(s, "group-normal", rg, [(p["divider"], 1, 0)])
     frame_only(s, "common-normal", rg, [(p["divider"], 1, 0)])
     frame_only(s, "common-focused", rg, [(p["divider"], 1, 0)])
-    # Menus: opaque surface, 1 px edge; rows with a small radius.
-    rounded_box(s, "menu-normal", sh["menu"], p["surface"], [edge])
+    # Menus: a slightly see-through surface (blurred by KWin), 1 px edge, a soft shadow; rows
+    # with a small radius. menu-normal is the frame Kvantum uses when nothing composites.
+    rounded_box(s, "menu-normal", sh["menu"], p["surface"], [edge], fill_opacity=MENU_OPACITY)
     row_fill, row_layers = {"ring": (p["hover"], [ring]), "accent": (p["accent"], []),
                             "flat": (p["hover"], [])}[sh["menu_row"]]
     rounded_box(s, "menuitem-pressed", sh["item"], row_fill, row_layers)
     rounded_box(s, "menuitem-toggled", sh["item"], None, [])
-    shadow_pieces(s, "menu-shadow", 9, p["shadow"], p["menuShadowAlpha"])
+    menu_shadow_pieces(s, "menu-shadow", sh["menu"], MENU_SHADOW, p["surface"], MENU_OPACITY,
+                       [edge], p["shadow"], p["menuShadowAlpha"])
     rounded_box(s, "tooltip-normal", rf, p["surface"], [edge])
     # Item views (sidebar rows, lists): hover, press and selected.
     rounded_box(s, "itemview-focused", rf, p["hover"], [])
@@ -555,7 +600,9 @@ group_toolbar_buttons=false
 spread_progressbar=true
 progressbar_thickness=6
 composite=true
-menu_shadow_depth=9
+menu_shadow_depth={MENU_SHADOW}
+popup_blurring=true
+menu_blur_radius=12
 spread_menuitems=true
 tooltip_shadow_depth=0
 splitter_width=7
@@ -800,10 +847,10 @@ frame.element=menuitem
 interior.element=menuitem
 indicator.element=menuitem
 text.focus.color={on if sh["menu_row"] == "accent" else fg}
-text.margin.top=2
-text.margin.bottom=2
-text.margin.left=4
-text.margin.right=4
+text.margin.top=3
+text.margin.bottom=3
+text.margin.left=6
+text.margin.right=6
 {frame(sh["item"])}
 [MenuBarItem]
 inherits=PanelButtonCommand

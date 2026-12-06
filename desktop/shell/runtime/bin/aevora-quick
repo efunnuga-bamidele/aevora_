@@ -136,7 +136,10 @@ case "${1:-}" in
             *) echo "expected one of: ${THEMES}" >&2; exit 2 ;;
         esac
         plasma-apply-lookandfeel -a "org.aevora.$2.desktop"
-        sync_style ;;
+        sync_style
+        # The file picker and other portal dialogs that apps open live in long-running helper
+        # processes; they keep the old look until restarted (Chuwi, 6 Dec: a Dusk dialog on Dawn).
+        systemctl --user try-restart plasma-xdg-desktop-portal-kde.service 2>/dev/null || true ;;
     sync-style) sync_style ;;
     volume)
         percent "${2:-}"

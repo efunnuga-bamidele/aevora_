@@ -24,6 +24,7 @@ case "$*" in
 esac
 BODY
 fake kwriteconfig6 <<< 'exit 0'
+fake systemctl <<< 'exit 0'
 fake plasma-apply-lookandfeel <<'BODY'
 printf '%s' "$2" > "${FAKEROOT}/lnf"
 BODY
@@ -129,6 +130,11 @@ for t in nmcli wpctl qdbus-qt6 kreadconfig6 kdeconnect-cli; do fake "$t" <<< 'sl
 start=$(date +%s); bash "${SCRIPT}" status >/dev/null; took=$(( $(date +%s) - start ))
 if [[ ${took} -le 8 ]]; then ok=0; else ok=1; fi
 result "status returns within 8 s even when every service hangs (${took} s)" "${ok}"
+
+# Release seven: a look change restarts the KDE portal so open file pickers take the new colours.
+: > "${LOG}"; bash "${SCRIPT}" theme dawn >/dev/null 2>&1
+grep -q '^systemctl --user try-restart plasma-xdg-desktop-portal-kde.service' "${LOG}"
+result "theme: restarts the desktop portal so open dialogs follow the look" $?
 
 echo "aevora-quick: ${pass} passed, ${fail} failed"
 exit $(( fail > 0 ))

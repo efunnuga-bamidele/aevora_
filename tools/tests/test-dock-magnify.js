@@ -1,5 +1,6 @@
 // Checks the Aevora Dock's geometry (plasmoids/org.aevora.dock/contents/code/magnify.js) under
-// node: magnification, sideways push, the reserved width and the panel height the layouts use.
+// node: magnification, sideways push, the reserved width and the panel height the layouts use;
+// and its other decisions (code/dock.js): reduced motion, the bounce's pace, the pin menu entry.
 // Usage: node tools/tests/test-dock-magnify.js
 "use strict";
 const fs = require("fs"), path = require("path"), vm = require("vm");
@@ -81,5 +82,30 @@ for (const f of ["layouts/signature.js", "plasma-updates/aevora-2026-12-dock.js"
     const m = text.match(/AEVORA_DOCK_HEIGHT = (\d+);/);
     check(`${f} sets the dock panel to ${t} px`, m !== null && Number(m[1]) === t, m && m[1]);
 }
+// dock.js: reduced motion, bounce pace and the pin entry.
+const D = {};
+vm.runInNewContext(fs.readFileSync(path.join(RT, "plasmoids/org.aevora.dock/contents/code/dock.js"), "utf8")
+    .replace(/^\.pragma library$/m, ""), D);
+// Plasma's Kirigami units at animation speed "instant" (AnimationDurationFactor=0): longDuration is
+// clamped to 1 ms, never 0 (libplasma kirigamiplasmastyle/units.cpp).
+check("animation speed instant (longDuration 1 ms) is reduced motion", D.reducedMotion(1) === true && D.reducedMotion(0) === true);
+check("default speed (200 ms) and a fast one (2 ms) still move", D.reducedMotion(200) === false && D.reducedMotion(2) === false);
+check("reduced motion: no bounce", D.hopDuration(1) === 0 && D.hopDuration(0) === 0);
+check("default speed: one hop is three long durations", D.hopDuration(200) === 600, D.hopDuration(200));
+let calm = true;
+for (let d = 2; d <= 1000; d++) if (D.hopDuration(d) < 300) calm = false;
+check("a fast animation speed never makes a hop shorter than 300 ms", calm && D.MIN_HOP === 300);
+check("running Dolphin pinned as preferred://filemanager: neither Keep nor Remove",
+    D.pinAction("applications:org.kde.dolphin.desktop", true, -1) === "");
+check("app pinned under its own URL: Remove from Dock", D.pinAction("applications:org.kde.konsole.desktop", true, 2) === "remove");
+check("app not pinned: Keep in Dock", D.pinAction("applications:org.kde.kate.desktop", false, -1) === "keep");
+check("no launcher URL: no pin entry", D.pinAction("", false, -1) === "");
+// main.qml uses these (and libplasma's destroyedChanged for the panel background).
+const qml = fs.readFileSync(path.join(RT, "plasmoids/org.aevora.dock/contents/ui/main.qml"), "utf8");
+check("main.qml: reduced motion from dock.js", /reducedMotion: Dock\.reducedMotion\(Kirigami\.Units\.longDuration\)/.test(qml));
+check("main.qml: pin entry from the HasLauncher role", /Dock\.pinAction\(url, model\.HasLauncher === true,/.test(qml));
+check("main.qml: panel background back on destroyedChanged and releasePanel",
+    /function onDestroyedChanged\(destroyed\) \{ root\.removed = destroyed; \}/.test(qml) && /!Plasmoid\.configuration\.releasePanel/.test(qml));
+check("main.qml: trash full only when its own folder is listed", /source: trashFiles\.full \?/.test(qml) && /full: watching && count > 0/.test(qml));
 console.log(`dock-magnify: ${fail ? "FAIL" : "ok"}`);
 process.exit(fail ? 1 : 0);

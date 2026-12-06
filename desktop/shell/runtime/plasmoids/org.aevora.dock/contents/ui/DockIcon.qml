@@ -6,6 +6,7 @@ import org.kde.plasma.core as PlasmaCore
 import org.kde.kirigami as Kirigami
 
 import "../code/magnify.js" as Magnify
+import "../code/dock.js" as Dock
 
 Item {
     id: icon
@@ -17,7 +18,7 @@ Item {
     property string label
     property bool running: false       // has windows: dot below
     property bool starting: false      // starting up: faded dot
-    property bool launching: false     // bounce until the window appears
+    property bool launching: false     // bounce until the window appears (faded dot with reduced motion)
     property bool attention: false     // demands attention: bounce a few times
     property bool hovered: false
     property bool reducedMotion: false
@@ -29,9 +30,11 @@ Item {
     width: slotWidth
     height: parent ? parent.height : 0
 
-    // Bounce: half a resting icon high, up with ease-out and down with ease-in, like macOS.
+    // Bounce: half a resting icon high, up with ease-out and down with ease-in, like macOS. None
+    // with reduced motion; never faster than dock.js MIN_HOP.
     readonly property real bounceHeight: opts.iconSize * 0.5
-    readonly property int hopDuration: Kirigami.Units.longDuration * 3
+    readonly property int hopDuration: Dock.hopDuration(Kirigami.Units.longDuration)
+    readonly property bool canBounce: hopDuration > 0 && !reducedMotion
     property real hop: 0
     readonly property bool bouncing: launchBounce.running || attentionBounce.running
     property real squeeze: bouncing ? 1 : 0
@@ -48,7 +51,7 @@ Item {
         id: launchBounce
         loops: Animation.Infinite
         alwaysRunToEnd: true
-        running: icon.launching && !icon.reducedMotion
+        running: icon.launching && icon.canBounce
         NumberAnimation { target: icon; property: "hop"; from: 0; to: 1; duration: icon.hopDuration * 0.45; easing.type: Easing.OutQuad }
         NumberAnimation { target: icon; property: "hop"; from: 1; to: 0; duration: icon.hopDuration * 0.45; easing.type: Easing.InQuad }
         PauseAnimation { duration: icon.hopDuration * 0.1 }
@@ -62,7 +65,7 @@ Item {
         PauseAnimation { duration: icon.hopDuration * 0.25 }
     }
     onAttentionChanged: {
-        if (attention && !launching && !reducedMotion) attentionBounce.restart();
+        if (attention && !launching && canBounce) attentionBounce.restart();
     }
 
     Kirigami.Icon {
@@ -78,14 +81,15 @@ Item {
 
     Rectangle {
         id: dot
-        visible: icon.running || icon.starting
+        visible: icon.running || icon.starting || icon.launching
         width: 5
         height: 5
         radius: 2.5
         x: (icon.width - width) / 2
         y: icon.height - icon.opts.padBottom / 2 - height / 2
         color: Kirigami.Theme.textColor
-        opacity: icon.starting && !icon.running ? 0.4 : 0.85
+        // Faded while the app starts; no pulse, so it is also the reduced-motion launch sign.
+        opacity: icon.running ? 0.85 : 0.4
         Behavior on opacity { NumberAnimation { duration: Kirigami.Units.shortDuration } }
     }
 

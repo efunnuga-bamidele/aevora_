@@ -8,7 +8,8 @@
 // panel's own glass over that whole strip, so this widget switches its panel's background off
 // (its containment's backgroundHints; Plasma 6.8 Panel.qml then draws no panel frame and
 // panelview.cpp turns blur off) and draws its own glass dock at the bottom instead. Only the panel
-// holding this widget is affected, and it gets its background back when the widget is removed.
+// holding this widget is affected, and it gets its background back when the widget is removed
+// (while it is still alive: libplasma emits destroyedChanged(true) before deleting it).
 // Pins are kept in "launchers", in the Icons-only Task Manager's format. Original Aevora work.
 import QtQuick
 import QtQuick.Layouts
@@ -21,6 +22,7 @@ import org.kde.kirigami as Kirigami
 import org.kde.taskmanager as TaskManager
 
 import "../code/magnify.js" as Magnify
+import "../code/dock.js" as Dock
 
 PlasmoidItem {
     id: root
@@ -29,8 +31,9 @@ PlasmoidItem {
     Plasmoid.backgroundHints: PlasmaCore.Types.NoBackground
     Plasmoid.constraintHints: Plasmoid.CanFillArea
 
-    // Kirigami's durations follow System Settings' animation speed; "instant" means no motion.
-    readonly property bool reducedMotion: Kirigami.Units.longDuration < 1
+    // Kirigami's durations follow System Settings' animation speed; "instant" (longDuration 1 ms,
+    // dock.js) means no magnification and no bounce: a starting app shows a faded dot instead.
+    readonly property bool reducedMotion: Dock.reducedMotion(Kirigami.Units.longDuration)
 
     // Apps clicked to start: launcher URL -> time (ms) after which the bounce gives up.
     property var launching: ({})
@@ -41,7 +44,7 @@ PlasmoidItem {
         return url !== "" ? url : String(m.AppId || "");
     }
     function markLaunching(key) {
-        if (key === "" || reducedMotion) return;
+        if (key === "") return;
         const next = Object.assign({}, launching);
         next[key] = Date.now() + launchTimeout;
         launching = next;
@@ -90,19 +93,44 @@ PlasmoidItem {
     }
 
     // Only the dock's own panel loses its background, only at the bottom of the screen (never the
-    // top bar), and only while the dock is in it.
+    // top bar), and only while the dock is in it. Removing the widget gives the background back at
+    // once: libplasma emits destroyedChanged(true) while the widget is still alive (Remove with its
+    // Undo notification, a script's remove(), a layout change), and destroyedChanged(false) on Undo.
+    // `aevora-dock classic` also sets releasePanel just before it removes the dock.
     readonly property bool ownsPanel: Plasmoid.formFactor === PlasmaCore.Types.Horizontal
                                       && Plasmoid.location === PlasmaCore.Types.BottomEdge
-    property bool panelCleared: false
-    function setPanelBackground(clear) {
-        const c = Plasmoid.containment;
-        if (!c || clear === panelCleared) return;
-        c.backgroundHints = clear ? PlasmaCore.Types.NoBackground : PlasmaCore.Types.StandardBackground;
-        panelCleared = clear;
+    property bool removed: false
+    readonly property bool clearsPanel: ownsPanel && !removed && !Plasmoid.configuration.releasePanel
+    // The containment whose background this widget switched off, and what it had before. A QtObject
+    // property drops to null once that containment is gone.
+    property QtObject clearedPanel: null
+    property int clearedPanelHints: PlasmaCore.Types.StandardBackground
+    function syncPanelBackground() {
+        const want = clearsPanel ? Plasmoid.containment : null;
+        if (want === clearedPanel) return;
+        if (clearedPanel) clearedPanel.backgroundHints = clearedPanelHints;
+        clearedPanel = null;
+        if (want) {
+            clearedPanelHints = want.backgroundHints;
+            want.backgroundHints = PlasmaCore.Types.NoBackground;
+            clearedPanel = want;
+        }
     }
-    onOwnsPanelChanged: setPanelBackground(ownsPanel)
-    Component.onCompleted: setPanelBackground(ownsPanel)
-    Component.onDestruction: setPanelBackground(false)
+    onClearsPanelChanged: syncPanelBackground()
+    Connections {
+        target: Plasmoid
+        function onDestroyedChanged(destroyed) { root.removed = destroyed; }
+        function onContainmentChanged() { root.syncPanelBackground(); }
+    }
+    Component.onCompleted: syncPanelBackground()
+    // Fallback only: by now the applet and its containment may be half gone.
+    Component.onDestruction: {
+        try {
+            if (clearedPanel) clearedPanel.backgroundHints = clearedPanelHints;
+        } catch (e) {
+        }
+        clearedPanel = null;
+    }
 
     TaskManager.TasksModel {
         id: tasksModel
@@ -134,13 +162,25 @@ PlasmoidItem {
         }
     }
 
-    // Full or empty trash icon: the trash folder is watched for changes.
+    // Full or empty trash icon: the trash folder is watched for changes. A new user has no trash
+    // folder until the first file is trashed, and FolderListModel then lists its working directory
+    // instead (folder reads back as that once loaded, without a folderChanged), so the dock looks
+    // again every few seconds until the folder is there. It never creates the folder.
     FolderListModel {
         id: trashFiles
-        folder: StandardPaths.writableLocation(StandardPaths.GenericDataLocation) + "/Trash/files"
+        readonly property string path: StandardPaths.writableLocation(StandardPaths.GenericDataLocation) + "/Trash/files"
+        readonly property bool watching: status === FolderListModel.Ready && folder.toString() === path
+        readonly property bool full: watching && count > 0
+        folder: path
         showHidden: true
         showDirs: true
         showDotAndDotDot: false
+    }
+    Timer {
+        interval: 10000
+        repeat: true
+        running: !trashFiles.watching && Plasmoid.configuration.showTrash
+        onTriggered: trashFiles.folder = trashFiles.path
     }
 
     Component {
@@ -151,7 +191,7 @@ PlasmoidItem {
             property string name
             property string launcherUrl
             property bool isRunning
-            property bool pinned
+            property string pinAction      // dock.js pinAction(): "keep", "remove" or ""
             placement: PlasmaExtras.Menu.TopPosedLeftAlignedPopup
 
             PlasmaExtras.MenuItem { section: true; text: menu.name }
@@ -167,13 +207,13 @@ PlasmoidItem {
                 visible: menu.isRunning
                 onClicked: if (menu.task) menu.task.middleClicked()
             }
-            PlasmaExtras.MenuItem { separator: true; visible: menu.launcherUrl !== "" }
+            PlasmaExtras.MenuItem { separator: true; visible: menu.pinAction !== "" }
             PlasmaExtras.MenuItem {
-                text: menu.pinned ? i18n("Remove from Dock") : i18n("Keep in Dock")
-                icon: menu.pinned ? "window-unpin" : "window-pin"
-                visible: menu.launcherUrl !== ""
+                text: menu.pinAction === "remove" ? i18n("Remove from Dock") : i18n("Keep in Dock")
+                icon: menu.pinAction === "remove" ? "window-unpin" : "window-pin"
+                visible: menu.pinAction !== ""
                 onClicked: {
-                    if (menu.pinned) tasksModel.requestRemoveLauncher(menu.launcherUrl);
+                    if (menu.pinAction === "remove") tasksModel.requestRemoveLauncher(menu.launcherUrl);
                     else tasksModel.requestAddLauncher(menu.launcherUrl);
                 }
             }
@@ -331,7 +371,7 @@ PlasmoidItem {
                     const menu = taskMenuComponent.createObject(task, {
                         task: task, name: label, launcherUrl: url,
                         isRunning: model.IsWindow === true,
-                        pinned: url !== "" && tasksModel.launcherPosition(url) >= 0
+                        pinAction: Dock.pinAction(url, model.HasLauncher === true, url !== "" ? tasksModel.launcherPosition(url) : -1)
                     });
                     menu.visualParent = task;
                     menu.openRelative();
@@ -347,7 +387,7 @@ PlasmoidItem {
             slotWidth: place.width
             zoomScale: place.scale
             opts: dock.o
-            source: trashFiles.count > 0 ? "user-trash-full" : "user-trash"
+            source: trashFiles.full ? "user-trash-full" : "user-trash"
             label: i18n("Trash")
             hovered: dock.hoveredIndex === dock.taskCount
             reducedMotion: root.reducedMotion

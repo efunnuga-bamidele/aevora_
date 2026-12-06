@@ -458,7 +458,7 @@ put_exec "${RUNTIME}/bin/aevora-home" /usr/bin/aevora-home
 # Aevora Dock (Release five, Dele 6 Dec): the Signature layout's dock, with macOS-style
 # magnification and bounce and the trash built in; `aevora-dock classic|aevora` switches between it
 # and Plasma's own dock (the one-time update in plasma-updates/ moves existing docks over).
-AEVORA_DOCK_FILES=(metadata.json contents/config/main.xml contents/code/magnify.js
+AEVORA_DOCK_FILES=(metadata.json contents/config/main.xml contents/code/magnify.js contents/code/dock.js
                    contents/ui/main.qml contents/ui/DockIcon.qml)
 for f in "${AEVORA_DOCK_FILES[@]}"; do
     put "${RUNTIME}/plasmoids/org.aevora.dock/${f}" "/usr/share/plasma/plasmoids/org.aevora.dock/${f}"

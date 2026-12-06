@@ -76,3 +76,5 @@ Status: **done** = in this tree and covered by a test; **built** = also seen in 
 | H7 | Hostname reads `aurora` on the installed machine: written by the installer, not by the image. Laptop: `sudo hostnamectl set-hostname aevora`. Installer: set it in the kickstart | open |
 | H8 | Ragged right edge on selected list rows (Kvantum) | open |
 | H9 | Dock icons blank until the first-boot Flatpaks arrive (browser, Bazaar): show a placeholder or a note | open |
+| H10 | KWin crashed once at login while the mouse moved (`InputRedirection::syncTabletWithMouse`, KWin 6.8.3, upstream). Watch; pin a fixed KWin if it repeats | check |
+| U1 | Aevora Updates: Auto updates switch, Check now / Restart to update in the Control Centre, "update ready" notification with Restart now; no password (built on Aurora's uupd) | done, not built |

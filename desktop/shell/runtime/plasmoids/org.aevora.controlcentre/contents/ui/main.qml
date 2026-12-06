@@ -19,6 +19,12 @@ PlasmoidItem {
     property string theme: "dawn"
     property int volume: -1
     property int brightness: -1
+    // Aevora Updates (aevora-update status): auto is "on", "off" or "" (no updater).
+    property string updAuto: ""
+    property string updState: "idle"
+    property bool updStaged: false
+    property string updVersion: ""
+    property bool updRequested: false
     // The six Aevora themes (design/tokens.json): surface colour and accent for the picker dots.
     readonly property var themes: [
         { id: "dawn", name: i18n("Dawn"), surface: "#F5F5F7", accent: "#2F6FEB" },
@@ -37,7 +43,7 @@ PlasmoidItem {
     switchHeight: Kirigami.Units.gridUnit * 18
     Plasmoid.icon: "preferences-system"
     toolTipMainText: i18n("Control Centre")
-    toolTipSubText: i18n("Wi-Fi, Bluetooth, theme, sound and brightness")
+    toolTipSubText: i18n("Wi-Fi, Bluetooth, theme, sound, brightness and updates")
 
     P5Support.DataSource {
         id: shell
@@ -45,6 +51,8 @@ PlasmoidItem {
         onNewData: (source, data) => {
             if (source === "aevora-quick status") {
                 root.read(data["stdout"] || "");
+            } else if (source === "aevora-update status") {
+                root.readUpdates(data["stdout"] || "");
             } else {
                 Qt.callLater(root.refresh);
             }
@@ -53,7 +61,28 @@ PlasmoidItem {
     }
 
     function run(command) { shell.connectSource(command); }
-    function refresh() { run("aevora-quick status"); }
+    function refresh() { run("aevora-quick status"); run("aevora-update status"); }
+    function readUpdates(text) {
+        const lines = text.split("\n");
+        for (let i = 0; i < lines.length; i++) {
+            const at = lines[i].indexOf("=");
+            if (at < 0) continue;
+            const key = lines[i].slice(0, at);
+            const value = lines[i].slice(at + 1);
+            if (key === "auto") updAuto = value;
+            else if (key === "state") updState = value;
+            else if (key === "staged") updStaged = value === "yes";
+            else if (key === "version") updVersion = value;
+        }
+        if (updState === "checking") updRequested = false;
+    }
+    // While a download runs (or was just asked for), keep the Updates tiles current.
+    Timer {
+        interval: 3000
+        repeat: true
+        running: root.expanded && (root.updState === "checking" || root.updRequested)
+        onTriggered: root.run("aevora-update status")
+    }
     function read(text) {
         const lines = text.split("\n");
         for (let i = 0; i < lines.length; i++) {
@@ -256,6 +285,32 @@ PlasmoidItem {
                 highIcon: "brightness-high-symbolic"
                 value: Math.max(0, root.brightness) / 100
                 onMoved: v => root.run("aevora-quick brightness " + Math.round(v * 100))
+            }
+            // Updates: automatic on or off, and download now or restart when one is ready.
+            Tile {
+                Layout.fillWidth: true
+                visible: root.updAuto !== ""
+                iconName: "system-software-update-symbolic"
+                title: i18n("Auto updates")
+                detail: on ? i18n("On") : i18n("Off")
+                on: root.updAuto === "on"
+                onToggled: root.run("aevora-update auto " + (on ? "off" : "on"))
+            }
+            Tile {
+                Layout.fillWidth: true
+                visible: root.updAuto !== ""
+                readonly property bool checking: root.updState === "checking" || root.updRequested
+                iconName: root.updStaged ? "system-reboot-symbolic" : "view-refresh-symbolic"
+                title: root.updStaged ? i18n("Restart to update")
+                     : checking ? i18n("Checking…") : i18n("Check now")
+                detail: root.updStaged ? (root.updVersion !== "" ? root.updVersion : i18n("Ready"))
+                      : checking ? i18n("Downloading if new") : i18n("For updates")
+                on: root.updStaged
+                busy: checking && !root.updStaged
+                onToggled: {
+                    if (root.updStaged) root.run("systemctl reboot");
+                    else if (!checking) { root.updRequested = true; root.run("aevora-update check"); }
+                }
             }
             Tile {
                 Layout.columnSpan: 2

@@ -5,6 +5,7 @@
 # Needs python3 with python3-dbus and python3-gobject, and dbus-daemon or dbus-broker.
 # Usage: bash tools/tests/test-aevora-agent.sh
 set -uo pipefail
+trap '' PIPE  # a server that has ended makes a write fail, not end this script
 HERE="$(cd "$(dirname "$0")" && pwd)"
 BIN="${HERE}/../../desktop/shell/runtime/bin"
 SERVER="${BIN}/aevora-agent-mcp"
@@ -83,7 +84,8 @@ class KWin(dbus.service.Object):
     @dbus.service.method("org.kde.KWin", in_signature="s", out_signature="a{sv}")
     def getWindowInfo(self, uuid):
         title, app = WINDOWS[uuid]
-        return {"caption": title, "desktopFile": app, "x": 10.0, "y": 20.0, "width": 800.0,
+        garbled = os.path.exists(os.path.join(os.environ["FAKEROOT"], "kwin-garbled"))
+        return {"caption": title, "desktopFile": app, "x": "left" if garbled else 10.0, "y": 20.0, "width": 800.0,
                 "height": 600.0, "minimized": False, "uuid": uuid}
 class Request(dbus.service.Object):
     @dbus.service.signal("org.freedesktop.portal.Request", signature="ua{sv}")
@@ -127,21 +129,29 @@ STATE="${XDG_RUNTIME_DIR}/aevora-agent"
 cd "${WORK}/cwd" || exit 1
 
 # --- driving the server ---------------------------------------------------------------------
+SRV_ENV=()
 start_server() {  # start_server [VAR=value ...]: the server as a coprocess, with extra environment
+    SRV_ENV=("$@")
     coproc SRV { exec env "$@" "${SERVER}" 2>>"${WORK}/server.err"; }
 }
 OUT=""
-rpc() {  # rpc ID METHOD PARAMS: send one request, the reply line lands in OUT
-    printf '{"jsonrpc":"2.0","id":%s,"method":"%s","params":%s}\n' "$1" "$2" "$3" >&"${SRV[1]}"
+send_raw() {  # send_raw LINE: send one line exactly as given, the reply line lands in OUT
     OUT=""
+    [[ -n "${SRV[1]:-}" ]] || return 1  # the server has ended
+    printf '%s\n' "$1" >&"${SRV[1]}"
     IFS= read -r -t 20 OUT <&"${SRV[0]}"
+}
+rpc() {  # rpc ID METHOD PARAMS: send one request, the reply line lands in OUT
+    send_raw "$(printf '{"jsonrpc":"2.0","id":%s,"method":"%s","params":%s}' "$1" "$2" "$3")"
 }
 call() {  # call ID TOOL ARGS-JSON
     rpc "$1" tools/call "{\"name\":\"$2\",\"arguments\":$3}"
 }
 stop_server() {
-    local fd="${SRV[1]}"
-    exec {fd}>&-
+    if [[ -n "${SRV[1]:-}" ]]; then
+        local fd="${SRV[1]}"
+        exec {fd}>&-
+    fi
     wait "${SRV_PID:-}" 2>/dev/null
     SRV_PID=""
 }
@@ -242,8 +252,54 @@ jq_py 'r["result"]["isError"]'; result "press_keys refuses unknown key names" $?
 [[ -z "$(find "${WORK}" -name 'PWNED*')" ]]
 rc=$?; result "no shell ran any of it (no PWNED files)" "${rc}"
 
+# No single malformed message ends the session: each gets a JSON-RPC error (or a tool error),
+# and the next request is still answered.
+malformed() {  # malformed DESCRIPTION CHECK SEND...: send, check the reply, then ping
+    local description="$1" check="$2"; shift 2
+    # A server ended by an earlier case is started again, so each case is judged on its own.
+    [[ -n "${SRV[1]:-}" ]] || { echo "  (the server had ended; starting it again)"; start_server "${SRV_ENV[@]}"; }
+    "$@"
+    jq_py "${check}" || { echo "  reply: ${OUT}"; result "${description}" 1; return; }
+    rpc 99 ping '{}'
+    jq_py 'r["id"] == 99 and r["result"] == {}' || { echo "  no answer after it: ${OUT}"; result "${description}" 1; return; }
+    result "${description}" 0
+}
+code_is() { echo "r[\"error\"][\"code\"] == $1 and r[\"id\"] == $2"; }
+deep="$(printf '[%.0s' $(seq 100000))"
+malformed "a line that is not JSON: parse error, then still serving" "$(code_is -32700 None)" send_raw '{not json'
+malformed "a line that is not UTF-8: parse error, then still serving" "$(code_is -32700 None)" \
+    send_raw $'{"jsonrpc":"2.0","id":40,"method":"ping","x":"\xff\xfe"}'
+malformed "JSON nested too deep: parse error, then still serving" "$(code_is -32700 None)" send_raw "${deep}"
+malformed "an array (batch): invalid request, then still serving" "$(code_is -32600 None)" \
+    send_raw '[{"jsonrpc":"2.0","id":41,"method":"ping"}]'
+malformed "a bare number: invalid request, then still serving" "$(code_is -32600 None)" send_raw '42'
+malformed "a method that is not a string: invalid request" "$(code_is -32600 42)" \
+    send_raw '{"jsonrpc":"2.0","id":42,"method":7}'
+malformed "an id that is an object: invalid request" "$(code_is -32600 None)" \
+    send_raw '{"jsonrpc":"2.0","id":{"x":1},"method":"ping"}'
+malformed "params that are a string: invalid params" "$(code_is -32602 43)" \
+    send_raw '{"jsonrpc":"2.0","id":43,"method":"tools/call","params":"click"}'
+malformed "params that are an array: invalid params" "$(code_is -32602 44)" \
+    send_raw '{"jsonrpc":"2.0","id":44,"method":"tools/call","params":[1]}'
+malformed "a tool name that is not a string: invalid params" "$(code_is -32602 45)" \
+    rpc 45 tools/call '{"name":["click"],"arguments":{}}'
+malformed "arguments that are not an object: invalid params" "$(code_is -32602 46)" \
+    rpc 46 tools/call '{"name":"click","arguments":[1]}'
+malformed "a click button that is not a string: tool error" 'r["result"]["isError"]' \
+    call 47 click '{"x":1,"y":2,"button":["left"]}'
+: > "${CALLS}"
+malformed "type_text with a lone surrogate: tool error" \
+    "r[\"result\"][\"isError\"] and \"surrogate\" in ${text_of}" call 48 type_text '{"text":"a\ud800b"}'
+! grep -q '^ydotool type' "${CALLS}"; result "and nothing is typed" $?
+malformed "press_keys with a lone surrogate: the reply still goes out" \
+    "r[\"result\"][\"isError\"] and \"unknown key\" in ${text_of}" call 49 press_keys '{"keys":"\ud800"}'
+touch "${WORK}/kwin-garbled"
+malformed "a bug inside a tool: internal error, not method not found" "$(code_is -32603 50)" \
+    call 50 list_windows '{}'
+rm -f "${WORK}/kwin-garbled"
+
 # Off stops running servers, their ydotoold and the indicator.
-server_pid="${SRV_PID}"
+server_pid="${SRV_PID:-}"
 helper_pid="$(ls "${STATE}/helpers")"
 indicator_pid="$(ls "${STATE}/indicator")"
 [[ -e "${STATE}/servers/${server_pid}" ]]; rc=$?; result "the running server is recorded" "${rc}"

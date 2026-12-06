@@ -25,6 +25,7 @@ import signal
 import subprocess
 import sys
 import time
+import traceback
 import urllib.parse
 
 SERVER_NAME = "aevora-agent"
@@ -286,7 +287,7 @@ def coordinate(args, name):
 def click(args):
     x, y = coordinate(args, "x"), coordinate(args, "y")
     button = args.get("button", "left")
-    if button not in BUTTONS:
+    if not isinstance(button, str) or button not in BUTTONS:
         raise ToolError("button must be left, right or middle")
     double = args.get("double", False)
     if not isinstance(double, bool):
@@ -300,6 +301,10 @@ def type_text(args):
     text = args.get("text")
     if not isinstance(text, str) or not text or len(text) > MAX_TEXT:
         raise ToolError(f"text must be 1 to {MAX_TEXT} characters")
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError as err:
+        raise ToolError("text must be valid Unicode (it holds a lone surrogate)") from err
     # The text goes on stdin, so nothing in it can be read as an option or a command.
     INPUT.run(["type", "--file", "-"], stdin_text=text)
     return [{"type": "text", "text": f"Typed {len(text)} characters."}]
@@ -346,25 +351,35 @@ HANDLERS = {name: handler for name, _, _, handler in TOOLS}
 
 
 # --- MCP over stdio --------------------------------------------------------------------------
+class RpcError(Exception):
+    """A JSON-RPC error for the request being answered (code and message go back to the client)."""
+
+    def __init__(self, code, message):
+        super().__init__(message)
+        self.code = code
+
+
 def call_tool(params):
     name = params.get("name")
-    args = params.get("arguments") or {}
+    args = params.get("arguments")
+    if not isinstance(name, str):
+        raise RpcError(-32602, "name must be a string")
+    if args is None:
+        args = {}
+    if not isinstance(args, dict):
+        raise RpcError(-32602, "arguments must be an object")
     # Checked on every call, not once at start: switching off takes effect immediately.
     if not agent_on():
         return {"content": [{"type": "text", "text": OFF_MESSAGE}], "isError": True}
     if name not in HANDLERS:
         return {"content": [{"type": "text", "text": f"unknown tool {name}"}], "isError": True}
-    if not isinstance(args, dict):
-        return {"content": [{"type": "text", "text": "arguments must be an object"}], "isError": True}
     try:
         return {"content": HANDLERS[name](args), "isError": False}
     except ToolError as err:
         return {"content": [{"type": "text", "text": str(err)}], "isError": True}
 
 
-def handle(message):
-    method = message.get("method")
-    params = message.get("params") or {}
+def handle(method, params):
     if method == "initialize":
         asked = params.get("protocolVersion")
         return {"protocolVersion": asked if asked in PROTOCOL_VERSIONS else PROTOCOL_VERSIONS[0],
@@ -378,32 +393,62 @@ def handle(message):
         return {"tools": [{"name": n, "description": d, "inputSchema": s} for n, d, s, _ in TOOLS]}
     if method == "tools/call":
         return call_tool(params)
-    raise LookupError(method)
+    raise RpcError(-32601, f"method not found: {method}")
+
+
+def error(request_id, code, message):
+    return {"jsonrpc": "2.0", "id": request_id, "error": {"code": code, "message": message}}
+
+
+def answer(raw):
+    """The reply to one line from the client, or None when nothing is due (notifications and
+    responses). Never raises: one bad message must not end the session."""
+    try:
+        message = json.loads(raw.decode("utf-8"))
+    except (ValueError, RecursionError):  # not UTF-8, not JSON, or nested too deep
+        return error(None, -32700, "parse error")
+    if not isinstance(message, dict):
+        return error(None, -32600, "invalid request: expected a JSON-RPC object")
+    request_id = message.get("id")
+    if isinstance(request_id, bool) or not isinstance(request_id, (str, int, float, type(None))):
+        return error(None, -32600, "invalid request: bad id")
+    if "method" not in message:
+        if "id" in message and ("result" in message or "error" in message):
+            return None  # a response from the client; this server sends no requests
+        return error(request_id, -32600, "invalid request: no method")
+    method = message["method"]
+    if message.get("jsonrpc") != "2.0" or not isinstance(method, str):
+        return error(request_id, -32600, "invalid request")
+    if "id" not in message:
+        return None  # notifications (notifications/initialized and the like)
+    params = message.get("params")
+    if params is None:
+        params = {}
+    if not isinstance(params, dict):
+        return error(request_id, -32602, "params must be an object")
+    try:
+        return {"jsonrpc": "2.0", "id": request_id, "result": handle(method, params)}
+    except RpcError as err:
+        return error(request_id, err.code, str(err))
+    except Exception:  # a bug in one handler must not end the session
+        traceback.print_exc(file=sys.stderr)
+        return error(request_id, -32603, "internal error")
 
 
 def reply(payload):
-    sys.stdout.write(json.dumps(payload, ensure_ascii=False) + "\n")
+    # ASCII only: text from the client (a key name, a tool name) may hold lone surrogates,
+    # which cannot be written as UTF-8.
+    sys.stdout.write(json.dumps(payload, ensure_ascii=True) + "\n")
     sys.stdout.flush()
 
 
 def serve():
-    for line in sys.stdin:
-        if not line.strip():
+    for raw in sys.stdin.buffer:
+        if not raw.strip():
             continue
-        try:
-            message = json.loads(line)
-        except json.JSONDecodeError:
-            reply({"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "parse error"}})
-            continue
-        if not isinstance(message, dict) or "method" not in message:
-            continue  # a response or batch from the client: nothing to answer
-        if "id" not in message:
-            continue  # notifications (notifications/initialized and the like)
-        try:
-            reply({"jsonrpc": "2.0", "id": message["id"], "result": handle(message)})
-        except LookupError:
-            reply({"jsonrpc": "2.0", "id": message["id"],
-                   "error": {"code": -32601, "message": f"method not found: {message.get('method')}"}})
+        payload = answer(raw)
+        if payload is not None:
+            reply(payload)
 
 
 def main():

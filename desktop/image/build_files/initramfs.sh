@@ -31,10 +31,12 @@ initrd_modules() { sed -n '/^dracut modules:$/,/^=\+$/p' "$1"; }
 #    root; the image's /usr/bin/mount and umount, used after boot, are not touched.
 #  - INITRD_MAY_ADD: files of Aevora's own that dracut copies into the initramfs because they
 #    live where it looks (sysctl.d, R7-8). The parent has none of them, so they are left out of
-#    both listings; everything else is still compared entry by entry.
+#    both listings; everything else is still compared entry by entry. The NordVPN package's
+#    ld.so.conf.d entry (R8-9) is one too: dracut copies every ld.so.conf.d file, and the line
+#    only names NordVPN's library folder, which the initramfs does not have.
 # Those sizes are blanked and that mode is normalised on both sides; path, mode, owner and group
 # of the other allowed entries are still compared.
-INITRD_MAY_ADD="usr/lib/sysctl.d/60-aevora-inotify.conf"
+INITRD_MAY_ADD="usr/lib/sysctl.d/60-aevora-inotify.conf etc/ld.so.conf.d/nordvpn.conf"
 initrd_allowed() {
     awk -v allowed="usr/lib/initrd-release $*" -v may_add="${INITRD_MAY_ADD}" '
         BEGIN { n = split(allowed, a, " "); for (i = 1; i <= n; i++) size_may_change[a[i]] = 1

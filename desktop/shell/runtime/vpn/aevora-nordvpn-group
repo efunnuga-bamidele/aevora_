@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# NordVPN (R8-9): add each administrator (member of wheel) to the nordvpn group, so the NordVPN
+# app can talk to its daemon. Runs at boot; takes effect at that person's next login.
+set -euo pipefail
+getent group nordvpn >/dev/null || exit 0
+members="$(getent group wheel | cut -d: -f4)"
+IFS=, read -r -a admins <<< "${members}"
+for user in "${admins[@]}"; do
+    [[ -n "${user}" ]] || continue
+    id -nG "${user}" 2>/dev/null | tr ' ' '\n' | grep -qxF nordvpn && continue
+    gpasswd -a "${user}" nordvpn >/dev/null
+done

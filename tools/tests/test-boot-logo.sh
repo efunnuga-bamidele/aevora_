@@ -105,6 +105,9 @@ expect fail "extra file" '$a -rw-r--r--   1 root     root          100 Jan  1  1
 expect pass "allowed: the image's own sysctl drop-in, which dracut copies in (R7-8)" \
     '$a -rw-r--r--   1 root     root          424 Jan  1  1970 usr/lib/sysctl.d/60-aevora-inotify.conf'
 expect fail "another sysctl drop-in" '$a -rw-r--r--   1 root     root          100 Jan  1  1970 usr/lib/sysctl.d/99-other.conf'
+expect pass "allowed: the NordVPN package's ld.so.conf.d entry, which dracut copies in (R8-9)" \
+    '$a -rw-r--r--   1 root     root           17 Jan  1  1970 etc/ld.so.conf.d/nordvpn.conf'
+expect fail "another ld.so.conf.d entry" '$a -rw-r--r--   1 root     root           17 Jan  1  1970 etc/ld.so.conf.d/other.conf'
 expect fail "missing file" '/ usr\/lib\/f7$/d'
 expect fail "mode change on a file not allowed to differ" '/ usr\/lib\/f7$/s/-rw-r--r--/-rwxr-xr-x/'
 expect fail "setuid lost on a file other than mount and umount" '/ usr\/lib\/f7$/s/-rw-r--r--/-rwxr-xr-x/' \

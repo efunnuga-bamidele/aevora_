@@ -32,10 +32,11 @@ fi
 
 cd /work
 rm -f win.raw blank.raw usb.raw overlay.qcow2 seed.iso esp.img ntfs.img
-# The "Windows" disk: 1 MiB-aligned partitions, filesystems made in files and copied in.
-truncate -s 1G win.raw
+# The "Windows" disk: 1 MiB-aligned partitions, filesystems made in files and copied in
+# (the rest of the 40 GB stays unwritten).
+truncate -s 40G win.raw    # sparse; the guard offers only disks of 32 GB or more
 sgdisk -n1:2048:+100M -t1:ef00 -c1:"EFI system partition" -n2:0:+16M -t2:0c01 \
-    -n3:0:0 -t3:0700 -c3:"Basic data partition" win.raw > /dev/null
+    -n3:0:+800M -t3:0700 -c3:"Basic data partition" win.raw > /dev/null
 start() { sgdisk -i "$1" win.raw | sed -n 's/^First sector: \([0-9]*\).*/\1/p'; }
 sectors() { sgdisk -i "$1" win.raw | sed -n 's/^Partition size: \([0-9]*\) sectors.*/\1/p'; }
 mkfs.vfat -C -F 32 -n SYSTEM esp.img $(( $(sectors 1) / 2 )) > /dev/null
@@ -46,7 +47,7 @@ dd if=esp.img of=win.raw bs=512 seek="$(start 1)" conv=notrunc status=none
 truncate -s $(( $(sectors 3) * 512 )) ntfs.img
 mkntfs -q -F -Q -L Windows ntfs.img
 dd if=ntfs.img of=win.raw bs=512 seek="$(start 3)" conv=notrunc status=none
-truncate -s 1G blank.raw
+truncate -s 40G blank.raw
 truncate -s 64M usb.raw
 qemu-img create -q -f qcow2 -F qcow2 -b /cloud.qcow2 overlay.qcow2 8G
 cp /usr/share/edk2/ovmf/OVMF_VARS.fd vars.fd

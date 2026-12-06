@@ -1,0 +1,7 @@
+[Unit]
+Description=Turn automatic Aevora updates off
+Documentation=file:///usr/bin/aevora-update
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl mask --now uupd.timer

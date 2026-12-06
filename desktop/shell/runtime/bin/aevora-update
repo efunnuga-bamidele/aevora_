@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# aevora-update: system updates without a terminal (Control Centre and notifications).
+#   aevora-update status        print key=value lines (auto, state, staged, version)
+#   aevora-update check         download now (Aurora's uupd), then offer a restart if ready
+#   aevora-update auto on|off   automatic updates on or off (uupd.timer unmasked or masked)
+#   aevora-update notify        if an update is staged and not yet announced, offer a restart
+# The download and staging are done by uupd (system image, Flatpaks); a staged image applies
+# at the next restart. Starting the units below needs no password for administrators
+# (polkit rule 49-aevora-updates.rules), so nothing here asks for one.
+set -uo pipefail
+
+T="timeout 3"
+STATE_DIR="${XDG_STATE_HOME:-${HOME}/.local/state}/aevora"
+NOTIFIED="${STATE_DIR}/update-notified"
+
+auto_state() {  # on, off, or empty when this system has no uupd timer
+    local enabled
+    ${T} systemctl cat uupd.timer >/dev/null 2>&1 || { echo ""; return; }
+    enabled="$(${T} systemctl is-enabled uupd.timer 2>/dev/null)"
+    if [[ "${enabled}" == masked* ]]; then echo off; else echo on; fi
+}
+
+staged_info() {  # prints "staged version checksum" (staged is yes or no)
+    ${T} rpm-ostree status --json 2>/dev/null | python3 -c '
+import json, sys
+try:
+    deps = json.load(sys.stdin).get("deployments", [])
+except Exception:
+    deps = []
+for d in deps:
+    if d.get("staged"):
+        print("yes", d.get("version") or "-", d.get("checksum") or "-")
+        break
+else:
+    print("no - -")
+'
+}
+
+status() {
+    local active staged version checksum
+    active="$(${T} systemctl is-active uupd.service 2>/dev/null)"
+    read -r staged version checksum <<< "$(staged_info)"
+    printf 'auto=%s\n' "$(auto_state)"
+    if [[ "${active}" == active || "${active}" == activating ]]; then
+        printf 'state=checking\n'
+    else
+        printf 'state=idle\n'
+    fi
+    printf 'staged=%s\n' "${staged:-no}"
+    [[ "${version}" == "-" ]] && version=""
+    printf 'version=%s\n' "${version}"
+}
+
+notify() {
+    local staged version checksum answer
+    read -r staged version checksum <<< "$(staged_info)"
+    [[ "${staged}" == yes ]] || return 0
+    mkdir -p "${STATE_DIR}"
+    [[ "$(cat "${NOTIFIED}" 2>/dev/null)" == "${checksum}" ]] && return 0
+    printf '%s' "${checksum}" > "${NOTIFIED}"
+    [[ "${version}" == "-" ]] && version=""
+    answer="$(notify-send --app-name=Aevora --icon=aevora --wait \
+        --action=restart="Restart now" --action=later="Later" \
+        "Aevora update ready" \
+        "${version:+Version ${version} }has downloaded. It is applied when you restart.")"
+    if [[ "${answer}" == restart ]]; then
+        systemctl reboot
+    fi
+}
+
+case "${1:-}" in
+    status) status ;;
+    check)
+        ${T} systemctl cat uupd.service >/dev/null 2>&1 || { echo "no updater on this system" >&2; exit 1; }
+        systemctl start uupd.service
+        notify ;;
+    auto)
+        case "${2:-}" in
+            on) systemctl start aevora-update-auto-on.service ;;
+            off) systemctl start aevora-update-auto-off.service ;;
+            *) echo "expected on or off" >&2; exit 2 ;;
+        esac ;;
+    notify) notify ;;
+    *)
+        sed -n '2,6s/^# \{0,1\}//p' "$0" >&2
+        exit 2 ;;
+esac

@@ -1,0 +1,7 @@
+[Unit]
+Description=Offer a restart when an Aevora update has downloaded
+Documentation=file:///usr/bin/aevora-update
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/aevora-update notify

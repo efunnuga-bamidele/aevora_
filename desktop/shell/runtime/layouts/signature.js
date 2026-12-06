@@ -111,8 +111,9 @@ aevoraTop.addWidget("org.aevora.controlcentre");
 aevoraSet(aevoraTop.addWidget("org.kde.plasma.digitalclock"), ["Appearance"], aevoraOver(
           {"dateFormat": "custom", "customDateFormat": "ddd d MMM",
            "dateDisplayFormat": "BesideTime", "showDate": true,
-           // Same face and size as the rest of the bar, not scaled to the bar's height.
-           "autoFontAndSize": false, "fontFamily": "Inter", "fontSize": 10}, aevoraClock));
+           // Inter 7 Regular, not scaled to the bar's height (Dele set it so on the Chuwi, 6 Dec).
+           "autoFontAndSize": false, "fontFamily": "Inter", "fontSize": 7,
+           "fontStyleName": "Regular", "fontWeight": 400}, aevoraClock));
 
 // The Aevora Dock (Release five, Dele 6 Dec): 64 px icons that magnify up to 1.75 times under
 // the pointer and bounce while an app starts, with the trash at the end. The panel is as tall as

@@ -220,6 +220,7 @@ ICONS = {
     "apps/org.aevora.ai.deepseek.svg": lambda: letter_tile("violet", "D"),
     "apps/org.aevora.ai.copilot.svg": lambda: letter_tile("amber", "M"),
     "apps/org.aevora.ai.github-copilot.svg": lambda: letter_tile("ink", "GH"),
+    "apps/org.aevora.ai.vscode.svg": lambda: letter_tile("sky", "VS"),
 }
 
 INDEX = """[Icon Theme]

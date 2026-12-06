@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+# aevora-vscode: the "VS Code" launcher. Opens Microsoft's VS Code with GitHub Copilot.
+#   aevora-vscode            open VS Code; when it isn't installed yet, offer to install it first
+#   aevora-vscode --install  (run in Konsole) install VS Code from Flathub, then open it
+# VS Code is closed source, so it is not in the image: it is Flathub's com.visualstudio.code,
+# which Aurora's flatpak-preinstall service brings on the first start, like the browser
+# (/usr/share/flatpak/preinstall.d/aevora-vscode.preinstall). Until it has arrived, this asks
+# before downloading it and installs it with aevora-bundle in a Konsole window that shows how
+# it's going.
+# The first time VS Code opens through here, GitHub's Copilot extensions are added to it:
+# GitHub.copilot-chat, and GitHub.copilot while the Marketplace still offers it (Microsoft has
+# folded it into Copilot Chat). That is remembered in ~/.config/aevora/vscode-copilot, so it
+# happens once; when it fails, VS Code opens anyway and the next start tries again. Copilot
+# needs a GitHub account with Copilot; VS Code asks to sign in the first time it is used.
+# Output from adding the extensions goes to ~/.local/state/aevora/vscode.log.
+set -euo pipefail
+
+TITLE="VS Code"
+APP=com.visualstudio.code
+SELF="${BASH_SOURCE[0]}"
+CONF_DIR="${XDG_CONFIG_HOME:-${HOME}/.config}/aevora"
+DONE="${CONF_DIR}/vscode-copilot"
+STATE_DIR="${XDG_STATE_HOME:-${HOME}/.local/state}/aevora"
+LOG="${STATE_DIR}/vscode.log"
+EXTENSION_LIMIT="${AEVORA_VSCODE_EXTENSION_TIMEOUT:-300}"   # seconds for adding one extension
+
+notice() {  # notice TITLE BODY
+    notify-send --app-name=Aevora --icon=org.aevora.ai.vscode "$1" "$2" >/dev/null 2>&1 || true
+}
+
+ask() {  # ask YES-LABEL NO-LABEL TEXT: 0 when the person says yes
+    kdialog --title "${TITLE}" --yes-label "$1" --no-label "$2" --yesno "$3" >/dev/null 2>&1
+}
+
+log() {
+    printf '%s aevora-vscode: %s\n' "$(date '+%F %T')" "$*" >> "${LOG}"
+}
+
+add_extension() {  # add_extension ID: add a VS Code extension, giving up after EXTENSION_LIMIT
+    log "adding ${1}"
+    timeout "${EXTENSION_LIMIT}" flatpak run "${APP}" --install-extension "$1" >> "${LOG}" 2>&1
+}
+
+add_copilot() {  # once: GitHub's Copilot extensions; remembered when Copilot Chat is in
+    [[ ! -e "${DONE}" ]] || return 0
+    mkdir -p "${STATE_DIR}"
+    notice "Adding GitHub Copilot to VS Code" "VS Code opens in a moment."
+    if ! add_extension GitHub.copilot-chat; then
+        notice "GitHub Copilot wasn't added" "VS Code opens without it this time; Aevora tries again next time. Details are in ${LOG}"
+        return 0
+    fi
+    add_extension GitHub.copilot || log "GitHub.copilot not added: the Marketplace may no longer offer it (it is part of Copilot Chat now)"
+    mkdir -p "${CONF_DIR}"
+    printf 'added=%s\n' "$(date '+%F')" > "${DONE}"
+}
+
+if [[ "${1:-}" == --install ]]; then
+    if ! aevora-bundle --install vscode "${APP}"; then
+        echo
+        echo "Press Enter to close this window."
+        read -r _ || true
+        exit 1
+    fi
+    echo "VS Code is opening."
+    # Out of this window's session, so VS Code stays open when the window closes.
+    setsid -f "${SELF}" >/dev/null 2>&1 < /dev/null
+    exit 0
+fi
+
+if ! flatpak info "${APP}" >/dev/null 2>&1; then
+    ask "Install" "Not now" "VS Code isn't installed yet.
+
+Aevora installs it from Flathub in the background shortly after the first start, when the computer is online. Install it now instead? (A few hundred MB from Flathub.)
+
+GitHub Copilot is added to it the first time it opens. Copilot needs a GitHub account with Copilot." || exit 0
+    exec konsole -e "${SELF}" --install
+fi
+
+add_copilot
+exec flatpak run "${APP}"

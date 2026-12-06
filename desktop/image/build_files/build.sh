@@ -143,7 +143,7 @@ put_exec "${RUNTIME}/bin/aevora-bundle" /usr/bin/aevora-bundle
 put_exec "${RUNTIME}/bin/aevora-open-web" /usr/bin/aevora-open-web
 # Gemini, DeepSeek and Microsoft Copilot open as web apps: their own Chromium window.
 put_exec "${RUNTIME}/bin/aevora-web-app" /usr/bin/aevora-web-app
-for bundle in ai engineering developer browser; do
+for bundle in ai engineering developer browser vscode; do
     put "${RUNTIME}/bundles/${bundle}.list" "/usr/share/aevora/bundles/${bundle}.list"
 done
 put_exec "${RUNTIME}/bin/aevora-welcome" /usr/bin/aevora-welcome
@@ -268,9 +268,15 @@ printf 'LANG=en_GB.UTF-8\n' > /etc/locale.conf
 # Claude Code – Aevora: Konsole on the Aevora source, continuing the last conversation.
 put_exec "${RUNTIME}/bin/aevora-claude-code" /usr/bin/aevora-claude-code
 put "${RUNTIME}/applications/aevora-claude-code.desktop" /usr/share/applications/aevora-claude-code.desktop
-# GitHub Copilot: Konsole running GitHub's Copilot CLI, installed into ~/.local/bin on first start.
+# GitHub Copilot: GitHub's Copilot CLI in Konsole, installed with Homebrew on first use if the
+# person agrees ("brew install copilot-cli", GitHub's route for Linux).
 put_exec "${RUNTIME}/bin/aevora-github-copilot" /usr/bin/aevora-github-copilot
 put "${RUNTIME}/applications/org.aevora.github-copilot.desktop" /usr/share/applications/org.aevora.github-copilot.desktop
+# VS Code with GitHub Copilot: Flathub's VS Code on first start like the browser (closed source,
+# so never in the image); aevora-vscode adds the Copilot extensions the first time it opens it.
+put "${RUNTIME}/flatpak/aevora-vscode.preinstall" /usr/share/flatpak/preinstall.d/aevora-vscode.preinstall
+put_exec "${RUNTIME}/bin/aevora-vscode" /usr/bin/aevora-vscode
+put "${RUNTIME}/applications/org.aevora.vscode.desktop" /usr/share/applications/org.aevora.vscode.desktop
 # Media players from Flathub on first start: VLC opens video, Elisa music (kde-mimeapps.list).
 put "${RUNTIME}/flatpak/aevora-media.preinstall" /usr/share/flatpak/preinstall.d/aevora-media.preinstall
 # Phone link: KDE Connect (in Aurora) is "Aevora Link". Aurora's default zone already opens
@@ -516,7 +522,7 @@ for theme in Aevora AevoraDark; do
     gtk-update-icon-cache -f "/usr/share/icons/${theme}" 2>/dev/null || true
 done
 # The AI assistants' tiles also go in hicolor, so they show under the other icon sets too.
-for icon in chatgpt claude gemini deepseek copilot github-copilot; do
+for icon in chatgpt claude gemini deepseek copilot github-copilot vscode; do
     put "${RUNTIME}/icons/Aevora/scalable/apps/org.aevora.ai.${icon}.svg" "/usr/share/icons/hicolor/scalable/apps/org.aevora.ai.${icon}.svg"
 done
 gtk-update-icon-cache -f /usr/share/icons/hicolor 2>/dev/null || true
@@ -889,14 +895,20 @@ while IFS= read -r app; do
         || grep -qxF "[Flatpak Preinstall ${app%.desktop}]" /usr/share/flatpak/preinstall.d/*.preinstall \
         || { echo "pinned app ${app} isn't installed" >&2; exit 1; }
 done <<< "${PINNED_APPS}"
-# AI web apps and GitHub Copilot: helpers, entries, and their icons under every icon set.
+# AI web apps, GitHub Copilot and VS Code: helpers, entries, and their icons under every icon set.
 test -x /usr/bin/aevora-web-app || { echo "AI web app helper missing" >&2; exit 1; }
 test -x /usr/bin/aevora-github-copilot || { echo "GitHub Copilot launcher missing" >&2; exit 1; }
 assert_line /usr/share/applications/org.aevora.ai.gemini.desktop 'Exec=aevora-web-app gemini'
 assert_line /usr/share/applications/org.aevora.ai.deepseek.desktop 'Exec=aevora-web-app deepseek'
 assert_line /usr/share/applications/org.aevora.ai.copilot.desktop 'Exec=aevora-web-app copilot'
-assert_line /usr/share/applications/org.aevora.github-copilot.desktop 'Exec=konsole -e bash -l /usr/bin/aevora-github-copilot'
-for icon in chatgpt claude gemini deepseek copilot github-copilot; do
+assert_line /usr/share/applications/org.aevora.github-copilot.desktop 'Exec=aevora-github-copilot'
+# VS Code with GitHub Copilot: preinstalled from Flathub on first start, never in the image.
+test -x /usr/bin/aevora-vscode || { echo "VS Code launcher missing" >&2; exit 1; }
+assert_line /usr/share/applications/org.aevora.vscode.desktop 'Exec=aevora-vscode'
+assert_line /usr/share/flatpak/preinstall.d/aevora-vscode.preinstall '[Flatpak Preinstall com.visualstudio.code]'
+assert_line /usr/share/aevora/bundles/vscode.list "com.visualstudio.code|VS Code: Microsoft's code editor, with GitHub Copilot"
+[[ ! -e /var/lib/flatpak/app/com.visualstudio.code ]] || { echo "VS Code is in the image; it must come from Flathub on first start" >&2; exit 1; }
+for icon in chatgpt claude gemini deepseek copilot github-copilot vscode; do
     for theme in hicolor Aevora AevoraDark; do
         test -s "/usr/share/icons/${theme}/scalable/apps/org.aevora.ai.${icon}.svg" \
             || { echo "icon org.aevora.ai.${icon} missing in ${theme}" >&2; exit 1; }

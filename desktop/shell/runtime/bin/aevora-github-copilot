@@ -1,101 +1,71 @@
 #!/usr/bin/env bash
-# aevora-github-copilot: the "GitHub Copilot" launcher. Run in Konsole as a login shell. Starts
-# GitHub's Copilot CLI from ~/.local/bin/copilot; when it is not there, explains what it is and,
-# if the user agrees, installs the latest release from GitHub: the release named by the
-# "latest" redirect, downloaded over HTTPS only, checked against the release's SHA256SUMS.txt,
-# and only if the archive holds the single "copilot" program. Nothing is installed for the
-# whole system and nothing runs as root.
-set -uo pipefail
+# aevora-github-copilot: the "GitHub Copilot" launcher. Opens GitHub's Copilot CLI in Konsole.
+#   aevora-github-copilot            open Copilot in Konsole; when it isn't installed, offer to
+#                                    install it first
+#   aevora-github-copilot --install  (run in Konsole) "brew install copilot-cli", then Copilot
+# Copilot CLI comes from Homebrew, as GitHub's install guide says for Linux. Aurora sets Homebrew
+# up in /home/linuxbrew on the first start; a brew found on PATH is used too. Nothing is
+# downloaded without asking and nothing runs as root. There is no other way in: without
+# Homebrew this says so and stops. Copilot needs a GitHub Copilot subscription; the first time
+# it starts, type /login to sign in.
+set -euo pipefail
 
-BIN_DIR="${HOME}/.local/bin"
-COPILOT="${BIN_DIR}/copilot"
-RELEASES=https://github.com/github/copilot-cli/releases
-[[ -d "${BIN_DIR}" ]] && PATH="${BIN_DIR}:${PATH}"
+TITLE="GitHub Copilot"
+LINUXBREW="${AEVORA_LINUXBREW:-/home/linuxbrew/.linuxbrew}"
+SELF="${BASH_SOURCE[0]}"
+PATH="${LINUXBREW}/bin:${PATH}"
 
-WORK=""
-cleanup() { [[ -n "${WORK}" ]] && rm -rf "${WORK}"; WORK=""; }
-trap cleanup EXIT
-# read -p prints nothing without a terminal, so the prompts are echoed first.
-fail() {
-    cleanup
+problem() {  # problem MESSAGE: tell the person, then stop
+    kdialog --title "${TITLE}" --error "$1" >/dev/null 2>&1 \
+        || notify-send --app-name=Aevora --icon=org.aevora.ai.github-copilot "${TITLE}" "$1" >/dev/null 2>&1 || true
+    exit 1
+}
+
+ask() {  # ask YES-LABEL NO-LABEL TEXT: 0 when the person says yes
+    kdialog --title "${TITLE}" --yes-label "$1" --no-label "$2" --yesno "$3" >/dev/null 2>&1
+}
+
+fail() {  # fail MESSAGE: in the Konsole window, say so and wait, so the person can read it
+    echo
     echo "$1"
     echo "Press Enter to close this window."
     read -r _ || true
     exit 1
 }
-fetch() {  # fetch URL FILE: HTTPS only, also after redirects; fails on an HTTP error
-    curl --proto =https --proto-redir =https -fL -o "$2" "$1"
+
+find_brew() {  # prints Homebrew's brew when it is set up; nothing otherwise
+    if [[ -x "${LINUXBREW}/bin/brew" ]]; then
+        printf '%s\n' "${LINUXBREW}/bin/brew"
+    else
+        command -v brew || true
+    fi
 }
 
-if [[ ! -x "${COPILOT}" ]]; then
-    echo "GitHub Copilot is not installed yet."
+NO_BREW="GitHub Copilot is installed with Homebrew, which isn't set up on this computer yet.
+
+Aevora sets Homebrew up by itself a few minutes after the first start. Please try again shortly."
+
+if [[ "${1:-}" == --install ]]; then
+    brew="$(find_brew)"
+    [[ -n "${brew}" ]] || fail "${NO_BREW}"
+    echo "Installing GitHub Copilot with Homebrew. This takes a minute or two..."
     echo
-    echo "This installs GitHub's Copilot CLI, an AI assistant for your terminal, from GitHub"
-    echo "into ${BIN_DIR}. It needs a GitHub Copilot subscription. The first time it starts,"
-    echo "type /login to sign in with your GitHub account."
+    "${brew}" install copilot-cli || fail "GitHub Copilot couldn't be installed. Check the internet connection and try again."
+    copilot="$(command -v copilot)" || fail "Homebrew finished, but the copilot program wasn't found. Please try again."
     echo
-    echo "Install GitHub Copilot now? [y/N]"
-    read -r answer || answer=""
-    if [[ ! "${answer}" =~ ^[Yy]([Ee][Ss])?$ ]]; then
-        echo "Not installed."
-        exit 0
-    fi
-
-    case "$(uname -m)" in
-        x86_64) asset=copilot-linux-x64.tar.gz ;;
-        aarch64) asset=copilot-linux-arm64.tar.gz ;;
-        *) fail "GitHub Copilot has no version for this computer's processor ($(uname -m))." ;;
-    esac
-
-    # The latest release is the one GitHub's "latest" link redirects to.
-    redirect="$(curl --proto =https --proto-redir =https -fsS -o /dev/null -w '%{redirect_url}' "${RELEASES}/latest")" \
-        || fail "Could not reach GitHub. Check the internet connection and try again."
-    tag="${redirect#"${RELEASES}/tag/"}"
-    if [[ "${tag}" == "${redirect}" || ! "${tag}" =~ ^v[0-9.]+$ ]]; then
-        fail "GitHub did not name a release that can be installed, so nothing was installed."
-    fi
-
-    WORK="$(mktemp -d)" || fail "Could not make a temporary folder."
-    echo "Downloading GitHub Copilot ${tag}..."
-    if ! { fetch "${RELEASES}/download/${tag}/${asset}" "${WORK}/${asset}" \
-           && fetch "${RELEASES}/download/${tag}/SHA256SUMS.txt" "${WORK}/SHA256SUMS.txt"; }; then
-        fail "The download from GitHub failed. Check the internet connection and try again."
-    fi
-
-    # The release's checksum for this archive must be listed, once, and must match.
-    expected=""; found=0
-    while read -r sum name rest || [[ -n "${sum:-}" ]]; do
-        if [[ "${name:-}" == "${asset}" ]]; then
-            found=$((found + 1))
-            [[ -z "${rest:-}" && "${sum}" =~ ^[0-9a-f]{64}$ ]] && expected="${sum}"
-        fi
-    done < "${WORK}/SHA256SUMS.txt"
-    [[ "${found}" -eq 1 && -n "${expected}" ]] \
-        || fail "GitHub's list of checksums does not include ${asset}, so the download cannot be checked. Nothing was installed."
-    actual="$(sha256sum "${WORK}/${asset}")" || fail "Could not check the download."
-    [[ "${actual%% *}" == "${expected}" ]] \
-        || fail "The download does not match GitHub's checksum, so it was deleted. Nothing was installed."
-
-    # The archive must hold the single program "copilot" and nothing else.
-    members="$(tar -tzf "${WORK}/${asset}" 2>/dev/null)" || fail "The download is not a readable archive. Nothing was installed."
-    [[ "${members}" == copilot ]] \
-        || fail "The download holds something other than the copilot program, so it was deleted. Nothing was installed."
-    if ! { mkdir "${WORK}/x" && tar -xzf "${WORK}/${asset}" -C "${WORK}/x" --no-same-owner --no-same-permissions copilot; }; then
-        fail "Could not unpack the download. Nothing was installed."
-    fi
-    [[ "$(ls -A "${WORK}/x")" == copilot && -f "${WORK}/x/copilot" && ! -L "${WORK}/x/copilot" ]] \
-        || fail "The download holds something other than the copilot program, so it was deleted. Nothing was installed."
-
-    # Install under a temporary name next to the target, then rename: never half a program.
-    mkdir -p "${BIN_DIR}" || fail "Could not make ${BIN_DIR}."
-    partial="$(mktemp "${BIN_DIR}/.copilot.XXXXXX")" || fail "Could not write to ${BIN_DIR}."
-    if ! { cp "${WORK}/x/copilot" "${partial}" && chmod 0755 "${partial}" && mv -f "${partial}" "${COPILOT}"; }; then
-        rm -f "${partial}"
-        fail "Could not install GitHub Copilot into ${BIN_DIR}."
-    fi
-    cleanup
-    PATH="${BIN_DIR}:${PATH}"
-    echo "GitHub Copilot ${tag} is installed. Type /login to sign in."
+    echo "GitHub Copilot is installed. Type /login to sign in with your GitHub account."
+    echo
+    exec "${copilot}"
 fi
 
-exec "${COPILOT}" "$@"
+if copilot="$(command -v copilot)"; then
+    exec konsole -e "${copilot}"
+fi
+
+[[ -n "$(find_brew)" ]] || problem "${NO_BREW}"
+ask "Install" "Not now" "GitHub Copilot is GitHub's AI assistant for the terminal. It isn't installed yet.
+
+Installing it uses Homebrew and takes a minute or two; a terminal window shows how it's going. Copilot needs a GitHub Copilot subscription: the first time it starts, type /login to sign in with your GitHub account.
+
+Install it now?" || exit 0
+exec konsole -e "${SELF}" --install

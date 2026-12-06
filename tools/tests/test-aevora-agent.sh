@@ -408,6 +408,22 @@ result "--apply adds the entry and keeps the rest of the configuration" $?
 printf '{not json' > "${CONF}"
 python3 -I "${HELPER}" claude-desktop-config --apply 2>/dev/null; rc=$?
 [[ ${rc} -ne 0 && "$(cat "${CONF}")" == '{not json' ]]; rc=$?; result "--apply leaves an unreadable configuration untouched" "${rc}"
+printf '{"mcpServers":{}}\n' > "${CONF}"
+chmod 600 "${CONF}"
+python3 -I "${HELPER}" claude-desktop-config --apply >/dev/null
+[[ "$(stat -c %a "${CONF}")" == 600 ]] && grep -q '"aevora-agent"' "${CONF}"
+result "--apply keeps the file's mode (0600 stays 0600)" $?
+mkdir -p "${WORK}/dotfiles"
+printf '{"theme":"light"}\n' > "${WORK}/dotfiles/claude.json"
+chmod 640 "${WORK}/dotfiles/claude.json"
+rm -f "${CONF}"
+ln -s "${WORK}/dotfiles/claude.json" "${CONF}"
+python3 -I "${HELPER}" claude-desktop-config --apply >/dev/null
+[[ -L "${CONF}" && "$(stat -c %a "${WORK}/dotfiles/claude.json")" == 640 ]] \
+    && python3 -I -c 'import json, sys; c = json.load(open(sys.argv[1])); sys.exit(0 if c["theme"] == "light" and "aevora-agent" in c["mcpServers"] else 1)' "${WORK}/dotfiles/claude.json"
+result "--apply on a symlinked configuration updates its target and keeps the link" $?
+[[ -z "$(find "$(dirname "${CONF}")" "${WORK}/dotfiles" -name '.claude_desktop_config.*')" ]]; rc=$?
+result "--apply leaves no temporary file behind" "${rc}"
 
 echo "aevora-agent: ${pass} passed, ${fail} failed"
 exit $(( fail > 0 ))

@@ -56,6 +56,45 @@ grep -q '^VARIANT=' /usr/lib/os-release || echo 'VARIANT="Development build"' >>
 put "${ART}/logos/aevora-logo-256.png" /usr/share/pixmaps/aevora-logo.png
 put "${ART}/logos/aevora-boot-white-256.png" /usr/share/pixmaps/aevora-boot-white.png
 put "${ART}/logos/aevora-mark.svg" /usr/share/icons/hicolor/scalable/apps/aevora.svg
+# Boot splash (H4). Plymouth's default theme, bgrt, draws the firmware logo, a spinner and the
+# spinner theme's watermark.png, which Aurora sets to its wordmark (kinoite-watermark.png is a
+# copy). dracut also copies system-logo-white.png, Aurora's mark, into the initramfs. All of
+# them become the Aevora mark; the initramfs is rebuilt near the end of this script.
+# The watermark is the validated white mark scaled to 64 px by fixed code.
+assert_plymouth_theme() {
+    if ! grep -qx 'Theme=bgrt' /usr/share/plymouth/plymouthd.defaults \
+        || ! grep -qx 'ImageDir=/usr/share/plymouth/themes//spinner' /usr/share/plymouth/themes/bgrt/bgrt.plymouth \
+        || grep -qE '^[[:space:]]*Theme[[:space:]]*=' /etc/plymouth/plymouthd.conf; then
+        echo "boot splash is no longer bgrt drawing from the spinner theme: review H4" >&2
+        exit 1
+    fi
+}
+assert_plymouth_theme
+sha256_of() { sha256sum < "$1" | cut -d' ' -f1; }
+BOOT_WATERMARKS=()
+while IFS= read -r -d '' f; do
+    BOOT_WATERMARKS+=("${f}")
+done < <(find /usr/share/plymouth/themes -name '*watermark*.png' -print0 | sort -z)
+[[ " ${BOOT_WATERMARKS[*]} " == *" /usr/share/plymouth/themes/spinner/watermark.png "* ]] \
+    || { echo "Plymouth spinner watermark not found: review H4" >&2; exit 1; }
+BOOT_LOGO=/usr/share/pixmaps/system-logo-white.png
+# Aurora's files, recorded before they are replaced, so the checks can prove none is left.
+AURORA_BOOT_SUMS="$(for f in "${BOOT_WATERMARKS[@]}" "${BOOT_LOGO}"; do sha256_of "${f}"; done | sort -u)"
+require_file "${ART}/logos/aevora-boot-white-256.png"
+python3 - "${ART}/logos/aevora-boot-white-256.png" /tmp/aevora-watermark.png <<'PY'
+import sys
+from PIL import Image
+im = Image.open(sys.argv[1])
+im.load()
+if im.size != (256, 256) or im.mode != "RGBA":
+    sys.exit("boot logo: expected a 256x256 RGBA image")
+im.resize((64, 64), Image.Resampling.LANCZOS).save(sys.argv[2], format="PNG")
+PY
+for f in "${BOOT_WATERMARKS[@]}"; do
+    install -m 0644 /tmp/aevora-watermark.png "${f}"
+done
+rm -f /tmp/aevora-watermark.png
+put "${ART}/logos/aevora-boot-white-256.png" "${BOOT_LOGO}"
 # The panel launcher must follow the colour scheme (dark on Dawn, light on Dusk). Plasma
 # recolours symbolic icons through the "current-color-scheme" stylesheet, so the validated
 # source is rewritten here by fixed code: one fixed <style> element, one fixed class.
@@ -417,6 +456,33 @@ for f in /etc/xdg/kdeglobals "${PROFILE}/kdeglobals"; do
     grep -qx 'ColorScheme=AevoraDawn' "${f}" || { echo "Aevora colour default missing in ${f}" >&2; exit 1; }
 done
 
+# --- Initramfs (H4): rebuilt so early boot shows the Aevora mark ---------------------------
+# Kept last among the changes, so everything dracut copies is final. The parent's own dracut
+# arguments are read back and must be the reviewed ones; the rebuild uses them with the same
+# configuration, and must carry the same dracut modules and the same file list as before.
+mapfile -t KVERS < <(find /usr/lib/modules -mindepth 1 -maxdepth 1 -type d -printf '%f\n')
+[[ ${#KVERS[@]} -eq 1 ]] || { echo "expected exactly one kernel in /usr/lib/modules, found: ${KVERS[*]}" >&2; exit 1; }
+KVER="${KVERS[0]}"
+INITRD="/usr/lib/modules/${KVER}/initramfs.img"
+DRACUT_REMOVE="/lib/modules/${KVER}/extra/v4l2loopback/v4l2loopback.ko.xz"
+initrd_args() { sed -n 's/^Arguments: //p' "$1"; }
+initrd_modules() { sed -n '/^dracut modules:$/,/^=\+$/p' "$1"; }
+initrd_paths() { awk '$1 ~ /^[-dlbcps][-rwxsStT]{9}$/ {print $9}' "$1" | sort; }
+lsinitrd "${INITRD}" > /tmp/initrd-before
+[[ "$(initrd_args /tmp/initrd-before)" == "--kver '${KVER}' --reproducible --remove '${DRACUT_REMOVE}'" ]] || {
+    echo "the parent built its initramfs with other arguments: review H4 before rebuilding" >&2
+    initrd_args /tmp/initrd-before >&2; exit 1; }
+DRACUT_NO_XATTR=1 dracut --kver "${KVER}" --reproducible --remove "${DRACUT_REMOVE}" --force "${INITRD}"
+lsinitrd "${INITRD}" > /tmp/initrd-after
+for part in initrd_args initrd_modules initrd_paths; do
+    if ! cmp -s <("${part}" /tmp/initrd-before) <("${part}" /tmp/initrd-after); then
+        echo "rebuilt initramfs differs from the parent's (${part}):" >&2
+        diff <("${part}" /tmp/initrd-before) <("${part}" /tmp/initrd-after) >&2 || true
+        exit 1
+    fi
+done
+rm -f /tmp/initrd-before
+
 # --- Positive checks on the result (039 P2): every intended default must be present ------
 assert_line() {  # file, exact line
     grep -qxF -- "$2" "$1" || { echo "expected '$2' in $1" >&2; exit 1; }
@@ -533,9 +599,35 @@ test -L /etc/systemd/user/timers.target.wants/aevora-update-notify.timer
 test -x /usr/bin/aevora-update
 test -s /usr/share/polkit-1/rules.d/49-aevora-updates.rules
 command -v notify-send >/dev/null || { echo "notify-send missing" >&2; exit 1; }
-authselect current | grep -qx -- '- with-fingerprint' || { echo "fingerprint sign-in not enabled" >&2; exit 1; }
+grep -qx -- '- with-fingerprint' <<< "$(authselect current)" || { echo "fingerprint sign-in not enabled" >&2; exit 1; }
 grep -q pam_fprintd /etc/pam.d/fingerprint-auth || { echo "fingerprint PAM missing" >&2; exit 1; }
 for app in org.mozilla.firefox io.github.kolunmi.Bazaar; do
     test -s "/usr/share/applications/${app}.desktop" || { echo "first-boot stand-in ${app} missing" >&2; exit 1; }
 done
+# Boot splash (H4): the Aevora mark in the image and in the rebuilt initramfs, no Aurora logo.
+assert_plymouth_theme
+WATERMARK_SUM="$(sha256_of /usr/share/plymouth/themes/spinner/watermark.png)"
+[[ "$(sha256_of "${BOOT_LOGO}")" == "$(sha256_of "${ART}/logos/aevora-boot-white-256.png")" ]] \
+    || { echo "${BOOT_LOGO} is not the Aevora boot mark" >&2; exit 1; }
+for f in "${BOOT_WATERMARKS[@]}"; do
+    [[ "$(sha256_of "${f}")" == "${WATERMARK_SUM}" ]] || { echo "${f} is not the Aevora watermark" >&2; exit 1; }
+done
+# Unpacked rather than read with "lsinitrd -f": the watermark copies are hard links, and the
+# archive stores the data under one name only.
+INITRD_VIEW="$(mktemp -d)"
+(cd "${INITRD_VIEW}" && lsinitrd --unpack "${INITRD}" 'usr/share/plymouth/*' 'usr/share/pixmaps/*')
+for f in "${BOOT_WATERMARKS[@]}" "${BOOT_LOGO}"; do
+    [[ -f "${INITRD_VIEW}${f}" && "$(sha256_of "${INITRD_VIEW}${f}")" == "$(sha256_of "${f}")" ]] \
+        || { echo "initramfs: ${f} is not the Aevora file" >&2; exit 1; }
+done
+while IFS= read -r -d '' f; do
+    if grep -qxF "$(sha256_of "${f}")" <<< "${AURORA_BOOT_SUMS}"; then
+        echo "initramfs still carries an Aurora logo: ${f#"${INITRD_VIEW}"}" >&2; exit 1
+    fi
+done < <(find "${INITRD_VIEW}" -type f -print0)
+rm -rf "${INITRD_VIEW}"
+if initrd_paths /tmp/initrd-after | grep -i 'aurora'; then
+    echo "initramfs has files named after Aurora" >&2; exit 1
+fi
+rm -f /tmp/initrd-after
 echo "Aevora defaults verified"

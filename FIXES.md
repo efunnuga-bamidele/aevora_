@@ -70,7 +70,7 @@ Status: **done** = in this tree and covered by a test; **built** = also seen in 
 | H1 | Office suite: LibreOffice installs on first boot (Flathub) | done, not built |
 | H2 | Dates, numbers and currency in British format by default (`plasma-localerc`) | done, not built |
 | H3 | Aurora terminal greeting (name, links, tips) removed | done, not built |
-| H4 | Boot splash shows the Aurora mark: Plymouth `bgrt` theme, `spinner/watermark.png`, also inside the initramfs. Needs the watermark replaced and the initramfs rebuilt; test in a VM before it ships | open |
+| H4 | Boot splash shows the Aurora mark: Plymouth `bgrt` theme, `spinner/watermark.png`, also inside the initramfs. Needs the watermark replaced and the initramfs rebuilt; test in a VM before it ships | done, not built; seen in a VM (initramfs) |
 | H5 | First-run setup says "Welcome to Plasma Desktop" on a white background (`plasma-setup`, `/etc/xdg/plasmasetuprc`) | open |
 | H6 | Login screen background: was white on the installer build; confirm on the published build before changing anything (`/usr/lib/plasmalogin/defaults.conf` has the Aevora image and both plugin keys) | check |
 | H7 | Hostname reads `aurora` on the installed machine: written by the installer, not by the image. Laptop: `sudo hostnamectl set-hostname aevora`. Installer: set it in the kickstart | open |

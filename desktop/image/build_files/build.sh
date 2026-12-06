@@ -159,12 +159,15 @@ put "${RUNTIME}/ai/menu/aevora-ai.directory" /usr/share/desktop-directories/aevo
 # Aevora Global Themes (light and dark): colours, wallpaper, Signature layout, splash.
 # The theme layout is the wallpaper prelude followed by the Signature layout (one source).
 require_file "${RUNTIME}/layouts/global-theme-prelude.js"
-for lnf in org.aevora.dawn.desktop org.aevora.dusk.desktop org.aevora.coast.desktop org.aevora.sage.desktop org.aevora.ember.desktop org.aevora.graphite.desktop; do
+for lnf in org.aevora.dawn.desktop org.aevora.dusk.desktop org.aevora.coast.desktop org.aevora.sage.desktop org.aevora.ember.desktop org.aevora.graphite.desktop org.aevora.mac.desktop org.aevora.eleven.desktop; do
     for f in metadata.json contents/defaults; do
         put "${RUNTIME}/look-and-feel/${lnf}/${f}" "/usr/share/plasma/look-and-feel/${lnf}/${f}"
     done
     install -d "/usr/share/plasma/look-and-feel/${lnf}/contents/layouts"
-    cat "${RUNTIME}/layouts/global-theme-prelude.js" "${RUNTIME}/layouts/signature.js" \
+    # Aevora Eleven has the Windows 11-like taskbar (Classic layout); the rest the Signature one.
+    layout=signature.js
+    [[ "${lnf}" == org.aevora.eleven.desktop ]] && layout=classic.js
+    cat "${RUNTIME}/layouts/global-theme-prelude.js" "${RUNTIME}/layouts/${layout}" \
         > "/usr/share/plasma/look-and-feel/${lnf}/contents/layouts/org.kde.plasma.desktop-layout.js"
 done
 # Changes to the layout for desktops that already exist: Plasma runs each script once per user.
@@ -465,6 +468,43 @@ for theme in Aevora AevoraDark; do
     done < <(find "${RUNTIME}/icons/${theme}" -type f -print0)
     gtk-update-icon-cache -f "/usr/share/icons/${theme}" 2>/dev/null || true
 done
+# More looks (Dele, 6 Dec: "the feel of macOS, Windows 11 ... more good looking options").
+# Open-source themes, each from a reviewed tag checked against its commit, so an update never
+# changes the look by surprise: WhiteSur (macOS-like), Fluent (Windows 11-like) and Colloid
+# icons (GPL-3.0, vinceliuice) and Papirus (Fedora package); WhiteSur and Fluent window
+# decorations. No Apple or Microsoft artwork is involved.
+LOOKS_SRC=/tmp/aevora-looks
+fetch_pinned() {  # fetch_pinned REPO TAG COMMIT: shallow clone of a tag, checked against COMMIT
+    local repo="$1" tag="$2" commit="$3" dest="${LOOKS_SRC}/${1##*/}"
+    git clone --quiet --depth 1 --branch "${tag}" "https://github.com/${repo}.git" "${dest}"
+    [[ "$(git -C "${dest}" rev-parse HEAD)" == "${commit}" ]] \
+        || { echo "${repo}: ${tag} is not the reviewed commit ${commit}" >&2; exit 1; }
+}
+mkdir -p "${LOOKS_SRC}"
+fetch_pinned vinceliuice/WhiteSur-icon-theme 2026-09-10 73d8040da51a9ed74e47c7366e7e9ff437601a5c
+fetch_pinned vinceliuice/Fluent-icon-theme 2026-07-27 c70c2441bcf2ab8bbc267e55635c76d69f659a8b
+fetch_pinned vinceliuice/Colloid-icon-theme 2026-08-10 e3a8f89fac888af715233f8f8ef0a5b1e350f0dd
+fetch_pinned vinceliuice/WhiteSur-kde 2024-11-18 efba411e11f8f4d3219bffb393d25afae62eacf2
+fetch_pinned vinceliuice/Fluent-kde 2021-11-04 e2ee2e76f94168eb7158c4d873be6484a6c8f867
+for set in WhiteSur Fluent Colloid; do
+    (cd "${LOOKS_SRC}/${set}-icon-theme" && ./install.sh -d /usr/share/icons >/dev/null)
+done
+rpm -q papirus-icon-theme >/dev/null || dnf -y install --setopt=install_weak_deps=False papirus-icon-theme
+AURORAE_DIR=/usr/share/aurorae/themes
+for color in "" -dark; do  # WhiteSur's own install_aurorae, round variant at 1x
+    theme="${AURORAE_DIR}/WhiteSur${color}"
+    rm -rf "${theme}"
+    cp -r "${LOOKS_SRC}/WhiteSur-kde/aurorae/main/WhiteSur${color}" "${theme}"
+    cp "${LOOKS_SRC}/WhiteSur-kde/aurorae/common/assets${color}/"*.svg "${theme}/"
+    cp "${LOOKS_SRC}/WhiteSur-kde/aurorae/"{metadata.desktop,metadata.json} "${theme}/"
+    cp "${LOOKS_SRC}/WhiteSur-kde/aurorae/main/WhiteSur${color}rc" "${theme}/WhiteSur${color}rc"
+    sed -i "s/WhiteSur/WhiteSur${color}/g" "${theme}/metadata.desktop" "${theme}/metadata.json"
+done
+for variant in Fluent-round Fluent-round-dark; do
+    rm -rf "${AURORAE_DIR:?}/${variant}"
+    cp -r "${LOOKS_SRC}/Fluent-kde/aurorae/${variant}" "${AURORAE_DIR}/${variant}"
+done
+rm -rf "${LOOKS_SRC}"
 # Window manager, decoration and named workspaces (Work, Personal, Studio).
 for cfg in kwinrc breezerc; do
     require_file "${RUNTIME}/look/${cfg}"
@@ -747,4 +787,15 @@ done
 test -s /usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/aevora-2026-12-topbar.js
 grep -q 'autoFontAndSize": false' /usr/share/plasma/look-and-feel/org.aevora.dawn.desktop/contents/layouts/org.kde.plasma.desktop-layout.js \
     || { echo "clock still auto-sized in the layout" >&2; exit 1; }
+# More looks: icon sets, window decorations, Aevora Mac and Aevora Eleven.
+for set in WhiteSur Fluent Colloid Papirus; do
+    test -s "/usr/share/icons/${set}/index.theme" || { echo "icon set ${set} missing" >&2; exit 1; }
+done
+for deco in WhiteSur WhiteSur-dark Fluent-round Fluent-round-dark; do
+    test -s "/usr/share/aurorae/themes/${deco}/decoration.svg" || { echo "window style ${deco} missing" >&2; exit 1; }
+done
+grep -qx 'X-KDE-PluginInfo-Name=WhiteSur-dark' /usr/share/aurorae/themes/WhiteSur-dark/metadata.desktop \
+    || { echo "WhiteSur-dark window style misnamed" >&2; exit 1; }
+grep -q 'org.aevora.home\|kickoff' /usr/share/plasma/look-and-feel/org.aevora.eleven.desktop/contents/layouts/org.kde.plasma.desktop-layout.js \
+    || { echo "Aevora Eleven has no taskbar layout" >&2; exit 1; }
 echo "Aevora defaults verified"

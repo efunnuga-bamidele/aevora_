@@ -40,7 +40,14 @@ in time, tell Dele and let him choose: wait, or ship without it.
    visible indicator.
 9. **Aevora browser**: Chromium-based, Aevora look, start page, ECHO sidebar; security
    updates from upstream.
-10. **Final test** of everything together on the Chuwi, then merge `release/one` to `main`.
+10. **Everyday tools** (Dele, 6 Dec, 03:45):
+    - **Task Manager**: System Monitor named "Task Manager", pinned to the dock, Ctrl+Shift+Esc.
+    - **Claude Code – Aevora** launcher built in (opens Konsole in `~/aevora_` and runs
+      `claude --continue || claude`); Dele made one by hand in `~/.local/share/applications`.
+    - **Start at login**: point Dele to System Settings > Autostart; nothing extra to build.
+    - **Websites as apps**: "Install page as app" in the Aevora browser (Chromium-based), with
+      Flatpak permission to write `~/.local/share/applications` and `~/.local/share/icons`.
+11. **Final test** of everything together on the Chuwi, then merge `release/one` to `main`.
 
 Merging: Dele said "merge" for the pieces built on 6 Dec. For the big release, merge to
 `main` only when all parts are ready and Dele agrees.

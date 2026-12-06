@@ -79,3 +79,5 @@ Status: **done** = in this tree and covered by a test; **built** = also seen in 
 | H10 | KWin crashed once at login while the mouse moved (`InputRedirection::syncTabletWithMouse`, KWin 6.8.3, upstream). Watch; pin a fixed KWin if it repeats | check |
 | U1 | Aevora Updates: Auto updates switch, Check now / Restart to update in the Control Centre, "update ready" notification with Restart now; no password (built on Aurora's uupd) | done, not built |
 | H11 | Fingerprint sign-in on by default (`authselect` with-fingerprint); Dele enabled it by hand on the Chuwi, 6 Dec | done, not built |
+| H12 | Dark line round every window (rounded-corners effect outline): outline off, soft shadow kept; Dele fixed it by hand on the Chuwi, 6 Dec | done, not built |
+| H13 | Dark fringe on the top window corners: the title bar (Aurorae) draws its own arc and the shadow shows through its edge pixels. Fix: square title-bar corners, let the rounded-corners effect draw the one curve | open |

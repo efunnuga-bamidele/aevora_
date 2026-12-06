@@ -17,10 +17,12 @@ NoiseStrength=0
 [Round-Corners]
 Size=14
 InactiveCornerRadius=14
-ActiveOutlineAlpha=36
-InactiveOutlineAlpha=24
+ActiveOutlineAlpha=0
+InactiveOutlineAlpha=0
 ActiveSecondOutlineAlpha=0
 InactiveSecondOutlineAlpha=0
+OutlineThickness=0
+SecondOutlineThickness=0
 ShadowSize=48
 InactiveShadowSize=32
 ActiveShadowAlpha=70

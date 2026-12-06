@@ -7,10 +7,10 @@ Status: **done** = in this tree and covered by a test; **built** = also seen in 
 
 | # | Item | Status |
 |---|------|--------|
-| I1 | No disk pre-selected: the person must choose the target | open |
-| I2 | A disk holding Windows (NTFS / Microsoft EFI entry) needs typed confirmation, named in plain words | open |
-| I3 | Plain summary before writing: target disk, size, what will be erased | open |
-| I4 | Rescue entry on the stick (shell with testdisk, photorec, ntfs-3g, efibootmgr) | open |
+| I1 | No disk pre-selected: the person must choose the target | done: `desktop/installer/aevora-disk-guard`, run from the kickstart %pre (`tools/installer-config.sh`), covered by `test-installer-guard.sh`; ISO not built yet, not yet seen inside Anaconda |
+| I2 | A disk holding Windows (NTFS / Microsoft EFI entry) needs typed confirmation, named in plain words | done: listed as "has Windows on it", needs ERASE WINDOWS (ERASE alone refused); same guard and test; ISO not built yet |
+| I3 | Plain summary before writing: target disk, size, what will be erased | done: same guard and test; ISO not built yet |
+| I4 | Rescue entry on the stick (shell with testdisk, photorec, ntfs-3g, efibootmgr) | open: bootc-image-builder has no setting for extra boot entries or extra installer packages; needs a follow-up |
 | I5 | Aevora branding in the installer (the side panel still shows the Fedora logo) | open |
 | I6 | English (UK) formats as the default; keyboard stays US (Dele's Chuwi is US with Portuguese second legends) | open |
 | I7 | Progress that moves during the image copy (or a note that it takes 20-40 minutes) | open |

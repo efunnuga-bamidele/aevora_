@@ -81,6 +81,8 @@ jobs:
 
       - name: Aevora browser (Chromium policies, offline start page, default browser, ECHO side panel and its link handler)
         run: bash tools/tests/test-aevora-browser.sh
+      - name: Installer disk choice (no disk chosen in advance, ERASE WINDOWS for a Windows disk)
+        run: bash tools/tests/test-installer-guard.sh
 
       - name: Shell lint
         run: >-
@@ -97,6 +99,7 @@ jobs:
           tools/tests/test-everyday-tools.sh desktop/shell/runtime/bin/aevora-claude-code
           desktop/shell/runtime/bin/aevora-claude-desktop tools/tests/test-claude-desktop.sh
           tools/tests/test-aevora-browser.sh desktop/shell/runtime/bin/aevora-open-web
+          desktop/installer/aevora-disk-guard tools/installer-config.sh tools/tests/test-installer-guard.sh
 
   smoke-build:
     name: Unprivileged smoke build (no push)

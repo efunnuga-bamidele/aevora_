@@ -4,6 +4,8 @@
 // Signature layout (Classic's taskbar is not floating, Developer has no bottom panel).
 // `aevora-dock classic` runs this same script with AEVORA_DOCK_TO = "classic" to go back to
 // Plasma's Icons-only Task Manager with the same pins, a separator and the trash widget.
+// Nothing changes unless the dock to switch to is installed (Plasma's knownWidgetTypes) and was
+// really added: Plasma adds a placeholder ("Could not find requested component") for a missing one.
 var AEVORA_DOCK_TO = (typeof AEVORA_DOCK_TO === "undefined") ? "aevora" : AEVORA_DOCK_TO;
 // Tall enough for a 64 px icon magnified 1.75 times (magnify.js thickness(); the test checks it).
 var AEVORA_DOCK_HEIGHT = 130;
@@ -19,35 +21,45 @@ function aevoraDockSet(widget, values) {
     for (var key in values) widget.writeConfig(key, values[key]);
     widget.reloadConfig();
 }
+function aevoraIsWidget(w, type) {
+    return !!w && typeof w === "object" && w.type === type;
+}
 function aevoraIsDockPanel(panel) {
     return panel.location === "bottom" && panel.floating === true && panel.lengthMode !== "fill";
 }
 function aevoraDockSwap(panel, to) {
     var from = to === "aevora" ? "org.kde.plasma.icontasks" : "org.aevora.dock";
+    var type = to === "aevora" ? "org.aevora.dock" : "org.kde.plasma.icontasks";
     var old = panel.widgets(from);
-    if (old.length !== 1 || panel.widgets(to === "aevora" ? "org.aevora.dock" : "org.kde.plasma.icontasks").length > 0) {
+    if (old.length !== 1 || panel.widgets(type).length > 0) {
         return false;
     }
     var launchers = aevoraDockLaunchers(old[0]);
     var at = old[0].index;
     var added = [];
+    // The new dock first; the old one and its neighbours go only once it is really there.
+    var main = panel.addWidget(type);
+    if (!aevoraIsWidget(main, type)) {
+        if (main && typeof main.remove === "function") main.remove();
+        return false;
+    }
     if (to === "aevora") {
-        var dock = panel.addWidget("org.aevora.dock");
-        aevoraDockSet(dock, {"launchers": launchers});
-        added.push(dock);
+        aevoraDockSet(main, {"launchers": launchers});
+        added.push(main);
         // The Aevora Dock draws its own trash at the end.
-        ["org.kde.plasma.trash", "org.kde.plasma.marginsseparator"].forEach(function (type) {
-            panel.widgets(type).forEach(function (w) { w.remove(); });
+        ["org.kde.plasma.trash", "org.kde.plasma.marginsseparator"].forEach(function (t) {
+            panel.widgets(t).forEach(function (w) { w.remove(); });
         });
         panel.height = AEVORA_DOCK_HEIGHT;
     } else {
-        var tasks = panel.addWidget("org.kde.plasma.icontasks");
-        aevoraDockSet(tasks, {"launchers": launchers, "iconSpacing": 2, "maxStripes": 1});
-        added.push(tasks);
+        aevoraDockSet(main, {"launchers": launchers, "iconSpacing": 2, "maxStripes": 1});
+        added.push(main);
         if (panel.widgets("org.kde.plasma.trash").length === 0) {
             added.push(panel.addWidget("org.kde.plasma.marginsseparator"), panel.addWidget("org.kde.plasma.trash"));
         }
         panel.height = Math.round(gridUnit * 3.6);
+        // The Aevora Dock gives its panel's own background back (main.qml releasePanel).
+        aevoraDockSet(old[0], {"releasePanel": true});
     }
     // Same place in the panel as the widget it replaces.
     if (at >= 0) {
@@ -57,8 +69,12 @@ function aevoraDockSwap(panel, to) {
     return true;
 }
 
-var aevoraDockChanged = 0;
-panels().forEach(function (panel) {
-    if (aevoraIsDockPanel(panel) && aevoraDockSwap(panel, AEVORA_DOCK_TO)) aevoraDockChanged++;
-});
-print("aevora-dock: " + AEVORA_DOCK_TO + " " + aevoraDockChanged);
+if (knownWidgetTypes.indexOf(AEVORA_DOCK_TO === "aevora" ? "org.aevora.dock" : "org.kde.plasma.icontasks") < 0) {
+    print("aevora-dock: " + AEVORA_DOCK_TO + " unavailable");
+} else {
+    var aevoraDockChanged = 0;
+    panels().forEach(function (panel) {
+        if (aevoraIsDockPanel(panel) && aevoraDockSwap(panel, AEVORA_DOCK_TO)) aevoraDockChanged++;
+    });
+    print("aevora-dock: " + AEVORA_DOCK_TO + " " + aevoraDockChanged);
+}

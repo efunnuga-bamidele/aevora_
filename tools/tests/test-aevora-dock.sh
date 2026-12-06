@@ -34,6 +34,10 @@ out="$(REPLY_COUNT=0 bash "${BIN}/aevora-dock" aevora)"; st=$?
 [[ ${st} -eq 0 && "${out}" == *"no dock to change"* ]]
 result "aevora: says so when there is nothing to change" $?
 
+err="$(REPLY_COUNT=unavailable bash "${BIN}/aevora-dock" aevora 2>&1 >/dev/null)"; st=$?
+[[ ${st} -eq 1 && "${err}" == *"not installed; nothing changed"* ]]
+result "aevora: an uninstalled dock is an error, nothing changed" $?
+
 bash "${BIN}/aevora-dock" sideways 2>/dev/null; [[ $? -eq 2 ]]
 result "anything else is refused with usage" $?
 : > "${SENT}"
@@ -49,7 +53,7 @@ result "aevora-quick dock aevora hands over to aevora-dock" $?
 
 # The script sent really is runnable by the shell's engine: run it (node) against no panels.
 if command -v node >/dev/null; then
-    node -e 'const vm=require("vm"),fs=require("fs");const out=[];vm.runInNewContext(fs.readFileSync(process.argv[1],"utf8"),{panels:()=>[],gridUnit:18,print:(s)=>out.push(s)});if(out[0]!=="aevora-dock: aevora 0")process.exit(1)' "${SENT}"
+    node -e 'const vm=require("vm"),fs=require("fs");const out=[];vm.runInNewContext(fs.readFileSync(process.argv[1],"utf8"),{panels:()=>[],gridUnit:18,knownWidgetTypes:["org.aevora.dock"],print:(s)=>out.push(s)});if(out[0]!=="aevora-dock: aevora 0")process.exit(1)' "${SENT}"
     result "the script sent runs and reports" $?
 fi
 

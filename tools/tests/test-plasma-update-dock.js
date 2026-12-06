@@ -10,7 +10,9 @@ function check(name, got, want) {
     if (!ok) fail++;
     console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : `: got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`}`);
 }
-// A panel as Plasma's scripting API shows it: widgets in AppletOrder, config per widget.
+// A panel as Plasma's scripting API shows it: widgets in AppletOrder, config per widget. A widget
+// keeps the config it had when it was removed (removedCfg). props.failAdd: addWidget of that type
+// returns an error, as Containment::addWidget does when no applet could be created.
 function makePanel(props, widgets) {
     const panel = Object.assign({ location: "bottom", floating: true, lengthMode: "fit", height: 65 }, props);
     panel.order = [];
@@ -19,7 +21,7 @@ function makePanel(props, widgets) {
             readConfig(k, d) { return k in this.cfg ? this.cfg[k] : d; },
             writeConfig(k, v) { this.cfg[k] = v; },
             reloadConfig() { this.reloaded = true; },
-            remove() { panel.order = panel.order.filter((x) => x !== this); } };
+            remove() { this.removedCfg = Object.assign({}, this.cfg); panel.order = panel.order.filter((x) => x !== this); } };
         Object.defineProperty(w, "index", {
             get() { return panel.order.indexOf(this); },
             set(i) {   // as Widget::setIndex (plasma-workspace 6.8): take it out, insert at i clamped to [0, n - 1]
@@ -29,14 +31,16 @@ function makePanel(props, widgets) {
         panel.order.push(w);
         return w;
     }
-    panel.addWidget = (type) => widget(type);
+    panel.addWidget = (type) => (type === panel.failAdd ? new Error(`Could not create the ${type} widget!`) : widget(type));
     panel.widgets = (type) => panel.order.filter((w) => !type || w.type === type);
     widgets.forEach(([type, cfg]) => widget(type, cfg));
     return panel;
 }
-function run(panels, to) {
+// Plasma's knownWidgetTypes: every installed widget (the Aevora Dock and Plasma's own by default).
+const KNOWN = ["org.aevora.dock", "org.kde.plasma.icontasks", "org.kde.plasma.marginsseparator", "org.kde.plasma.trash"];
+function run(panels, to, known) {
     const printed = [];
-    const ctx = { panels: () => panels, gridUnit: 18, print: (s) => printed.push(s) };
+    const ctx = { panels: () => panels, gridUnit: 18, print: (s) => printed.push(s), knownWidgetTypes: known || KNOWN };
     vm.runInNewContext((to ? `var AEVORA_DOCK_TO = "${to}";\n` : "") + src, ctx);
     return printed.join("\n");
 }
@@ -75,6 +79,7 @@ check("running it again changes nothing", [types(twice), again], [["org.aevora.d
 
 const back = signatureDock();
 run([back]);
+const dockBefore = back.widgets("org.aevora.dock")[0];
 back.widgets("org.aevora.dock")[0].cfg.launchers = PINS.concat(["applications:org.kde.kate.desktop"]);
 const outBack = run([back], "classic");
 check("classic: the Aevora Dock becomes icontasks, separator and trash again", types(back),
@@ -91,6 +96,30 @@ check("classic: no second trash where one is already there", types(withTrash), [
 const noDock = signatureDock();
 check("classic on a dock that is already classic changes nothing", [run([noDock], "classic"), types(noDock)],
     ["aevora-dock: classic 0", ["org.kde.plasma.icontasks", "org.kde.plasma.marginsseparator", "org.kde.plasma.trash"]]);
+
+check("classic: the Aevora Dock is told to give the panel its background back before it goes",
+    back.order.length === 3 && dockBefore.removedCfg && dockBefore.removedCfg.releasePanel, true);
+
+// Only when the dock to switch to is installed and was really added.
+const snapshot = (p) => JSON.stringify([types(p), p.height, p.widgets().map((w) => w.cfg)]);
+const noPlugin = signatureDock(), noPluginBefore = snapshot(noPlugin);
+const outNoPlugin = run([noPlugin], undefined, KNOWN.filter((t) => t !== "org.aevora.dock"));
+check("Aevora Dock not installed: panel unchanged", snapshot(noPlugin), noPluginBefore);
+check("Aevora Dock not installed: reported", outNoPlugin, "aevora-dock: aevora unavailable");
+const withPlugin = signatureDock();
+run([withPlugin], undefined, KNOWN);
+check("Aevora Dock installed: migrated", [types(withPlugin), withPlugin.widgets("org.aevora.dock")[0].cfg.launchers], [["org.aevora.dock"], PINS]);
+const noTasks = signatureDock();
+run([noTasks]);
+const noTasksBefore = snapshot(noTasks);
+const outNoTasks = run([noTasks], "classic", KNOWN.filter((t) => t !== "org.kde.plasma.icontasks"));
+check("classic, Icons-only Task Manager not installed: panel unchanged", [snapshot(noTasks), outNoTasks],
+    [noTasksBefore, "aevora-dock: classic unavailable"]);
+const failed = makePanel({ failAdd: "org.aevora.dock" }, [["org.kde.plasma.icontasks", { launchers: PINS.slice() }],
+    ["org.kde.plasma.marginsseparator"], ["org.kde.plasma.trash"]]);
+const failedBefore = snapshot(failed);
+const outFailed = run([failed]);
+check("the dock could not be added: old dock, separator and trash stay", [snapshot(failed), outFailed], [failedBefore, "aevora-dock: aevora 0"]);
 
 console.log(`dock update: ${fail ? "FAIL" : "ok"}`);
 process.exit(fail ? 1 : 0);

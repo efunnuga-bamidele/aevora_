@@ -21,6 +21,7 @@ out="$("${QDBUS}" org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateS
     "var AEVORA_DOCK_TO = \"$1\";
 $(cat "${SCRIPT}")")" || { echo "aevora-dock: the desktop shell did not accept the change" >&2; exit 1; }
 case "${out}" in
+    *"aevora-dock: $1 unavailable"*) echo "aevora-dock: the $1 dock is not installed; nothing changed" >&2; exit 1 ;;
     *"aevora-dock: $1 0"*) echo "aevora-dock: no dock to change (already $1, or no Signature dock)" ;;
     *"aevora-dock: $1 "*) echo "aevora-dock: dock is now $1" ;;
     *) echo "aevora-dock: unexpected reply: ${out}" >&2; exit 1 ;;

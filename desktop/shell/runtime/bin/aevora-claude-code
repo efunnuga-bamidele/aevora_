@@ -24,4 +24,15 @@ if ! command -v claude >/dev/null; then
     exit 1
 fi
 
-claude --continue || claude
+# --continue fails at once when there is no conversation to continue: then start a new one.
+# A conversation that ran for a while and then ended with an error is not followed by a
+# second session; the window waits so the error can be read.
+RETRY_WINDOW="${AEVORA_CLAUDE_RETRY_WINDOW:-5}"
+started=${SECONDS}
+claude --continue && exit 0
+if (( SECONDS - started < RETRY_WINDOW )); then
+    claude && exit 0
+fi
+echo "Claude Code stopped with an error (see above)."
+read -r -p "Press Enter to close this window. " _
+exit 1

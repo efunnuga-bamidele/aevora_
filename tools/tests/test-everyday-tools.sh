@@ -85,6 +85,13 @@ has "${WORK}/calls" "claude  in ${WORK}/home/aevora_"; result "starts a new conv
 has "${WORK}/calls" "claude --continue in ${WORK}/home" && grep -q 'starting in your home folder' "${WORK}/out"
 result "without the source it says so and starts in the home folder" $?
 
+: > "${WORK}/calls"; run_launcher "${WORK}/bin" NO_CONVERSATION=1 AEVORA_CLAUDE_RETRY_WINDOW=0
+[[ "$(wc -l < "${WORK}/calls")" -eq 1 ]] && grep -q 'stopped with an error' "${WORK}/out"
+result "a conversation that ran and then failed is not followed by a second one" $?
+
+builds "the shortcut daemon reads the edited Task Manager entry" \
+    'ln -sf "${SYSMON}" /usr/share/kglobalaccel/org.kde.plasma-systemmonitor.desktop'
+
 # An empty PATH folder: the launcher needs only shell built-ins to get this far.
 env -i HOME="${WORK}/home" PATH="${WORK}/nobin" "$(command -v bash)" "${LAUNCHER}" < /dev/null > "${WORK}/out" 2>&1
 rc=$?

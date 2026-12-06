@@ -183,6 +183,7 @@ authselect apply-changes
 # changes; the app's actions keep their names, and its command follows the package.
 rename_app() {
     [[ -f "$1" ]] || { echo "cannot rename $1: not installed" >&2; exit 1; }
+    [[ "$2" != *[/\&\\]* ]] || { echo "rename_app: '$2' has a character sed would treat specially" >&2; exit 1; }
     sed -i -e "/^\[Desktop Entry\]\$/,/^\[/{/^Name\[/d;s/^Name=.*/Name=$2/}" "$1"
 }
 # Task Manager: System Monitor under its familiar name, in the dock (layouts), and on
@@ -191,13 +192,17 @@ rename_app() {
 SYSMON=/usr/share/applications/org.kde.plasma-systemmonitor.desktop
 rename_app "${SYSMON}" "Task Manager"
 sed -i -e '/^\[Desktop Entry\]$/,/^\[/s/^X-KDE-Shortcuts=.*/X-KDE-Shortcuts=Meta+Esc,Ctrl+Shift+Esc/' "${SYSMON}"
+# The shortcut daemon reads its own copy in /usr/share/kglobalaccel (a hard link in the parent,
+# which sed -i breaks). Point it at the edited entry, as the image already does for Konsole.
+ln -sf "${SYSMON}" /usr/share/kglobalaccel/org.kde.plasma-systemmonitor.desktop
 # Claude Code – Aevora: Konsole on the Aevora source, continuing the last conversation.
 put_exec "${RUNTIME}/bin/aevora-claude-code" /usr/bin/aevora-claude-code
 put "${RUNTIME}/applications/aevora-claude-code.desktop" /usr/share/applications/aevora-claude-code.desktop
 # Media players from Flathub on first start: VLC opens video, Elisa music (kde-mimeapps.list).
 put "${RUNTIME}/flatpak/aevora-media.preinstall" /usr/share/flatpak/preinstall.d/aevora-media.preinstall
-# Phone link: KDE Connect (in Aurora) is "Aevora Link"; its ports are opened in the default
-# firewall zone by firewalld's own kdeconnect service (1714-1764 TCP and UDP).
+# Phone link: KDE Connect (in Aurora) is "Aevora Link". Aurora's default zone already opens
+# 1025-65535, which covers KDE Connect's 1714-1764; firewalld's kdeconnect service is added so
+# the zone names it, and stays open if those wide ranges are ever closed.
 rename_app /usr/share/applications/org.kde.kdeconnect.app.desktop "Aevora Link"
 FW_ZONE="$(firewall-offline-cmd --get-default-zone)"
 firewall-offline-cmd --zone="${FW_ZONE}" --add-service=kdeconnect
@@ -604,7 +609,9 @@ assert_line "${SYSMON}" 'Exec=plasma-systemmonitor'
 assert_line "${SYSMON}" 'Name=Open Processes Page'
 assert_line "${SYSMON}" 'X-KDE-Shortcuts=Meta+Esc,Ctrl+Shift+Esc'
 [[ -z "$(sed -n '/^\[Desktop Entry\]$/,/^\[/{/^Name\[/p}' "${SYSMON}")" ]] || { echo "Task Manager keeps translated names" >&2; exit 1; }
-SHORTCUT_OWNERS="$(grep -rlE '^X-KDE-Shortcuts=.*Ctrl\+Shift\+Esc' /usr/share/applications /usr/share/kglobalaccel 2>/dev/null || true)"
+[[ "$(readlink -f /usr/share/kglobalaccel/org.kde.plasma-systemmonitor.desktop)" == "${SYSMON}" ]] \
+    || { echo "the shortcut daemon does not read the Task Manager entry" >&2; exit 1; }
+SHORTCUT_OWNERS="$(readlink -f /usr/share/applications/*.desktop /usr/share/kglobalaccel/*.desktop | sort -u | xargs grep -lE '^X-KDE-Shortcuts=.*Ctrl\+Shift\+Esc' 2>/dev/null || true)"
 [[ "${SHORTCUT_OWNERS}" == "${SYSMON}" ]] || { echo "Ctrl+Shift+Esc claimed by: ${SHORTCUT_OWNERS}" >&2; exit 1; }
 grep -q '"applications:org.kde.plasma-systemmonitor.desktop"' /usr/share/plasma/look-and-feel/org.aevora.dawn.desktop/contents/layouts/org.kde.plasma.desktop-layout.js \
     || { echo "Task Manager not pinned in the dock" >&2; exit 1; }

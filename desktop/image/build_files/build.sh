@@ -385,7 +385,8 @@ EOF_NOTE
 # themes generated from design/components/application-style (tools/make-kvantum-themes.py).
 # Kvantum is the Fedora package (GPL-3.0-or-later). The stock themes in kvantum-data are not
 # shipped (D20): only the Aevora themes remain. Dawn uses the "kvantum" style (theme Aevora);
-# Dusk uses "kvantum-dark", which Kvantum maps to AevoraDark by itself.
+# Dusk names AevoraDark in full (aevora-quick sync-style); every look sets widgetStyle=kvantum
+# explicitly, and <Theme>Dark aliases below keep kvantum-dark from ever missing a theme.
 rpm -qa --qf '%{NAME}\n' | sort -u > /tmp/rpms-before
 rpm -qa --qf '%{NAME}-%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\n' | sort > /tmp/nevra-before
 printf '%s\n' kvantum kvantum-data | sort -u > /tmp/rpms-wanted
@@ -402,6 +403,7 @@ KV_NEVRA="$(rpm -q --qf '%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}' kvantum)"
 rm -rf /tmp/rpms-* /tmp/nevra-* /run/dnf
 find /usr/share/Kvantum -mindepth 1 -maxdepth 1 -exec rm -rf {} +
 # Every Aevora application-style theme: Aevora (Dawn/Dusk) and one light/dark pair per accent family.
+KV_ALIASES=()
 KV_THEMES=(Aevora AevoraDark AevoraCoast AevoraCoastDark AevoraEmber AevoraEmberDark
            AevoraGraphite AevoraGraphiteDark AevoraSage AevoraSageDark)
 for theme in "${KV_THEMES[@]}"; do
@@ -423,6 +425,27 @@ for theme in AevoraMacDawn AevoraMacDusk AevoraElevenDawn AevoraElevenDusk; do
     put "${RUNTIME}/kvantum/${theme}/${theme}.kvconfig" "/usr/share/Kvantum/${theme}/${theme}.kvconfig"
     put "${RUNTIME}/kvantum/${theme}/${theme}.svg" "/usr/share/Kvantum/${theme}/${theme}.svg"
 done
+# <Theme>Dark aliases (R7-1): kvantum-dark looks for "<theme>Dark" and, when it is missing, draws
+# Kvantum's plain default (white, unstyled menus). So every theme whose name doesn't end in Dark
+# and has no real dark twin gets one: a folder whose <name>.kvconfig and <name>.svg are links
+# (Kvantum reads <folder>/<name>.*, so a link to the folder would not do). A Dawn theme's alias
+# points at its Dusk counterpart, any other theme's alias at the theme itself.
+for theme in "${KV_THEMES[@]}"; do
+    [[ "${theme}" == *Dark ]] && continue
+    alias_name="${theme}Dark"
+    [[ -d "/usr/share/Kvantum/${alias_name}" ]] && continue
+    target="${theme}"
+    [[ "${theme}" == *Dawn ]] && target="${theme%Dawn}Dusk"
+    for ext in kvconfig svg; do
+        [[ -s "/usr/share/Kvantum/${target}/${target}.${ext}" ]] || { echo "no ${target}.${ext} for the ${alias_name} alias" >&2; exit 1; }
+    done
+    mkdir -p "/usr/share/Kvantum/${alias_name}"
+    for ext in kvconfig svg; do
+        ln -s "../${target}/${target}.${ext}" "/usr/share/Kvantum/${alias_name}/${alias_name}.${ext}"
+    done
+    KV_ALIASES+=("${alias_name}:${target}")
+done
+KV_THEMES+=("${KV_ALIASES[@]%%:*}")
 # Plasma styles (make-plasma-theme.py): aevora-mac and aevora-eleven beside aevora.
 for style in aevora-mac aevora-eleven; do
     while IFS= read -r -d '' src; do
@@ -969,7 +992,16 @@ for f in /etc/xdg/kdeglobals "${PROFILE}/kdeglobals"; do
     assert_line "${f}" 'widgetStyle=kvantum'
 done
 assert_line /usr/share/plasma/look-and-feel/org.aevora.dawn.desktop/contents/defaults 'widgetStyle=kvantum'
-assert_line /usr/share/plasma/look-and-feel/org.aevora.dusk.desktop/contents/defaults 'widgetStyle=kvantum-dark'
+for lnf in dusk ember graphite macdusk; do
+    assert_line "/usr/share/plasma/look-and-feel/org.aevora.${lnf}.desktop/contents/defaults" 'widgetStyle=kvantum'
+done
+for pair in "${KV_ALIASES[@]}"; do   # every <Theme>Dark alias resolves to a non-empty theme
+    test -s "/usr/share/Kvantum/${pair%%:*}/${pair%%:*}.kvconfig" && test -s "/usr/share/Kvantum/${pair%%:*}/${pair%%:*}.svg" \
+        && [[ "$(readlink -f "/usr/share/Kvantum/${pair%%:*}/${pair%%:*}.svg")" == "/usr/share/Kvantum/${pair#*:}/${pair#*:}.svg" ]] \
+        || { echo "Kvantum alias ${pair} is broken" >&2; exit 1; }
+done
+[[ "${KV_ALIASES[*]}" == *AevoraMacDuskDark:AevoraMacDusk* && "${KV_ALIASES[*]}" == *AevoraMacDawnDark:AevoraMacDusk* ]] \
+    || { echo "Kvantum Mac aliases missing" >&2; exit 1; }
 assert_line /etc/xdg/Kvantum/kvantum.kvconfig 'theme=Aevora'
 [[ "$(find /usr/share/Kvantum -mindepth 1 -maxdepth 1 -printf '%f\n' | sort | paste -sd,)" == "$(printf '%s\n' "${KV_THEMES[@]}" | sort | paste -sd,)" ]] || { echo "unexpected Kvantum themes installed" >&2; exit 1; }
 for theme in "${KV_THEMES[@]}"; do

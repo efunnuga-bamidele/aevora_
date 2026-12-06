@@ -25,13 +25,15 @@ THEMES="dawn dusk coast sage ember graphite"
 # own Kvantum theme (their styles use widgetStyle=kvantum with the theme named in full).
 EXTRA_LOOKS="mac macdusk eleven"
 
-# Kvantum family for each Aevora theme; light and dark variants come from the widget style.
+# Kvantum theme for each Aevora look, named in full: every look uses widgetStyle=kvantum, so the
+# dark looks name their dark theme here (kvantum-dark would look for <theme>Dark by itself).
 family_of() {
     case "$1" in
         coast) echo AevoraCoast ;;
         sage) echo AevoraSage ;;
-        ember) echo AevoraEmber ;;
-        graphite) echo AevoraGraphite ;;
+        dusk) echo AevoraDark ;;
+        ember) echo AevoraEmberDark ;;
+        graphite) echo AevoraGraphiteDark ;;
         mac) echo AevoraMacDawn ;;
         macdusk) echo AevoraMacDusk ;;
         eleven) echo AevoraElevenDawn ;;
@@ -50,9 +52,14 @@ current_theme() {  # one of THEMES or EXTRA_LOOKS (dawn for anything else)
     esac
 }
 
-sync_style() {  # point Kvantum at the active theme's family; leaves other Kvantum settings alone
-    local family
+sync_style() {  # point Kvantum at the active look's theme; leaves other Kvantum settings alone
+    local family kdeglobals="${XDG_CONFIG_HOME:-${HOME}/.config}/kdeglobals"
     family="$(family_of "$(current_theme)")"
+    # Without [KDE] widgetStyle Qt falls back to kvantum-dark, which looks for <theme>Dark and
+    # draws Kvantum's plain default when that is missing (white, unstyled menus).
+    if [[ "$(kreadconfig6 --file "${kdeglobals}" --group KDE --key widgetStyle 2>/dev/null)" != kvantum ]]; then
+        kwriteconfig6 --file "${kdeglobals}" --group KDE --key widgetStyle kvantum
+    fi
     mkdir -p "${XDG_CONFIG_HOME:-${HOME}/.config}/Kvantum"
     kwriteconfig6 --file "${XDG_CONFIG_HOME:-${HOME}/.config}/Kvantum/kvantum.kvconfig" \
         --group General --key theme "${family}"

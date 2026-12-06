@@ -37,8 +37,9 @@ grep -qE '^for lnf in .*org\.aevora\.mac\.desktop org\.aevora\.macdusk\.desktop 
 result "build.sh installs Mac Dusk with the Signature layout and checks it" $?
 
 # --- R5 wiring: every look names Aevora's own Plasma style and cursor theme ---------------
-# look: Plasma style, cursor, widgetStyle (kvantum-dark finds <theme>Dark; the Mac and Eleven
-# themes are named in full by aevora-quick, so those looks use plain kvantum).
+# look: Plasma style, cursor, widgetStyle (every look sets plain kvantum explicitly, R7-1: without
+# [KDE] widgetStyle Qt falls back to kvantum-dark, which drew Kvantum's default for a missing
+# <theme>Dark; aevora-quick names the theme in full).
 while read -r look style cursor widget scheme; do
     d="${LNF}/org.aevora.${look}.desktop/contents/defaults"
     { has "${d}" "name=${style}" && has "${d}" "cursorTheme=${cursor}" && has "${d}" "widgetStyle=${widget}" \
@@ -48,9 +49,9 @@ done <<'MAP'
 dawn aevora AevoraCursors kvantum AevoraDawn
 coast aevora AevoraCursors kvantum AevoraCoast
 sage aevora AevoraCursors kvantum AevoraSage
-dusk aevora AevoraCursorsDark kvantum-dark AevoraDusk
-ember aevora AevoraCursorsDark kvantum-dark AevoraEmber
-graphite aevora AevoraCursorsDark kvantum-dark AevoraGraphite
+dusk aevora AevoraCursorsDark kvantum AevoraDusk
+ember aevora AevoraCursorsDark kvantum AevoraEmber
+graphite aevora AevoraCursorsDark kvantum AevoraGraphite
 mac aevora-mac AevoraMacCursors kvantum AevoraDawn
 macdusk aevora-mac AevoraMacCursors kvantum AevoraDusk
 eleven aevora-eleven AevoraElevenCursors kvantum AevoraDawn
@@ -239,6 +240,18 @@ grep -qx 'After=plasma-plasmashell.service' "${UNIT}" && grep -qx 'WantedBy=plas
     && grep -qF 'systemctl --global enable aevora-looks-fallback.service' "${BUILD}" \
     && grep -qF "put_exec \"\${RUNTIME}/libexec/aevora-looks-fallback\" /usr/libexec/aevora/aevora-looks-fallback" "${BUILD}"
 result "the one-time move is installed and runs after the desktop has started" $?
+
+# R7-1: no look says kvantum-dark, build.sh asserts widgetStyle=kvantum for each, and the Dark aliases are built.
+! grep -rq 'widgetStyle=kvantum-dark' "${LNF}" "${RUNTIME}/kdeglobals"
+result "no look-and-feel defaults (or the image kdeglobals) leave widgetStyle to kvantum-dark" $?
+for l in dawn dusk coast sage ember graphite mac macdusk eleven; do
+    [[ "$(grep -c '^widgetStyle=' "${LNF}/org.aevora.${l}.desktop/contents/defaults")" -eq 1 ]] \
+        && has "${LNF}/org.aevora.${l}.desktop/contents/defaults" '[kdeglobals][KDE]'
+    result "look ${l}: sets [kdeglobals][KDE] widgetStyle explicitly" $?
+done
+{ grep -q "for lnf in dusk ember graphite macdusk; do" "${BUILD}" && ! grep -q "widgetStyle=kvantum-dark" "${BUILD}" \
+    && grep -q '<Theme>Dark aliases' "${BUILD}" && grep -q 'ln -s "../${target}/${target}.${ext}"' "${BUILD}"; }
+result "build.sh asserts widgetStyle=kvantum on the dark looks and links the <Theme>Dark aliases" $?
 
 echo "looks: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]

@@ -17,7 +17,10 @@ fake() {  # fake NAME < body: a stand-in that logs its arguments, then runs the 
     chmod +x "${WORK}/bin/$1"
 }
 fake kreadconfig6 <<'BODY'
-cat "${FAKEROOT}/lnf" 2>/dev/null
+case "$*" in
+    *--file*) cat "${FAKEROOT}/widgetstyle" 2>/dev/null ;;   # kdeglobals: [KDE] widgetStyle
+    *) cat "${FAKEROOT}/lnf" 2>/dev/null ;;
+esac
 BODY
 fake kwriteconfig6 <<< 'exit 0'
 fake plasma-apply-lookandfeel <<'BODY'
@@ -36,12 +39,28 @@ grep -qx 'theme=dawn' <<< "${out}"; result "a non-Aevora theme reads as dawn" $?
 
 : > "${LOG}"; printf 'org.aevora.ember.desktop' > "${WORK}/lnf"
 bash "${SCRIPT}" sync-style
-grep -q -- "kwriteconfig6 --file ${WORK}/home/.config/Kvantum/kvantum.kvconfig --group General --key theme AevoraEmber" "${LOG}"
-result "sync-style points Kvantum at the Ember family" $?
+grep -q -- "kwriteconfig6 --file ${WORK}/home/.config/Kvantum/kvantum.kvconfig --group General --key theme AevoraEmberDark$" "${LOG}"
+result "sync-style points Kvantum at the Ember dark theme, named in full" $?
 
 : > "${LOG}"; printf 'org.aevora.dusk.desktop' > "${WORK}/lnf"
 bash "${SCRIPT}" sync-style
-grep -q -- "--key theme Aevora$" "${LOG}"; result "Dawn and Dusk share the Aevora family" $?
+grep -q -- "--key theme AevoraDark$" "${LOG}"; result "Dusk names AevoraDark in full (widgetStyle is kvantum)" $?
+printf 'org.aevora.dawn.desktop' > "${WORK}/lnf"; : > "${LOG}"
+bash "${SCRIPT}" sync-style
+grep -q -- "--key theme Aevora$" "${LOG}"; result "Dawn names Aevora" $?
+
+# R7-1: kdeglobals without [KDE] widgetStyle made Qt fall back to kvantum-dark (white, unstyled menus).
+KG="--file ${WORK}/home/.config/kdeglobals --group KDE --key widgetStyle kvantum"
+: > "${LOG}"; rm -f "${WORK}/widgetstyle"
+bash "${SCRIPT}" sync-style
+grep -qx "kwriteconfig6 ${KG}" "${LOG}"; result "sync-style writes widgetStyle=kvantum into kdeglobals when it is absent" $?
+: > "${LOG}"; echo kvantum-dark > "${WORK}/widgetstyle"
+bash "${SCRIPT}" sync-style
+grep -qx "kwriteconfig6 ${KG}" "${LOG}"; result "sync-style replaces a different widgetStyle (kvantum-dark)" $?
+: > "${LOG}"; echo kvantum > "${WORK}/widgetstyle"
+bash "${SCRIPT}" sync-style
+! grep -q "^kwriteconfig6 .*--key widgetStyle" "${LOG}"; result "sync-style leaves widgetStyle=kvantum alone" $?
+rm -f "${WORK}/widgetstyle"
 
 # R5 looks that are not Control Centre dots keep their own Kvantum theme (widgetStyle=kvantum).
 for pair in mac:AevoraMacDawn macdusk:AevoraMacDusk eleven:AevoraElevenDawn; do
@@ -58,7 +77,7 @@ if [[ ${rc} -eq 2 ]]; then ok=0; else ok=1; fi; result "theme mac is not a picke
 
 : > "${LOG}"
 bash "${SCRIPT}" theme graphite
-{ grep -q "plasma-apply-lookandfeel -a org.aevora.graphite.desktop" "${LOG}" && grep -q -- "--key theme AevoraGraphite" "${LOG}"; }
+{ grep -q "plasma-apply-lookandfeel -a org.aevora.graphite.desktop" "${LOG}" && grep -q -- "--key theme AevoraGraphiteDark$" "${LOG}"; }
 result "theme graphite applies the Global Theme and matches the style" $?
 
 : > "${LOG}"

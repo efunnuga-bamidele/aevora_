@@ -171,7 +171,7 @@ rm -rf /usr/share/plasma/look-and-feel/dev.getaurora.aurora.desktop \
 # the stock colour schemes are removed so the theme pickers list Aevora only.
 rm -rf /usr/share/plasma/look-and-feel/org.kde.breezedark.desktop \
        /usr/share/plasma/look-and-feel/org.kde.breezetwilight.desktop
-find /usr/share/color-schemes -maxdepth 1 -type f -name '*.colors' ! -name 'Aevora*.colors' -delete
+# (The stock colour schemes are removed at the end, after every package that ships some.)
 
 # Aurora's own links (community, documentation, offline guide) are hidden from the menu;
 # the system update entry stays, with a neutral description.
@@ -453,6 +453,8 @@ assert_line /usr/share/plasma/look-and-feel/org.aevora.dusk.desktop/contents/def
 grep -q 'org.aevora.controlcentre' /usr/share/plasma/look-and-feel/org.aevora.dawn.desktop/contents/layouts/org.kde.plasma.desktop-layout.js
 test -x /usr/bin/aevora-quick
 test -s /usr/share/applications/org.aevora.echo.desktop
+# Kvantum and other packages installed above bring colour schemes too: remove all but Aevora's.
+find /usr/share/color-schemes -maxdepth 1 -type f -name '*.colors' ! -name 'Aevora*.colors' -delete
 [[ -z "$(find /usr/share/color-schemes -maxdepth 1 -name '*.colors' ! -name 'Aevora*.colors')" ]] || { echo "stock colour schemes still installed" >&2; exit 1; }
 test -x /usr/bin/aevora-home && test -s /usr/share/plasma/plasmoids/org.aevora.home/contents/ui/main.qml
 grep -q '"org.kde.plasma.launchermenu"' /usr/share/plasma/plasmoids/org.aevora.home/metadata.json

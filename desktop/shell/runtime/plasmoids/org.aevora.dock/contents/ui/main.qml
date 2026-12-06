@@ -162,6 +162,15 @@ PlasmoidItem {
     property var panelBand: null      // floatingTranslucentItem: the mask's source and offset
     property var panelHolder: null    // containmentParent: centred in the band
     property Item dockItem: null      // the view (fullRepresentation is its own component scope)
+    // The view is parented into the panel after it completes, so the walk up is tried again on
+    // each parent change and, until it reaches the panel's root, every half second.
+    Timer {
+        id: fitRetry
+        interval: 500
+        repeat: true
+        running: root.clearsPanel && !root.panelView && !!root.dockItem
+        onTriggered: root.fitPanelInput(true)
+    }
     function fitPanelInput(on) {
         if (on && !dockItem) return;   // before the view is built; the view calls again once it is
         try {
@@ -170,6 +179,7 @@ PlasmoidItem {
                 while (it && it.panelMask === undefined) { holder = it; it = it.parent; }
                 const band = holder && holder.anchors ? (holder.anchors.centerIn || null) : null;
                 if (!it || !band || typeof band.mask === "undefined") return;
+                console.info("Aevora Dock: panel input mask fitted to the glass");
                 const x = holder.x, y = holder.y;
                 holder.anchors.centerIn = undefined;
                 holder.x = x;
@@ -350,6 +360,7 @@ PlasmoidItem {
             root.dockItem = dock;
             root.fitPanelInput(root.clearsPanel);
         }
+        onParentChanged: root.fitPanelInput(root.clearsPanel)
         // The glass's shape as a region, for the panel's input mask (fitPanelInput): its top is
         // what counts, Plasma takes input from there down to the screen edge, window-wide.
         KSvg.FrameSvgItem {

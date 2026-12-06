@@ -1,0 +1,8 @@
+#!/usr/bin/python3 -I
+"""ECHO, native Linux version (docs/echo-native/ARCHITECTURE.md). Installed by build.sh."""
+import sys
+
+sys.path.insert(0, "/usr/lib/aevora/echo")
+from echo_ui.main import main  # noqa: E402
+
+sys.exit(main())

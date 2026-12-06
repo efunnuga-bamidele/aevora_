@@ -98,6 +98,9 @@ jobs:
       - name: VS Code with GitHub Copilot (Flathub on first start, Copilot extensions once)
         run: bash tools/tests/test-vscode-copilot.sh
 
+      - name: Pinned apps exist (dock layouts and Home favourites)
+        run: bash tools/tests/test-pinned-apps.sh
+
       - name: Shell lint
         run: >-
           shellcheck desktop/image/build_files/build.sh desktop/image/build_files/initramfs.sh tools/check-parent-pin.sh
@@ -114,7 +117,7 @@ jobs:
           desktop/shell/runtime/bin/aevora-claude-desktop tools/tests/test-claude-desktop.sh
           tools/tests/test-aevora-browser.sh desktop/shell/runtime/bin/aevora-open-web
           desktop/installer/aevora-disk-guard tools/installer-config.sh tools/tests/test-installer-guard.sh tools/vm-test-installer-guard.sh
-          tools/tests/test-aevora-agent.sh
+          tools/tests/test-aevora-agent.sh tools/tests/test-pinned-apps.sh
           desktop/shell/runtime/lib/aevora/distrobox-app.sh desktop/shell/runtime/bin/aevora-chatgpt-desktop tools/tests/test-chatgpt-desktop.sh
           tools/tests/test-ai-web-apps.sh desktop/shell/runtime/bin/aevora-web-app desktop/shell/runtime/bin/aevora-github-copilot
           desktop/shell/runtime/bin/aevora-vscode tools/tests/test-vscode-copilot.sh

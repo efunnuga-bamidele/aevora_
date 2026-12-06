@@ -569,7 +569,15 @@ rpm -qa --qf '%{NAME}\n' | sort -u > /tmp/rpms-before
 rpm -qa --qf '%{NAME}-%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\n' | sort > /tmp/nevra-before
 printf '%s\n' nordvpn nordvpn-gui | sort -u > /tmp/rpms-wanted
 NORD_EXCLUDE="$(comm -23 /tmp/rpms-before /tmp/rpms-wanted | paste -sd,)"
+# nordvpn-gui installs under /opt, which on an image system is a link to /var/opt: the install
+# gets a real /opt, the app then moves to /usr/lib/nordvpn-gui and /opt is put back as it was.
+OPT_LINK=""
+if [[ -L /opt ]]; then OPT_LINK="$(readlink /opt)"; rm /opt; mkdir /opt; fi
 dnf -y install --setopt=install_weak_deps=False --setopt=exclude="${NORD_EXCLUDE}" nordvpn nordvpn-gui
+[[ -d /opt/nordvpn-gui ]] || { echo "nordvpn-gui did not install under /opt" >&2; exit 1; }
+mv /opt/nordvpn-gui /usr/lib/nordvpn-gui
+rmdir /opt || { echo "something besides nordvpn-gui installed under /opt" >&2; ls -la /opt >&2; exit 1; }
+if [[ -n "${OPT_LINK}" ]]; then ln -s "${OPT_LINK}" /opt; else mkdir /opt; fi
 rpm -qa --qf '%{NAME}-%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\n' | sort > /tmp/nevra-after
 comm -23 /tmp/nevra-before /tmp/nevra-after > /tmp/nevra-lost
 if [[ -s /tmp/nevra-lost ]]; then
@@ -588,7 +596,8 @@ EOF_NOTE
 # packages put there moves to /usr/share/aevora/nordvpn-var and tmpfiles makes it at boot:
 # directories always, files copied when missing (the daemon may update them itself).
 NORD_VAR=/usr/share/aevora/nordvpn-var
-: > /tmp/nordvpn-tmpfiles
+# /opt/nordvpn-gui (through /var/opt on an image system) points at the app moved to /usr/lib.
+printf '%s\n' 'd /var/opt 0755 root root -' 'L+ /var/opt/nordvpn-gui - - - - /usr/lib/nordvpn-gui' > /tmp/nordvpn-tmpfiles
 while IFS= read -r path; do
     [[ "${path}" == /var/* && -e "${path}" && ! -L "${path}" ]] || continue
     if [[ -d "${path}" ]]; then
@@ -613,6 +622,8 @@ done
 (( ${#NORD_UNITS[@]} )) || { echo "NordVPN's daemon unit (nordvpnd) missing" >&2; exit 1; }
 systemctl enable "${NORD_UNITS[@]}"
 [[ -x /usr/bin/nordvpn ]] || { echo "nordvpn command missing" >&2; exit 1; }
+{ [[ -d /usr/lib/nordvpn-gui ]] && grep -qxF 'L+ /var/opt/nordvpn-gui - - - - /usr/lib/nordvpn-gui' /usr/lib/tmpfiles.d/aevora-nordvpn.conf; } \
+    || { echo "NordVPN app not linked from /opt" >&2; exit 1; }
 rpm -q nordvpn-gui >/dev/null || { echo "NordVPN GUI missing" >&2; exit 1; }
 rpm -q gpg-pubkey --qf '%{SUMMARY}\n' | grep -qi nord || { echo "NordVPN signing key not imported" >&2; exit 1; }
 [[ ! -e /etc/yum.repos.d/nordvpn.repo ]] || { echo "NordVPN repository left enabled" >&2; exit 1; }

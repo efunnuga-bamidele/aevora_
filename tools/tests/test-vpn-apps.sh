@@ -28,6 +28,10 @@ has "${BUILD}" "${LIT[0]}" \
     && grep -qF '[[ ! -e /var/lib/flatpak/app/com.surfshark.Surfshark ]]' "${BUILD}"
 result "build.sh installs and asserts the Surfshark preinstall, never the app itself" $?
 
+grep -qF 'mv /opt/nordvpn-gui /usr/lib/nordvpn-gui' "${BUILD}" \
+    && grep -qF "'L+ /var/opt/nordvpn-gui - - - - /usr/lib/nordvpn-gui'" "${BUILD}"
+result "the NordVPN app moves out of /opt (a link to /var/opt) and is linked back at boot" $?
+
 # NordVPN: signed repository, nothing already in the image changes, the repository goes again.
 has "${BUILD}" 'baseurl=https://repo.nordvpn.com/yum/nordvpn/centos/x86_64' && has "${BUILD}" 'gpgcheck=1' \
     && has "${BUILD}" 'gpgkey=https://repo.nordvpn.com/gpg/nordvpn_public.asc'

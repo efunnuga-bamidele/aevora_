@@ -132,10 +132,14 @@ jobs:
 
       - name: Looks (Aevora Mac Dawn and Dusk, stock themes removed, Plasma fallbacks kept, one-time move to Dawn)
         run: bash tools/tests/test-looks.sh
+      - name: Dolphin defaults (compact Places, icon-only toolbar, no selection badges)
+        run: bash tools/tests/test-dolphin-defaults.sh
       - name: Aevora Dock (magnification maths, one-time dock update, aevora-dock helper)
         run: |
           node tools/tests/test-dock-magnify.js
           node tools/tests/test-plasma-update-dock.js
+          node tools/tests/test-plasma-update-dock-strut.js
+          node tools/tests/test-dock-apply.js
           node tools/tests/test-dock-reorder.js
           node tools/tests/test-signature-layout.js
           bash tools/tests/test-aevora-dock.sh
@@ -165,7 +169,7 @@ jobs:
           desktop/shell/runtime/bin/aevora-vscode tools/tests/test-vscode-copilot.sh
           tools/tests/test-macos-motion.sh
           tools/tests/test-looks.sh desktop/shell/runtime/libexec/aevora-looks-fallback
-          tools/tests/test-cursors.sh
+          tools/tests/test-cursors.sh tools/tests/test-dolphin-defaults.sh
           desktop/shell/runtime/bin/aevora-dock tools/tests/test-aevora-dock.sh
 
   smoke-build:

@@ -18,8 +18,10 @@ import QtCore
 import Qt.labs.folderlistmodel
 import org.kde.plasma.plasmoid
 import org.kde.plasma.core as PlasmaCore
+import org.kde.plasma.plasma5support as P5Support
 import org.kde.plasma.extras as PlasmaExtras
 import org.kde.kirigami as Kirigami
+import org.kde.ksvg as KSvg
 import org.kde.taskmanager as TaskManager
 
 import "../code/magnify.js" as Magnify
@@ -44,6 +46,21 @@ PlasmoidItem {
     Layout.fillHeight: true
     Plasmoid.backgroundHints: PlasmaCore.Types.NoBackground
     Plasmoid.constraintHints: Plasmoid.CanFillArea
+
+    // Settings page (R8-4, configDock.qml): icon size, magnification and auto-hide change the
+    // panels too (the dock's height, the strut panel, hiding), through `aevora-dock apply` and the
+    // shell's scripting API: a widget cannot resize or hide its own panel. Not on start-up: the
+    // panels were sized when the settings were last applied.
+    readonly property string panelSettings: [Plasmoid.configuration.iconSize, Plasmoid.configuration.maxScale,
+                                             Plasmoid.configuration.magnification, Plasmoid.configuration.autoHide].join()
+    property bool settingsLive: false
+    onPanelSettingsChanged: if (settingsLive) applySettings.restart()
+    Timer { id: applySettings; interval: 400; onTriggered: dockShell.connectSource("aevora-dock apply") }
+    P5Support.DataSource {
+        id: dockShell
+        engine: "executable"
+        onNewData: (source, data) => disconnectSource(source)
+    }
 
     // Kirigami's durations follow System Settings' animation speed; "instant" (longDuration 1 ms,
     // dock.js) means no magnification and no bounce: a starting app shows a faded dot instead.
@@ -129,14 +146,71 @@ PlasmoidItem {
             want.backgroundHints = PlasmaCore.Types.NoBackground;
             clearedPanel = want;
         }
+        fitPanelInput(!!want);
     }
     onClearsPanelChanged: syncPanelBackground()
+
+    // Input (R8-3): Plasma's input region for a panel runs from the top of its background's mask to
+    // the screen edge (panelview.cpp updateMask); with the background off that mask is empty and
+    // the whole 130 px window took clicks, the 44 px above the glass on the window below (Dele,
+    // 6 Dec 20:48: Claude Desktop's model picker). So the glass becomes the mask's source: the
+    // view's `panelMask` is bound to the glass item's mask, and the view's background band (its
+    // x,y offsets that mask, and the containment is centred in it) is moved to the glass's top
+    // with the containment pinned where it was. Plasma 6.8's own view items (Panel.qml), found by
+    // walking up from the dock; nothing happens if the view is not laid out that way.
+    property var panelView: null      // Panel.qml root: has panelMask
+    property var panelBand: null      // floatingTranslucentItem: the mask's source and offset
+    property var panelHolder: null    // containmentParent: centred in the band
+    property Item dockItem: null      // the view (fullRepresentation is its own component scope)
+    // The view is parented into the panel after it completes, so the walk up is tried again on
+    // each parent change and, until it reaches the panel's root, every half second.
+    Timer {
+        id: fitRetry
+        interval: 500
+        repeat: true
+        running: root.clearsPanel && !root.panelView && !!root.dockItem
+        onTriggered: root.fitPanelInput(true)
+    }
+    function fitPanelInput(on) {
+        if (on && !dockItem) return;   // before the view is built; the view calls again once it is
+        try {
+            if (on && !panelView) {
+                let holder = null, it = dockItem;
+                while (it && it.panelMask === undefined) { holder = it; it = it.parent; }
+                const band = holder && holder.anchors ? (holder.anchors.centerIn || null) : null;
+                if (!it || !band || typeof band.mask === "undefined") return;
+                console.info("Aevora Dock: panel input mask fitted to the glass");
+                const x = holder.x, y = holder.y;
+                holder.anchors.centerIn = undefined;
+                holder.x = x;
+                holder.y = y;
+                panelView = it; panelBand = band; panelHolder = holder;
+                panelView.panelMask = Qt.binding(() => dockItem.maskItem.mask);
+            }
+            if (!panelView) return;
+            if (on) {
+                panelBand.y = Qt.binding(() => panelHolder.y + panelHolder.height - dockItem.glassHeight);
+                panelBand.height = Qt.binding(() => dockItem.glassHeight);
+            } else {
+                panelBand.y = Qt.binding(() => panelHolder.y);
+                panelBand.height = Qt.binding(() => panelHolder.height);
+                panelHolder.anchors.centerIn = panelBand;
+                panelView.panelMask = Qt.binding(() => panelBand.mask);
+                panelView = null; panelBand = null; panelHolder = null;
+            }
+        } catch (e) {
+            console.warn("Aevora Dock: panel input mask not fitted:", e);
+        }
+    }
     Connections {
         target: Plasmoid
         function onDestroyedChanged(destroyed) { root.removed = destroyed; }
         function onContainmentChanged() { root.syncPanelBackground(); }
     }
-    Component.onCompleted: syncPanelBackground()
+    Component.onCompleted: {
+        syncPanelBackground();
+        settingsLive = true;
+    }
     // Fallback only: by now the applet and its containment may be half gone.
     Component.onDestruction: {
         try {
@@ -280,6 +354,24 @@ PlasmoidItem {
         readonly property real restLeft: Math.round((width - restLength) / 2)
         readonly property real glassHeight: Magnify.glassHeight(o)
         readonly property real rise: o.iconSize * (o.maxScale - 1)
+
+        readonly property Item maskItem: inputMask
+        Component.onCompleted: {
+            root.dockItem = dock;
+            root.fitPanelInput(root.clearsPanel);
+        }
+        onParentChanged: root.fitPanelInput(root.clearsPanel)
+        // The glass's shape as a region, for the panel's input mask (fitPanelInput): its top is
+        // what counts, Plasma takes input from there down to the screen edge, window-wide.
+        KSvg.FrameSvgItem {
+            id: inputMask
+            visible: false
+            imagePath: "widgets/panel-background"
+            x: glass.x
+            y: glass.y
+            width: glass.width
+            height: glass.height
+        }
 
         Layout.minimumWidth: Magnify.length(count, sepIndex, o)
         Layout.preferredWidth: Layout.minimumWidth

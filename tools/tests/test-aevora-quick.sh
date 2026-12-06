@@ -145,6 +145,15 @@ bash "${SCRIPT}" sync-style
 ! grep -q '^kwriteconfig6' "${LOG}"; result "sync-style: steps aside while a bounce holds the lock (path unit re-entry)" $?
 rm -f "${WORK}/run/aevora-style-bounce" "${WORK}/kvtheme" "${WORK}/widgetstyle"
 
+# R8-2: workspace pills switch desktops through KWin's D-Bus property, by desktop id only.
+: > "${LOG}"
+bash "${SCRIPT}" desktop c6a3aa9f-f360-4012-8844-1c4fed25b41f
+grep -q "^gdbus call --session --dest org.kde.KWin --object-path /VirtualDesktopManager --method org.freedesktop.DBus.Properties.Set org.kde.KWin.VirtualDesktopManager current <'c6a3aa9f-f360-4012-8844-1c4fed25b41f'>$" "${LOG}"
+result "desktop <id>: sets KWin's current desktop over D-Bus" $?
+: > "${LOG}"
+bash "${SCRIPT}" desktop "1; rm -rf x" 2>/dev/null; rc=$?
+[[ ${rc} -eq 2 ]] && ! grep -q gdbus "${LOG}"; result "desktop: anything but a desktop id is refused before any command runs" $?
+
 for t in nmcli wpctl qdbus-qt6 kreadconfig6 kdeconnect-cli; do fake "$t" <<< 'sleep 30'; done
 start=$(date +%s); bash "${SCRIPT}" status >/dev/null; took=$(( $(date +%s) - start ))
 if [[ ${took} -le 8 ]]; then ok=0; else ok=1; fi

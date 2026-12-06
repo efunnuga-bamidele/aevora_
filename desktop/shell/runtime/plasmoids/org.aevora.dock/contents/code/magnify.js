@@ -21,7 +21,8 @@ var DEFAULTS = {
     separator: 18,     // gap before the trash
     padTop: 8,         // glass above a resting icon
     padBottom: 14,     // glass below the icons; the running dot sits here
-    headroom: 4        // above the largest icon, inside the panel
+    headroom: 4,       // above the largest icon, inside the panel
+    strutGap: 8        // between a maximised window and the resting dock (R8-3)
 };
 
 function options(o) {
@@ -114,9 +115,16 @@ function glassHeight(o) {
     return o.iconSize + o.padTop + o.padBottom;
 }
 
+// Height windows keep clear of the dock (R8-3): the resting glass and a small gap. The dock's own
+// panel is thickness() tall but lets windows go below it; a second, invisible panel of this height
+// (org.aevora.dockstrut) reserves the room. The layout and update scripts set this height.
+function strutThickness(o) {
+    return glassHeight(o) + o.strutGap;
+}
+
 // Panel thickness that fits the largest icon: the dock layout script sets this height.
 function thickness(o) {
-    return Math.ceil(o.iconSize * o.maxScale + o.padBottom + o.headroom);
+    return Math.max(Math.ceil(o.iconSize * o.maxScale + o.padBottom + o.headroom), glassHeight(o) + o.headroom);
 }
 
 // Largest magnification a panel of the given thickness has room for (never below 1).

@@ -75,12 +75,25 @@ check("a shorter panel lowers the zoom instead of clipping", near(M.fittingScale
 check("a magnified icon shrinks just enough to bounce half an icon inside the panel",
     near(M.bounceScale(1.73, 32, t, o) * 64 + 32 + o.padBottom + o.headroom, t, 1));
 check("a resting icon bounces at full size", M.bounceScale(1, 32, t, o) === 1);
+// R8-4: with magnification off the panel is still as tall as the glass (plus the headroom).
+const flat = M.options({ maxScale: 1 });
+check("no magnification: the panel still holds the whole glass", M.thickness(flat) === M.glassHeight(flat) + flat.headroom, M.thickness(flat));
 
 // The layout scripts set the dock panel to this thickness.
 for (const f of ["layouts/signature.js", "plasma-updates/aevora-2026-12-dock.js"]) {
     const text = fs.readFileSync(path.join(RT, f), "utf8");
     const m = text.match(/AEVORA_DOCK_HEIGHT = (\d+);/);
     check(`${f} sets the dock panel to ${t} px`, m !== null && Number(m[1]) === t, m && m[1]);
+}
+// R8-3: windows stop at the resting dock plus a small gap; the layout and update scripts set the
+// strut panel (Aevora Dock Space) to this height.
+const strut = M.strutThickness(o);
+check("the strut panel is the resting glass plus the gap (94 px)", strut === M.glassHeight(o) + o.strutGap && strut === 94, strut);
+check("the strut panel is well below the dock's own panel", strut < t, `${strut} vs ${t}`);
+for (const f of ["layouts/signature.js", "plasma-updates/aevora-2026-12-dock.js", "plasma-updates/aevora-2026-12-dock-strut.js"]) {
+    const text = fs.readFileSync(path.join(RT, f), "utf8");
+    const m = text.match(/AEVORA_DOCK_STRUT = (\d+);/);
+    check(`${f} sets the strut panel to ${strut} px`, m !== null && Number(m[1]) === strut, m && m[1]);
 }
 // dock.js: reduced motion, bounce pace and the pin entry.
 const D = {};

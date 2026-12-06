@@ -1,0 +1,16 @@
+# Dolphin defaults (R8-5, Dele 6 Dec: "improve the Dolphin file explorer looks and feel"), closer
+# to the Finder: a compact Places panel (16 px icons, like the file dialog's), an icon-only
+# toolbar, and no selection-toggle badges over hovered items. Merged into /etc/xdg/dolphinrc and
+# the kde-settings profile (build.sh); a person's own ~/.config/dolphinrc still wins per key.
+[General]
+ShowSelectionToggle=false
+
+[PlacesPanel]
+IconSize=16
+
+[KFileDialog Settings]
+Places Icons Auto-resize=false
+Places Icons Static Size=16
+
+[MainWindow][Toolbar mainToolBar]
+ToolButtonStyle=IconOnly

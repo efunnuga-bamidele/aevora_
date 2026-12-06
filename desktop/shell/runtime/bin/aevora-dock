@@ -2,21 +2,42 @@
 # aevora-dock: switch the Signature layout's dock between the Aevora Dock and Plasma's own.
 #   aevora-dock aevora     the Aevora Dock: magnifies and bounces, trash built in (the default)
 #   aevora-dock classic    Plasma's Icons-only Task Manager, a separator and the trash widget
+#   aevora-dock apply      size the dock's panels to its settings (icon size, magnification,
+#                          auto-hide); the dock's settings page runs this itself
 # Pins are carried over both ways. Only the floating bottom dock changes; other panels and the
 # Classic and Developer layouts are left alone. Also reachable as `aevora-quick dock ...`.
 set -uo pipefail
 
 # The same script Plasma ran once when the Aevora Dock arrived (Release five).
 SCRIPT="${AEVORA_DOCK_SCRIPT:-/usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/aevora-2026-12-dock.js}"
+# `apply` (R8-4): the dock's own geometry module, then the script that sizes the panels from it.
+MAGNIFY="${AEVORA_DOCK_MAGNIFY:-/usr/share/plasma/plasmoids/org.aevora.dock/contents/code/magnify.js}"
+APPLY="${AEVORA_DOCK_APPLY:-/usr/lib/aevora/dock-apply.js}"
 
 case "${1:-}" in
-    aevora|classic) ;;
-    *) sed -n '2,6s/^# \{0,1\}//p' "$0" >&2; exit 2 ;;
+    aevora|classic|apply) ;;
+    *) sed -n '2,8s/^# \{0,1\}//p' "$0" >&2; exit 2 ;;
 esac
-[[ -r "${SCRIPT}" ]] || { echo "aevora-dock: ${SCRIPT} is missing" >&2; exit 1; }
 QDBUS="$(command -v qdbus-qt6 || command -v qdbus6 || command -v qdbus || true)"
 [[ -n "${QDBUS}" ]] || { echo "aevora-dock: qdbus was not found" >&2; exit 1; }
 
+if [[ "$1" == apply ]]; then
+    for f in "${MAGNIFY}" "${APPLY}"; do
+        [[ -r "${f}" ]] || { echo "aevora-dock: ${f} is missing" >&2; exit 1; }
+    done
+    # magnify.js is a QML library (.pragma library); the shell's engine takes plain script.
+    out="$("${QDBUS}" org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript \
+        "$(sed '/^\.pragma library$/d' "${MAGNIFY}")
+$(cat "${APPLY}")")" || { echo "aevora-dock: the desktop shell did not accept the change" >&2; exit 1; }
+    case "${out}" in
+        *"aevora-dock: apply 0"*) echo "aevora-dock: no Aevora Dock to apply settings to" ;;
+        *"aevora-dock: apply "*) echo "aevora-dock: settings applied" ;;
+        *) echo "aevora-dock: unexpected reply: ${out}" >&2; exit 1 ;;
+    esac
+    exit 0
+fi
+
+[[ -r "${SCRIPT}" ]] || { echo "aevora-dock: ${SCRIPT} is missing" >&2; exit 1; }
 out="$("${QDBUS}" org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript \
     "var AEVORA_DOCK_TO = \"$1\";
 $(cat "${SCRIPT}")")" || { echo "aevora-dock: the desktop shell did not accept the change" >&2; exit 1; }

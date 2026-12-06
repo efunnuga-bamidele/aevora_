@@ -1,0 +1,18 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Aevora project"
+            }
+        ],
+        "Category": "Windows and Tasks",
+        "Description": "Keeps windows clear of the Aevora Dock: sits alone in a thin panel that reserves the room the resting dock needs, while the dock's own panel lets windows go below it",
+        "Icon": "user-desktop",
+        "Id": "org.aevora.dockstrut",
+        "License": "GPL-2.0-or-later",
+        "Name": "Aevora Dock Space",
+        "Version": "0.1"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

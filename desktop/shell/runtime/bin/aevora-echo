@@ -23,6 +23,8 @@ WAIT="${AEVORA_ECHO_WAIT:-120}"   # seconds to wait for Android to start or an i
 QUERY_LIMIT="${AEVORA_ECHO_QUERY_TIMEOUT:-15}"     # seconds for one "waydroid status" or "app list"
 INSTALL_LIMIT="${AEVORA_ECHO_INSTALL_TIMEOUT:-120}" # seconds for "waydroid app install"
 OTA_SYSTEM="https://ota.waydro.id/system"           # where Waydroid downloads Android from
+ECHO_PACKAGE="org.aevora.pocket"                    # ECHO's id inside Android (the phone app)
+ARM_HELPER="${AEVORA_ECHO_ARM_HELPER:-/usr/libexec/aevora/aevora-echo-arm}"
 OTA_VENDOR="https://ota.waydro.id/vendor"
 PACKAGE_RE='^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$'
 
@@ -80,8 +82,9 @@ package_named_echo() {  # the one app called exactly "ECHO" or "Aevora ECHO", if
     return 0
 }
 
-pick_package() {  # pick_package IDS: asks which of several new apps is ECHO; prints it
+pick_package() {  # pick_package IDS: ECHO's own id if among them, else asks which is ECHO
     local choice
+    if grep -qxF -- "${ECHO_PACKAGE}" <<< "$1"; then printf '%s\n' "${ECHO_PACKAGE}"; return 0; fi
     local -a menu=()
     while IFS= read -r id; do menu+=("${id}" "${id}"); done <<< "$1"
     choice="$(kdialog --title "${TITLE}" --menu "This file added more than one app. Which one is ECHO?" \
@@ -168,8 +171,38 @@ ${apk}" || return 0
     printf '%s\n' "${apk}"
 }
 
+apk_is_arm_only() {  # the APK carries native code, but none for Intel/AMD processors
+    local libs
+    libs="$(python3 -I -c 'import sys, zipfile; print("\n".join(zipfile.ZipFile(sys.argv[1]).namelist()))' "$1" 2>/dev/null \
+        | grep -oE '^lib/[^/]+/' | sort -u)" || true
+    [[ -n "${libs}" ]] && ! grep -qE '^lib/(x86_64|x86)/$' <<< "${libs}"
+}
+
+arm_ready() {  # Android can run ARM code (a native bridge such as libhoudini is set)
+    local bridge
+    bridge="$(waydroid_within "${QUERY_LIMIT}" prop get ro.dalvik.vm.native.bridge 2>/dev/null)" || true
+    [[ -n "${bridge}" && "${bridge}" != "0" ]]
+}
+
+offer_arm() {  # offer_arm APK: before installing an ARM-only APK, offer the translation layer
+    local rc=0
+    apk_is_arm_only "$1" || return 0
+    arm_ready && return 0
+    ask "Set up" "Not now" "ECHO is built for phone processors (ARM). To run it on this computer, Android needs a translation layer (libhoudini, from Intel), downloaded once (about 100 MB).
+
+Apps built for phones run more slowly this way than on a phone. You'll be asked for your password.
+
+Set it up now?" || exit 0
+    notice "Setting up ECHO" "Adding the translation layer. ECHO carries on by itself when it's ready."
+    pkexec "${ARM_HELPER}" >> "${LOG}" 2>&1 9>&- || rc=$?
+    [[ ${rc} -ne 126 ]] || { notice "ECHO setup cancelled" "Nothing was changed. Open ECHO again to set it up."; exit 0; }
+    [[ ${rc} -eq 0 ]] || problem "The translation layer couldn't be set up. Check the internet connection and try again. Details are in ${LOG}"
+    start_session
+}
+
 install_echo() {  # install_echo APK: prints the new package id
     local apk="$1" before after new rc=0 deadline=$((SECONDS + WAIT))
+    offer_arm "${apk}"
     before="$(packages)"
     notice "Installing ECHO" "This takes a moment."
     waydroid_within "${INSTALL_LIMIT}" app install "${apk}" >> "${LOG}" 2>&1 || rc=$?
@@ -189,6 +222,25 @@ install_echo() {  # install_echo APK: prints the new package id
         problem "ECHO couldn't be installed from ${apk}. Is it the right file? Details are in ${LOG}"
     fi
     printf '%s\n' "${new}"
+}
+
+windows_for_apps() {  # each Android app in its own window (minimise, close), not one full screen
+    local now
+    now="$(waydroid_within "${QUERY_LIMIT}" prop get persist.waydroid.multi_windows 2>/dev/null)" || true
+    [[ "${now}" == "true" ]] && return 0
+    waydroid_within "${QUERY_LIMIT}" prop set persist.waydroid.multi_windows true >> "${LOG}" 2>&1 || return 0
+    waydroid_within "${QUERY_LIMIT}" session stop >> "${LOG}" 2>&1 || true
+    start_session
+}
+
+use_app_icon() {  # use_app_icon PACKAGE: Home and the dock show ECHO's own icon
+    local icon="${HOME}/.local/share/waydroid/data/icons/$1.png"
+    local system="${AEVORA_ECHO_DESKTOP:-/usr/share/applications/org.aevora.echo.desktop}"
+    local mine="${HOME}/.local/share/applications/org.aevora.echo.desktop"
+    [[ -f "${icon}" && -f "${system}" ]] || return 0
+    grep -qxF "Icon=${icon}" "${mine}" 2>/dev/null && return 0
+    mkdir -p "$(dirname "${mine}")"
+    sed "s|^Icon=.*|Icon=${icon}|" "${system}" > "${mine}"
 }
 
 main() {
@@ -212,12 +264,15 @@ main() {
         package=""   # removed since: install it again
     fi
     [[ -n "${package}" ]] || package="$(package_named_echo)"
+    if [[ -z "${package}" ]] && grep -qxF "${ECHO_PACKAGE}" <<< "$(packages)"; then package="${ECHO_PACKAGE}"; fi
     if [[ -z "${package}" ]]; then
         apk="$(choose_apk)"
         [[ -n "${apk}" ]] || exit 0
         package="$(install_echo "${apk}")"
     fi
     remember_package "${package}"
+    windows_for_apps
+    use_app_icon "${package}"
     # Done with setup: let go of the lock before starting anything that outlives this script
     # (wl-copy stays in the background holding the clipboard).
     exec 9>&-

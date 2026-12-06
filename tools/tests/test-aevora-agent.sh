@@ -88,20 +88,36 @@ class KWin(dbus.service.Object):
         return {"caption": title, "desktopFile": app, "x": "left" if garbled else 10.0, "y": 20.0, "width": 800.0,
                 "height": 600.0, "minimized": False, "uuid": uuid}
 class Request(dbus.service.Object):
+    closed = False
     @dbus.service.signal("org.freedesktop.portal.Request", signature="ua{sv}")
     def Response(self, code, results):
         pass
+    @dbus.service.method("org.freedesktop.portal.Request")
+    def Close(self):
+        log("portal Close")
+        self.closed = True
+def setting(name, default):  # a switch the test sets as a file in FAKEROOT
+    try:
+        with open(os.path.join(os.environ["FAKEROOT"], name), encoding="utf-8") as value:
+            return int(value.read())
+    except OSError:
+        return default
 class Portal(dbus.service.Object):
     @dbus.service.method("org.freedesktop.portal.Screenshot", in_signature="sa{sv}", out_signature="o",
                          sender_keyword="sender")
     def Screenshot(self, parent, options, sender):
         log(f"portal Screenshot interactive={bool(options.get('interactive'))}")
         path = f"/org/freedesktop/portal/desktop/request/{sender[1:].replace('.', '_')}/{options['handle_token']}"
-        shot = os.path.join(os.environ["FAKEROOT"], "shot.png")
-        with open(shot, "wb") as image:
-            image.write(PNG)
         request = Request(bus, path)
-        GLib.timeout_add(100, lambda: request.Response(dbus.UInt32(0), {"uri": "file://" + shot}) and False)
+        def respond():  # the owner answered the consent prompt (unless the request was closed)
+            if not request.closed:
+                shot = os.path.join(os.environ["FAKEROOT"], "shot.png")
+                with open(shot, "wb") as image:
+                    image.write(PNG)
+                request.Response(dbus.UInt32(0), {"uri": "file://" + shot})
+            request.remove_from_connection()
+            return False
+        GLib.timeout_add(setting("portal-delay-ms", 100), respond)
         return dbus.ObjectPath(path)
 class Watcher(dbus.service.Object):
     @dbus.service.method("org.kde.StatusNotifierWatcher", in_signature="s")
@@ -348,6 +364,36 @@ stop_server
 # No tray, no screen control: on fails and stays off.
 DBUS_SESSION_BUS_ADDRESS="unix:path=${WORK}/no-bus" python3 -I "${HELPER}" on 2>/dev/null; rc=$?
 [[ ${rc} -ne 0 && "$(python3 -I "${HELPER}" status)" == agent=off ]]; rc=$?; result "without a tray indicator Aevora Agent stays off" "${rc}"
+
+# A screenshot waiting on the consent prompt is abandoned as soon as Aevora Agent is switched
+# off: refused at once, long before the owner's (here delayed) answer, and no image goes out.
+python3 -I "${HELPER}" on
+start_server AEVORA_AGENT_UINPUT="${WORK}/no-such-uinput"
+echo 6000 > "${WORK}/portal-delay-ms"
+: > "${CALLS}"
+printf '{"jsonrpc":"2.0","id":70,"method":"tools/call","params":{"name":"screenshot","arguments":{}}}\n' >&"${SRV[1]}"
+for _ in $(seq 50); do grep -q '^portal Screenshot' "${CALLS}" && break; sleep 0.1; done
+rm -f "${STATE}/on"
+asked="${EPOCHREALTIME//[.,]/}"
+OUT=""; IFS= read -r -t 20 OUT <&"${SRV[0]}"
+answered="${EPOCHREALTIME//[.,]/}"
+jq_py "r[\"result\"][\"isError\"] and \"Aevora Agent is off\" in ${text_of} and all(c[\"type\"] == \"text\" for c in r[\"result\"][\"content\"])" \
+    && (( answered - asked < 3000000 ))
+result "a screenshot waiting on the portal is abandoned when switched off (refused at once, no image)" $?
+rm -f "${WORK}/portal-delay-ms"
+stop_server
+
+# The client closing the server's input (Claude quit) while on stops the server's ydotoold.
+python3 -I "${HELPER}" on
+start_server AEVORA_AGENT_UINPUT="${WORK}/uinput"
+call 71 click '{"x":1,"y":2}'
+helper_pid="$(ls "${STATE}/helpers")"
+[[ -n "${helper_pid}" ]] && kill -0 "${helper_pid}"; rc=$?; result "a click starts ydotoold" "${rc}"
+stop_server
+for _ in $(seq 30); do kill -0 "${helper_pid}" 2>/dev/null || break; sleep 0.1; done
+! kill -0 "${helper_pid}" 2>/dev/null && [[ -z "$(ls "${STATE}/helpers")" ]]
+result "closing the server's input while on stops its ydotoold" $?
+python3 -I "${HELPER}" off
 
 # Claude Desktop (in a Distrobox): the entry runs the host's server through distrobox-host-exec.
 python3 -I "${HELPER}" claude-desktop-config >"${WORK}/entry.json"

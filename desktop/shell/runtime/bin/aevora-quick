@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # aevora-quick: the commands behind the Aevora Control Centre.
-#   aevora-quick status              print key=value lines (wifi, ssid, bt, theme, volume, brightness, phone)
+#   aevora-quick status              print key=value lines (wifi, ssid, bt, theme, volume, brightness,
+#                                    phone: "" none, yes KDE Connect, connected a paired phone in reach)
 #   aevora-quick wifi on|off
 #   aevora-quick bluetooth on|off
 #   aevora-quick theme dawn|dusk|coast|sage|ember|graphite
@@ -8,6 +9,7 @@
 #   aevora-quick volume <0-100>
 #   aevora-quick brightness <0-100>
 #   aevora-quick phone               open Aevora Link (KDE Connect) to pair or reach a phone
+#   aevora-quick dock aevora|classic the Aevora Dock or Plasma's own dock (aevora-dock)
 # Anything a machine does not have (no Wi-Fi, no Bluetooth, no backlight) is reported empty,
 # and the Control Centre hides or dims that control.
 set -uo pipefail
@@ -19,6 +21,9 @@ T="timeout 1"
 QDBUS="$(command -v qdbus-qt6 || command -v qdbus6 || command -v qdbus || echo qdbus-qt6)"
 
 THEMES="dawn dusk coast sage ember graphite"
+# Looks the Control Centre does not offer as dots but which are still Aevora's: they keep their
+# own Kvantum theme (their styles use widgetStyle=kvantum with the theme named in full).
+EXTRA_LOOKS="mac macdusk eleven"
 
 # Kvantum family for each Aevora theme; light and dark variants come from the widget style.
 family_of() {
@@ -27,16 +32,19 @@ family_of() {
         sage) echo AevoraSage ;;
         ember) echo AevoraEmber ;;
         graphite) echo AevoraGraphite ;;
+        mac) echo AevoraMacDawn ;;
+        macdusk) echo AevoraMacDusk ;;
+        eleven) echo AevoraElevenDawn ;;
         *) echo Aevora ;;
     esac
 }
 
-current_theme() {  # dawn, dusk, coast, sage, ember or graphite (dawn for anything else)
+current_theme() {  # one of THEMES or EXTRA_LOOKS (dawn for anything else)
     local lnf name
     lnf="$(${T} kreadconfig6 --group KDE --key LookAndFeelPackage 2>/dev/null)"
     name="${lnf#org.aevora.}"
     name="${name%.desktop}"
-    case " ${THEMES} " in
+    case " ${THEMES} ${EXTRA_LOOKS} " in
         *" ${name} "*) echo "${name}" ;;
         *) echo dawn ;;
     esac
@@ -55,7 +63,10 @@ has_bluetooth() {
 }
 
 status() {
-    local wifi ssid bt vol bri max
+    local wifi ssid bt vol bri max phone="" reach
+    # Ask KDE Connect for paired phones in reach (one id per line) alongside the other queries,
+    # so its time limit does not add to theirs.
+    exec {reach}< <(command -v kdeconnect-app >/dev/null && ${T} kdeconnect-cli --list-available --id-only 2>/dev/null)
     wifi="$(${T} nmcli -t -f WIFI radio 2>/dev/null)"
     ssid="$(${T} nmcli -t -f active,ssid dev wifi list --rescan no 2>/dev/null | sed -n 's/^yes://p' | head -n1)"
     bt=""
@@ -67,8 +78,14 @@ status() {
     max="$(${T} "${QDBUS}" org.kde.ScreenBrightness "${SCREEN}" MaxBrightness 2>/dev/null)"
     printf 'wifi=%s\nssid=%s\nbluetooth=%s\n' "${wifi}" "${ssid}" "${bt}"
     printf 'theme=%s\n' "$(current_theme)"
-    # The Phone tile shows only where KDE Connect is installed.
-    printf 'phone=%s\n' "$(command -v kdeconnect-app >/dev/null && echo yes)"
+    # The Phone tile shows only where KDE Connect is installed, and turns green while a paired
+    # phone is in reach (kdeconnect-cli prints one id per such device).
+    if command -v kdeconnect-app >/dev/null; then
+        phone=yes
+        [[ -n "$(cat <&"${reach}")" ]] && phone=connected
+    fi
+    exec {reach}<&-
+    printf 'phone=%s\n' "${phone}"
     printf 'volume=%s\n' "${vol}"
     if [[ "${bri}" =~ ^[0-9]+$ && "${max}" =~ ^[0-9]+$ && "${max}" -gt 0 ]]; then
         printf 'brightness=%s\n' $(( bri * 100 / max ))
@@ -112,7 +129,8 @@ case "${1:-}" in
     phone)
         command -v kdeconnect-app >/dev/null || exit 1
         kdeconnect-app ;;
+    dock) exec aevora-dock "${@:2}" ;;
     *)
-        sed -n '2,10s/^# \{0,1\}//p' "$0" >&2
+        sed -n '2,11s/^# \{0,1\}//p' "$0" >&2
         exit 2 ;;
 esac

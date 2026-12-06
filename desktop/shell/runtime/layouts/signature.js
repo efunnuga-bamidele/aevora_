@@ -41,13 +41,15 @@ aevoraTop.addWidget("org.aevora.workspaces");
 aevoraTop.addWidget("org.kde.plasma.panelspacer");
 // The tray shows little, as on macOS: phone, sound, network and battery. The rest sits behind
 // the arrow; Wi-Fi, Bluetooth, brightness and the theme are in the Control Centre anyway.
+// The camera indicator is left to Plasma, which shows it only while a camera is open (green
+// while in use), like the microphone indicator; it hides itself otherwise.
 var AEVORA_TRAY_SHOWN = ["org.kde.kdeconnect", "org.kde.plasma.volume",
                          "org.kde.plasma.networkmanagement", "org.kde.plasma.battery"];
 var AEVORA_TRAY_HIDDEN = ["org.kde.plasma.clipboard", "org.kde.plasma.mediacontroller",
                           "org.kde.plasma.bluetooth", "org.kde.plasma.brightness",
                           "org.kde.plasma.keyboardindicator", "org.kde.plasma.keyboardlayout",
                           "org.kde.plasma.manage-inputmethod", "org.kde.plasma.devicenotifier",
-                          "org.kde.plasma.printmanager", "org.kde.plasma.cameraindicator"];
+                          "org.kde.plasma.printmanager"];
 function aevoraTidyTray(tray) {
     var inner = desktopById(tray.readConfig("SystrayContainmentId"));
     if (!inner) return;
@@ -63,15 +65,18 @@ aevoraSet(aevoraTop.addWidget("org.kde.plasma.digitalclock"), ["Appearance"],
            // Same face and size as the rest of the bar, not scaled to the bar's height.
            "autoFontAndSize": false, "fontFamily": "Inter", "fontSize": 10});
 
+// The Aevora Dock (Release five, Dele 6 Dec): 64 px icons that magnify up to 1.75 times under
+// the pointer and bounce while an app starts, with the trash at the end. The panel is as tall as
+// the magnified icons; the dock draws its own glass at the bottom and keeps the strip above it
+// clear (its panel's background is switched off by the dock itself).
+// Tall enough for a 64 px icon magnified 1.75 times (magnify.js thickness(); the test checks it).
+var AEVORA_DOCK_HEIGHT = 130;
 var aevoraDock = new Panel;
 aevoraDock.location = "bottom";
-aevoraDock.height = Math.round(gridUnit * 3.6);
+aevoraDock.height = AEVORA_DOCK_HEIGHT;
 aevoraDock.hiding = "none";
 aevoraDock.floating = true;
 aevoraDock.lengthMode = "fit";
 aevoraDock.alignment = "center";
 aevoraTranslucent(aevoraDock);
-aevoraSet(aevoraDock.addWidget("org.kde.plasma.icontasks"), ["General"],
-          {"launchers": AEVORA_LAUNCHERS, "iconSpacing": 2, "maxStripes": 1});
-aevoraDock.addWidget("org.kde.plasma.marginsseparator");
-aevoraDock.addWidget("org.kde.plasma.trash");
+aevoraSet(aevoraDock.addWidget("org.aevora.dock"), ["General"], {"launchers": AEVORA_LAUNCHERS});

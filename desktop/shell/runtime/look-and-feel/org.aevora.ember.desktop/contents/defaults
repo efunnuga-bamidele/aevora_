@@ -14,7 +14,7 @@ name=aevora
 Image=Aevora
 
 [kcminputrc][Mouse]
-cursorTheme=breeze_cursors
+cursorTheme=AevoraCursorsDark
 
 [kwinrc][org.kde.kdecoration2]
 library=org.kde.kwin.aurorae

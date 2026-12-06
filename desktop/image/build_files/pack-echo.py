@@ -7,9 +7,14 @@ CHROMIUM-DIR is /usr/share/aevora/chromium in the image, seen by Flathub's Chrom
 /app/chromium/policies/aevora (docs/AEVORA-BROWSER.md). Written there:
   echo/echo.crx                       the extension, a signed CRX3 file
   echo/update.xml                     the update manifest pointing at it (file://)
-  policies/managed/aevora-echo.json   ExtensionInstallForcelist (install it from update.xml)
-                                      and AutoLaunchProtocolsFromOrigins (aevora-echo: links
-                                      open without a prompt from this extension's origin only)
+  policies/managed/aevora-echo.json   ExtensionInstallForcelist (install it from update.xml,
+                                      and uBlock Origin Lite from the Chrome Web Store) and
+                                      AutoLaunchProtocolsFromOrigins (aevora-echo: links open
+                                      without a prompt from this extension's origin only)
+
+uBlock Origin Lite is in the same list because Chromium takes a policy from one file only: with
+two files in policies/managed naming ExtensionInstallForcelist, the last one by name wins
+(components/policy/core/common/config_dir_policy_loader.cc), so one list must name both.
 
 The signing key is generated here (openssl) and deleted before the script exits: no private
 key is kept in the repository or the image. The extension id is derived from the public key,
@@ -34,6 +39,11 @@ import tempfile
 import zipfile
 
 SANDBOX_DIR = "/app/chromium/policies/aevora"  # CHROMIUM-DIR as the sandbox sees it
+# Ad and tracker blocking: uBlock Origin Lite (open source, Manifest V3), id from its own project
+# page (github.com/uBlockOrigin/uBOL-home, "Chrome Web Store" link), installed and updated from the
+# Web Store's update service. Force-installed: the person cannot remove it, but can turn
+# filtering off for any site in its own panel.
+UBLOCK_LITE = "ddkjiahejlhfcafbddmgiahcphecmpfh;https://clients2.google.com/service/update2/crx"
 
 
 def varint(n):
@@ -105,7 +115,7 @@ def main(argv):
         "  </app>\n"
         "</gupdate>\n", encoding="utf-8")
     policy = {
-        "ExtensionInstallForcelist": [f"{ext_id};file://{SANDBOX_DIR}/echo/update.xml"],
+        "ExtensionInstallForcelist": [f"{ext_id};file://{SANDBOX_DIR}/echo/update.xml", UBLOCK_LITE],
         "AutoLaunchProtocolsFromOrigins": [
             {"protocol": "aevora-echo", "allowed_origins": [f"chrome-extension://{ext_id}"]},
         ],

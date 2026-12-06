@@ -1,10 +1,10 @@
 {
   "manifest_version": 3,
   "name": "ECHO",
-  "version": "1.0",
-  "description": "Ask ECHO, Aevora's offline assistant, from the browser's side panel.",
+  "version": "1.1",
+  "description": "Ask ECHO, Aevora's offline assistant, from the browser's side panel: about anything, this page or the words you selected.",
   "minimum_chrome_version": "116",
-  "permissions": ["sidePanel"],
+  "permissions": ["sidePanel", "activeTab", "scripting"],
   "background": { "service_worker": "background.js" },
   "action": { "default_title": "Ask ECHO" },
   "side_panel": { "default_path": "panel.html" }

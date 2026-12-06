@@ -33,23 +33,46 @@
     resize: vertical;
   }
   textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-  button {
+  h2 {
+    margin: 1.25rem 0 0.5rem; color: var(--muted); font-size: 0.75rem; font-weight: 600;
+    letter-spacing: 0.06em; text-transform: uppercase;
+  }
+  .actions { display: grid; gap: 0.5rem; }
+  .actions button {
+    display: flex; align-items: center; gap: 0.6rem; width: 100%; margin: 0; padding: 0.65rem 0.8rem;
+    border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--text);
+    font: inherit; font-weight: 500; text-align: left; cursor: pointer;
+  }
+  .actions button:hover { border-color: var(--accent); }
+  .actions .glyph {
+    flex: none; width: 1.75rem; height: 1.75rem; border-radius: 8px; display: grid; place-items: center;
+    background: var(--accent); color: var(--on-accent); font-size: 0.85rem; font-weight: 700;
+  }
+  #ask button {
     margin-top: 0.75rem; padding: 0.55rem 1.2rem; border-radius: 10px; border: 0;
     background: var(--accent); color: var(--on-accent); font: inherit; font-weight: 600; cursor: pointer;
   }
-  button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   #status { min-height: 1.2rem; margin-top: 0.75rem; color: var(--muted); font-size: 0.85rem; }
 </style>
 </head>
 <body>
 <h1>ECHO</h1>
 <p>Your offline assistant. ECHO opens on this computer with your question ready to paste.</p>
+<h2>This page</h2>
+<div class="actions">
+  <button type="button" data-action="summarise"><span class="glyph" aria-hidden="true">S</span>Summarise this page</button>
+  <button type="button" data-action="explain"><span class="glyph" aria-hidden="true">E</span>Explain selection</button>
+  <button type="button" data-action="translate"><span class="glyph" aria-hidden="true">T</span>Translate selection</button>
+</div>
+<h2>Ask anything</h2>
 <form id="ask">
   <label for="question" hidden>Question</label>
   <textarea id="question" placeholder="Ask ECHO anything" autofocus></textarea>
   <button type="submit">Ask ECHO</button>
 </form>
 <div id="status" role="status"></div>
+<script src="echo-link.js"></script>
 <script src="panel.js"></script>
 </body>
 </html>

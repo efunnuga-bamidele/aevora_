@@ -43,8 +43,17 @@ jobs:
       - name: Plasma theme and workspace widget
         run: bash tools/tests/test-plasma-theme.sh
 
+      - name: Pointer styles (cursor themes match the generator, every cursor name, Xcursor build)
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends librsvg2-bin
+          bash tools/tests/test-cursors.sh
+
       - name: Aevora icon themes
         run: bash tools/tests/test-icons.sh
+
+      - name: Status colours (tray state accents and Control Centre tile colours)
+        run: bash tools/tests/test-status-colours.sh
 
       - name: Windows programs open safely
         run: bash tools/tests/test-run-exe.sh
@@ -69,6 +78,9 @@ jobs:
 
       - name: Snap layouts and snap assist (KWin script)
         run: bash tools/tests/test-snap-layouts.sh
+
+      - name: macOS-like motion (Magic Lamp, Scale, Overview, Slide, popups, launch feedback)
+        run: bash tools/tests/test-macos-motion.sh
 
       - name: Boot splash (Aevora mark in Plymouth and the initramfs)
         run: bash tools/tests/test-boot-logo.sh
@@ -107,6 +119,14 @@ jobs:
       - name: Theme and icon caches are refreshed once after each update
         run: bash tools/tests/test-aevora-theme-cache.sh
 
+      - name: Looks (Aevora Mac Dawn and Dusk, stock themes removed, Plasma fallbacks kept, one-time move to Dawn)
+        run: bash tools/tests/test-looks.sh
+      - name: Aevora Dock (magnification maths, one-time dock update, aevora-dock helper)
+        run: |
+          node tools/tests/test-dock-magnify.js
+          node tools/tests/test-plasma-update-dock.js
+          bash tools/tests/test-aevora-dock.sh
+
       - name: Shell lint
         run: >-
           shellcheck desktop/image/build_files/build.sh desktop/image/build_files/initramfs.sh tools/check-parent-pin.sh
@@ -124,11 +144,16 @@ jobs:
           tools/tests/test-everyday-tools.sh desktop/shell/runtime/bin/aevora-claude-code
           desktop/shell/runtime/bin/aevora-claude-desktop tools/tests/test-claude-desktop.sh
           tools/tests/test-aevora-browser.sh desktop/shell/runtime/bin/aevora-open-web
+          desktop/shell/runtime/libexec/aevora-browser-launcher
           desktop/installer/aevora-disk-guard tools/installer-config.sh tools/tests/test-installer-guard.sh tools/vm-test-installer-guard.sh
           tools/tests/test-aevora-agent.sh tools/tests/test-pinned-apps.sh
           desktop/shell/runtime/lib/aevora/distrobox-app.sh desktop/shell/runtime/bin/aevora-chatgpt-desktop tools/tests/test-chatgpt-desktop.sh
           tools/tests/test-ai-web-apps.sh desktop/shell/runtime/bin/aevora-web-app desktop/shell/runtime/bin/aevora-github-copilot
           desktop/shell/runtime/bin/aevora-vscode tools/tests/test-vscode-copilot.sh
+          tools/tests/test-macos-motion.sh
+          tools/tests/test-looks.sh desktop/shell/runtime/libexec/aevora-looks-fallback
+          tools/tests/test-cursors.sh
+          desktop/shell/runtime/bin/aevora-dock tools/tests/test-aevora-dock.sh
 
   smoke-build:
     name: Unprivileged smoke build (no push)

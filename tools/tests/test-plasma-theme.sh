@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Checks the Aevora Plasma theme: committed output equals the generator's, every SVG is
-# well-formed with the nine frame pieces Plasma needs, and the workspace widget is complete.
+# Checks the Aevora Plasma styles (aevora, aevora-mac, aevora-eleven): committed output equals
+# the generator's, every SVG is well-formed with the nine frame pieces Plasma needs, every style
+# ships the same files, and the workspace widget is complete.
 # Usage: bash tools/tests/test-plasma-theme.sh
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -8,17 +9,26 @@ RUNTIME="${HERE}/../../desktop/shell/runtime"
 WORK="$(mktemp -d)"
 trap 'rm -rf "${WORK}"' EXIT
 python3 "${RUNTIME}/tools/make-plasma-theme.py" "${WORK}" >/dev/null || { echo "FAIL generator"; exit 1; }
-if ! diff -r "${WORK}/aevora" "${RUNTIME}/desktoptheme/aevora" >/dev/null; then
-    echo "FAIL committed theme differs from make-plasma-theme.py output"; exit 1
-fi
-echo "ok  committed theme matches the generator"
+STYLES=(aevora aevora-mac aevora-eleven)
+for style in "${STYLES[@]}"; do
+    if ! diff -r "${WORK}/${style}" "${RUNTIME}/desktoptheme/${style}" >/dev/null; then
+        echo "FAIL committed ${style} differs from make-plasma-theme.py output"; exit 1
+    fi
+done
+[[ "$(find "${WORK}" -mindepth 1 -maxdepth 1 -printf '%f\n' | sort | paste -sd,)" == "$(printf '%s\n' "${STYLES[@]}" | sort | paste -sd,)" ]] \
+    || { echo "FAIL generator writes a different set of styles"; exit 1; }
+[[ "$(find "${RUNTIME}/desktoptheme" -mindepth 1 -maxdepth 1 -printf '%f\n' | sort | paste -sd,)" == "$(printf '%s\n' "${STYLES[@]}" | sort | paste -sd,)" ]] \
+    || { echo "FAIL committed styles differ from the generator's set"; exit 1; }
+echo "ok  committed styles match the generator"
 python3 "${RUNTIME}/tools/make-window-frames.py" "${WORK}/frames" >/dev/null || { echo "FAIL frames generator"; exit 1; }
 if ! diff -r "${WORK}/frames" "${RUNTIME}/aurorae" >/dev/null; then
     echo "FAIL committed window frames differ from make-window-frames.py output"; exit 1
 fi
 echo "ok  committed window frames match the generator"
 if python3 -c "import PyQt6.QtSvg" 2>/dev/null; then
-    python3 "${RUNTIME}/tools/check-svg-pieces.py" "${RUNTIME}/desktoptheme/aevora" || { echo "FAIL theme pieces as Qt sees them"; exit 1; }
+    for style in "${STYLES[@]}"; do
+        python3 "${RUNTIME}/tools/check-svg-pieces.py" "${RUNTIME}/desktoptheme/${style}" || { echo "FAIL ${style} pieces as Qt sees them"; exit 1; }
+    done
     echo "ok  every theme piece fits its cell in Qt"
 else
     echo "skip Qt piece check (PyQt6 not installed)"
@@ -29,7 +39,19 @@ import xml.etree.ElementTree as ET
 rt = pathlib.Path(sys.argv[1])
 fails = []
 pieces = ["topleft", "top", "topright", "left", "center", "right", "bottomleft", "bottom", "bottomright"]
-for svg in sorted((rt / "desktoptheme/aevora").rglob("*.svg")):
+STYLES = ["aevora", "aevora-mac", "aevora-eleven"]
+svgs = [svg for style in STYLES for svg in sorted((rt / "desktoptheme" / style).rglob("*.svg"))]
+# Every style ships the same files, so none falls back to a stock theme's frames; ids match.
+want = sorted(str(p.relative_to(rt / "desktoptheme/aevora")) for p in (rt / "desktoptheme/aevora").rglob("*"))
+for style in STYLES[1:]:
+    base = rt / "desktoptheme" / style
+    have = sorted(str(p.relative_to(base)) for p in base.rglob("*"))
+    if have != want:
+        fails.append(f"{style} files differ from aevora's: {sorted(set(want) ^ set(have))[:5]}")
+    meta = json.loads((base / "metadata.json").read_text(encoding="utf-8"))
+    if meta["KPlugin"]["Id"] != style or not meta["KPlugin"]["Name"].startswith("Aevora"):
+        fails.append(f"{style} metadata.json has Id {meta['KPlugin']['Id']!r}, Name {meta['KPlugin']['Name']!r}")
+for svg in svgs:
     data = svg.read_bytes()
     if data.startswith(b"\xef\xbb\xbf"):
         fails.append(f"{svg.name} has a byte-order mark")
@@ -52,7 +74,7 @@ for svg in sorted((rt / "aurorae").glob("*/decoration.svg")):
 def size(el):
     r = next(c for c in el if c.tag.endswith("rect"))
     return float(r.get("width")), float(r.get("height"))
-for svg in sorted((rt / "desktoptheme/aevora").rglob("*.svg")):
+for svg in svgs:
     els = {e.get("id"): e for e in ET.fromstring(svg.read_bytes()).iter() if e.get("id")}
     if "shadow-top" not in els:
         continue
@@ -69,15 +91,16 @@ for svg in sorted((rt / "desktoptheme/aevora").rglob("*.svg")):
             fails.append(f"{name} shadow-{corner} does not follow the rounded corner")
 # Release three (Chuwi, 6 Dec): dock icons were tiny. Without margin hints Plasma pads each task
 # by the 18 px frame pieces, so every state needs small explicit margins.
-tasks = rt / "desktoptheme/aevora/widgets/tasks.svg"
-els = {e.get("id"): e for e in ET.fromstring(tasks.read_bytes()).iter() if e.get("id")}
-for state in ("normal", "minimized", "hover", "focus", "attention"):
-    for side in ("top", "bottom", "left", "right"):
-        hint = els.get(f"{state}-hint-{side}-margin")
-        if hint is None:
-            fails.append(f"tasks.svg {state} has no {side} margin hint (icons get squeezed)")
-        elif max(size(hint)) > 6:
-            fails.append(f"tasks.svg {state} {side} margin {size(hint)} is over 6 px")
+for style in STYLES:
+    tasks = rt / "desktoptheme" / style / "widgets/tasks.svg"
+    els = {e.get("id"): e for e in ET.fromstring(tasks.read_bytes()).iter() if e.get("id")}
+    for state in ("normal", "minimized", "hover", "focus", "attention"):
+        for side in ("top", "bottom", "left", "right"):
+            hint = els.get(f"{state}-hint-{side}-margin")
+            if hint is None:
+                fails.append(f"{style} tasks.svg {state} has no {side} margin hint (icons get squeezed)")
+            elif max(size(hint)) > 6:
+                fails.append(f"{style} tasks.svg {state} {side} margin {size(hint)} is over 6 px")
 meta = json.loads((rt / "plasmoids/org.aevora.workspaces/metadata.json").read_text(encoding="utf-8"))
 if meta["KPlugin"]["Id"] != "org.aevora.workspaces":
     fails.append("workspaces plasmoid has the wrong id")

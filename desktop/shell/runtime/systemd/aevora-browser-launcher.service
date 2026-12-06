@@ -1,0 +1,11 @@
+[Unit]
+Description=Show the web browser as Aevora Browser in the menu, dock and Home
+Documentation=file:///usr/libexec/aevora/aevora-browser-launcher
+Before=plasma-plasmashell.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/aevora/aevora-browser-launcher
+
+[Install]
+WantedBy=plasma-workspace.target

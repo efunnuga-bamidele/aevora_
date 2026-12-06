@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Generate the Aevora Plasma desktop theme ("aevora").
+"""Generate the Aevora Plasma styles ("aevora", "aevora-mac", "aevora-eleven").
 
 Usage: make-plasma-theme.py <output-dir>
 
-Writes <output-dir>/aevora/ with metadata.json, plasmarc and SVG frames for panels,
-pop-ups, tooltips and desktop widgets. Fills use Plasma's ColorScheme classes, so the
-one theme follows Aevora Dawn and Aevora Dusk. Three variants are written:
+Writes <output-dir>/<style>/ for every style in STYLES, each with metadata.json, plasmarc and
+SVG frames for panels, pop-ups, tooltips and desktop widgets. Fills use Plasma's ColorScheme
+classes, so each style follows Aevora Dawn and Aevora Dusk. The styles differ only in their
+glass recipe (KINDS below for "aevora"; MAC_KINDS, ELEVEN_KINDS) and blur settings.
+Three variants are written per style:
   base         glass, used when KWin can blur behind it
   translucent  less transparent, used when compositing works but blur does not
   solid        opaque, used without compositing (the solid fallback)
@@ -18,10 +20,15 @@ import sys
 
 # Glass recipe per frame kind: corner radius, fill opacity per variant,
 # highlight (inner 1 px edge) and outline opacity, shadow size, content margins.
+# Optional: shadow_alpha (default 0.20), sheen (top gloss opacity, default 0.22).
 KINDS = {
     # floating top bar and dock
     "panel":   dict(r=14, fill={"base": 0.40, "translucent": 0.84, "solid": 1.0},
-                    hi=0.30, line=0.10, shadow=0, margin=4),
+                    hi=0.30, line=0.10, shadow=0, margin=4,
+                    # The top bar ("north-", Plasma's prefix for a top panel) is clearer glass,
+                    # close to macOS Tahoe's see-through menu bar (Dele, 6 Dec); KWin's blur and
+                    # the contrast effect (plasmarc) keep its text readable. The dock keeps "".
+                    prefix_fill={"north-": {"base": 0.22, "translucent": 0.72, "solid": 1.0}}),
     # every pop-up: launcher, calendar, tray, notifications, menus drawn by Plasma
     "dialog":  dict(r=18, fill={"base": 0.54, "translucent": 0.90, "solid": 1.0},
                     hi=0.32, line=0.12, shadow=24, margin=12),
@@ -30,6 +37,31 @@ KINDS = {
     # widgets placed on the desktop
     "widget":  dict(r=18, fill={"base": 0.38, "translucent": 0.82, "solid": 1.0},
                     hi=0.30, line=0.10, shadow=18, margin=14),
+}
+# aevora-mac: clearer glass, larger corners, wider and softer shadows, a brighter inner edge.
+MAC_KINDS = {
+    "panel":   dict(r=16, fill={"base": 0.30, "translucent": 0.80, "solid": 1.0},
+                    hi=0.40, line=0.08, shadow=0, margin=4, sheen=0.28,
+                    # Tahoe's see-through menu bar, a touch clearer than the Aevora top bar.
+                    prefix_fill={"north-": {"base": 0.18, "translucent": 0.66, "solid": 1.0}}),
+    "dialog":  dict(r=22, fill={"base": 0.42, "translucent": 0.88, "solid": 1.0},
+                    hi=0.42, line=0.10, shadow=32, margin=14, shadow_alpha=0.14, sheen=0.28),
+    "tooltip": dict(r=12, fill={"base": 0.58, "translucent": 0.92, "solid": 1.0},
+                    hi=0.36, line=0.10, shadow=16, margin=8, shadow_alpha=0.14, sheen=0.28),
+    "widget":  dict(r=22, fill={"base": 0.30, "translucent": 0.80, "solid": 1.0},
+                    hi=0.40, line=0.08, shadow=24, margin=16, shadow_alpha=0.14, sheen=0.28),
+}
+# aevora-eleven: frosted, mostly opaque material, 8 px corners, flat (no gloss, no inner
+# highlight), a hairline outline and a short, light shadow.
+ELEVEN_KINDS = {
+    "panel":   dict(r=8, fill={"base": 0.78, "translucent": 0.92, "solid": 1.0},
+                    hi=0, line=0.10, shadow=0, margin=4, sheen=0),
+    "dialog":  dict(r=8, fill={"base": 0.82, "translucent": 0.94, "solid": 1.0},
+                    hi=0, line=0.12, shadow=20, margin=10, shadow_alpha=0.22, sheen=0),
+    "tooltip": dict(r=6, fill={"base": 0.90, "translucent": 0.96, "solid": 1.0},
+                    hi=0, line=0.12, shadow=10, margin=6, shadow_alpha=0.20, sheen=0),
+    "widget":  dict(r=8, fill={"base": 0.74, "translucent": 0.90, "solid": 1.0},
+                    hi=0, line=0.10, shadow=16, margin=12, shadow_alpha=0.18, sheen=0),
 }
 FILES = {
     "widgets/panel-background.svg": ("panel", ["", "north-", "south-", "east-", "west-", "floating-"]),
@@ -89,14 +121,14 @@ CORNERS = {"topleft": ((1, 1), 180), "topright": ((0, 1), 270),
 EDGES = {"top": "t", "bottom": "b", "left": "l", "right": "r"}
 
 
-def frame(sheet, prefix, ox, oy, r, fill_op, hi, line, gid):
+def frame(sheet, prefix, ox, oy, r, fill_op, hi, line, gid, sheen=0.22):
     """A rounded glass frame cut into nine pieces. Every piece is drawn only inside its
     own cell (Qt sizes an element by everything in it and ignores clipping)."""
     size = 3 * r
     fill = f"fill:currentColor;fill-opacity:{f(fill_op)}"
     edge = f"fill:currentColor;fill-opacity:{f(line)}"
     glow = f"fill:#ffffff;fill-opacity:{f(hi)}"
-    sheen_op = 0.0 if fill_op >= 1.0 else 0.22
+    sheen_op = 0.0 if fill_op >= 1.0 else sheen
     sheen = f"fill:url(#{gid}-sheen)"
     defs = [f'<linearGradient id="{gid}-sheen" gradientUnits="userSpaceOnUse" x1="0" y1="{f(oy)}" '
             f'x2="0" y2="{f(oy + r)}"><stop offset="0" stop-color="#ffffff" stop-opacity="{f(sheen_op)}"/>'
@@ -199,16 +231,17 @@ def hints(sheet, ox, oy, margin):
         ox += margin + 2
 
 
-def build_svg(rel, variant):
+def build_svg(rel, variant, kinds=KINDS):
     kind, prefixes = FILES[rel]
-    k = KINDS[kind]
+    k = kinds[kind]
     sheet = Sheet()
     defs = []
     x = 0
     y = 0
     for i, prefix in enumerate(prefixes):
-        d, size = frame(sheet, prefix, x, y, k["r"], k["fill"][variant], k["hi"], k["line"],
-                        f"c{i}")
+        fill = k.get("prefix_fill", {}).get(prefix, k["fill"])[variant]
+        d, size = frame(sheet, prefix, x, y, k["r"], fill, k["hi"], k["line"],
+                        f"c{i}", k.get("sheen", 0.22))
         defs += d
         y += size + 8
     # one mask set (Plasma blurs only inside the shape, so the glass keeps its corners)
@@ -344,21 +377,65 @@ def write(path, text):
         fh.write(text)
 
 
+def metadata(sid, name, description):
+    meta = json.loads(json.dumps(METADATA))
+    meta["KPlugin"].update(Id=sid, Name=name, Description=description)
+    return meta
+
+
+MAC_PLASMARC = """[ContrastEffect]
+enabled=true
+contrast=0.35
+intensity=1.1
+saturation=1.9
+
+[BlurBehindEffect]
+enabled=true
+
+[AdaptiveTransparency]
+enabled=false
+"""
+ELEVEN_PLASMARC = """[ContrastEffect]
+enabled=true
+contrast=0.2
+intensity=1.05
+saturation=1.2
+
+[BlurBehindEffect]
+enabled=true
+
+[AdaptiveTransparency]
+enabled=false
+"""
+# id: (metadata, plasmarc, glass recipe). Every style ships the same set of files, so none
+# falls back to a stock theme's frames.
+STYLES = {
+    "aevora": (METADATA, PLASMARC, KINDS),
+    "aevora-mac": (metadata("aevora-mac", "Aevora Mac",
+                            "Aevora clear glass with large rounded corners and soft shadows, for Dawn and Dusk"),
+                   MAC_PLASMARC, MAC_KINDS),
+    "aevora-eleven": (metadata("aevora-eleven", "Aevora Eleven",
+                               "Aevora frosted, flat panels and pop-ups with small corners, for Dawn and Dusk"),
+                      ELEVEN_PLASMARC, ELEVEN_KINDS),
+}
+
+
 def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__.strip().splitlines()[2])
-    root = os.path.join(sys.argv[1], "aevora")
-    write(os.path.join(root, "metadata.json"), json.dumps(METADATA, indent=4, sort_keys=True) + "\n")
-    write(os.path.join(root, "plasmarc"), PLASMARC)
-    count = 0
-    for rel in sorted(FILES):
-        for variant, sub in (("base", ""), ("translucent", "translucent"), ("solid", "solid")):
-            write(os.path.join(root, sub, rel), build_svg(rel, variant))
-            count += 1
-    # Task indicators look the same in every variant: one file, Plasma falls back to it.
-    write(os.path.join(root, "widgets", "tasks.svg"), build_tasks_svg())
-    count += 1
-    print(f"aevora: {count} frames")
+    for sid, (meta, plasmarc, kinds) in STYLES.items():
+        root = os.path.join(sys.argv[1], sid)
+        write(os.path.join(root, "metadata.json"), json.dumps(meta, indent=4, sort_keys=True) + "\n")
+        write(os.path.join(root, "plasmarc"), plasmarc)
+        count = 0
+        for rel in sorted(FILES):
+            for variant, sub in (("base", ""), ("translucent", "translucent"), ("solid", "solid")):
+                write(os.path.join(root, sub, rel), build_svg(rel, variant, kinds))
+                count += 1
+        # Task indicators look the same in every variant: one file, Plasma falls back to it.
+        write(os.path.join(root, "widgets", "tasks.svg"), build_tasks_svg())
+        count += 1
+        print(f"{sid}: {count} frames")
 
 
 if __name__ == "__main__":

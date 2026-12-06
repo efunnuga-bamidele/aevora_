@@ -1,0 +1,9 @@
+# Launch feedback (System Settings > Cursors > Launch Feedback). R5-motion.
+# The cursor bounces while an app starts, and the task manager shows the app starting.
+# Plasma's own defaults are the same; written out so they stay on.
+[BusyCursorSettings]
+Bouncing=true
+
+[FeedbackStyle]
+BusyCursor=true
+TaskbarButton=true

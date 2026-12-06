@@ -8,13 +8,13 @@ ColorScheme=AevoraDawn
 Theme=Fluent
 
 [plasmarc][Theme]
-name=aevora
+name=aevora-eleven
 
 [Wallpaper]
 Image=Aevora
 
 [kcminputrc][Mouse]
-cursorTheme=breeze_cursors
+cursorTheme=AevoraElevenCursors
 
 [kwinrc][org.kde.kdecoration2]
 library=org.kde.kwin.aurorae

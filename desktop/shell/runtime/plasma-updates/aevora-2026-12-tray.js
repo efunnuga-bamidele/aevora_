@@ -8,7 +8,7 @@ var hidden = ["org.kde.plasma.clipboard", "org.kde.plasma.mediacontroller",
               "org.kde.plasma.bluetooth", "org.kde.plasma.brightness",
               "org.kde.plasma.keyboardindicator", "org.kde.plasma.keyboardlayout",
               "org.kde.plasma.manage-inputmethod", "org.kde.plasma.devicenotifier",
-              "org.kde.plasma.printmanager", "org.kde.plasma.cameraindicator"];
+              "org.kde.plasma.printmanager"];
 panels().forEach(function (panel) {
     if (panel.location !== "top" || panel.widgets("org.aevora.home").length === 0) return;
     panel.widgets("org.kde.plasma.systemtray").forEach(function (tray) {

@@ -1,0 +1,17 @@
+{
+    "KPackageStructure": "Plasma/LookAndFeel",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Aevora project"
+            }
+        ],
+        "Description": "Aevora Mac Dusk: dark macOS-like look with WhiteSur dark icons and window buttons, Aevora Dusk colours, top bar and dock",
+        "Id": "org.aevora.macdusk.desktop",
+        "License": "GPL-2.0-or-later",
+        "Name": "Aevora Mac Dusk",
+        "Version": "0.1"
+    },
+    "X-Plasma-MainScript": "defaults",
+    "X-Plasma-RootContainmentLayout": "org.kde.plasma.desktop-layout.js"
+}

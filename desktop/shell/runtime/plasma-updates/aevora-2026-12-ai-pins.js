@@ -8,6 +8,7 @@ function aevoraAiPin(id) {
     if (id === CLAUDE || id === CHATGPT) return id;
     var name = String(id).toLowerCase();
     if (name.indexOf(".desktop") < 0) return id;
+    if (name.indexOf("aevora-claude-code") >= 0) return id;  // Claude Code's launcher is its own app
     if (name.indexOf("chatgpt") >= 0) return CHATGPT;
     if (name.indexOf("anthropic") >= 0 || name.indexOf("claude") >= 0) return CLAUDE;
     return id;

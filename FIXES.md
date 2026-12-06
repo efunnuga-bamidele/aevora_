@@ -129,6 +129,8 @@ the guard on its own, not inside Anaconda). One run in a VM, ISO built by bootc-
 | L3b review | A key listing that fails (container error) is logged and leaves the vendor's repository in place; only a listed key with another fingerprint removes it (`key_has_fingerprint` returns 2 for an unreadable key) | done, test-chatgpt-desktop |
 | R3-1 | Release two on the Chuwi (6 Dec, 12:37): dock icons tiny inside the dock | fixed in release/three: tasks.svg had no margin hints, so Plasma padded each task by the 18 px frame pieces; every state now has 4–6 px margins (test-plasma-theme checks it) |
 | R3-2 | Dock shows the official Claude and ChatGPT icons beside Aevora's Claude tile; Home favourites lack ChatGPT | fixed in release/three: one-time update aevora-2026-12-ai-pins.js moves exported Claude/ChatGPT pins to Aevora's launchers and adds ChatGPT beside Claude; saved Home favourites get ChatGPT beside Claude once (removing it sticks) |
+| R4-1 | Dock icons still tiny after Release three (Chuwi, 6 Dec, 14:39) | fixed in release/four: Plasma refreshes theme/icon caches only when a file date changes, and image files keep one fixed date. Each image now has /usr/share/aevora/build-id; aevora-theme-cache (user unit before plasmashell) forgets plasma_theme_*, plasma-svgelements*, ksvg-elements* and icon-cache.kcache once per build. test-aevora-theme-cache |
+| R4-2 | Release three dock update treated aevora-claude-code.desktop as Claude Desktop | fixed in release/four for docks not yet updated; Claude Code was not in the default dock |
 
 ## Browser (PROJECT_STATE items 9 and 10, option A; docs/AEVORA-BROWSER.md)
 

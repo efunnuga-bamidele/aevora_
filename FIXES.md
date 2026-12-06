@@ -12,7 +12,7 @@ Status: **done** = in this tree and covered by a test; **built** = also seen in 
 | I3 | Plain summary before writing: target disk, size, what will be erased | open |
 | I4 | Rescue entry on the stick (shell with testdisk, photorec, ntfs-3g, efibootmgr) | open |
 | I5 | Aevora branding in the installer (the side panel still shows the Fedora logo) | open |
-| I6 | English (UK) and UK keyboard as the defaults | open |
+| I6 | English (UK) formats as the default; keyboard stays US (Dele's Chuwi is US with Portuguese second legends) | open |
 | I7 | Progress that moves during the image copy (or a note that it takes 20-40 minutes) | open |
 | I8 | Show internal disks the firmware hides from Windows (the 58 GB drive) clearly labelled | open |
 
@@ -20,7 +20,7 @@ Status: **done** = in this tree and covered by a test; **built** = also seen in 
 
 | # | Item | Status |
 |---|------|--------|
-| L1 | Top bar and dock: no shadow at all (was a smudge past the edges) | done, check |
+| L1 | Top bar and dock: no shadow at all (was a smudge past the edges) | built, seen clean on the Chuwi (photo, 6 Dec) |
 | L2 | Top bar and dock edges smooth on real hardware (scale 1.0, 1.25, 1.5) | check |
 | L3 | Only the six Aevora themes offered: Breeze Dark/Twilight Global Themes and stock colour schemes removed (Breeze itself kept as Plasma's fallback) | done, not built |
 | L4 | Padding in buttons, list rows and dialogs (all ten styles) | built, check |
@@ -58,7 +58,21 @@ Status: **done** = in this tree and covered by a test; **built** = also seen in 
 
 | # | Item | Status |
 |---|------|--------|
-| P1 | Source on GitHub (private), premerge on every push | open (needs the repository) |
-| P2 | Image published to GHCR; `bootc switch` once; `bootc upgrade` after | open |
+| P1 | Source on GitHub (private), premerge on every push | done (`efunnuga-bamidele/aevora_`) |
+| P2 | Image published to GHCR; `bootc switch` once; `bootc upgrade` after | done; the Chuwi switched on 6 Dec and booted the published build |
 | P3 | Claude Code preinstalled in the image | open |
 | P4 | os-release ID `aurora` to `aevora` once nothing depends on it | open |
+
+## Found on the first hardware boot (Chuwi, 6 Dec 2026)
+
+| # | Item | Status |
+|---|------|--------|
+| H1 | Office suite: LibreOffice installs on first boot (Flathub) | done, not built |
+| H2 | Dates, numbers and currency in British format by default (`plasma-localerc`) | done, not built |
+| H3 | Aurora terminal greeting (name, links, tips) removed | done, not built |
+| H4 | Boot splash shows the Aurora mark: Plymouth `bgrt` theme, `spinner/watermark.png`, also inside the initramfs. Needs the watermark replaced and the initramfs rebuilt; test in a VM before it ships | open |
+| H5 | First-run setup says "Welcome to Plasma Desktop" on a white background (`plasma-setup`, `/etc/xdg/plasmasetuprc`) | open |
+| H6 | Login screen background: was white on the installer build; confirm on the published build before changing anything (`/usr/lib/plasmalogin/defaults.conf` has the Aevora image and both plugin keys) | check |
+| H7 | Hostname reads `aurora` on the installed machine: written by the installer, not by the image. Laptop: `sudo hostnamectl set-hostname aevora`. Installer: set it in the kickstart | open |
+| H8 | Ragged right edge on selected list rows (Kvantum) | open |
+| H9 | Dock icons blank until the first-boot Flatpaks arrive (browser, Bazaar): show a placeholder or a note | open |

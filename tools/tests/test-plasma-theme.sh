@@ -67,6 +67,17 @@ for svg in sorted((rt / "desktoptheme/aevora").rglob("*.svg")):
         paths = [c for c in els[f"shadow-{corner}"] if c.tag.endswith("path")]
         if not any(" A" in (c.get("d") or "") and c.get("fill-rule") == "evenodd" for c in paths):
             fails.append(f"{name} shadow-{corner} does not follow the rounded corner")
+# Release three (Chuwi, 6 Dec): dock icons were tiny. Without margin hints Plasma pads each task
+# by the 18 px frame pieces, so every state needs small explicit margins.
+tasks = rt / "desktoptheme/aevora/widgets/tasks.svg"
+els = {e.get("id"): e for e in ET.fromstring(tasks.read_bytes()).iter() if e.get("id")}
+for state in ("normal", "minimized", "hover", "focus", "attention"):
+    for side in ("top", "bottom", "left", "right"):
+        hint = els.get(f"{state}-hint-{side}-margin")
+        if hint is None:
+            fails.append(f"tasks.svg {state} has no {side} margin hint (icons get squeezed)")
+        elif max(size(hint)) > 6:
+            fails.append(f"tasks.svg {state} {side} margin {size(hint)} is over 6 px")
 meta = json.loads((rt / "plasmoids/org.aevora.workspaces/metadata.json").read_text(encoding="utf-8"))
 if meta["KPlugin"]["Id"] != "org.aevora.workspaces":
     fails.append("workspaces plasmoid has the wrong id")

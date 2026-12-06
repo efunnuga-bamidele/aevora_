@@ -267,6 +267,9 @@ TASK_R = 18        # corner cell size; the tile's radius is TASK_R - TASK_INSET
 TASK_INSET = 3     # tile inset from the task's edges
 TASK_BAR = 3       # bar thickness
 TASK_BAR_GAP = 2   # bar distance from the task's bottom edge
+# Content margins (Release three): without them Plasma pads each task by the TASK_R pieces and the
+# icons shrink to a third of the dock. Bottom leaves room for the bar under the icon.
+TASK_MARGINS = {"top": 4, "bottom": TASK_BAR + TASK_BAR_GAP + 1, "left": 4, "right": 4}
 TASK_STYLE = ('<style type="text/css" id="current-color-scheme">'
               '.ColorScheme-Text{color:#1d1d1f;}'
               '.ColorScheme-Highlight{color:#2f6feb;}'
@@ -313,6 +316,10 @@ def task_frame(sheet, prefix, ox, oy, tile_cls, tile_op, bar_cls, bar_op):
         if piece == "bottom" and bar_op:
             parts.append(f'<g class="{bar_cls}">{rect(x, y + r - TASK_BAR_GAP - TASK_BAR, r, TASK_BAR, bar)}</g>')
         sheet.group(f"{prefix}-{piece}", x, y, r, r, "".join(parts))
+    mx = ox + 3 * r + 2
+    for side, m in TASK_MARGINS.items():
+        sheet.group(f"{prefix}-hint-{side}-margin", mx, oy, m, m)
+        mx += m + 2
     return 3 * r
 
 
@@ -323,7 +330,7 @@ def build_tasks_svg():
         y += task_frame(sheet, state, 0, y, tile_cls, tile_op, bar_cls, bar_op) + 8
     sheet.group("hint-stretch-borders", 0, y, 4, 4)
     y += 12
-    width = 3 * TASK_R + 8
+    width = 3 * TASK_R + 2 + sum(m + 2 for m in TASK_MARGINS.values()) + 8
     return ('<?xml version="1.0" encoding="UTF-8"?>\n'
             f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{f(y)}" '
             f'viewBox="0 0 {width} {f(y)}">\n'

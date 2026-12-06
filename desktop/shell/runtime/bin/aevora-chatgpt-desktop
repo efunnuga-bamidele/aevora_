@@ -93,8 +93,12 @@ install_app() {  # OpenAI's .deb, its signature checked; it adds their repositor
         || problem "OpenAI's signing key isn't on this computer, so the ChatGPT app can't be checked and nothing was installed. Details are in ${LOG}"
     step "The Ubuntu container couldn't install the tool that checks the ChatGPT app. Check the internet connection and try again." \
         sudo "${APT_NONINTERACTIVE[@]}" install --no-install-recommends binutils
-    step "The ChatGPT app couldn't be downloaded from OpenAI. Check the internet connection and try again." \
-        sudo curl --proto =https --proto-redir =https --create-dirs -fsSLo "${DEB}" "${DEB_URL}"
+    log "in ${BOX}: downloading ${DEB_URL}"
+    if ! in_box sudo curl --proto =https --proto-redir =https --create-dirs -fsSLo "${DEB}" "${DEB_URL}" >> "${LOG}" 2>&1; then
+        # A download that stopped part-way leaves a part of the file: not kept for the next try.
+        in_box sudo rm -f "${DEB}" >> "${LOG}" 2>&1 || log "couldn't remove ${DEB} from ${BOX}"
+        problem "The ChatGPT app couldn't be downloaded from OpenAI. Check the internet connection and try again. Details are in ${LOG}"
+    fi
     log "in ${BOX}: checking the signature of ${DEB}"
     if ! in_box sh -c "${VERIFY_DEB}" sh "${DEB}" "${signing_key}" "${KEY_FINGERPRINT}" >> "${LOG}" 2>&1; then
         in_box sudo rm -f "${DEB}" >> "${LOG}" 2>&1 || log "couldn't remove ${DEB} from ${BOX}"

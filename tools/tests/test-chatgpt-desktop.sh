@@ -98,7 +98,7 @@ case "$*" in
     "sudo env DEBIAN_FRONTEND=noninteractive apt-get -y "*" install curl gnupg ca-certificates") exit 0 ;;
     "sudo env DEBIAN_FRONTEND=noninteractive apt-get -y "*" install --no-install-recommends binutils") exit 0 ;;
     "sudo curl --proto =https --proto-redir =https --create-dirs -fsSLo ${DEB} ${DEB_URL}")
-        [[ -e "${F}/fail-curl" ]] && exit 22
+        [[ -e "${F}/fail-curl" ]] && { echo partial > "${F}/deb"; exit 22; }
         cp "$(cat "${F}/deb-source")" "${F}/deb"; exit 0 ;;
     "sudo rm -f ${DEB}") rm -f "${F}/deb"; exit 0 ;;
     "sudo env DEBIAN_FRONTEND=noninteractive apt-get -y "*" install --no-install-recommends --reinstall ${DEB}")
@@ -110,6 +110,7 @@ case "$*" in
     "sh -c "*" sh ${KEY} ${REPO_LINE}")   # the key check: is anything there?
         [[ -n "$(ls -A "${F}/files" 2>/dev/null)" ]] && exit 0; exit 3 ;;
     "sh -c "*" sh ${KEY}")
+        [[ -e "${F}/fail-listing" ]] && exit 1   # the container can't run the key listing
         [[ -e "${F}/files/key" ]] || exit 2
         printf 'pub:-:4096:1:4A3B4A566C4660E4:1785898069:::-:::scSC::::::23::0:\nfpr:::::::::%s:\n' "$(cat "${F}/fingerprint")"
         printf 'uid:-::::1785898069::5942EC02DAD1EF8D8118529BB2EBAE73A812B8E3::Codex Linux Repository::::::::::0:\n'
@@ -268,6 +269,21 @@ wait_for "${F}/upgraded"; sleep 0.5
 { grep -qxF "${E} sudo rm -f ${KEY} ${REPO_LINE}" "${LOG}" && repository_gone \
     && grep -q '^notify-send .*ChatGPT updates stopped' "${LOG}" && ! grep -q '^notify-send .*ChatGPT updated' "${LOG}"; }
 result "update brings another key: OpenAI's repository and key removed, and the person told" $?
+
+# The key listing itself failing (the container, not the key) is not a wrong key: nothing is removed.
+reset; set_up_already; echo 0 > "${STATE}/chatgpt-desktop.checked"; echo 26.2 > "${F}/new-version"
+touch "${F}/fail-listing"
+bash "${HELPER}" >/dev/null 2>&1
+wait_for "${F}/upgraded"; sleep 0.5
+{ ! grep -qF "${E} sudo rm -f ${KEY}" "${LOG}" && [[ "$(find "${F}/files" -type f | wc -l)" -eq 4 ]] \
+    && grep -q "couldn't read the key" "${STATE}/chatgpt-desktop.log" && ! grep -q '^notify-send .*ChatGPT updates stopped' "${LOG}"; }
+result "key listing fails: the failure is logged and OpenAI's repository stays" $?
+
+# A download that stops part-way: the partial .deb is deleted before the problem is reported.
+reset; echo yes > "${F}/answer-Set_up"; echo "${WORK}/debs/other-signer.deb" > "${F}/deb-source"; touch "${F}/fail-curl"
+bash "${HELPER}" >/dev/null 2>&1; rc=$?
+{ [[ ${rc} -ne 0 ]] && grep -q "^kdialog .*--error .*couldn't be downloaded" "${LOG}" && [[ ! -e "${F}/deb" ]]; }
+result "download fails part-way: the partial .deb is deleted" $?
 
 # The key is checked before every apt-get update and after every install or upgrade, whatever
 # their outcome.

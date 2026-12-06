@@ -120,6 +120,13 @@ the guard on its own, not inside Anaconda). One run in a VM, ISO built by bootc-
 | H20 | ECHO opens Android full screen with no minimise: set persist.waydroid.multi_windows true | fixed in release/two: set once, Android restarted once. Check on the Chuwi |
 | R4 | Aevora status icons (184: Wi-Fi, wired, battery and charging, Bluetooth, sound, microphone, brightness, night light, notifications, clipboard, media, phone) in light and dark; tidy tray: phone, sound, network, battery shown, the rest behind the arrow (layout and one-time update) | done, not built |
 | R6 | Login screen plain white (Chuwi, 6 Dec): Image= pointed at the wallpaper folder | fixed in release/two: login screen gets the picture file (images/3840x2160.png), asserted in build.sh. Password box restyle and default avatar not in this release |
+| L3b review | ShellCheck SC2016 disables (reasoned) on the `sh -c` calls in `distrobox-app.sh` and `aevora-claude-desktop`, all new scripts in the CI lint list | done |
+| L3b review | ChatGPT launcher in the dock (`signature.js`) and Home's default favourites (`aevora-home`) | done, test-aevora-home |
+| L3b review | Claude and ChatGPT launchers use the Aevora tiles (`Icon=org.aevora.ai.claude` / `.chatgpt`), asserted in `build.sh` | done |
+| L3b review | No `__pycache__`/`.pyc` tracked; root `.gitignore` | done |
+| L3b review | Home favourites saved for the old web launchers (`org.aevora.ai.claude.desktop`, `org.aevora.ai.chatgpt.desktop`) map to the desktop apps | done, test-aevora-home |
+| L3b review | ChatGPT helper deletes a partly downloaded .deb before reporting the failure | done, test-chatgpt-desktop |
+| L3b review | A key listing that fails (container error) is logged and leaves the vendor's repository in place; only a listed key with another fingerprint removes it (`key_has_fingerprint` returns 2 for an unreadable key) | done, test-chatgpt-desktop |
 
 ## Browser (PROJECT_STATE items 9 and 10, option A; docs/AEVORA-BROWSER.md)
 

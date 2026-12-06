@@ -37,8 +37,13 @@ DEFAULT_FAVOURITES = [
     "io.github.kolunmi.Bazaar.desktop",
     "org.aevora.echo.desktop",
     "org.aevora.claude-desktop.desktop",
+    "org.aevora.chatgpt-desktop.desktop",
     "systemsettings.desktop",
 ]
+RENAMED_FAVOURITES = {  # the web launchers that the desktop apps replaced, as saved by earlier versions
+    "org.aevora.ai.claude.desktop": "org.aevora.claude-desktop.desktop",
+    "org.aevora.ai.chatgpt.desktop": "org.aevora.chatgpt-desktop.desktop",
+}
 QDBUS_NAMES = ("qdbus-qt6", "qdbus6", "qdbus")
 QUESTION_LIMIT = 2000  # characters taken from an aevora-echo: link
 
@@ -135,6 +140,7 @@ def favourites(apps=None):
         wanted = DEFAULT_FAVOURITES
     seen, out = set(), []
     for desktop_id in wanted:
+        desktop_id = RENAMED_FAVOURITES.get(desktop_id, desktop_id)
         if desktop_id in apps and desktop_id not in seen:
             seen.add(desktop_id)
             out.append(desktop_id)

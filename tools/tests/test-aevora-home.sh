@@ -82,6 +82,21 @@ before="$(cat "${FAVS}")"
 python3 "${SCRIPT}" favourite add no-such.desktop 2>/dev/null; rc=$?
 if [[ ${rc} -eq 2 && "$(cat "${FAVS}")" == "${before}" ]]; then ok=0; else ok=1; fi; result "an unknown app is refused and the favourites stay as they were" "${ok}"
 
+# Favourites saved when Claude and ChatGPT were web launchers follow them to the desktop apps.
+app "${SYS}" org.aevora.claude-desktop.desktop "Name=Claude" "Icon=org.aevora.ai.claude"
+app "${SYS}" org.aevora.chatgpt-desktop.desktop "Name=ChatGPT" "Icon=org.aevora.ai.chatgpt"
+cp "${FAVS}" "${WORK}/favs.keep"
+printf '%s\n' org.kde.dolphin.desktop org.aevora.ai.claude.desktop org.aevora.ai.chatgpt.desktop \
+    org.aevora.claude-desktop.desktop > "${FAVS}"
+same "favourites saved for the old web launchers move to the desktop apps, once each" \
+    "$(python3 "${SCRIPT}" favourites | paste -sd,)" \
+    "org.kde.dolphin.desktop,org.aevora.claude-desktop.desktop,org.aevora.chatgpt-desktop.desktop"
+cp "${WORK}/favs.keep" "${FAVS}"
+grep -qx '    "org.aevora.chatgpt-desktop.desktop",' "${SCRIPT}"
+result "the ChatGPT launcher is one of the default favourites" $?
+grep -q 'applications:org.aevora.chatgpt-desktop.desktop' "${HERE}/../../desktop/shell/runtime/layouts/signature.js"
+result "the ChatGPT launcher is in the dock layout" $?
+
 : > "${LOG}"
 python3 "${SCRIPT}" launch kde-okular.desktop
 logged "gio launch ${SYS}/kde/okular.desktop"; result "launch opens the app from its own entry" $?

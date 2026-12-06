@@ -94,11 +94,12 @@ ready() {
 
 key_has_fingerprint() {  # key_has_fingerprint FILE FINGERPRINT: FILE (in the container) holds
                          # exactly one primary key, and it has FINGERPRINT
-    local listing primaries
+    local listing primaries   # returns 2 when FILE couldn't be listed, 1 when its fingerprint differs
     # A throwaway gpg home: the container shares the person's home, and ~/.gnupg is theirs.
+    # shellcheck disable=SC2016  # $d and $1 are expanded by the inner sh, inside the container
     listing="$(in_box sh -c 'd="$(mktemp -d)" || exit 1
         gpg --homedir "$d" --batch --with-colons --show-keys "$1"; rc=$?; rm -rf "$d"; exit "$rc"' \
-        sh "$1" 2>> "${LOG}")" || return 1
+        sh "$1" 2>> "${LOG}")" || return 2
     primaries="$(awk -F: '$1 == "pub" { want = 1; next } $1 == "fpr" && want { print $10; want = 0 }' \
         <<< "${listing}")"
     log "signing key fingerprint(s): ${primaries//$'\n'/ }"
@@ -117,10 +118,17 @@ check_repo_key() {  # before every apt-get update, and after every install or up
                     # when they couldn't be, and apt must not run.
     [[ -n "${KEY:-}" ]] || return 0
     local rc=0
+    # shellcheck disable=SC2016  # $f is expanded by the inner sh, inside the container
     in_box sh -c 'for f; do [ -e "$f" ] && exit 0; done; exit 3' sh "${KEY}" "${REPO_FILES[@]}" \
         2>> "${LOG}" || rc=$?
     (( rc == 3 )) && return 0
-    key_has_fingerprint "${KEY}" "${KEY_FINGERPRINT}" && return 0
+    local listed=0
+    key_has_fingerprint "${KEY}" "${KEY_FINGERPRINT}" || listed=$?
+    (( listed == 0 )) && return 0
+    if (( listed == 2 )); then   # the key couldn't be read: not a wrong key, so nothing is removed
+        log "couldn't read the key in ${KEY}: leaving ${VENDOR}'s repository as it is"
+        return 0
+    fi
     log "the key in ${KEY} isn't ${VENDOR}'s pinned key: removing ${VENDOR}'s repository"
     remove_repository || return 2
     return 1

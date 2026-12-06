@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=ECHO (native)
+GenericName=Offline assistant
+Comment=Ask ECHO, your offline AI, in a native Aevora window
+Exec=aevora-echo-native
+Icon=aevora
+Categories=Utility;X-Aevora-AI;
+Keywords=AI;assistant;offline;echo;ask;chat;
+StartupNotify=true
+StartupWMClass=org.aevora.echo-native

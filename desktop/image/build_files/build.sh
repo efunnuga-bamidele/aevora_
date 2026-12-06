@@ -155,6 +155,10 @@ put "${RUNTIME}/flatpak/aevora-browser.preinstall" /usr/share/flatpak/preinstall
 # Windows programs (.exe, .msi) open by double-click through Bottles (Wine) in its Flatpak sandbox.
 # Bottles comes from Flathub on first start like the browser; aevora-run-exe asks once per program.
 put "${RUNTIME}/flatpak/aevora-bottles.preinstall" /usr/share/flatpak/preinstall.d/aevora-bottles.preinstall
+# An office suite, so documents, spreadsheets and slides open by double-click (first boot, Flathub).
+put "${RUNTIME}/flatpak/aevora-office.preinstall" /usr/share/flatpak/preinstall.d/aevora-office.preinstall
+# Dates, numbers and currency follow British conventions unless the user chooses otherwise.
+printf '[Formats]\nLANG=en_GB.UTF-8\n' > "${PROFILE}/plasma-localerc"
 put_exec "${RUNTIME}/bin/aevora-run-exe" /usr/bin/aevora-run-exe
 put "${RUNTIME}/applications/org.aevora.windows-app.desktop" /usr/share/applications/org.aevora.windows-app.desktop
 put "${RUNTIME}/kde-mimeapps.list" /etc/xdg/kde-mimeapps.list
@@ -482,6 +486,9 @@ for theme in Aevora AevoraDark; do
 done
 test -x /usr/bin/aevora-run-exe
 test -s /usr/share/flatpak/preinstall.d/aevora-bottles.preinstall
+test -s /usr/share/flatpak/preinstall.d/aevora-office.preinstall
+assert_line "${PROFILE}/plasma-localerc" 'LANG=en_GB.UTF-8'
+locale -a | grep -qix 'en_GB.utf8' || { echo "en_GB locale missing from the image" >&2; exit 1; }
 assert_line /etc/xdg/kde-mimeapps.list 'application/x-ms-dos-executable=org.aevora.windows-app.desktop'
 for scheme in AevoraDawn AevoraDusk AevoraCoast AevoraSage AevoraEmber AevoraGraphite; do
     test -s "/usr/share/color-schemes/${scheme}.colors" || { echo "colour scheme ${scheme} missing" >&2; exit 1; }
@@ -490,4 +497,24 @@ for lnf in coast sage ember graphite; do
     assert_line "/usr/share/plasma/look-and-feel/org.aevora.${lnf}.desktop/contents/defaults" "ColorScheme=Aevora${lnf^}"
 done
 test -L /etc/systemd/user/default.target.wants/aevora-style-sync.path
+# TEMPORARY diagnostics for the first-hardware-boot findings (FIXES.md); removed before merge.
+set +e +x
+echo "=====AEVORA-DIAG-BEGIN====="
+echo "## plymouth"; plymouth-set-default-theme; cat /etc/plymouth/plymouthd.conf /usr/share/plymouth/plymouthd.defaults
+ls -la /usr/share/plymouth/themes/ /usr/share/plymouth/themes/spinner/ 2>&1 | grep -v 'throbber-\|animation-'
+ls -la /usr/share/pixmaps | grep -i 'logo\|fedora\|aurora\|ublue'
+grep -rli 'aurora' /usr/share/plymouth 2>/dev/null
+echo "## initramfs"; ls -la /usr/lib/modules/*/initramfs.img; lsinitrd /usr/lib/modules/*/initramfs.img 2>/dev/null | grep -i 'plymouth.*\(png\|plymouth$\|conf\)\|watermark' | grep -v 'throbber-\|animation-'
+rpm -qa | grep -i 'plymouth\|plasma-setup\|plasmalogin\|plasma-login\|initial-setup\|bazaar\|dracut' | sort
+echo "## hostname"; cat /etc/hostname 2>&1; grep -rIl -i 'aurora' /etc/hostname /etc/sysconfig /usr/lib/tmpfiles.d /usr/lib/systemd/system-preset 2>/dev/null
+echo "## locale"; cat /etc/locale.conf /etc/vconsole.conf /etc/X11/xorg.conf.d/00-keyboard.conf 2>&1
+echo "## plasmalogin"; ls -la /usr/lib/plasmalogin /etc/plasmalogin* 2>&1; cat /usr/lib/plasmalogin/defaults.conf
+echo "## plasma-setup"; for p in $(rpm -qa | grep -i 'plasma-setup'); do rpm -ql "$p" | grep -v '/locale/\|build-id' | head -80; done
+grep -rIl 'wallpaper\|Wallpaper' /usr/share/plasma/packages/*setup* /usr/share/plasma-setup /etc/xdg/plasmasetup* /usr/lib/plasma-setup 2>/dev/null | head -20
+find / -xdev \( -name '*plasma-setup*' -o -name '*plasmasetup*' \) -not -path '/proc/*' -not -path '/usr/share/locale/*' 2>/dev/null | head -40
+echo "## motd"; ls /etc/profile.d | grep -i 'motd\|ublue\|aurora\|user-motd'; ls -R /usr/share/ublue-os/motd 2>&1 | head -30; ls /usr/libexec | grep -i 'motd'; cat /etc/profile.d/*motd* 2>/dev/null | head -40
+echo "## bazaar"; ls /usr/share/applications | grep -i 'bazaar\|discover'; ls /usr/share/flatpak/preinstall.d/; cat /usr/share/flatpak/preinstall.d/*.preinstall 2>/dev/null | grep -i 'Preinstall'
+find /usr/share/icons -iname '*bazaar*' | head
+echo "=====AEVORA-DIAG-END====="
+set -e
 echo "Aevora defaults verified"

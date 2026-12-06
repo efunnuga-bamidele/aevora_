@@ -58,13 +58,16 @@ jobs:
       - name: Updates helper
         run: bash tools/tests/test-aevora-update.sh
 
+      - name: Snap layouts and snap assist (KWin script)
+        run: bash tools/tests/test-snap-layouts.sh
+
       - name: Shell lint
         run: >-
           shellcheck desktop/image/build_files/build.sh tools/check-parent-pin.sh
           tools/tests/test-check-parent-pin.sh tools/tests/test-validate-artwork.sh
           tools/tests/test-kvantum-themes.sh tools/tests/test-plasma-theme.sh tools/tests/test-icons.sh
           tools/tests/test-run-exe.sh desktop/shell/runtime/bin/aevora-run-exe
-          tools/tests/test-aevora-quick.sh tools/tests/test-aevora-home.sh tools/build-installer.sh
+          tools/tests/test-aevora-quick.sh tools/tests/test-aevora-home.sh tools/build-installer.sh tools/tests/test-snap-layouts.sh
           desktop/shell/runtime/bin/aevora-update tools/tests/test-aevora-update.sh
           desktop/shell/runtime/bin/aevora-quick
           desktop/shell/runtime/bin/aevora-layout desktop/shell/runtime/bin/aevora-bundle

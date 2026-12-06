@@ -40,7 +40,21 @@ in time, tell Dele and let him choose: wait, or ship without it.
    visible indicator.
 9. **Aevora browser**: Chromium-based, Aevora look, start page, ECHO sidebar; security
    updates from upstream.
-10. **Final test** of everything together on the Chuwi, then merge `release/one` to `main`.
+10. **Everyday tools** (Dele, 6 Dec, 03:45):
+    - **Task Manager**: System Monitor named "Task Manager", pinned to the dock, Ctrl+Shift+Esc.
+    - **Claude Code – Aevora** launcher built in (opens Konsole in `~/aevora_` and runs
+      `claude --continue || claude`); Dele made one by hand in `~/.local/share/applications`.
+    - **Start at login**: point Dele to System Settings > Autostart; nothing extra to build.
+    - **Media players** (Dele said yes, 6 Dec): VLC (`org.videolan.VLC`) and Elisa
+      (`org.kde.elisa`) preinstalled on first start (`flatpak/aevora-media.preinstall`), VLC the
+      default for video files and Elisa for music in `kde-mimeapps.list`.
+    - **Phone link** (Dele, 6 Dec): KDE Connect for his Android phones (POCO X7 and others):
+      check it is in the image (`kdeconnectd`), firewall open for ports 1714-1764 TCP/UDP
+      (`firewalld` service `kdeconnect`), shown in the tray, and a "Phone" tile in the
+      Control Centre. Name it "Aevora Link" in Home.
+    - **Websites as apps**: "Install page as app" in the Aevora browser (Chromium-based), with
+      Flatpak permission to write `~/.local/share/applications` and `~/.local/share/icons`.
+11. **Final test** of everything together on the Chuwi, then merge `release/one` to `main`.
 
 Merging: Dele said "merge" for the pieces built on 6 Dec. For the big release, merge to
 `main` only when all parts are ready and Dele agrees.

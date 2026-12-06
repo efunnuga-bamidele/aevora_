@@ -105,7 +105,10 @@ case "$*" in
         [[ -e "${F}/deb" ]] || exit 100
         echo 26.1 > "${F}/version"
         mkdir -p "${F}/files"; touch "${F}/files/key" "${F}/files/sources" "${F}/files/repository" "${F}/files/default"
+        [[ -e "${F}/fail-install" ]] && exit 100   # after the package's setup wrote its key
         exit 0 ;;
+    "sh -c "*" sh ${KEY} ${REPO_LINE}")   # the key check: is anything there?
+        [[ -n "$(ls -A "${F}/files" 2>/dev/null)" ]] && exit 0; exit 3 ;;
     "sh -c "*" sh ${KEY}")
         [[ -e "${F}/files/key" ]] || exit 2
         printf 'pub:-:4096:1:4A3B4A566C4660E4:1785898069:::-:::scSC::::::23::0:\nfpr:::::::::%s:\n' "$(cat "${F}/fingerprint")"
@@ -117,7 +120,7 @@ case "$*" in
         # an update: a new version, and the package writes its key again (maybe another one)
         [[ -e "${F}/new-version" ]] && mv "${F}/new-version" "${F}/version"
         [[ -e "${F}/new-fingerprint" ]] && mv "${F}/new-fingerprint" "${F}/fingerprint"
-        touch "${F}/upgraded"; exit 0 ;;
+        touch "${F}/upgraded"; [[ -e "${F}/fail-upgrade" ]] && exit 100; exit 0 ;;
     "dpkg-query -W -f=\${Version} chatgpt") cat "${F}/version" 2>/dev/null ;;
     "distrobox-export --app /usr/share/applications/chatgpt.desktop --export-label none")
         mkdir -p "${HOME}/.local/share/applications"
@@ -265,6 +268,41 @@ wait_for "${F}/upgraded"; sleep 0.5
 { grep -qxF "${E} sudo rm -f ${KEY} ${REPO_LINE}" "${LOG}" && repository_gone \
     && grep -q '^notify-send .*ChatGPT updates stopped' "${LOG}" && ! grep -q '^notify-send .*ChatGPT updated' "${LOG}"; }
 result "update brings another key: OpenAI's repository and key removed, and the person told" $?
+
+# The key is checked before every apt-get update and after every install or upgrade, whatever
+# their outcome.
+RM_REPO="${E} sudo rm -f ${KEY} ${REPO_LINE}"
+before_update() {  # before_update: the repository was removed before the first apt-get update
+    local rm_line upd_line
+    rm_line="$(line_of "${RM_REPO}")"; upd_line="$(line_of "${E} sudo apt-get update")"
+    [[ -n "${rm_line}" && ( -z "${upd_line}" || "${rm_line}" -lt "${upd_line}" ) ]]
+}
+BAD=2222222222222222222222222222222222222222
+reset; echo yes > "${F}/answer-Set_up"; echo "${BAD}" > "${F}/fingerprint"; touch "${F}/fail-install"
+bash "${HELPER}" >/dev/null 2>&1; rc=$?
+{ [[ ${rc} -ne 0 ]] && grep -qxF "${RM_REPO}" "${LOG}" && repository_gone && in_order "${INSTALL}" "${RM_REPO}" \
+    && grep -q "^kdialog .*--error .*isn't OpenAI's known key" "${LOG}"; }
+result "install fails after the package wrote another key: OpenAI's repository removed all the same" $?
+# A run that ended before the check (an older helper, a crash) left the bad key: the next run
+# removes it before any apt-get update.
+reset; echo yes > "${F}/answer-Set_up"; echo aevora-chatgpt > "${F}/box"; echo "${BAD}" > "${F}/fingerprint"
+mkdir -p "${F}/files"; touch "${F}/files/key" "${F}/files/sources" "${F}/files/repository" "${F}/files/default"
+touch "${F}/fail-install"
+bash "${HELPER}" >/dev/null 2>&1
+before_update
+result "unfinished setup with another key in place: the repository is removed before apt-get update" $?
+reset; set_up_already; echo 0 > "${STATE}/chatgpt-desktop.checked"; echo "${BAD}" > "${F}/fingerprint"
+bash "${HELPER}" >/dev/null 2>&1
+wait_for "${F}/upgraded"; sleep 0.5
+{ before_update && grep -q '^notify-send .*ChatGPT updates stopped' "${LOG}"; }
+result "set up, another key in place: the repository is removed before the background apt-get update" $?
+reset; set_up_already; echo 0 > "${STATE}/chatgpt-desktop.checked"; echo "${BAD}" > "${F}/new-fingerprint"
+touch "${F}/fail-upgrade"
+bash "${HELPER}" >/dev/null 2>&1
+wait_for "${F}/upgraded"; sleep 0.5
+{ repository_gone && in_order "${E} ${APT} upgrade --with-new-pkgs" "${RM_REPO}" \
+    && grep -q '^notify-send .*ChatGPT updates stopped' "${LOG}"; }
+result "upgrade fails after the key changed: OpenAI's repository removed all the same" $?
 
 echo "aevora-chatgpt-desktop: ${pass} passed, ${fail} failed"
 exit $(( fail > 0 ))

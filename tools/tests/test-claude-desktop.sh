@@ -67,6 +67,16 @@ case "$*" in
         printf 'uid:-::::1774907248::CA::Anthropic Claude Code Release Signing <security@anthropic.com>:\n'
         printf 'sub:-:4096:1:0123456789ABCDEF:1774907248::::::e::::::23:\nfpr:::::::::00000000000000000000000000000000DEADBEEF:\n'
         exit 0 ;;
+    # the key check before apt-get update and after install or upgrade: is anything there?
+    "sh -c "*" sh ${KEY} /etc/apt/sources.list.d/claude-desktop.list")
+        [[ -e "${F}/key" || -e "${F}/repo" ]] && exit 0; exit 3 ;;
+    "sh -c "*gpg*" sh ${KEY}")   # the installed key: ${F}/key-fingerprint, else ${F}/fingerprint
+        [[ -e "${F}/key" ]] || exit 2
+        printf 'pub:-:4096:1:BAA929FF1A7ECACE:1774907248:::-:::escESC::::::23::0:\nfpr:::::::::%s:\n' \
+            "$(cat "${F}/key-fingerprint" 2>/dev/null || cat "${F}/fingerprint")"
+        exit 0 ;;
+    "sudo rm -f ${KEY} /etc/apt/sources.list.d/claude-desktop.list")
+        rm -f "${F}/key" "${F}/repo"; exit 0 ;;
     "sudo rm -f ${KEY}.new ${KEY} /etc/apt/sources.list.d/claude-desktop.list")
         [[ -e "${F}/fail-rm" ]] && exit 1
         rm -f "${F}/key-new" "${F}/key" "${F}/repo"; exit 0 ;;
@@ -77,7 +87,8 @@ case "$*" in
         echo 1.0 > "${F}/version"; exit 0 ;;
     "sudo env DEBIAN_FRONTEND=noninteractive apt-get -y "*" upgrade --with-new-pkgs")
         [[ -e "${F}/new-version" ]] && mv "${F}/new-version" "${F}/version"
-        touch "${F}/upgraded"; exit 0 ;;
+        [[ -e "${F}/new-key-fingerprint" ]] && mv "${F}/new-key-fingerprint" "${F}/key-fingerprint"
+        touch "${F}/upgraded"; [[ -e "${F}/fail-upgrade" ]] && exit 100; exit 0 ;;
     "dpkg-query -W -f=\${Version} claude-desktop") cat "${F}/version" 2>/dev/null ;;
     "distrobox-export --app /usr/share/applications/com.anthropic.Claude.desktop --export-label none")
         [[ -e "${F}/fail-export" ]] && exit 127
@@ -134,7 +145,7 @@ E="distrobox enter --name aevora-claude --"
 DPKG="sudo env DEBIAN_FRONTEND=noninteractive dpkg --configure -a --force-confdef --force-confold"
 APT="sudo env DEBIAN_FRONTEND=noninteractive apt-get -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold"
 set_up_already() {  # a person who set Claude Desktop up earlier today
-    echo aevora-claude > "${F}/box"; echo 1.0 > "${F}/version"
+    echo aevora-claude > "${F}/box"; echo 1.0 > "${F}/version"; touch "${F}/key" "${F}/repo"
     mkdir -p "${STATE}"; echo aevora-claude > "${STATE}/claude-desktop.ready"; date +%s > "${STATE}/claude-desktop.checked"
     mkdir -p "$(dirname "${EXPORTED}")"; printf '[Desktop Entry]\nNoDisplay=true\nName=Claude\n' > "${EXPORTED}"
 }
@@ -160,7 +171,7 @@ in_order "kdialog " "distrobox create" \
     "${E} sudo apt-get update" \
     "${E} ${APT} install curl gnupg ca-certificates" \
     "${E} sudo curl -fsSLo ${KEY}.new https://downloads.claude.ai/claude-desktop/key.asc" \
-    "${E} sh -c " \
+    "${E} sh -c d=" \
     "${E} sudo mv -f ${KEY}.new ${KEY}" \
     "${E} sudo sh -c " \
     "${E} ${APT} install --no-install-recommends claude-desktop " \
@@ -359,6 +370,26 @@ for img in docker.io/library/ubuntu:24.04 "${IMAGE}" docker.io/library/ubuntu@sh
     { grep -q '^kdialog .*--yesno' "${LOG}" && ! grep -q -e '^kdialog .*--error' -e '^distrobox create' "${LOG}" && [[ -e "${F}/launched" ]]; }
     result "existing container from ${img}: recognised as ours" $?
 done
+
+# The installed key is checked before every apt-get update and after every upgrade.
+before_update() {  # before_update: the repository was removed before the first apt-get update
+    local rm_line upd_line
+    rm_line="$(line_of "${E} sudo rm -f ${KEY} /etc/apt/sources.list.d/claude-desktop.list")"
+    upd_line="$(line_of "${E} sudo apt-get update")"
+    [[ -n "${rm_line}" && ( -z "${upd_line}" || "${rm_line}" -lt "${upd_line}" ) && ! -e "${F}/repo" && ! -e "${F}/key" ]]
+}
+reset; set_up_already; echo 0 > "${STATE}/claude-desktop.checked"; echo "${OTHER}" > "${F}/key-fingerprint"
+bash "${SCRIPT}" >/dev/null 2>&1
+wait_for "${F}/upgraded"; sleep 0.5
+{ before_update && grep -q '^notify-send .*Claude Desktop updates stopped' "${LOG}"; }
+result "installed key changed: Anthropic's repository removed before apt-get update, and the person told" $?
+reset; set_up_already; echo 0 > "${STATE}/claude-desktop.checked"; touch "${F}/fail-upgrade"
+echo "${OTHER}" > "${F}/new-key-fingerprint"
+bash "${SCRIPT}" >/dev/null 2>&1
+wait_for "${F}/upgraded"; sleep 0.5
+{ [[ ! -e "${F}/repo" && ! -e "${F}/key" ]] && grep -q '^notify-send .*Claude Desktop updates stopped' "${LOG}" \
+    && in_order "${E} ${APT} upgrade --with-new-pkgs" "${E} sudo rm -f ${KEY} /etc/apt/sources.list.d/claude-desktop.list"; }
+result "upgrade fails after the key changed: Anthropic's repository removed all the same" $?
 
 echo "aevora-claude-desktop: ${pass} passed, ${fail} failed"
 exit $(( fail > 0 ))

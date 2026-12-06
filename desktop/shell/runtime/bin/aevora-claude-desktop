@@ -26,6 +26,7 @@ set -euo pipefail
 
 NAME=aevora-claude-desktop
 TITLE="Claude Desktop"
+VENDOR=Anthropic
 BOX="${AEVORA_CLAUDE_BOX:-aevora-claude}"
 STATE=claude-desktop
 APP_ID="com.anthropic.Claude"   # the package's desktop entry (and Wayland app id)
@@ -38,6 +39,7 @@ KEY_NEW="${KEY}.new"   # the download, until it has been checked
 KEY_URL=https://downloads.claude.ai/claude-desktop/key.asc
 KEY_FINGERPRINT=31DDDE24DDFAB679F42D7BD2BAA929FF1A7ECACE
 REPO_LIST=/etc/apt/sources.list.d/claude-desktop.list
+REPO_FILES=("${REPO_LIST}")
 REPO_LINE="deb [arch=amd64,arm64 signed-by=${KEY}] https://downloads.claude.ai/claude-desktop/apt/stable stable main"
 # Without Recommends: those add gnome-keyring (it conflicts with KDE Wallet, which the app
 # reaches over the shared session bus) and QEMU for Cowork (about 400 MB, untested in a
@@ -59,6 +61,7 @@ READY_TEXT="It's opening now. Sign in with your Anthropic account."
 source "${BASH_SOURCE[0]%/*}/../lib/aevora/distrobox-app.sh"
 
 install_app() {  # Anthropic's apt repository, as their Linux install guide says, then the app
+    local installed=0
     step "Anthropic's signing key couldn't be downloaded. Check the internet connection and try again." \
         sudo curl -fsSLo "${KEY_NEW}" "${KEY_URL}"
     if ! key_has_fingerprint "${KEY_NEW}" "${KEY_FINGERPRINT}"; then
@@ -70,11 +73,16 @@ install_app() {  # Anthropic's apt repository, as their Linux install guide says
         sudo mv -f "${KEY_NEW}" "${KEY}"
     step "Anthropic's software source couldn't be added." \
         sudo sh -c 'printf "%s\n" "$1" > "$2"' sh "${REPO_LINE}" "${REPO_LIST}"
-    step "Anthropic's software source couldn't be reached. Check the internet connection and try again." \
-        sudo apt-get update
+    apt_update "Anthropic's software source couldn't be reached. Check the internet connection and try again."
     notice "Installing Claude Desktop" "Nearly there."
-    step "Claude Desktop couldn't be installed from Anthropic's software source. Check the internet connection and try again." \
-        sudo "${APT_NONINTERACTIVE[@]}" install --no-install-recommends "${PACKAGES[@]}"
+    log "in ${BOX}: installing ${PACKAGES[*]}"
+    in_box sudo "${APT_NONINTERACTIVE[@]}" install --no-install-recommends "${PACKAGES[@]}" >> "${LOG}" 2>&1 \
+        || installed=$?
+    # Whether or not it installed: the package's scripts may have changed the key.
+    check_repo_key \
+        || problem "Anthropic's software source now has a signing key that isn't Anthropic's known key, so Aevora removed it and Claude Desktop won't open. Try again later. Details are in ${LOG}"
+    (( installed == 0 )) \
+        || problem "Claude Desktop couldn't be installed from Anthropic's software source. Check the internet connection and try again. Details are in ${LOG}"
 }
 
 app_main "$@"

@@ -1,8 +1,8 @@
 # distrobox-app.sh: what Aevora's vendor desktop apps share (sourced, not run). Each app that
 # its maker builds only for Ubuntu or Debian (Claude Desktop, ChatGPT) runs in its own Ubuntu
 # 24.04 container (Distrobox, rootless podman, no password), so vendors' repositories are
-# never mixed. The helper in /usr/bin sets the variables below, defines install_app (and
-# optionally after_update), then calls app_main "$@". This file:
+# never mixed. The helper in /usr/bin sets the variables below, defines # install_app, then calls
+# app_main "$@". This file:
 #   - asks first, then creates the container from Ubuntu 24.04 pinned by digest, repairs dpkg,
 #     updates apt and installs curl and gnupg; install_app does the vendor's part;
 #   - exports the vendor's launcher to the host (it carries the icon and the sign-in link
@@ -20,6 +20,10 @@
 #   REACH      command that checks the vendor's server is reachable (on the host)
 #   REACH_HOST the server, for people                    SETUP_QUESTION, SETUP_NOTICE, READY_TEXT
 #   MIME_TYPES (optional) the exported entry's MimeType=, replacing the vendor's
+#   VENDOR     the maker, for people
+# For the vendor's apt repository in the container (check_repo_key, below):
+#   KEY        the keyring apt trusts for it            KEY_FINGERPRINT  the key it must hold
+#   REPO_FILES the repository's files, removed with the keyring when the key isn't that one
 # shellcheck shell=bash
 
 # The image is pinned by digest. To refresh it, take the new digest from
@@ -101,6 +105,34 @@ key_has_fingerprint() {  # key_has_fingerprint FILE FINGERPRINT: FILE (in the co
     [[ "${primaries}" == "$2" ]]
 }
 
+remove_repository() {  # the vendor's repository and its key out of apt's reach
+    in_box sudo rm -f "${KEY}" "${REPO_FILES[@]}" >> "${LOG}" 2>&1 \
+        || { log "couldn't remove ${VENDOR}'s repository and key from ${BOX}"; return 1; }
+}
+
+check_repo_key() {  # before every apt-get update, and after every install or upgrade (whether it
+                    # worked or not: the package's scripts write the key): 0 when apt can trust
+                    # the vendor's repository as it is, its key having the pinned fingerprint, or
+                    # when there is no repository and no key. Otherwise both are removed: 1, or 2
+                    # when they couldn't be, and apt must not run.
+    [[ -n "${KEY:-}" ]] || return 0
+    local rc=0
+    in_box sh -c 'for f; do [ -e "$f" ] && exit 0; done; exit 3' sh "${KEY}" "${REPO_FILES[@]}" \
+        2>> "${LOG}" || rc=$?
+    (( rc == 3 )) && return 0
+    key_has_fingerprint "${KEY}" "${KEY_FINGERPRINT}" && return 0
+    log "the key in ${KEY} isn't ${VENDOR}'s pinned key: removing ${VENDOR}'s repository"
+    remove_repository || return 2
+    return 1
+}
+
+apt_update() {  # apt_update MESSAGE: apt-get update in the container (a step), the key checked first
+    local key=0
+    check_repo_key || key=$?
+    (( key < 2 )) || problem "${VENDOR}'s software source has a signing key that isn't ${VENDOR}'s known key, and Aevora couldn't remove it, so nothing more was done. Details are in ${LOG}"
+    step "$1" sudo apt-get update
+}
+
 aevora_launcher_installed() {
     local dir dirs
     IFS=: read -ra dirs <<< "${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
@@ -154,8 +186,7 @@ set_up() {
     # The first command in a new container also prepares it (a few hundred MB from Ubuntu).
     step "The Ubuntu container couldn't be made ready for installing. Check the internet connection and try again." \
         sudo "${DPKG_REPAIR[@]}"
-    step "The Ubuntu container couldn't reach Ubuntu's software sources. Check the internet connection and try again." \
-        sudo apt-get update
+    apt_update "The Ubuntu container couldn't reach Ubuntu's software sources. Check the internet connection and try again."
     step "The Ubuntu container couldn't install its download tools. Check the internet connection and try again." \
         sudo "${APT_NONINTERACTIVE[@]}" install curl gnupg ca-certificates
     install_app
@@ -178,20 +209,27 @@ update_due() {
 }
 
 update_in_background() {  # apt in the container, as the vendors' guides say to update
-    local before after
+    local before after key=0 key_after=0 updated=1
     before="$(installed_version)"
-    if in_box sudo "${DPKG_REPAIR[@]}" && in_box sudo apt-get update && in_box sudo "${APT_NONINTERACTIVE[@]}" upgrade --with-new-pkgs; then
-        after="$(installed_version)"
-        log "update check done: ${PACKAGE} ${before:-?} -> ${after:-?}"
-        if declare -F after_update >/dev/null; then
-            after_update || return 0
-        fi
-        if [[ -n "${after}" && "${after}" != "${before}" ]]; then
-            notice "${TITLE} updated" "Version ${after} is installed. Quit ${TITLE} and open it again to use it."
-        fi
-    else
+    check_repo_key || key=$?
+    if (( key < 2 )) && in_box sudo "${DPKG_REPAIR[@]}" && in_box sudo apt-get update \
+        && in_box sudo "${APT_NONINTERACTIVE[@]}" upgrade --with-new-pkgs; then
+        updated=0
+    fi
+    # Whether or not the upgrade worked: the package's scripts may have written another key.
+    check_repo_key || key_after=$?
+    if (( key != 0 || key_after != 0 )); then
+        notice "${TITLE} updates stopped" "${VENDOR}'s software source had a signing key that isn't ${VENDOR}'s known key, so Aevora removed it. Details are in ${LOG}"
+    fi
+    if (( updated != 0 )); then
         log "update check failed; trying again next time"
         rm -f "${CHECKED}"
+        return 0
+    fi
+    after="$(installed_version)"
+    log "update check done: ${PACKAGE} ${before:-?} -> ${after:-?}"
+    if (( key == 0 && key_after == 0 )) && [[ -n "${after}" && "${after}" != "${before}" ]]; then
+        notice "${TITLE} updated" "Version ${after} is installed. Quit ${TITLE} and open it again to use it."
     fi
 }
 

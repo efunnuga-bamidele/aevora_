@@ -28,6 +28,7 @@ set -euo pipefail
 
 NAME=aevora-chatgpt-desktop
 TITLE="ChatGPT"
+VENDOR=OpenAI
 BOX="${AEVORA_CHATGPT_BOX:-aevora-chatgpt}"
 STATE=chatgpt-desktop
 APP_ID=chatgpt     # the package's desktop entry
@@ -86,13 +87,8 @@ READY_TEXT="It's opening now. Sign in with your OpenAI account."
 # shellcheck source=desktop/shell/runtime/lib/aevora/distrobox-app.sh
 source "${BASH_SOURCE[0]%/*}/../lib/aevora/distrobox-app.sh"
 
-remove_repository() {  # OpenAI's repository and key out of apt's reach
-    in_box sudo rm -f "${KEY}" "${REPO_FILES[@]}" >> "${LOG}" 2>&1 \
-        || { log "couldn't remove OpenAI's repository and key from ${BOX}"; return 1; }
-}
-
 install_app() {  # OpenAI's .deb, its signature checked; it adds their repository; the key check
-    local signing_key
+    local signing_key installed=0
     signing_key="$(cat "${SIGNING_KEY}" 2>> "${LOG}")" \
         || problem "OpenAI's signing key isn't on this computer, so the ChatGPT app can't be checked and nothing was installed. Details are in ${LOG}"
     step "The Ubuntu container couldn't install the tool that checks the ChatGPT app. Check the internet connection and try again." \
@@ -106,23 +102,14 @@ install_app() {  # OpenAI's .deb, its signature checked; it adds their repositor
     fi
     notice "Installing ChatGPT" "Nearly there."
     # --reinstall: after a rejected key, trying again runs the package's setup again.
-    if ! in_box sudo "${APT_NONINTERACTIVE[@]}" install --no-install-recommends --reinstall "${DEB}" \
-            >> "${LOG}" 2>&1; then
-        in_box sudo rm -f "${DEB}" >> "${LOG}" 2>&1 || true
-        problem "ChatGPT couldn't be installed. Check the internet connection and try again. Details are in ${LOG}"
-    fi
+    in_box sudo "${APT_NONINTERACTIVE[@]}" install --no-install-recommends --reinstall "${DEB}" \
+        >> "${LOG}" 2>&1 || installed=$?
     in_box sudo rm -f "${DEB}" >> "${LOG}" 2>&1 || log "couldn't remove ${DEB} from ${BOX}"
-    if ! key_has_fingerprint "${KEY}" "${KEY_FINGERPRINT}"; then
-        remove_repository || true
-        problem "The ChatGPT app came with a signing key that isn't OpenAI's known key, so Aevora removed OpenAI's software source and ChatGPT won't open. Try again later. Details are in ${LOG}"
-    fi
-}
-
-after_update() {  # the package rewrites the key on every update: check it again
-    key_has_fingerprint "${KEY}" "${KEY_FINGERPRINT}" && return 0
-    remove_repository || true
-    notice "ChatGPT updates stopped" "An update brought a signing key that isn't OpenAI's known key, so Aevora removed OpenAI's software source. Details are in ${LOG}"
-    return 1
+    # Even when the install failed: the package's setup may have written the key already.
+    check_repo_key \
+        || problem "The ChatGPT app came with a signing key that isn't OpenAI's known key, so Aevora removed OpenAI's software source and ChatGPT won't open. Try again later. Details are in ${LOG}"
+    (( installed == 0 )) \
+        || problem "ChatGPT couldn't be installed. Check the internet connection and try again. Details are in ${LOG}"
 }
 
 app_main "$@"

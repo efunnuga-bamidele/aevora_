@@ -245,3 +245,16 @@ class SealedHistoryTest(Tmp):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NoBusTest(unittest.TestCase):
+    def test_no_session_bus_is_locked_not_a_crash(self):
+        try:
+            import secretstorage
+        except ImportError:
+            self.skipTest("python3-secretstorage not installed")
+        from unittest import mock
+        from echo_core import keys as keys_mod
+        with mock.patch.object(secretstorage, "dbus_init", side_effect=FileNotFoundError("no bus")):
+            with self.assertRaises(keys_mod.LockedError):
+                keys_mod.SecretServiceKeyProvider(unlock=False).master_key()

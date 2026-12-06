@@ -75,6 +75,8 @@ class SecretServiceKeyProvider:
             raise LockedError("The wallet is locked.") from e
         except ss.SecretStorageException as e:
             raise LockedError(f"The wallet did not answer: {e}") from e
+        except (OSError, ConnectionError) as e:  # no session bus at all
+            raise LockedError("No session bus, so no wallet.") from e
 
 
 class Keys:

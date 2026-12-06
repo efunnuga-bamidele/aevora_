@@ -20,6 +20,9 @@ T="timeout 1"
 QDBUS="$(command -v qdbus-qt6 || command -v qdbus6 || command -v qdbus || echo qdbus-qt6)"
 
 THEMES="dawn dusk coast sage ember graphite"
+# Looks the Control Centre does not offer as dots but which are still Aevora's: they keep their
+# own Kvantum theme (their styles use widgetStyle=kvantum with the theme named in full).
+EXTRA_LOOKS="mac macdusk eleven"
 
 # Kvantum family for each Aevora theme; light and dark variants come from the widget style.
 family_of() {
@@ -28,16 +31,19 @@ family_of() {
         sage) echo AevoraSage ;;
         ember) echo AevoraEmber ;;
         graphite) echo AevoraGraphite ;;
+        mac) echo AevoraMacDawn ;;
+        macdusk) echo AevoraMacDusk ;;
+        eleven) echo AevoraElevenDawn ;;
         *) echo Aevora ;;
     esac
 }
 
-current_theme() {  # dawn, dusk, coast, sage, ember or graphite (dawn for anything else)
+current_theme() {  # one of THEMES or EXTRA_LOOKS (dawn for anything else)
     local lnf name
     lnf="$(${T} kreadconfig6 --group KDE --key LookAndFeelPackage 2>/dev/null)"
     name="${lnf#org.aevora.}"
     name="${name%.desktop}"
-    case " ${THEMES} " in
+    case " ${THEMES} ${EXTRA_LOOKS} " in
         *" ${name} "*) echo "${name}" ;;
         *) echo dawn ;;
     esac

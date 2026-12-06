@@ -28,13 +28,44 @@ result "Aevora Mac Dusk package exists with its own id" $?
 { has "${mac}/contents/defaults" 'ColorScheme=AevoraDawn' && has "${mac}/contents/defaults" 'widgetStyle=kvantum' \
     && has "${mac}/contents/defaults" 'Theme=WhiteSur' && has "${mac}/contents/defaults" 'theme=__aurorae__svg__WhiteSur'; }
 result "Mac Dawn: Dawn colours and application style, WhiteSur icons and window buttons" $?
-{ has "${dusk}/contents/defaults" 'ColorScheme=AevoraDusk' && has "${dusk}/contents/defaults" 'widgetStyle=kvantum-dark' \
+{ has "${dusk}/contents/defaults" 'ColorScheme=AevoraDusk' && has "${dusk}/contents/defaults" 'widgetStyle=kvantum' \
     && has "${dusk}/contents/defaults" 'Theme=WhiteSur-dark' && has "${dusk}/contents/defaults" 'theme=__aurorae__svg__WhiteSur-dark' \
-    && has "${dusk}/contents/defaults" 'name=aevora' && has "${dusk}/contents/defaults" 'Theme=org.aevora.dawn.desktop'; }
+    && has "${dusk}/contents/defaults" 'name=aevora-mac' && has "${dusk}/contents/defaults" 'Theme=org.aevora.dawn.desktop'; }
 result "Mac Dusk: Dusk colours and application style, WhiteSur-dark icons and window buttons" $?
 grep -qE '^for lnf in .*org\.aevora\.mac\.desktop org\.aevora\.macdusk\.desktop .*; do$' "${BUILD}" \
     && grep -q 'assert_line /usr/share/plasma/look-and-feel/org.aevora.macdusk.desktop/contents/defaults' "${BUILD}"
 result "build.sh installs Mac Dusk with the Signature layout and checks it" $?
+
+# --- R5 wiring: every look names Aevora's own Plasma style and cursor theme ---------------
+# look: Plasma style, cursor, widgetStyle (kvantum-dark finds <theme>Dark; the Mac and Eleven
+# themes are named in full by aevora-quick, so those looks use plain kvantum).
+while read -r look style cursor widget scheme; do
+    d="${LNF}/org.aevora.${look}.desktop/contents/defaults"
+    { has "${d}" "name=${style}" && has "${d}" "cursorTheme=${cursor}" && has "${d}" "widgetStyle=${widget}" \
+        && has "${d}" "ColorScheme=${scheme}"; }
+    result "look ${look}: Plasma style ${style}, cursor ${cursor}, ${widget}" $?
+done <<'MAP'
+dawn aevora AevoraCursors kvantum AevoraDawn
+coast aevora AevoraCursors kvantum AevoraCoast
+sage aevora AevoraCursors kvantum AevoraSage
+dusk aevora AevoraCursorsDark kvantum-dark AevoraDusk
+ember aevora AevoraCursorsDark kvantum-dark AevoraEmber
+graphite aevora AevoraCursorsDark kvantum-dark AevoraGraphite
+mac aevora-mac AevoraMacCursors kvantum AevoraDawn
+macdusk aevora-mac AevoraMacCursors kvantum AevoraDusk
+eleven aevora-eleven AevoraElevenCursors kvantum AevoraDawn
+MAP
+{ grep -qx 'cursorTheme=AevoraCursors' "${RUNTIME}/look/kcminputrc" && grep -q 'for cfg in kwinrc breezerc klaunchrc kcminputrc' "${BUILD}" \
+    && grep -q "assert_line \"\${f}\" 'cursorTheme=AevoraCursors'" "${BUILD}"; }
+result "new users start with the AevoraCursors pointer (image default, merged and asserted)" $?
+{ [[ -d "${RUNTIME}/desktoptheme/aevora-mac" && -d "${RUNTIME}/desktoptheme/aevora-eleven" ]] \
+    && [[ -d "${RUNTIME}/cursors/AevoraElevenCursors" ]]; }
+result "the styles and cursors the looks name exist in the runtime sources" $?
+# prune-looks.py runs after the R5-styles block, and knows cursor themes live in /usr/share/icons.
+[[ "$(grep -n 'R5-styles: Aevora' "${BUILD}" | head -1 | cut -d: -f1)" -lt "$(grep -n '^python3 /ctx/prune-looks.py' "${BUILD}" | cut -d: -f1)" ]]
+result "build.sh installs the R5 styles before prune-looks runs" $?
+grep -q 'return ICONS / value / "cursor' "${PRUNE}" && grep -q '("kcminputrc", "Mouse", "cursorTheme"): "cursor"' "${PRUNE}"
+result "prune-looks checks cursor themes under /usr/share/icons" $?
 
 # --- Pruning on a scratch tree ------------------------------------------------------------
 R="${WORK}/root"; S="${R}/usr/share"
@@ -53,7 +84,7 @@ make_root() {
     mk "${S}/plasma/look-and-feel/org.kde.breeze.desktop/contents/defaults" \
         '[kdeglobals][KDE]\nwidgetStyle=Breeze\n\n[kdeglobals][General]\nColorScheme=BreezeLight\n\n[kdeglobals][Icons]\nTheme=breeze\n\n[plasmarc][Theme]\nname=default\n\n[Wallpaper]\nImage=Next\n\n[kcminputrc][Mouse]\ncursorTheme=breeze_cursors\n\n[kwinrc][org.kde.kdecoration2]\nlibrary=org.kde.breeze\ntheme=Breeze\n\n[ksplashrc][KSplash]\nTheme=org.kde.breeze.desktop\n'
     mk "${S}/plasma/look-and-feel/org.kde.breezedark.desktop/contents/defaults" '[kdeglobals][General]\nColorScheme=BreezeDark\n'
-    for t in aevora aevora-mac default breeze-dark breeze-light oxygen; do mk "${S}/plasma/desktoptheme/${t}/metadata.json" '{}\n'; done
+    for t in aevora aevora-mac aevora-eleven default breeze-dark breeze-light oxygen; do mk "${S}/plasma/desktoptheme/${t}/metadata.json" '{}\n'; done
     for c in "${RUNTIME}"/color-schemes/*.colors; do mk "${S}/color-schemes/${c##*/}"; done
     for c in BreezeLight BreezeDark BreezeClassic Fedora; do mk "${S}/color-schemes/${c}.colors"; done
     icon hicolor; icon default breeze_cursors; icon breeze hicolor; icon breeze-dark breeze,hicolor
@@ -61,6 +92,7 @@ make_root() {
     icon Breeze_Light; mk "${S}/icons/Breeze_Light/cursors/left_ptr"
     icon Adwaita AdwaitaLegacy,hicolor; icon AdwaitaLegacy; mk "${S}/icons/Adwaita/cursors/left_ptr"
     icon oxygen hicolor; icon Fedora-legacy hicolor; icon Aevora breeze,hicolor; icon AevoraDark breeze-dark,hicolor
+    for c in AevoraCursors AevoraCursorsDark AevoraMacCursors AevoraElevenCursors; do icon "${c}"; mk "${S}/icons/${c}/cursors/left_ptr"; done
     icon Aevora-cursors breeze_cursors; mk "${S}/icons/Aevora-cursors/cursors/left_ptr"
     icon WhiteSur hicolor,breeze; icon WhiteSur-dark WhiteSur,hicolor; icon Fluent hicolor; icon Colloid Fedora-legacy,hicolor
     icon Papirus breeze,hicolor

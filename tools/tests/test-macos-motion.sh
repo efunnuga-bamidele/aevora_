@@ -64,7 +64,7 @@ grep -qxF 'Script=aevora-motion-shortcuts.py,python3' "${UPD}.upd" && grep -qxF 
 result "update file names the script and Version=6" $?
 
 # The image build merges the files and asserts the result.
-grep -q 'for cfg in kwinrc breezerc klaunchrc' "${BUILD}"
+grep -q 'for cfg in kwinrc breezerc klaunchrc kcminputrc' "${BUILD}"
 result "build.sh merges look/klaunchrc" $?
 grep -q 'kconf_update/aevora-motion-shortcuts.upd' "${BUILD}" && grep -q 'kconf_update/aevora-motion-shortcuts.py' "${BUILD}"
 result "build.sh installs the kconf_update files" $?

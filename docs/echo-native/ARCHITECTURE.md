@@ -300,8 +300,9 @@ for semantic memory search (the Android `Embedder` interface was never implement
 2. May the companion art (16 characters, including the 8 Dele versions) be copied from the APK
    into the Aevora repository?
 3. Seal chat history too (recommended), even though the phone app keeps it plain?
-4. When the native app reaches MVP, should the dock's ECHO open the native one by default and
-   Waydroid ECHO become optional?
+4. ~~When the native app reaches MVP, should the dock's ECHO open the native one by default and
+   Waydroid ECHO become optional?~~ Answered: the dock's ECHO opens the native one (E6), and the
+   Android ECHO was removed from the image (R8-9).
 5. Keep the three cloud providers at all on the desktop, given Claude Desktop and the other AI
    apps are already installed?
 6. Is KDE PIM (Akonadi/Merkuro) wanted on Aevora for the calendar, or should the briefing read a

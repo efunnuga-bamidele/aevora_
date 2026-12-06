@@ -463,7 +463,7 @@ for theme in "${CURSOR_THEMES[@]}"; do
     python3 "${RUNTIME}/tools/make-cursors.py" --xcursor "${dest}"
 done
 for theme in AevoraMacDawn AevoraMacDusk AevoraElevenDawn AevoraElevenDusk; do
-    test -s "/usr/share/Kvantum/${theme}/${theme}.svg" && test -s "/usr/share/Kvantum/${theme}/${theme}.kvconfig" \
+    { test -s "/usr/share/Kvantum/${theme}/${theme}.svg" && test -s "/usr/share/Kvantum/${theme}/${theme}.kvconfig"; } \
         || { echo "Kvantum theme ${theme} incomplete" >&2; exit 1; }
 done
 for style in aevora-mac aevora-eleven; do
@@ -892,7 +892,7 @@ find /usr/share/color-schemes -maxdepth 1 -type f -name '*.colors' ! -name 'Aevo
 # cursors) stay, hidden where Plasma allows it. Runs after every package that ships looks.
 python3 /ctx/prune-looks.py /
 for lnf in org.aevora.dawn.desktop org.aevora.dusk.desktop org.aevora.coast.desktop org.aevora.sage.desktop org.aevora.ember.desktop org.aevora.graphite.desktop org.aevora.mac.desktop org.aevora.macdusk.desktop org.aevora.eleven.desktop; do
-    test -s "/usr/share/plasma/look-and-feel/${lnf}/metadata.json" && test -s "/usr/share/plasma/look-and-feel/${lnf}/contents/defaults" \
+    { test -s "/usr/share/plasma/look-and-feel/${lnf}/metadata.json" && test -s "/usr/share/plasma/look-and-feel/${lnf}/contents/defaults"; } \
         || { echo "Aevora Global Theme ${lnf} missing after pruning" >&2; exit 1; }
 done
 test -s /usr/share/plasma/look-and-feel/org.kde.breeze.desktop/metadata.json || { echo "Breeze fallback Global Theme removed" >&2; exit 1; }
@@ -923,7 +923,7 @@ for f in "${AEVORA_DOCK_FILES[@]}"; do
 done
 grep -q '"Id": "org.aevora.dock"' /usr/share/plasma/plasmoids/org.aevora.dock/metadata.json \
     || { echo "Aevora Dock metadata has the wrong id" >&2; exit 1; }
-test -x /usr/bin/aevora-dock && test -s "${PLASMA_UPDATES}/aevora-2026-12-dock.js" \
+{ test -x /usr/bin/aevora-dock && test -s "${PLASMA_UPDATES}/aevora-2026-12-dock.js"; } \
     || { echo "aevora-dock or its update script missing" >&2; exit 1; }
 for lnf in org.aevora.dawn.desktop org.aevora.dusk.desktop; do
     layout="/usr/share/plasma/look-and-feel/${lnf}/contents/layouts/org.kde.plasma.desktop-layout.js"

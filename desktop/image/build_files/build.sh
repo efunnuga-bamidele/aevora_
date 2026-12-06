@@ -432,7 +432,7 @@ put_exec "${RUNTIME}/bin/aevora-home" /usr/bin/aevora-home
 # helper behind it that sets up the Android layer and installs ECHO on first use (asking first).
 put "${RUNTIME}/applications/org.aevora.echo.desktop" /usr/share/applications/org.aevora.echo.desktop
 put_exec "${RUNTIME}/bin/aevora-echo" /usr/bin/aevora-echo
-# Claude Desktop (prototype, option A): Anthropic's app runs in an Ubuntu Distrobox that the
+# Claude Desktop (decision 3A): Anthropic's app runs in an Ubuntu Distrobox that the
 # helper creates on first use, asking first. Nothing of Anthropic's is in the image.
 [[ -x /usr/bin/distrobox && -x /usr/bin/podman ]] \
     || { echo "distrobox or podman missing: Claude Desktop relies on them" >&2; exit 1; }

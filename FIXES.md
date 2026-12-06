@@ -71,7 +71,7 @@ Status: **done** = in this tree and covered by a test; **built** = also seen in 
 | P2 | Image published to GHCR; `bootc switch` once; `bootc upgrade` after | done; the Chuwi switched on 6 Dec and booted the published build |
 | P3 | Claude Code preinstalled in the image | open |
 | P4 | os-release ID `aurora` to `aevora` once nothing depends on it | open |
-| P5 | Claude Desktop via Distrobox (option A, awaiting Dele's choice): `aevora-claude-desktop` sets up an Ubuntu 24.04 box with Anthropic's apt repository on first use; details in `docs/RELEASE-ONE-DECISIONS.md` section 3 | prototype, not merged (branch `feat/claude-desktop`) |
+| P5 | Claude Desktop via Distrobox (Dele chose 3A): `aevora-claude-desktop` sets up an Ubuntu 24.04 box with Anthropic's apt repository on first use, then just opens the app; stops plainly with no internet or a same-named non-Ubuntu container; details in `docs/RELEASE-ONE-DECISIONS.md` section 3 | done, not built (branch `feat/l3-claude-desktop`); installed for real on the Chuwi 6 Dec (claude-desktop 18.35363.2) |
 
 ## Found on the first hardware boot (Chuwi, 6 Dec 2026)
 

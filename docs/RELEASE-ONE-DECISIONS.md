@@ -60,9 +60,11 @@ Anthropic's software in a public image, which needs Anthropic's permission.
   unsupported and breaks on every library mismatch.
 - C. Put it in the image. Not without written permission from Anthropic.
 
-**Prototype of A** (branch `feat/claude-desktop`, not merged): `aevora-claude-desktop` and the
-"Claude Desktop" launcher. Tried for real on 6 Dec 2026: Ubuntu 24.04 box created, claude-desktop
-18.35363.2 installed from Anthropic's repository, `claude-desktop --version` ran. Choices made:
+**Built (A)** (branch `feat/l3-claude-desktop`, from the prototype on `feat/claude-desktop`):
+`aevora-claude-desktop` and the "Claude Desktop" launcher. Installed for real on the Chuwi on
+6 Dec 2026 with the helper itself: box `aevora-claude` created, claude-desktop 18.35363.2 from
+Anthropic's repository, entry exported, the app opened and ran; a second run just opened it.
+Choices made:
 
 - Image `docker.io/library/ubuntu:24.04` by tag, not digest: it is only the starting point, and
   apt installs current packages anyway, so a digest would make nothing reproducible and would
@@ -77,6 +79,11 @@ Anthropic's software in a public image, which needs Anthropic's permission.
   background (Anthropic's documented update), with a notification when the app changed.
 - Electron 45 picks Wayland by itself; no extra flags. The host system bus is not in the box
   (a harmless log line). Sign-in staying saved in KDE Wallet: check at the first real sign-in.
+- The exported entry (icon, `claude://` sign-in handler) is hidden only when Aevora's own
+  launcher is installed, so a machine on an older image still has a menu entry; it is hidden
+  on the first open after the image brings the launcher, and exported again if it goes missing.
+- Before changing anything, setup stops with a plain message when downloads.claude.ai can't be
+  reached, or when a container called `aevora-claude` exists from another image (left alone).
 - Removal: `distrobox enter aevora-claude -- distrobox-export --app
   /usr/share/applications/com.anthropic.Claude.desktop --delete`, then
   `distrobox rm --force aevora-claude`.

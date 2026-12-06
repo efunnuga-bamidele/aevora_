@@ -27,7 +27,7 @@ grep -q 'claude-desktop\.lock' <<< "$(ls -l "/proc/$$/fd")" && echo "$*" >> "${F
 case "$1" in
     list)
         echo 'ID           | NAME                 | STATUS             | IMAGE'
-        [[ -e "${F}/box" ]] && echo "c6cd044b4c69 | $(cat "${F}/box") | Up 1 minute | docker.io/library/ubuntu:24.04"
+        [[ -e "${F}/box" ]] && echo "c6cd044b4c69 | $(cat "${F}/box") | Up 1 minute | $(cat "${F}/image" 2>/dev/null || echo docker.io/library/ubuntu:24.04)"
         exit 0 ;;
     create)
         [[ -e "${F}/fail-create" ]] && exit 1
@@ -84,14 +84,21 @@ done
 exit 0
 BODY
 fake notify-send <<< 'exit 0'
+# curl on the host: ${F}/offline means no internet connection.
+fake curl <<'BODY'
+[[ -e "${F}/offline" ]] && exit 6
+exit 0
+BODY
 export PATH="${WORK}/bin:${PATH}" CALLS="${LOG}" F KEY
 STATE="${WORK}/home/.local/state/aevora"
 EXPORTED="${WORK}/home/.local/share/applications/aevora-claude-com.anthropic.Claude.desktop"
+AEVORA_LAUNCHER="${WORK}/data/applications/org.aevora.claude-desktop.desktop"
 
-reset() {  # a fresh person, no container
-    rm -rf "${WORK:?}/home" "${F:?}"; mkdir -p "${WORK}/home" "${F}"
+reset() {  # a fresh person, no container, on an Aevora image with the Claude Desktop launcher
+    rm -rf "${WORK:?}/home" "${F:?}" "${WORK:?}/data"; mkdir -p "${WORK}/home" "${F}" "${WORK}/data/applications"
     echo 31DDDE24DDFAB679F42D7BD2BAA929FF1A7ECACE > "${F}/fingerprint"
-    export HOME="${WORK}/home"
+    printf '[Desktop Entry]\nName=Claude Desktop\n' > "${AEVORA_LAUNCHER}"
+    export HOME="${WORK}/home" XDG_DATA_DIRS="${WORK}/data"
     unset XDG_STATE_HOME DISTROBOX_HOST_HOME AEVORA_CLAUDE_BOX
     : > "${LOG}"
 }
@@ -110,6 +117,7 @@ APT="sudo env DEBIAN_FRONTEND=noninteractive apt-get -y -o Dpkg::Options::=--for
 set_up_already() {  # a person who set Claude Desktop up earlier today
     echo aevora-claude > "${F}/box"; echo 1.0 > "${F}/version"
     mkdir -p "${STATE}"; echo aevora-claude > "${STATE}/claude-desktop.ready"; date +%s > "${STATE}/claude-desktop.checked"
+    mkdir -p "$(dirname "${EXPORTED}")"; printf '[Desktop Entry]\nNoDisplay=true\nName=Claude\n' > "${EXPORTED}"
 }
 
 # 1. First run: the question explains the download, the container and where updates come from.
@@ -147,8 +155,8 @@ result "the key is checked with a throwaway gpg home, not the person's ~/.gnupg"
 result "the exported entry is hidden from the menu (one Claude Desktop entry)" $?
 { [[ "$(cat "${F}/launched" 2>/dev/null)" == claude-desktop ]] && grep -q '^notify-send .*is ready' "${LOG}"; }
 result "after setup Claude Desktop opens, with a ready notification" $?
-{ [[ ! -s "${F}/held-lock" ]] && [[ ! -e "${F}/upgraded" ]]; }
-result "no container command holds the lock; no update check straight after installing" $?
+if [[ ! -s "${F}/held-lock" && ! -e "${F}/upgraded" ]]; then ok=0; else ok=1; fi
+result "no container command holds the lock; no update check straight after installing" "${ok}"
 
 # 3. Second run: opens straight away.
 : > "${LOG}"; rm -f "${F}/launched"
@@ -205,6 +213,48 @@ reset; set_up_already; rm -f "${F}/box"; echo no > "${F}/answer-Set_up"
 bash "${SCRIPT}" >/dev/null 2>&1
 { grep -q '^kdialog .*--yesno' "${LOG}" && [[ ! -e "${F}/launched" ]]; }
 result "container removed: asks to set up again" $?
+
+# No internet: says so plainly, before creating or changing anything.
+reset; echo yes > "${F}/answer-Set_up"; touch "${F}/offline"
+bash "${SCRIPT}" >/dev/null 2>&1; rc=$?
+{ [[ ${rc} -ne 0 ]] && grep -q "^kdialog .*--error .*needs an internet connection" "${LOG}" \
+    && ! grep -q -e '^distrobox create' -e '^distrobox enter' "${LOG}" && [[ ! -e "${F}/box" ]] \
+    && [[ ! -e "${STATE}/claude-desktop.ready" ]]; }
+result "no internet: says so, creates and installs nothing" $?
+# ...and once the connection is back, the same click sets it up.
+rm -f "${F}/offline"; : > "${LOG}"
+bash "${SCRIPT}" >/dev/null 2>&1
+if [[ -e "${F}/launched" && -e "${STATE}/claude-desktop.ready" ]]; then ok=0; else ok=1; fi
+result "back online: the next click sets it up and opens it" "${ok}"
+
+# A container of the same name that isn't the Ubuntu one: left alone, and the person is told.
+reset; echo yes > "${F}/answer-Set_up"; echo aevora-claude > "${F}/box"
+echo registry.fedoraproject.org/fedora-toolbox:45 > "${F}/image"
+bash "${SCRIPT}" >/dev/null 2>&1; rc=$?
+{ [[ ${rc} -ne 0 ]] && grep -q "^kdialog .*--error .*already a container called aevora-claude.*fedora-toolbox" "${LOG}" \
+    && ! grep -q -e '^kdialog .*--yesno' -e '^distrobox enter' -e '^distrobox create' "${LOG}"; }
+result "existing container from another image: left alone, says so" $?
+
+# Without Aevora's launcher on the host (an older image), the export is the menu entry: shown.
+reset; echo yes > "${F}/answer-Set_up"; rm -f "${AEVORA_LAUNCHER}"
+bash "${SCRIPT}" >/dev/null 2>&1
+{ [[ -e "${F}/launched" && -f "${EXPORTED}" ]] && ! grep -q '^NoDisplay=true' "${EXPORTED}"; }
+result "no Aevora launcher: the exported entry stays visible" $?
+# The image later brings Aevora's launcher: the next open hides the export, so one entry shows.
+printf '[Desktop Entry]\nName=Claude Desktop\n' > "${AEVORA_LAUNCHER}"; rm -f "${F}/launched"
+bash "${SCRIPT}" >/dev/null 2>&1
+if [[ -e "${F}/launched" && "$(grep -c '^NoDisplay=true' "${EXPORTED}")" -eq 1 ]]; then ok=0; else ok=1; fi
+result "Aevora launcher installed later: the next open hides the export" "${ok}"
+bash "${SCRIPT}" >/dev/null 2>&1
+[[ "$(grep -c '^NoDisplay' "${EXPORTED}")" -eq 1 ]]
+result "opening again leaves the hidden export as it is" $?
+
+# Exported entry removed after setup (it carries the claude:// sign-in handler): exported again.
+reset; set_up_already; rm -f "${EXPORTED}"
+bash "${SCRIPT}" >/dev/null 2>&1
+{ [[ -e "${F}/launched" ]] && grep -qx 'NoDisplay=true' "${EXPORTED}" \
+    && ! grep -q -e '^kdialog' -e 'apt-get' "${LOG}"; }
+result "export removed: exported again (hidden), then opens, no questions" $?
 
 # Updates: at most once a day, in the background, a notification when Claude Desktop changed.
 wait_for() { local i; for ((i = 0; i < 100; i++)); do [[ -e "$1" ]] && return 0; sleep 0.1; done; return 1; }

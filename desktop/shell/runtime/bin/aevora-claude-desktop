@@ -8,9 +8,12 @@
 #      new container starts from Ubuntu's current security fixes; apt updates it after that);
 #   2. adds Anthropic's apt repository as Anthropic's Linux install guide says: their signing
 #      key from downloads.claude.ai, checked against the published fingerprint before use;
-#   3. installs claude-desktop and exports its launcher to the host (hidden from the menu: it
-#      only carries the icon and the claude:// link handler; this launcher is the visible one);
-#   4. opens it. Later clicks only open it.
+#   3. installs claude-desktop and exports its launcher to the host. The exported entry carries
+#      the icon and the claude:// link handler (sign-in needs it); it is hidden from the menu
+#      when Aevora's own "Claude Desktop" launcher is installed, so the menu shows one entry;
+#   4. opens it. Later clicks only open it (and export the entry again if it was removed).
+# Setup stops with a plain message, before changing anything, when there's no internet
+# connection or when a container called aevora-claude exists that isn't the Ubuntu one.
 # Updates come from Anthropic's repository: at most once a day, when Claude Desktop is opened,
 # "apt-get update && apt-get upgrade" runs in the container in the background, with a
 # notification when Claude Desktop itself was updated.
@@ -35,6 +38,7 @@ EXPORTED="${DISTROBOX_HOST_HOME:-${HOME}}/.local/share/applications/${BOX}-${APP
 KEY=/usr/share/keyrings/claude-desktop-archive-keyring.asc
 KEY_URL=https://downloads.claude.ai/claude-desktop/key.asc
 KEY_FINGERPRINT=31DDDE24DDFAB679F42D7BD2BAA929FF1A7ECACE
+LAUNCHER=org.aevora.claude-desktop.desktop   # Aevora's visible launcher, in the image
 REPO_LIST=/etc/apt/sources.list.d/claude-desktop.list
 REPO_LINE="deb [arch=amd64,arm64 signed-by=${KEY}] https://downloads.claude.ai/claude-desktop/apt/stable stable main"
 # Without Recommends: those add gnome-keyring (it conflicts with KDE Wallet, which the app
@@ -75,11 +79,14 @@ step() {  # step MESSAGE COMMAND...: run in the container; MESSAGE when it fails
     in_box "$@" >> "${LOG}" 2>&1 || problem "${message} Details are in ${LOG}"
 }
 
+box_image() {  # the image the container called ${BOX} was made from; empty when there is none
+    distrobox list --no-color 2>> "${LOG}" 9>&- | awk -F'|' -v box="${BOX}" '
+        NR > 1 { for (i = 2; i <= 4; i++) gsub(/^[ \t]+|[ \t]+$/, "", $i)
+                 if ($2 == box) { print $4; exit } }'
+}
+
 box_exists() {
-    local names
-    names="$(distrobox list --no-color 2>> "${LOG}" 9>&- \
-        | awk -F'|' 'NR > 1 { gsub(/^[ \t]+|[ \t]+$/, "", $2); print $2 }')"
-    grep -qxF -- "${BOX}" <<< "${names}"
+    [[ -n "$(box_image)" ]]
 }
 
 ready() {
@@ -98,9 +105,26 @@ key_is_anthropics() {  # the key file holds one primary key, with Anthropic's fi
     [[ "${primaries}" == "${KEY_FINGERPRINT}" ]]
 }
 
-hide_exported_entry() {  # one "Claude Desktop" in the menu: this launcher, not the export
-    [[ -f "${EXPORTED}" ]] || problem "Claude Desktop was installed but couldn't be added to the app menu. Open Claude Desktop again to try again. Details are in ${LOG}"
-    if grep -q '^NoDisplay=' "${EXPORTED}"; then
+aevora_launcher_installed() {
+    local dir dirs
+    IFS=: read -ra dirs <<< "${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+    for dir in "${dirs[@]}"; do
+        [[ -f "${dir}/applications/${LAUNCHER}" ]] && return 0
+    done
+    return 1
+}
+
+export_entry() {  # the exported entry: there, and hidden when Aevora's launcher is the visible one
+    if [[ ! -f "${EXPORTED}" ]]; then
+        log "in ${BOX}: exporting ${APP_ID}.desktop"
+        in_box distrobox-export --app "/usr/share/applications/${APP_ID}.desktop" --export-label none \
+            >> "${LOG}" 2>&1 || return 1
+        [[ -f "${EXPORTED}" ]] || return 1
+    fi
+    aevora_launcher_installed || return 0
+    if grep -qx 'NoDisplay=true' "${EXPORTED}"; then
+        return 0
+    elif grep -q '^NoDisplay=' "${EXPORTED}"; then
         sed -i 's/^NoDisplay=.*/NoDisplay=true/' "${EXPORTED}"
     else
         sed -i '0,/^\[Desktop Entry\]$/s//[Desktop Entry]\nNoDisplay=true/' "${EXPORTED}"
@@ -108,6 +132,11 @@ hide_exported_entry() {  # one "Claude Desktop" in the menu: this launcher, not 
 }
 
 set_up() {
+    local image
+    image="$(box_image)"
+    if [[ -n "${image}" && "${image}" != "${IMAGE}" ]]; then
+        problem "There's already a container called ${BOX}, made from ${image}, not from Ubuntu 24.04. Aevora left it alone. Remove or rename it, then open Claude Desktop again."
+    fi
     ask "Set up" "Not now" "Claude Desktop is Anthropic's app for Chat, Cowork and Claude Code.
 
 Anthropic makes it for Ubuntu, so Aevora runs it in a small Ubuntu container on this computer. Setting it up downloads Ubuntu and the app (about 500 MB, using about 1.7 GB of disk space) and takes a few minutes. No password is needed.
@@ -116,8 +145,10 @@ Updates come from Anthropic: when you open Claude Desktop, Aevora checks for the
 
 Set it up now?" || exit 0
     log "setting up ${BOX} from ${IMAGE}"
+    curl -fsS --max-time 30 -o /dev/null "${KEY_URL}" >> "${LOG}" 2>&1 9>&- \
+        || problem "Claude Desktop needs an internet connection to set up, and downloads.claude.ai can't be reached. Nothing was changed. Connect to the internet, then open Claude Desktop again."
     notice "Setting up Claude Desktop" "Downloading Ubuntu and the app (about 500 MB). This takes a few minutes; Claude Desktop opens by itself when it's ready."
-    if ! box_exists; then
+    if [[ -z "${image}" ]]; then
         distrobox create --yes --no-entry --name "${BOX}" --image "${IMAGE}" \
             >> "${LOG}" 2>&1 < /dev/null 9>&- \
             || problem "The Ubuntu container for Claude Desktop couldn't be created. Check the internet connection and try again. Details are in ${LOG}"
@@ -140,9 +171,7 @@ Set it up now?" || exit 0
     notice "Installing Claude Desktop" "Nearly there."
     step "Claude Desktop couldn't be installed from Anthropic's software source. Check the internet connection and try again." \
         sudo "${APT_NONINTERACTIVE[@]}" install --no-install-recommends "${PACKAGES[@]}"
-    step "Claude Desktop was installed but couldn't be added to the app menu. Open Claude Desktop again to try again." \
-        distrobox-export --app "/usr/share/applications/${APP_ID}.desktop" --export-label none
-    hide_exported_entry
+    export_entry || problem "Claude Desktop was installed but couldn't be added to the app menu. Open Claude Desktop again to try again. Details are in ${LOG}"
     date +%s > "${CHECKED}"   # just installed: no update check today
     printf '%s\n' "${BOX}" > "${READY}"
     log "set up"
@@ -185,7 +214,11 @@ main() {
     fi
     command -v distrobox >/dev/null 2>&1 \
         || problem "Claude Desktop needs Distrobox, which isn't on this computer."
-    ready || set_up
+    if ready; then
+        export_entry || log "couldn't export the entry; trying again next time"
+    else
+        set_up
+    fi
     # Let go of the lock before starting anything that outlives this script: the update check
     # and the app itself would otherwise keep every later click waiting.
     exec 9>&-

@@ -1,6 +1,8 @@
 [Unit]
 Description=Offer a restart when an Aevora update has downloaded
 Documentation=file:///usr/bin/aevora-update
+# Not in the first-run setup session (temporary user plasma-setup): no restart offer mid-setup.
+ConditionUser=!plasma-setup
 
 [Service]
 Type=oneshot

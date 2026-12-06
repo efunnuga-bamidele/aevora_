@@ -90,5 +90,8 @@ start=$(date +%s); bash "${SCRIPT}" status >/dev/null; took=$(( $(date +%s) - st
 if [[ ${took} -le 12 ]]; then ok=0; else ok=1; fi
 result "status returns even when the services hang (${took} s)" "${ok}"
 
+grep -qx 'ConditionUser=!plasma-setup' "${HERE}/../../desktop/shell/runtime/systemd/aevora-update-notify.service"
+result "no restart offer in the first-run setup session" $?
+
 echo "aevora-update: ${pass} passed, ${fail} failed"
 exit $(( fail > 0 ))

@@ -6,53 +6,60 @@
   extension). Offline: nothing is loaded from the network. Search is the address bar's job,
   so the page has no search box and never picks a search provider for the user.
   Shortcuts are the person's own, kept in this browser's local storage.
-  Colours: Aevora Dawn (light) and Dusk (dark), from desktop/shell/runtime/color-schemes.
+  Colours: Aevora Dawn (light) and Dusk (dark), from desktop/shell/runtime/color-schemes; the page
+  follows the system's light or dark setting (prefers-color-scheme) as Chromium reports it.
 -->
 <html lang="en-GB">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
 <title>Aevora</title>
 <style>
   :root {
     --bg: #f5f5f7; --card: #ffffff; --text: #1d1d1f; --muted: #6e6e73;
     --accent: #2f6feb; --on-accent: #ffffff; --line: rgba(29, 29, 31, 0.10);
+    --glow: rgba(47, 111, 235, 0.10); --lift: 0 1px 2px rgba(0, 0, 0, 0.04), 0 6px 18px rgba(0, 0, 0, 0.06);
     color-scheme: light dark;
   }
   @media (prefers-color-scheme: dark) {
     :root {
       --bg: #171719; --card: #252527; --text: #f5f5f7; --muted: #a1a1a6;
       --accent: #7aa7ff; --on-accent: #141416; --line: rgba(245, 245, 247, 0.10);
+      --glow: rgba(122, 167, 255, 0.10); --lift: 0 1px 2px rgba(0, 0, 0, 0.30), 0 8px 22px rgba(0, 0, 0, 0.28);
     }
   }
   * { box-sizing: border-box; }
   body {
     margin: 0; min-height: 100vh; display: flex; flex-direction: column; align-items: center;
-    justify-content: center; gap: 2.5rem; background: var(--bg); color: var(--text);
+    justify-content: center; gap: 2.75rem; padding: 3rem 0 4.5rem; color: var(--text);
+    background: radial-gradient(ellipse 70% 45% at 50% 0%, var(--glow), transparent 70%), var(--bg);
     font-family: "Inter", system-ui, sans-serif; font-size: 15px;
   }
   header { text-align: center; }
   #clock { font-size: 5rem; font-weight: 300; letter-spacing: -0.03em; line-height: 1; }
   #greeting { margin-top: 0.75rem; font-size: 1.35rem; font-weight: 600; }
   #date { margin-top: 0.25rem; color: var(--muted); }
+  /* A tidy grid: equal tiles, at most six to a row, centred. */
   #tiles {
-    display: grid; grid-template-columns: repeat(auto-fill, 7.5rem); gap: 1rem;
-    justify-content: center; width: min(46rem, 92vw); padding: 0; margin: 0; list-style: none;
+    display: grid; grid-template-columns: repeat(auto-fit, 6.75rem); gap: 1.1rem 1rem;
+    justify-content: center; width: min(43rem, 92vw); padding: 0; margin: 0; list-style: none;
   }
   .tile { position: relative; }
   .tile a, .tile button.add {
     display: flex; flex-direction: column; align-items: center; gap: 0.6rem; width: 100%;
-    padding: 1rem 0.5rem 0.8rem; border-radius: 18px; background: var(--card);
-    border: 1px solid var(--line); color: var(--text); text-decoration: none; font: inherit;
-    cursor: pointer;
+    height: 100%; padding: 1rem 0.5rem 0.8rem; border-radius: 18px; background: var(--card);
+    border: 1px solid var(--line); box-shadow: var(--lift); color: var(--text); text-decoration: none;
+    font: inherit; cursor: pointer; transition: transform 120ms ease;
   }
+  .tile a:hover, .tile button.add:hover { transform: translateY(-2px); }
   .tile a:hover, .tile a:focus-visible, .tile button.add:hover, .tile button.add:focus-visible {
     outline: 2px solid var(--accent); outline-offset: 2px;
   }
   .badge {
     width: 3rem; height: 3rem; border-radius: 14px; display: grid; place-items: center;
-    background: var(--accent); color: var(--on-accent); font-size: 1.35rem; font-weight: 600;
+    background: var(--hue, var(--accent)); color: #ffffff; font-size: 1.35rem; font-weight: 600;
   }
   .label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.9rem; }
   .remove {
@@ -61,7 +68,15 @@
     opacity: 0;
   }
   .tile:hover .remove, .remove:focus-visible { opacity: 1; }
+  .add { box-shadow: none; background: transparent; }
+  .tile button.add { background: transparent; box-shadow: none; border-style: dashed; }
   .add .badge { background: transparent; color: var(--accent); border: 2px dashed var(--accent); }
+  /* The Aevora wordmark: quiet, at the foot of the page. */
+  #wordmark {
+    position: fixed; bottom: 1.4rem; left: 0; right: 0; text-align: center; color: var(--muted);
+    font-size: 0.75rem; font-weight: 600; letter-spacing: 0.42em; text-indent: 0.42em; opacity: 0.7;
+    user-select: none;
+  }
   dialog {
     border: 1px solid var(--line); border-radius: 18px; background: var(--card); color: var(--text);
     padding: 1.5rem; width: min(24rem, 90vw);
@@ -89,6 +104,7 @@
   <div id="date"></div>
 </header>
 <ul id="tiles" aria-label="Your shortcuts"></ul>
+<div id="wordmark" aria-hidden="true">AEVORA</div>
 
 <dialog id="editor">
   <form method="dialog" id="editor-form">
@@ -107,6 +123,15 @@
 "use strict";
 const KEY = "aevora.start.tiles";
 const MAX_TILES = 12;
+// Each shortcut's badge takes one of the Aevora icon hues (tools/make-icons.py), chosen from its
+// address, so a site keeps its colour.
+const HUES = ["#2f6fe4", "#2b8fd0", "#159a86", "#24a253", "#f0962e", "#e5534b", "#e0559c", "#7356e8", "#5d6678"];
+
+function hueFor(text) {
+  let h = 0;
+  for (const c of text) h = (h * 31 + c.codePointAt(0)) >>> 0;
+  return HUES[h % HUES.length];
+}
 
 function greetingFor(hour) {
   if (hour < 5) return "Good evening";
@@ -162,6 +187,7 @@ function render() {
     const name = tile.name || new URL(tile.url).hostname.replace(/^www\./, "");
     const badge = document.createElement("span");
     badge.className = "badge";
+    badge.style.setProperty("--hue", hueFor(new URL(tile.url).hostname));
     badge.textContent = name.charAt(0).toUpperCase();
     const label = document.createElement("span");
     label.className = "label";

@@ -139,6 +139,7 @@ jobs:
           tools/tests/test-everyday-tools.sh desktop/shell/runtime/bin/aevora-claude-code
           desktop/shell/runtime/bin/aevora-claude-desktop tools/tests/test-claude-desktop.sh
           tools/tests/test-aevora-browser.sh desktop/shell/runtime/bin/aevora-open-web
+          desktop/shell/runtime/libexec/aevora-browser-launcher
           desktop/installer/aevora-disk-guard tools/installer-config.sh tools/tests/test-installer-guard.sh tools/vm-test-installer-guard.sh
           tools/tests/test-aevora-agent.sh tools/tests/test-pinned-apps.sh
           desktop/shell/runtime/lib/aevora/distrobox-app.sh desktop/shell/runtime/bin/aevora-chatgpt-desktop tools/tests/test-chatgpt-desktop.sh

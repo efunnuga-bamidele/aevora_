@@ -5,5 +5,10 @@
   "ShowHomeButton": true,
   "RestoreOnStartup": 4,
   "RestoreOnStartupURLs": ["file:///app/chromium/policies/aevora/start/index.html"],
-  "NewTabPageLocation": "file:///app/chromium/policies/aevora/start/index.html"
+  "NewTabPageLocation": "file:///app/chromium/policies/aevora/start/index.html",
+  "BlockThirdPartyCookies": true,
+  "HttpsOnlyMode": "force_balanced_enabled",
+  "MetricsReportingEnabled": false,
+  "SearchSuggestEnabled": false,
+  "SafeBrowsingProtectionLevel": 1
 }

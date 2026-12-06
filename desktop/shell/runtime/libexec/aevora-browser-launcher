@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# aevora-browser-launcher: show Flathub's Chromium as "Aevora Browser" (docs/AEVORA-BROWSER.md).
+# Flatpak's exported launchers come before /usr/share in XDG_DATA_DIRS, so an entry in the image
+# cannot replace Chromium's; the person's own applications folder comes before both. This copies
+# Aevora's entry there under Chromium's own id, so the menu has one browser and everything that
+# names that id (the default browser, the dock's preferred://browser, Home) shows Aevora Browser.
+# Runs at login, before the desktop starts:
+#   - the first time, it writes the entry;
+#   - after an update, it refreshes the entry while it is still Aevora's copy (marked);
+#   - a file the person made themselves (no mark), or a link, is never touched;
+#   - if the person deletes the entry, it stays deleted (a stamp remembers it was written).
+set -euo pipefail
+SRC="${AEVORA_BROWSER_ENTRY:-/usr/share/aevora/browser/org.chromium.Chromium.desktop}"
+APPS="${XDG_DATA_HOME:-${HOME}/.local/share}/applications"
+DEST="${APPS}/org.chromium.Chromium.desktop"
+STAMP="${XDG_STATE_HOME:-${HOME}/.local/state}/aevora/browser-launcher-written"
+MARK="X-Aevora-Managed=browser"
+
+[[ -r "${SRC}" ]] || exit 0
+if [[ -e "${DEST}" || -L "${DEST}" ]]; then
+    if [[ -L "${DEST}" || ! -f "${DEST}" ]] || ! grep -qxF "${MARK}" "${DEST}"; then
+        exit 0
+    fi
+    cmp -s "${SRC}" "${DEST}" && exit 0
+elif [[ -e "${STAMP}" ]]; then
+    exit 0
+fi
+mkdir -p "${APPS}" "$(dirname "${STAMP}")"
+tmp="$(mktemp "${APPS}/.org.chromium.Chromium.desktop.XXXXXX")"
+cat "${SRC}" > "${tmp}"
+chmod 0644 "${tmp}"
+mv -f "${tmp}" "${DEST}"
+touch "${STAMP}"

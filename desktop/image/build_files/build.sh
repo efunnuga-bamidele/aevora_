@@ -215,6 +215,17 @@ put "${RUNTIME}/browser/aevora-chromium-policy.conf" /usr/lib/tmpfiles.d/aevora-
 # id are written next to it. Its aevora-echo: links go to "aevora-home ask-url".
 ECHO_ID="$(python3 /ctx/pack-echo.py "${RUNTIME}/browser/echo-extension" /usr/share/aevora/chromium)"
 put "${RUNTIME}/applications/org.aevora.echo-link.desktop" /usr/share/applications/org.aevora.echo-link.desktop
+# Browser round two (docs/AEVORA-BROWSER.md): the privacy defaults are recommended policies (the
+# file above); the two Chromium will not take as recommended (promotions, sign-in interception)
+# are managed here; uBlock Origin Lite is force-installed from the Web Store (pack-echo.py's list).
+# The browser shows as "Aevora Browser": Flatpak's own entry outranks /usr/share, so the entry is
+# copied into each person's applications folder at login, under Chromium's own id.
+put "${RUNTIME}/browser/chromium/policies/managed/aevora-quiet.json" /usr/share/aevora/chromium/policies/managed/aevora-quiet.json
+put "${RUNTIME}/browser/org.chromium.Chromium.desktop" /usr/share/aevora/browser/org.chromium.Chromium.desktop
+put "${RUNTIME}/icons/Aevora/scalable/apps/org.aevora.browser.svg" /usr/share/icons/hicolor/scalable/apps/org.aevora.browser.svg
+put_exec "${RUNTIME}/libexec/aevora-browser-launcher" /usr/libexec/aevora/aevora-browser-launcher
+put "${RUNTIME}/systemd/aevora-browser-launcher.service" /usr/lib/systemd/user/aevora-browser-launcher.service
+systemctl --global enable aevora-browser-launcher.service
 # Windows programs (.exe, .msi) open by double-click through Bottles (Wine) in its Flatpak sandbox.
 # Bottles comes from Flathub on first start like the browser; aevora-run-exe asks once per program.
 put "${RUNTIME}/flatpak/aevora-bottles.preinstall" /usr/share/flatpak/preinstall.d/aevora-bottles.preinstall
@@ -952,13 +963,32 @@ header = crx[12:12 + struct.unpack("<I", crx[8:12])[0]]
 ext = field(field(header, 10000), 1).hex().translate(str.maketrans("0123456789abcdef", "abcdefghijklmnop"))
 p = json.load(open(f"{root}/policies/managed/aevora-echo.json", encoding="utf-8"))
 if printed != ext \
-        or p["ExtensionInstallForcelist"] != [f"{ext};file:///app/chromium/policies/aevora/echo/update.xml"] \
+        or p["ExtensionInstallForcelist"] != [f"{ext};file:///app/chromium/policies/aevora/echo/update.xml",
+                                              "ddkjiahejlhfcafbddmgiahcphecmpfh;https://clients2.google.com/service/update2/crx"] \
         or p["AutoLaunchProtocolsFromOrigins"][0]["allowed_origins"] != [f"chrome-extension://{ext}"] \
         or f"<app appid='{ext}'>" not in open(f"{root}/echo/update.xml", encoding="utf-8").read():
     sys.exit("ECHO id differs between the CRX, the policies and the update manifest")
 PY
 assert_line /etc/xdg/kde-mimeapps.list 'x-scheme-handler/aevora-echo=org.aevora.echo-link.desktop'
 assert_line /usr/share/applications/org.aevora.echo-link.desktop 'Exec=aevora-home ask-url %u'
+# Browser round two: privacy defaults recommended, the quiet pair managed, Aevora Browser's entry,
+# icon and the login step that copies the entry in.
+python3 - /usr/share/aevora/chromium/policies <<'PY'
+import json, sys
+rec = json.load(open(f"{sys.argv[1]}/recommended/aevora.json", encoding="utf-8"))
+quiet = json.load(open(f"{sys.argv[1]}/managed/aevora-quiet.json", encoding="utf-8"))
+if rec.get("BlockThirdPartyCookies") is not True or rec.get("HttpsOnlyMode") != "force_balanced_enabled" \
+        or rec.get("MetricsReportingEnabled") is not False or rec.get("SearchSuggestEnabled") is not False \
+        or rec.get("SafeBrowsingProtectionLevel") != 1 \
+        or quiet != {"PromotionsEnabled": False, "SigninInterceptionEnabled": False}:
+    sys.exit("browser privacy policies missing or changed")
+PY
+assert_line /usr/share/aevora/browser/org.chromium.Chromium.desktop 'Name=Aevora Browser'
+assert_line /usr/share/aevora/browser/org.chromium.Chromium.desktop 'X-Aevora-Managed=browser'
+test -s /usr/share/icons/hicolor/scalable/apps/org.aevora.browser.svg || { echo "Aevora Browser icon missing" >&2; exit 1; }
+test -x /usr/libexec/aevora/aevora-browser-launcher || { echo "aevora-browser-launcher not installed" >&2; exit 1; }
+test -L /etc/systemd/user/plasma-workspace.target.wants/aevora-browser-launcher.service \
+    || { echo "aevora-browser-launcher not enabled" >&2; exit 1; }
 test -s /usr/share/flatpak/preinstall.d/aevora-office.preinstall
 [[ ! -e /etc/profile.d/ublue-motd.sh ]] || { echo "Aurora terminal greeting still installed" >&2; exit 1; }
 assert_line "${PROFILE}/plasma-localerc" 'LANG=en_GB.UTF-8'

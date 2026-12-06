@@ -155,6 +155,10 @@ put "${RUNTIME}/flatpak/aevora-browser.preinstall" /usr/share/flatpak/preinstall
 # Windows programs (.exe, .msi) open by double-click through Bottles (Wine) in its Flatpak sandbox.
 # Bottles comes from Flathub on first start like the browser; aevora-run-exe asks once per program.
 put "${RUNTIME}/flatpak/aevora-bottles.preinstall" /usr/share/flatpak/preinstall.d/aevora-bottles.preinstall
+# An office suite, so documents, spreadsheets and slides open by double-click (first boot, Flathub).
+put "${RUNTIME}/flatpak/aevora-office.preinstall" /usr/share/flatpak/preinstall.d/aevora-office.preinstall
+# Dates, numbers and currency follow British conventions unless the user chooses otherwise.
+printf '[Formats]\nLANG=en_GB.UTF-8\n' > "${PROFILE}/plasma-localerc"
 put_exec "${RUNTIME}/bin/aevora-run-exe" /usr/bin/aevora-run-exe
 put "${RUNTIME}/applications/org.aevora.windows-app.desktop" /usr/share/applications/org.aevora.windows-app.desktop
 put "${RUNTIME}/kde-mimeapps.list" /etc/xdg/kde-mimeapps.list
@@ -182,6 +186,8 @@ for app in dev.getaurora.discussions dev.getaurora.documentation dev.getaurora.o
         grep -qx 'NoDisplay=true' "${f}" || { echo "could not hide ${f}" >&2; exit 1; }
     fi
 done
+# Aurora's terminal greeting (its name, links and tips) is not shown in Aevora.
+rm -f /etc/profile.d/ublue-motd.sh
 if [[ -f /usr/share/applications/dev.getaurora.system-update.desktop ]]; then
     sed -i 's/^Comment=.*/Comment=Update the system, Flatpaks and Homebrew./' \
         /usr/share/applications/dev.getaurora.system-update.desktop
@@ -482,6 +488,12 @@ for theme in Aevora AevoraDark; do
 done
 test -x /usr/bin/aevora-run-exe
 test -s /usr/share/flatpak/preinstall.d/aevora-bottles.preinstall
+test -s /usr/share/flatpak/preinstall.d/aevora-office.preinstall
+[[ ! -e /etc/profile.d/ublue-motd.sh ]] || { echo "Aurora terminal greeting still installed" >&2; exit 1; }
+assert_line "${PROFILE}/plasma-localerc" 'LANG=en_GB.UTF-8'
+# Captured first: "locale -a | grep -q" can fail under pipefail when grep exits early.
+LOCALES="$(locale -a)"
+grep -qix 'en_GB.utf8' <<<"${LOCALES}" || { echo "en_GB locale missing from the image" >&2; exit 1; }
 assert_line /etc/xdg/kde-mimeapps.list 'application/x-ms-dos-executable=org.aevora.windows-app.desktop'
 for scheme in AevoraDawn AevoraDusk AevoraCoast AevoraSage AevoraEmber AevoraGraphite; do
     test -s "/usr/share/color-schemes/${scheme}.colors" || { echo "colour scheme ${scheme} missing" >&2; exit 1; }

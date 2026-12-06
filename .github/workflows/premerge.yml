@@ -70,6 +70,9 @@ jobs:
       - name: First-run setup screen (Aevora background, H5)
         run: bash tools/tests/test-setup-screen.sh
 
+      - name: Welcome tour (real users only, not the setup wizard's session)
+        run: bash tools/tests/test-aevora-welcome.sh
+
       - name: Everyday tools (Task Manager, Claude Code launcher, media players, phone link)
         run: bash tools/tests/test-everyday-tools.sh
 
@@ -83,7 +86,7 @@ jobs:
           desktop/shell/runtime/bin/aevora-update tools/tests/test-aevora-update.sh tools/tests/test-boot-logo.sh
           desktop/shell/runtime/bin/aevora-quick
           desktop/shell/runtime/bin/aevora-layout desktop/shell/runtime/bin/aevora-bundle
-          desktop/shell/runtime/bin/aevora-welcome tools/tests/test-setup-screen.sh
+          desktop/shell/runtime/bin/aevora-welcome tools/tests/test-setup-screen.sh tools/tests/test-aevora-welcome.sh
           desktop/shell/runtime/bin/aevora-echo tools/tests/test-aevora-echo.sh
           tools/tests/test-everyday-tools.sh desktop/shell/runtime/bin/aevora-claude-code
 

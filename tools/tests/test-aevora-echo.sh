@@ -30,7 +30,12 @@ case "$1 ${2:-}" in
         if [[ ! -e "${F}/initialised" ]]; then echo 'Waydroid is not initialized, run "waydroid init"'
         elif [[ -e "${F}/session" ]]; then printf 'Session:\tRUNNING\nContainer:\tRUNNING\n'
         else printf 'Session:\tSTOPPED\nVendor type:\tMAINLINE\n'; fi ;;
-    "init "*) touch "${F}/initialised" ;;
+    "init "*)  # Fedora's Waydroid knows no download address unless it is given both (Chuwi, 6 Dec)
+        if [[ " $* " == *" -c https://ota.waydro.id/system "* && " $* " == *" -v https://ota.waydro.id/vendor "* ]]; then
+            touch "${F}/initialised"
+        else
+            echo "ERROR: You must provide 'System OTA' and 'Vendor OTA' URLs."; exit 1
+        fi ;;
     "session start")  # the session outlives aevora-echo, so it must not keep its lock open
         holds_lock && touch "${F}/session-holds-lock"
         touch "${F}/session" ;;
@@ -95,8 +100,10 @@ CONF="${WORK}/home/.config/aevora/echo.conf"
 reset; echo yes > "${F}/answer-Set_up"; echo yes > "${F}/answer-Install"
 touch "${WORK}/home/Downloads/Aevora ECHO.apk"
 bash "${SCRIPT}" >/dev/null 2>&1
-{ grep -q '^kdialog .*about 1 GB' "${LOG}" && logged "pkexec ${WORK}/bin/waydroid init"; }
-result "not set up: explains the download, asks, then runs waydroid init through pkexec" $?
+{ grep -q '^kdialog .*about 1 GB' "${LOG}" \
+  && logged "pkexec ${WORK}/bin/waydroid init -c https://ota.waydro.id/system -v https://ota.waydro.id/vendor" \
+  && [[ -e "${F}/initialised" ]]; }
+result "not set up: explains the download, asks, then runs waydroid init with the download addresses through pkexec" $?
 grep -q '^kdialog .*keeps running in the background.*Restarting the computer stops it' "${LOG}"
 result "the first-run question says Android keeps running after ECHO closes" $?
 asked="$(grep -n '^kdialog .*Set up' "${LOG}" | cut -d: -f1 | head -1)"

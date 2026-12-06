@@ -42,7 +42,7 @@ put_exec() {
 # Aurora's URLs are removed; no Aevora URLs until clearance (R61).
 sed -i \
     -e 's/^NAME=.*/NAME="Aevora"/' \
-    -e 's/^PRETTY_NAME=.*/PRETTY_NAME="Aevora (development build)"/' \
+    -e 's/^PRETTY_NAME=.*/PRETTY_NAME="Aevora"/' \
     -e 's/^DEFAULT_HOSTNAME=.*/DEFAULT_HOSTNAME="aevora"/' \
     -e 's/^LOGO=.*/LOGO=aevora/' \
     -e 's/^VARIANT=.*/VARIANT="Development build"/' \
@@ -238,6 +238,17 @@ sed -i -e '/^\[Desktop Entry\]$/,/^\[/s/^X-KDE-Shortcuts=.*/X-KDE-Shortcuts=Meta
 # The shortcut daemon reads its own copy in /usr/share/kglobalaccel (a hard link in the parent,
 # which sed -i breaks). Point it at the edited entry, as the image already does for Konsole.
 ln -sf "${SYSMON}" /usr/share/kglobalaccel/org.kde.plasma-systemmonitor.desktop
+# Screenshots (Dele, 6 Dec): Print takes the whole screen, Meta+Shift+S draws a box (as on
+# Windows), Meta+Print the current window (Spectacle's own default).
+SPECTACLE=/usr/share/applications/org.kde.spectacle.desktop
+grep -q '^\[Desktop Action RectangularRegionScreenShot\]$' "${SPECTACLE}" \
+    || { echo "Spectacle has no region action to give Meta+Shift+S" >&2; exit 1; }
+sed -i -e '/^\[Desktop Action RectangularRegionScreenShot\]$/,/^\[/s/^X-KDE-Shortcuts=.*/X-KDE-Shortcuts=Meta+Shift+Print,Meta+Shift+S/' "${SPECTACLE}"
+ln -sf "${SPECTACLE}" /usr/share/kglobalaccel/org.kde.spectacle.desktop
+printf '[General]\nlaunchAction=TakeFullscreenScreenshot\n' > "${PROFILE}/spectaclerc"
+# Dates and times on the login screen and in the system follow British English; a machine whose
+# owner chose another language keeps it (/etc changes made on the machine win over the image).
+printf 'LANG=en_GB.UTF-8\n' > /etc/locale.conf
 # Claude Code – Aevora: Konsole on the Aevora source, continuing the last conversation.
 put_exec "${RUNTIME}/bin/aevora-claude-code" /usr/bin/aevora-claude-code
 put "${RUNTIME}/applications/aevora-claude-code.desktop" /usr/share/applications/aevora-claude-code.desktop
@@ -532,7 +543,7 @@ assert_line() {  # file, exact line
 }
 for f in /usr/lib/os-release /etc/os-release; do
     assert_line "${f}" 'NAME="Aevora"'
-    assert_line "${f}" 'PRETTY_NAME="Aevora (development build)"'
+    assert_line "${f}" 'PRETTY_NAME="Aevora"'
     assert_line "${f}" 'LOGO=aevora'
     assert_line "${f}" 'DEFAULT_HOSTNAME="aevora"'
     assert_line "${f}" 'VARIANT="Development build"'
@@ -747,4 +758,12 @@ done
 test -s /usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/aevora-2026-12-topbar.js
 grep -q 'autoFontAndSize": false' /usr/share/plasma/look-and-feel/org.aevora.dawn.desktop/contents/layouts/org.kde.plasma.desktop-layout.js \
     || { echo "clock still auto-sized in the layout" >&2; exit 1; }
+# Screenshots and system language.
+REGION_SECTION="$(sed -n '/^\[Desktop Action RectangularRegionScreenShot\]$/,/^\[/p' "${SPECTACLE}")"
+grep -qx 'X-KDE-Shortcuts=Meta+Shift+Print,Meta+Shift+S' <<< "${REGION_SECTION}" \
+    || { echo "Meta+Shift+S not on the region screenshot" >&2; exit 1; }
+REGION_OWNERS="$(readlink -f /usr/share/applications/*.desktop /usr/share/kglobalaccel/*.desktop | sort -u | xargs grep -lE '^X-KDE-Shortcuts=.*Meta\+Shift\+S(,|$)' 2>/dev/null || true)"
+[[ "${REGION_OWNERS}" == "${SPECTACLE}" ]] || { echo "Meta+Shift+S claimed by: ${REGION_OWNERS}" >&2; exit 1; }
+assert_line "${PROFILE}/spectaclerc" 'launchAction=TakeFullscreenScreenshot'
+assert_line /etc/locale.conf 'LANG=en_GB.UTF-8'
 echo "Aevora defaults verified"

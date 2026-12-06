@@ -22,6 +22,8 @@ DEFAULT_APK="${DOWNLOADS}/Aevora ECHO.apk"
 WAIT="${AEVORA_ECHO_WAIT:-120}"   # seconds to wait for Android to start or an install to finish
 QUERY_LIMIT="${AEVORA_ECHO_QUERY_TIMEOUT:-15}"     # seconds for one "waydroid status" or "app list"
 INSTALL_LIMIT="${AEVORA_ECHO_INSTALL_TIMEOUT:-120}" # seconds for "waydroid app install"
+OTA_SYSTEM="https://ota.waydro.id/system"           # where Waydroid downloads Android from
+OTA_VENDOR="https://ota.waydro.id/vendor"
 PACKAGE_RE='^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$'
 
 notice() {  # notice TITLE BODY
@@ -113,7 +115,8 @@ Set it up now?" || exit 0
     notice "Setting up ECHO" "Downloading the Android system (about 1 GB). This takes a few minutes; ECHO carries on by itself when it's ready."
     waydroid_path="$(command -v waydroid)"
     # No time limit: this is a 1 GB download, and pkexec runs it as root, out of our reach.
-    pkexec "${waydroid_path}" init >> "${LOG}" 2>&1 9>&- || rc=$?
+    # Fedora's Waydroid has no download address built in (Chuwi, 6 Dec 2026), so pass Waydroid's own.
+    pkexec "${waydroid_path}" init -c "${OTA_SYSTEM}" -v "${OTA_VENDOR}" >> "${LOG}" 2>&1 9>&- || rc=$?
     if [[ ${rc} -eq 126 ]]; then   # the password prompt was dismissed
         notice "ECHO setup cancelled" "Nothing was changed. Open ECHO again to set it up."
         exit 0

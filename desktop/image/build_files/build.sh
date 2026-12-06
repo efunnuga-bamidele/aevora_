@@ -695,9 +695,12 @@ put_exec "${RUNTIME}/bin/aevora-home" /usr/bin/aevora-home
 install_plasmoid org.aevora.dock
 # Aevora Dock Space (R8-3): the widget in the thin panel that keeps windows clear of the dock.
 install_plasmoid org.aevora.dockstrut
-AEVORA_DOCK_FILES=(metadata.json contents/config/main.xml contents/code/magnify.js contents/code/dock.js
-                   contents/code/reorder.js contents/ui/main.qml contents/ui/DockIcon.qml)
+AEVORA_DOCK_FILES=(metadata.json contents/config/main.xml contents/config/config.qml contents/code/magnify.js
+                   contents/code/dock.js contents/code/reorder.js contents/ui/main.qml contents/ui/DockIcon.qml
+                   contents/ui/configDock.qml)
 put_exec "${RUNTIME}/bin/aevora-dock" /usr/bin/aevora-dock
+# R8-4: the dock's settings page sizes its panels through `aevora-dock apply` and this script.
+put "${RUNTIME}/lib/aevora/dock-apply.js" /usr/lib/aevora/dock-apply.js
 # ECHO (Android), the phone app through Waydroid, kept as a backup to the native ECHO: its
 # launcher, and the helper behind it that sets up the Android layer and installs ECHO on first
 # use (asking first).
@@ -1093,6 +1096,8 @@ for f in "${AEVORA_DOCK_FILES[@]}"; do
 done
 grep -q '"Id": "org.aevora.dock"' /usr/share/plasma/plasmoids/org.aevora.dock/metadata.json \
     || { echo "Aevora Dock metadata has the wrong id" >&2; exit 1; }
+{ test -s /usr/lib/aevora/dock-apply.js && grep -q 'aevora-dock: apply' /usr/lib/aevora/dock-apply.js; } \
+    || { echo "aevora-dock apply script missing" >&2; exit 1; }
 { test -x /usr/bin/aevora-dock && test -s "${PLASMA_UPDATES}/aevora-2026-12-dock.js"; } \
     || { echo "aevora-dock or its update script missing" >&2; exit 1; }
 for lnf in org.aevora.dawn.desktop org.aevora.dusk.desktop; do

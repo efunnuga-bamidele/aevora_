@@ -124,7 +124,7 @@ function strutThickness(o) {
 
 // Panel thickness that fits the largest icon: the dock layout script sets this height.
 function thickness(o) {
-    return Math.ceil(o.iconSize * o.maxScale + o.padBottom + o.headroom);
+    return Math.max(Math.ceil(o.iconSize * o.maxScale + o.padBottom + o.headroom), glassHeight(o) + o.headroom);
 }
 
 // Largest magnification a panel of the given thickness has room for (never below 1).

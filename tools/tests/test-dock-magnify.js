@@ -75,6 +75,9 @@ check("a shorter panel lowers the zoom instead of clipping", near(M.fittingScale
 check("a magnified icon shrinks just enough to bounce half an icon inside the panel",
     near(M.bounceScale(1.73, 32, t, o) * 64 + 32 + o.padBottom + o.headroom, t, 1));
 check("a resting icon bounces at full size", M.bounceScale(1, 32, t, o) === 1);
+// R8-4: with magnification off the panel is still as tall as the glass (plus the headroom).
+const flat = M.options({ maxScale: 1 });
+check("no magnification: the panel still holds the whole glass", M.thickness(flat) === M.glassHeight(flat) + flat.headroom, M.thickness(flat));
 
 // The layout scripts set the dock panel to this thickness.
 for (const f of ["layouts/signature.js", "plasma-updates/aevora-2026-12-dock.js"]) {

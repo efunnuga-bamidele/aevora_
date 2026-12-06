@@ -72,6 +72,7 @@ Status: **done** = in this tree and covered by a test; **built** = also seen in 
 | P3 | Claude Code preinstalled in the image | open |
 | P4 | os-release ID `aurora` to `aevora` once nothing depends on it | open |
 | P5 | Claude Desktop via Distrobox (Dele chose 3A): `aevora-claude-desktop` sets up an Ubuntu 24.04 box with Anthropic's apt repository on first use, then just opens the app; stops plainly with no internet or a same-named non-Ubuntu container; details in `docs/RELEASE-ONE-DECISIONS.md` section 3 | done, not built (branch `feat/l3-claude-desktop`); installed for real on the Chuwi 6 Dec (claude-desktop 18.35363.2) |
+| P6 | ChatGPT via Distrobox: `aevora-chatgpt-desktop` sets up its own Ubuntu 24.04 box on first use, downloads OpenAI's .deb and checks its `_gpgorigin` signature against OpenAI's key (shipped as `/usr/share/aevora/keys/openai-codex-linux.asc`, fingerprint pinned) before installing; removes OpenAI's repository if the key the package installs, or any update brings, isn't that key; the exported entry only handles `codex://`. The Claude and ChatGPT web launchers are replaced by the desktop apps (AI menu, dock, Home) | done, not built (branch `feat/l3b-chatgpt`); signature check run on the real chatgpt 26.1201.41126 .deb |
 
 ## Found on the first hardware boot (Chuwi, 6 Dec 2026)
 

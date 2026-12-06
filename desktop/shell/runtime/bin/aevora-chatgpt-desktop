@@ -6,7 +6,9 @@
 # podman, no password), apart from Claude Desktop's. Nothing of OpenAI's is in the image.
 # On first use, asking first, this:
 #   1. creates the container "aevora-chatgpt" from Ubuntu 24.04, pinned by digest;
-#   2. downloads OpenAI's .deb over HTTPS to a file in the container and installs it with apt.
+#   2. downloads OpenAI's .deb over HTTPS to a file in the container and checks its signature
+#      (_gpgorigin) against OpenAI's key, which the image carries, pinned by fingerprint below;
+#      a missing or bad signature deletes the file and stops setup. Then apt installs it.
 #      Installing it adds OpenAI's signed apt repository (chatgpt.sources) and its key; the key
 #      is then checked against the fingerprint below. When it doesn't match, the repository
 #      and the key are removed and setup stops, so apt never trusts an unexpected key;
@@ -39,6 +41,34 @@ DEB=/var/cache/aevora/chatgpt_amd64.deb   # the download, root's, removed once i
 # "Codex Linux Repository"; the same key signs the .deb itself (_gpgorigin).
 KEY=/usr/share/keyrings/chatgpt-archive-keyring.gpg
 KEY_FINGERPRINT=3BFA0E4AE8B8CC16A2D9BA684A3B4A566C4660E4
+# That key as the image carries it (/usr/share/aevora/keys), taken from chatgpt 26.1201.41126.
+SIGNING_KEY="${BASH_SOURCE[0]%/*}/../share/aevora/keys/openai-codex-linux.asc"
+# The .deb's signature check, run in the container: $1 the .deb, $2 the armored key, $3 its
+# fingerprint. The .deb must hold debian-binary, control.tar*, data.tar* and _gpgorigin, in
+# that order and nothing else, and _gpgorigin must be a good signature over the first three by
+# the key with that fingerprint, the only key in a throwaway gpg home (the container shares
+# the person's home, and ~/.gnupg is theirs).
+VERIFY_DEB="$(cat <<'SH'
+set -f
+d="$(mktemp -d)" || exit 1
+trap 'rm -rf "$d"' EXIT
+members="$(ar t "$1")" || exit 1
+deb="$1" key="$2" want="$3"
+set -- ${members}
+[ "$#" -eq 4 ] && [ "$1" = debian-binary ] && [ "$4" = _gpgorigin ] \
+    || { echo "not a signed .deb: members are" ${members} >&2; exit 1; }
+case "$2" in control.tar|control.tar.*) ;; *) echo "unexpected member $2" >&2; exit 1 ;; esac
+case "$3" in data.tar|data.tar.*) ;; *) echo "unexpected member $3" >&2; exit 1 ;; esac
+printf '%s\n' "${key}" > "$d/key.asc" || exit 1
+gpg --homedir "$d" --batch --quiet --import "$d/key.asc" || exit 1
+ar p "${deb}" _gpgorigin > "$d/sig" || exit 1
+ar p "${deb}" "$1" "$2" "$3" | gpg --homedir "$d" --batch --status-fd 3 --verify "$d/sig" - 3> "$d/status" \
+    || exit 1
+awk -v want="${want}" '$1 == "[GNUPG:]" && $2 == "GOODSIG" { good = 1 }
+    $1 == "[GNUPG:]" && $2 == "VALIDSIG" && $NF == want { valid = 1 }
+    END { exit !(good && valid) }' "$d/status"
+SH
+)"
 REPO_FILES=(/etc/apt/sources.list.d/chatgpt.sources /var/lib/chatgpt/repository.sources
             /etc/default/chatgpt)
 MIME_TYPES="x-scheme-handler/codex;"
@@ -61,9 +91,19 @@ remove_repository() {  # OpenAI's repository and key out of apt's reach
         || { log "couldn't remove OpenAI's repository and key from ${BOX}"; return 1; }
 }
 
-install_app() {  # OpenAI's .deb, which adds their repository, then the key check
+install_app() {  # OpenAI's .deb, its signature checked; it adds their repository; the key check
+    local signing_key
+    signing_key="$(cat "${SIGNING_KEY}" 2>> "${LOG}")" \
+        || problem "OpenAI's signing key isn't on this computer, so the ChatGPT app can't be checked and nothing was installed. Details are in ${LOG}"
+    step "The Ubuntu container couldn't install the tool that checks the ChatGPT app. Check the internet connection and try again." \
+        sudo "${APT_NONINTERACTIVE[@]}" install --no-install-recommends binutils
     step "The ChatGPT app couldn't be downloaded from OpenAI. Check the internet connection and try again." \
         sudo curl --proto =https --proto-redir =https --create-dirs -fsSLo "${DEB}" "${DEB_URL}"
+    log "in ${BOX}: checking the signature of ${DEB}"
+    if ! in_box sh -c "${VERIFY_DEB}" sh "${DEB}" "${signing_key}" "${KEY_FINGERPRINT}" >> "${LOG}" 2>&1; then
+        in_box sudo rm -f "${DEB}" >> "${LOG}" 2>&1 || log "couldn't remove ${DEB} from ${BOX}"
+        problem "The ChatGPT app downloaded from OpenAI isn't signed with OpenAI's known key, so Aevora deleted it and installed nothing. Try again later. Details are in ${LOG}"
+    fi
     notice "Installing ChatGPT" "Nearly there."
     # --reinstall: after a rejected key, trying again runs the package's setup again.
     if ! in_box sudo "${APT_NONINTERACTIVE[@]}" install --no-install-recommends --reinstall "${DEB}" \

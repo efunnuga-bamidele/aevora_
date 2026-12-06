@@ -558,10 +558,11 @@ fi
 # First-run setup background (H5): the link, its target, the setup user's home, and the names
 # the installed plasma-setup looks for (its QML is compressed inside the binary). If any of
 # these change upstream, the screen would go back to white, so the build stops instead.
+assert_line /usr/lib/tmpfiles.d/aevora-plasma-setup.conf 'L /run/plasma-setup/.local/share/wallpapers/Aurora/contents/images/3840x2160.jxl - - - - /usr/share/wallpapers/Aevora/contents/images_dark/3840x2160.png'
 assert_line /usr/lib/tmpfiles.d/aevora-plasma-setup.conf 'L /run/plasma-setup/.local/share/wallpapers/Aurora/contents/images/1440x2960.png - - - - /usr/share/wallpapers/Aevora/contents/images_dark/3840x2160.png'
 test -s /usr/share/wallpapers/Aevora/contents/images_dark/3840x2160.png || { echo "setup screen wallpaper missing" >&2; exit 1; }
 grep -qE '^u plasma-setup .* /run/plasma-setup ' /usr/lib/sysusers.d/plasma-setup-sysuser.conf || { echo "plasma-setup user home changed" >&2; exit 1; }
-# Nothing may provide the first name it looks for, or that wins over the link.
+# Nothing system-wide may provide the names it looks for instead of the links.
 # Tested by path, not find: Aurora ships wallpapers/Aurora as a symbolic link, which find skips.
 for d in /usr/share /usr/local/share; do
     [[ ! -e "${d}/wallpapers/Aurora/contents/images/3840x2160.jxl" ]] || { echo "an Aurora setup wallpaper would hide Aevora's (${d})" >&2; exit 1; }
@@ -578,14 +579,15 @@ for m in re.finditer(rb"\x28\xb5\x2f\xfd", data):
         pass
 landing = [q for q in qml if "backgroundImage" in q]
 ok = len(landing) == 1 and all(re.search(p, landing[0]) for p in (
+    r'landscapeFile\s*=\s*"3840x2160\.jxl"',
     r'portraitFile\s*=\s*"1440x2960\.png"',
     r'lightFolder\s*=\s*"wallpapers/Aurora/contents/images/"',
     r'StandardPaths\.locate\(StandardPaths\.GenericDataLocation',
     r'locate\(primary\)\s*\|\|\s*locate\(secondary\)',
 ))
 if not ok:
-    sys.exit(f"plasma-setup no longer looks for wallpapers/Aurora/contents/images/1440x2960.png as its "
-             f"fallback (H5): {len(qml)} zstd streams decoded, {len(landing)} landing QML matched")
+    sys.exit(f"plasma-setup no longer looks for wallpapers/Aurora/contents/images/3840x2160.jxl and "
+             f"1440x2960.png (H5): {len(qml)} zstd streams decoded, {len(landing)} landing QML matched")
 PY
 assert_line "${PROFILE}/kwinrc" 'kwin4_effect_shapecornersEnabled=true'
 assert_line "${PROFILE}/kwinrc" 'Name_1=Work'

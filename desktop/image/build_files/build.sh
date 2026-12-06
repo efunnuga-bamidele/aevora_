@@ -462,7 +462,10 @@ assert_line /usr/lib/tmpfiles.d/aevora-plasma-setup.conf 'L /run/plasma-setup/.l
 test -s /usr/share/wallpapers/Aevora/contents/images_dark/3840x2160.png || { echo "setup screen wallpaper missing" >&2; exit 1; }
 grep -qE '^u plasma-setup .* /run/plasma-setup ' /usr/lib/sysusers.d/plasma-setup-sysuser.conf || { echo "plasma-setup user home changed" >&2; exit 1; }
 # Nothing may provide the first name it looks for, or that wins over the link.
-[[ -z "$(find /usr/share /usr/local/share -path '*/wallpapers/Aurora/contents/images/3840x2160.jxl' 2>/dev/null)" ]] || { echo "an Aurora setup wallpaper would hide Aevora's" >&2; exit 1; }
+# Tested by path, not find: Aurora ships wallpapers/Aurora as a symbolic link, which find skips.
+for d in /usr/share /usr/local/share; do
+    [[ ! -e "${d}/wallpapers/Aurora/contents/images/3840x2160.jxl" ]] || { echo "an Aurora setup wallpaper would hide Aevora's (${d})" >&2; exit 1; }
+done
 python3 - /usr/libexec/plasma-setup <<'PY'
 import re, sys
 from compression import zstd
@@ -478,8 +481,11 @@ ok = len(landing) == 1 and all(re.search(p, landing[0]) for p in (
     r'portraitFile\s*=\s*"1440x2960\.png"',
     r'lightFolder\s*=\s*"wallpapers/Aurora/contents/images/"',
     r'StandardPaths\.locate\(StandardPaths\.GenericDataLocation',
+    r'locate\(primary\)\s*\|\|\s*locate\(secondary\)',
 ))
-sys.exit(0 if ok else "plasma-setup no longer looks for wallpapers/Aurora/contents/images/1440x2960.png (H5)")
+if not ok:
+    sys.exit(f"plasma-setup no longer looks for wallpapers/Aurora/contents/images/1440x2960.png as its "
+             f"fallback (H5): {len(qml)} zstd streams decoded, {len(landing)} landing QML matched")
 PY
 assert_line "${PROFILE}/kwinrc" 'kwin4_effect_shapecornersEnabled=true'
 assert_line "${PROFILE}/kwinrc" 'Name_1=Work'

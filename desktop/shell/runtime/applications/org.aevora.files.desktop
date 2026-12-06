@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Aevora Files
+GenericName=File Manager
+Comment=Quick access, recent items and your folders (preview)
+Icon=system-file-manager
+Exec=plasmawindowed org.aevora.files
+Categories=Qt;KDE;System;FileTools;FileManager;
+Keywords=files;folders;documents;explorer;
+StartupNotify=true

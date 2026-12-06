@@ -1,0 +1,58 @@
+#!/usr/bin/bash
+# aevora-run-exe: open a Windows program (.exe, .msi) on Aevora by double-click.
+#   aevora-run-exe FILE
+# The program runs through Bottles (Wine) inside Bottles' Flatpak sandbox, in one Aevora
+# bottle kept in the user's own data. Nothing runs before the user agrees once per file.
+# Bottles is preinstalled from Flathub on first start (flatpak/aevora-bottles.preinstall).
+set -euo pipefail
+
+APP=com.usebottles.bottles
+BOTTLE="Aevora Windows apps"
+STATE="${XDG_STATE_HOME:-${HOME}/.local/state}/aevora"
+TRUSTED="${STATE}/trusted-windows-apps"
+
+say() {  # message to the user in a dialog when there is one, else on the terminal
+    if command -v kdialog >/dev/null; then kdialog --title "Windows app" --"$1" "$2" || true
+    else printf '%s\n' "$2" >&2; fi
+}
+
+file="${1:-}"
+if [[ -z "${file}" ]]; then
+    say error "No Windows program was given."
+    exit 2
+fi
+file="$(realpath -e -- "${file}" 2>/dev/null)" || { say error "That file could not be found."; exit 2; }
+case "${file,,}" in
+    *.exe|*.msi) ;;
+    *) say error "Only .exe and .msi programs can be opened this way."; exit 2 ;;
+esac
+
+if ! flatpak info --user "${APP}" >/dev/null 2>&1 && ! flatpak info --system "${APP}" >/dev/null 2>&1; then
+    say sorry "Windows app support is still being set up (Bottles is installing on first start). Please try again in a few minutes."
+    exit 1
+fi
+
+# Ask once per file (identified by its path and content), before anything runs.
+mkdir -p "${STATE}"
+touch "${TRUSTED}"
+sum="$(sha256sum -- "${file}" | cut -d' ' -f1)"
+if ! grep -qxF -- "${sum}  ${file}" "${TRUSTED}"; then
+    if ! kdialog --title "Open a Windows program?" --warningyesno \
+        "$(basename -- "${file}")
+
+This Windows program will run through Bottles in its own sandbox, separate from your Aevora files.
+Only open programs you trust." \
+        --yes-label "Open" --no-label "Cancel"; then
+        exit 0
+    fi
+    printf '%s  %s\n' "${sum}" "${file}" >> "${TRUSTED}"
+fi
+
+run() { flatpak run --filesystem="$(dirname -- "${file}")":ro --command=bottles-cli "${APP}" "$@"; }
+
+# Create the shared bottle the first time.
+if ! run list bottles 2>/dev/null | grep -qF -- "${BOTTLE}"; then
+    run new --bottle-name "${BOTTLE}" --environment application >/dev/null
+fi
+exec flatpak run --filesystem="$(dirname -- "${file}")":ro --command=bottles-cli "${APP}" \
+    run --bottle "${BOTTLE}" --executable "${file}"

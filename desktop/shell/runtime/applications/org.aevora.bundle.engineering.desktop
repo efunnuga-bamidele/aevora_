@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Install Engineering Kit
+Comment=Choose and install KiCad, Arduino IDE 2 and PulseView from Flathub
+Exec=aevora-bundle --choose engineering
+Icon=aevora
+Categories=Development;Electronics;
+Keywords=kicad;arduino;electronics;pcb;embedded;logic analyser;

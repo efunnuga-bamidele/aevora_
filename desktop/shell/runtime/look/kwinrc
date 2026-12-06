@@ -1,0 +1,59 @@
+[Desktops]
+Number=3
+Rows=1
+Name_1=Work
+Name_2=Personal
+Name_3=Studio
+
+[Plugins]
+blurEnabled=true
+contrastEnabled=true
+kwin4_effect_shapecornersEnabled=true
+
+[Effect-blur]
+BlurStrength=10
+NoiseStrength=0
+
+[Round-Corners]
+Size=14
+InactiveCornerRadius=14
+ActiveOutlineAlpha=36
+InactiveOutlineAlpha=24
+ActiveSecondOutlineAlpha=0
+InactiveSecondOutlineAlpha=0
+ShadowSize=48
+InactiveShadowSize=32
+ActiveShadowAlpha=70
+InactiveShadowAlpha=40
+
+[org.kde.kdecoration2]
+library=org.kde.kwin.aurorae
+theme=__aurorae__svg__AevoraDawn
+ButtonsOnLeft=XIA
+ButtonsOnRight=
+BorderSize=None
+BorderSizeAuto=false
+
+# Screen corners (changeable in System Settings > Screen Edges). Edge numbers are KWin's:
+# 3 bottom right, 5 bottom left, 7 top left.
+# Top left: Overview (all open windows spread out, workspaces along the top).
+[Effect-overview]
+BorderActivate=7
+
+# Bottom left: the windows of this workspace, spread out to pick from.
+[Effect-windowview]
+BorderActivate=5
+
+# Bottom right: show the desktop.
+[ElectricBorders]
+BottomRight=ShowDesktop
+
+# Drag a window to a side for half the screen, to a corner for a quarter, to the top to maximise.
+[Windows]
+ElectricBorderMaximize=true
+ElectricBorderTiling=true
+ElectricBorderCornerRatio=0.25
+
+# Alt+Tab shows large live previews of the open windows.
+[TabBox]
+LayoutName=thumbnail_grid

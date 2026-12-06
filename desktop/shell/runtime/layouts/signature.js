@@ -1,0 +1,56 @@
+// Aevora Signature layout (D27; references desktop-layout-references-v1, image 05):
+// slim translucent top bar (Aevora Home, the active app's menus, named workspaces,
+// status and date/time) and a centred, floating, translucent dock with a trash at the end.
+// Used by the Aevora Global Themes and by `aevora-layout signature`.
+var AEVORA_LAUNCHERS = [
+    "preferred://filemanager",
+    "preferred://browser",
+    "applications:org.kde.konsole.desktop",
+    "applications:io.github.kolunmi.Bazaar.desktop",
+    "applications:org.aevora.echo.desktop",
+    "applications:org.aevora.ai.claude.desktop",
+    "applications:systemsettings.desktop"
+];
+
+function aevoraSet(widget, group, values) {
+    widget.currentConfigGroup = group;
+    for (var key in values) {
+        widget.writeConfig(key, values[key]);
+    }
+    widget.reloadConfig();
+}
+
+function aevoraTranslucent(panel) {
+    try { panel.opacity = "translucent"; } catch (e) { /* older scripting API: keep adaptive */ }
+}
+
+var aevoraTop = new Panel;
+aevoraTop.location = "top";
+aevoraTop.height = Math.max(26, Math.round(gridUnit * 1.5));
+aevoraTop.hiding = "none";
+aevoraTop.floating = true;
+aevoraTranslucent(aevoraTop);
+// Aevora Home (from the tablet Home): search, Ask ECHO, workspaces, favourites; also on Meta.
+aevoraTop.addWidget("org.aevora.home");
+aevoraTop.addWidget("org.kde.plasma.appmenu");
+aevoraTop.addWidget("org.kde.plasma.panelspacer");
+aevoraTop.addWidget("org.aevora.workspaces");
+aevoraTop.addWidget("org.kde.plasma.panelspacer");
+aevoraTop.addWidget("org.kde.plasma.systemtray");
+aevoraTop.addWidget("org.aevora.controlcentre");
+aevoraSet(aevoraTop.addWidget("org.kde.plasma.digitalclock"), ["Appearance"],
+          {"dateFormat": "custom", "customDateFormat": "ddd d MMM",
+           "dateDisplayFormat": "BesideTime", "showDate": true});
+
+var aevoraDock = new Panel;
+aevoraDock.location = "bottom";
+aevoraDock.height = Math.round(gridUnit * 3.6);
+aevoraDock.hiding = "none";
+aevoraDock.floating = true;
+aevoraDock.lengthMode = "fit";
+aevoraDock.alignment = "center";
+aevoraTranslucent(aevoraDock);
+aevoraSet(aevoraDock.addWidget("org.kde.plasma.icontasks"), ["General"],
+          {"launchers": AEVORA_LAUNCHERS, "iconSpacing": 2, "maxStripes": 1});
+aevoraDock.addWidget("org.kde.plasma.marginsseparator");
+aevoraDock.addWidget("org.kde.plasma.trash");

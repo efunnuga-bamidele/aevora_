@@ -1,0 +1,38 @@
+#!/usr/bin/bash
+# Aevora Welcome: a short first-login tour (layout, light or dark, apps).
+#   aevora-welcome              run the tour
+#   aevora-welcome --first-run  run once per user (used at login), then never again
+set -euo pipefail
+
+marker="${XDG_CONFIG_HOME:-${HOME}/.config}/aevora-welcome-done"
+if [[ "${1:-}" == "--first-run" && -e "${marker}" ]]; then
+    exit 0
+fi
+mkdir -p "$(dirname "${marker}")"
+touch "${marker}"
+
+title="Welcome to Aevora"
+kdialog --icon aevora --title "${title}" --msgbox "Welcome to Aevora.
+
+This is a development build. A few quick choices set up your desktop; you can change any of them later from the application menu (Desktop Layout, Install Local AI Apps)." || true
+
+layout="$(kdialog --icon aevora --title "${title}" --radiolist "Choose a desktop layout:" \
+    signature "Signature: top bar and centred launcher" on \
+    classic "Classic: bottom taskbar" off \
+    developer "Developer: top panel and side launcher" off)" || layout=""
+if [[ -n "${layout}" ]]; then
+    aevora-layout "${layout}" || kdialog --icon aevora --title "${title}" --sorry "The layout could not be applied."
+fi
+
+look="$(kdialog --icon aevora --title "${title}" --radiolist "Choose an appearance:" \
+    AevoraDawn "Aevora Dawn (light)" on \
+    AevoraDusk "Aevora Dusk (dark)" off)" || look=""
+if [[ -n "${look}" ]]; then
+    plasma-apply-colorscheme "${look}" || kdialog --icon aevora --title "${title}" --sorry "The appearance could not be applied."
+fi
+
+if kdialog --icon aevora --title "${title}" --yesno "Install AI apps that run on this computer (Jan, Alpaca, Speech Note, Upscayl)?
+
+Cloud assistants such as ChatGPT, Claude and Gemini are already in the menu under AI."; then
+    aevora-bundle --choose ai || true
+fi

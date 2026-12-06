@@ -1,0 +1,492 @@
+#!/bin/bash
+# Aevora desktop image build steps (ADR-0001 v0.3, section 1; desktop/shell/README.md).
+set -ouex pipefail
+
+ART=/ctx/shell/artwork
+RUNTIME=/ctx/shell/runtime
+PROFILE=/usr/share/kde-settings/kde-profile/default/xdg
+
+# --- Aevora system files and edition -----------------------------------------
+cp -avf "/ctx/system_files"/. /
+echo "${AEVORA_EDITION:-personal}" > /usr/share/aevora/edition
+
+# --- Validated install (039 P1) ------------------------------------------------------
+# 1. The whole artwork tree is checked before anything is installed: fixed manifest, no
+#    links or special files anywhere, format-aware allowlists for PNG, SVG, metadata, text.
+#    Any error, including an unreadable file, stops the build.
+python3 /ctx/validate-artwork.py "${ART}"
+# 2. Every installed input must be a canonical path beneath /ctx: no symbolic link in any
+#    component, a regular readable file. Validation errors fail closed.
+require_file() {
+    local real
+    if ! real="$(realpath -e -- "$1")" || [[ "${real}" != "$1" || "${real}" != /ctx/* ]]; then
+        echo "refusing to install '$1': not a canonical path beneath /ctx" >&2
+        exit 1
+    fi
+    if [[ ! -f "${real}" || -L "${real}" || ! -r "${real}" ]]; then
+        echo "refusing to install '$1': not a readable regular file" >&2
+        exit 1
+    fi
+}
+put() {
+    require_file "$1"
+    install -D -m 0644 "$1" "$2"
+}
+put_exec() {
+    require_file "$1"
+    install -D -m 0755 "$1" "$2"
+}
+
+# --- Step A: identity -----------------------------------------------------------
+# ID stays "aurora" until the Aurora audit confirms nothing depends on it.
+# Aurora's URLs are removed; no Aevora URLs until clearance (R61).
+sed -i \
+    -e 's/^NAME=.*/NAME="Aevora"/' \
+    -e 's/^PRETTY_NAME=.*/PRETTY_NAME="Aevora (development build)"/' \
+    -e 's/^DEFAULT_HOSTNAME=.*/DEFAULT_HOSTNAME="aevora"/' \
+    -e 's/^LOGO=.*/LOGO=aevora/' \
+    -e 's/^VARIANT=.*/VARIANT="Development build"/' \
+    -e 's/^ANSI_COLOR=.*/ANSI_COLOR="0;38;2;47;111;235"/' \
+    -e '/^HOME_URL=/d' -e '/^DOCUMENTATION_URL=/d' -e '/^SUPPORT_URL=/d' -e '/^BUG_REPORT_URL=/d' \
+    /usr/lib/os-release
+# Keys the parent may not set are added, so the edits above cannot silently do nothing.
+grep -q '^DEFAULT_HOSTNAME=' /usr/lib/os-release || echo 'DEFAULT_HOSTNAME="aevora"' >> /usr/lib/os-release
+grep -q '^VARIANT=' /usr/lib/os-release || echo 'VARIANT="Development build"' >> /usr/lib/os-release
+
+put "${ART}/logos/aevora-logo-256.png" /usr/share/pixmaps/aevora-logo.png
+put "${ART}/logos/aevora-boot-white-256.png" /usr/share/pixmaps/aevora-boot-white.png
+put "${ART}/logos/aevora-mark.svg" /usr/share/icons/hicolor/scalable/apps/aevora.svg
+# The panel launcher must follow the colour scheme (dark on Dawn, light on Dusk). Plasma
+# recolours symbolic icons through the "current-color-scheme" stylesheet, so the validated
+# source is rewritten here by fixed code: one fixed <style> element, one fixed class.
+require_file "${ART}/logos/aevora-launcher-symbolic.svg"
+python3 - "${ART}/logos/aevora-launcher-symbolic.svg" /tmp/aevora-launcher-symbolic.svg <<'PY'
+import re, sys
+src = open(sys.argv[1], encoding="utf-8").read()
+style = '<style id="current-color-scheme" type="text/css">.ColorScheme-Text { color:#1d1d1f; }</style>'
+out, n = re.subn(r'(<svg\b[^>]*>)', lambda m: m.group(1) + "\n  " + style, src, count=1)
+out, k = re.subn(r'fill="currentColor"', 'fill="currentColor" class="ColorScheme-Text"', out)
+if n != 1 or k < 1:
+    sys.exit("launcher icon: expected one <svg> and at least one currentColor fill")
+open(sys.argv[2], "w", encoding="utf-8").write(out)
+PY
+install -D -m 0644 /tmp/aevora-launcher-symbolic.svg /usr/share/icons/hicolor/symbolic/apps/aevora-launcher-symbolic.svg
+install -D -m 0644 /tmp/aevora-launcher-symbolic.svg /usr/share/icons/hicolor/scalable/apps/aevora-launcher-symbolic.svg
+rm -f /tmp/aevora-launcher-symbolic.svg
+for about in /etc/xdg/kcm-about-distrorc "${PROFILE}/kcm-about-distrorc"; do
+    printf '[General]\nLogoPath=/usr/share/pixmaps/aevora-logo.png\n' > "${about}"
+done
+
+# --- Step C (first part): wallpapers and colour schemes -------------------------
+W=/usr/share/wallpapers/Aevora
+put "${ART}/wallpapers/Aevora/metadata.json" "${W}/metadata.json"
+# D28: carry the wallpaper credit and licence with the installed package.
+put "${ART}/LICENSE.md" "${W}/LICENSE.md"
+for size in 3840x2160 5120x2880; do
+    put "${ART}/wallpapers/Aevora/contents/images/${size}.png" "${W}/contents/images/${size}.png"
+    put "${ART}/wallpapers/Aevora/contents/images_dark/${size}.png" "${W}/contents/images_dark/${size}.png"
+done
+put "${RUNTIME}/color-schemes/AevoraDawn.colors" /usr/share/color-schemes/AevoraDawn.colors
+put "${RUNTIME}/color-schemes/AevoraDusk.colors" /usr/share/color-schemes/AevoraDusk.colors
+for scheme in AevoraCoast AevoraSage AevoraEmber AevoraGraphite; do
+    put "${RUNTIME}/color-schemes/${scheme}.colors" "/usr/share/color-schemes/${scheme}.colors"
+done
+
+# --- Step D/E: layouts and the layout switcher ------------------------------------
+for layout in signature classic developer; do
+    put "${RUNTIME}/layouts/${layout}.js" "/usr/share/aevora/layouts/${layout}.js"
+done
+put_exec "${RUNTIME}/bin/aevora-layout" /usr/bin/aevora-layout
+put "${RUNTIME}/applications/org.aevora.layout.desktop" /usr/share/applications/org.aevora.layout.desktop
+put "${RUNTIME}/applications/org.aevora.layout-restore.desktop" /usr/share/applications/org.aevora.layout-restore.desktop
+
+# --- App bundles and AI (D5/R17, R69, D7): browser launchers for cloud assistants;
+#     local AI apps, engineering kit and code editor installed on request -------------
+put_exec "${RUNTIME}/bin/aevora-bundle" /usr/bin/aevora-bundle
+put_exec "${RUNTIME}/bin/aevora-open-web" /usr/bin/aevora-open-web
+for bundle in ai engineering developer browser; do
+    put "${RUNTIME}/bundles/${bundle}.list" "/usr/share/aevora/bundles/${bundle}.list"
+done
+put_exec "${RUNTIME}/bin/aevora-welcome" /usr/bin/aevora-welcome
+put "${RUNTIME}/applications/org.aevora.welcome.desktop" /usr/share/applications/org.aevora.welcome.desktop
+put "${RUNTIME}/applications/org.aevora.welcome-autostart.desktop" /etc/xdg/autostart/org.aevora.welcome.desktop
+for entry in engineering developer; do
+    put "${RUNTIME}/applications/org.aevora.bundle.${entry}.desktop" "/usr/share/applications/org.aevora.bundle.${entry}.desktop"
+done
+for app in chatgpt claude gemini perplexity deepseek copilot install-local; do
+    put "${RUNTIME}/ai/applications/org.aevora.ai.${app}.desktop" "/usr/share/applications/org.aevora.ai.${app}.desktop"
+done
+put "${RUNTIME}/ai/menu/aevora-ai.menu" /etc/xdg/menus/applications-merged/aevora-ai.menu
+put "${RUNTIME}/ai/menu/aevora-ai.directory" /usr/share/desktop-directories/aevora-ai.directory
+
+# Aevora Global Themes (light and dark): colours, wallpaper, Signature layout, splash.
+# The theme layout is the wallpaper prelude followed by the Signature layout (one source).
+require_file "${RUNTIME}/layouts/global-theme-prelude.js"
+for lnf in org.aevora.dawn.desktop org.aevora.dusk.desktop org.aevora.coast.desktop org.aevora.sage.desktop org.aevora.ember.desktop org.aevora.graphite.desktop; do
+    for f in metadata.json contents/defaults; do
+        put "${RUNTIME}/look-and-feel/${lnf}/${f}" "/usr/share/plasma/look-and-feel/${lnf}/${f}"
+    done
+    install -d "/usr/share/plasma/look-and-feel/${lnf}/contents/layouts"
+    cat "${RUNTIME}/layouts/global-theme-prelude.js" "${RUNTIME}/layouts/signature.js" \
+        > "/usr/share/plasma/look-and-feel/${lnf}/contents/layouts/org.kde.plasma.desktop-layout.js"
+done
+SPLASH=/usr/share/plasma/look-and-feel/org.aevora.dawn.desktop/contents/splash
+put "${RUNTIME}/splash/Splash.qml" "${SPLASH}/Splash.qml"
+put "${ART}/logos/aevora-boot-white-256.png" "${SPLASH}/images/aevora-boot-white.png"
+
+# --- Distributor logo and Plasma Welcome (Aurora text and logo replaced) ----------
+# The Aevora mark replaces the distributor logo used by the Welcome Center and elsewhere;
+# the white variant is the symbolic launcher with its fill set to white at build time.
+for d in /usr/share/icons/hicolor/scalable/places /usr/share/icons/hicolor/scalable; do
+    put "${ART}/logos/aevora-mark.svg" "${d}/distributor-logo.svg"
+done
+install -m 0644 /usr/share/icons/hicolor/scalable/apps/aevora-launcher-symbolic.svg \
+    /usr/share/icons/hicolor/scalable/places/distributor-logo-symbolic.svg
+sed 's/fill="currentColor"/fill="#FFFFFF"/g' "${ART}/logos/aevora-launcher-symbolic.svg" \
+    > /usr/share/icons/hicolor/scalable/places/distributor-logo-white.svg
+gtk-update-icon-cache -f /usr/share/icons/hicolor 2>/dev/null || true
+put "${RUNTIME}/welcome/intro-customization.desktop" /usr/share/plasma/plasma-welcome/intro-customization.desktop
+rm -f /usr/share/plasma/plasma-welcome/extra-pages/02-Donate.qml
+# Aevora Welcome replaces the automatic Plasma Welcome tour at first login (still in the menu).
+put "${RUNTIME}/welcome/plasma-welcomerc" "${PROFILE}/plasma-welcomerc"
+# A web browser is needed for the cloud AI launchers; Aurora ships none in the image.
+# Installed on first boot by Aurora's own flatpak-preinstall service (proposal, see 041).
+put "${RUNTIME}/flatpak/aevora-browser.preinstall" /usr/share/flatpak/preinstall.d/aevora-browser.preinstall
+# Windows programs (.exe, .msi) open by double-click through Bottles (Wine) in its Flatpak sandbox.
+# Bottles comes from Flathub on first start like the browser; aevora-run-exe asks once per program.
+put "${RUNTIME}/flatpak/aevora-bottles.preinstall" /usr/share/flatpak/preinstall.d/aevora-bottles.preinstall
+put_exec "${RUNTIME}/bin/aevora-run-exe" /usr/bin/aevora-run-exe
+put "${RUNTIME}/applications/org.aevora.windows-app.desktop" /usr/share/applications/org.aevora.windows-app.desktop
+put "${RUNTIME}/kde-mimeapps.list" /etc/xdg/kde-mimeapps.list
+
+# --- Step B: Aurora branding no longer default -----------------------------------
+rm -rf /usr/share/plasma/look-and-feel/dev.getaurora.aurora.desktop \
+       /usr/share/plasma/look-and-feel/dev.getaurora.auroralight.desktop \
+       /usr/share/wallpapers/aurora-wallpaper-* \
+       /usr/share/wallpapers/Aurora \
+       /usr/share/backgrounds/aurora \
+       /usr/share/pixmaps/aurora-banner.svg
+# Only the six Aevora themes are offered. Breeze itself stays: Plasma falls back to it for the
+# lock screen and for anything a theme does not provide. Its dark and twilight Global Themes and
+# the stock colour schemes are removed so the theme pickers list Aevora only.
+rm -rf /usr/share/plasma/look-and-feel/org.kde.breezedark.desktop \
+       /usr/share/plasma/look-and-feel/org.kde.breezetwilight.desktop
+find /usr/share/color-schemes -maxdepth 1 -type f -name '*.colors' ! -name 'Aevora*.colors' -delete
+
+# Aurora's own links (community, documentation, offline guide) are hidden from the menu;
+# the system update entry stays, with a neutral description.
+for app in dev.getaurora.discussions dev.getaurora.documentation dev.getaurora.offline-docs; do
+    f="/usr/share/applications/${app}.desktop"
+    if [[ -f "${f}" ]]; then
+        sed -i -e '/^NoDisplay=/d' -e 's/^\[Desktop Entry\]$/[Desktop Entry]\nNoDisplay=true/' "${f}"
+        grep -qx 'NoDisplay=true' "${f}" || { echo "could not hide ${f}" >&2; exit 1; }
+    fi
+done
+if [[ -f /usr/share/applications/dev.getaurora.system-update.desktop ]]; then
+    sed -i 's/^Comment=.*/Comment=Update the system, Flatpaks and Homebrew./' \
+        /usr/share/applications/dev.getaurora.system-update.desktop
+fi
+
+# --- Look and feel v1 (desktop-layout-references-v1; Signature after image 05) -------
+# Typeface: Inter (SIL OFL) from the Fedora repositories.
+dnf -y install --setopt=install_weak_deps=False rsms-inter-fonts
+fc-cache -f >/dev/null
+# (no early-exit grep in a pipe: with pipefail, SIGPIPE would fail the check)
+FONT_FAMILIES="$(fc-list : family | tr ',' '\n')"
+grep -x 'Inter' <<< "${FONT_FAMILIES}" >/dev/null || { echo "Inter font missing after install" >&2; exit 1; }
+
+# Rounded window corners: KDE-Rounded-Corners (GPL-3.0), built from a pinned release
+# commit against this image's own KWin, so it always matches. Build tools are removed again.
+RC_URL=https://github.com/matinlotfali/KDE-Rounded-Corners
+RC_TAG=v0.11.0
+RC_COMMIT=66d7ce91a4f26062bba91bc7274ba85b6211391f
+rpm -qa --qf '%{NAME}\n' | sort -u > /tmp/rpms-before
+rpm -qa --qf '%{NAME}-%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\n' | sort > /tmp/nevra-before
+KWIN_EVR="$(rpm -q --qf '%{VERSION}-%{RELEASE}' kwin)"
+# Every package already in the image is excluded, so the build tools can only be added,
+# never upgrade what is there (dnf then picks matching -devel versions from the archive).
+RC_TOOLS=(git cmake gcc-c++ extra-cmake-modules kwin-devel kf6-kconfigwidgets-devel
+          kf6-ki18n-devel kf6-kcmutils-devel libepoxy-devel libxcb-devel qt6-qtbase-private-devel
+          libdrm-devel)
+printf '%s\n' "${RC_TOOLS[@]}" | sort -u > /tmp/rpms-wanted
+RC_EXCLUDE="$(comm -23 /tmp/rpms-before /tmp/rpms-wanted | paste -sd,)"
+dnf -y install --setopt=install_weak_deps=False --setopt=exclude="${RC_EXCLUDE}" \
+    git cmake gcc-c++ extra-cmake-modules "kwin-devel-${KWIN_EVR}" kf6-kconfigwidgets-devel \
+    kf6-ki18n-devel kf6-kcmutils-devel libepoxy-devel libxcb-devel qt6-qtbase-private-devel \
+    libdrm-devel
+[[ "$(rpm -q --qf '%{VERSION}-%{RELEASE}' kwin)" == "${KWIN_EVR}" ]] || {
+    echo "installing the build tools changed KWin; refusing to continue" >&2; exit 1; }
+git clone --quiet --depth 1 --branch "${RC_TAG}" "${RC_URL}" /tmp/rounded-corners
+[[ "$(git -C /tmp/rounded-corners rev-parse HEAD)" == "${RC_COMMIT}" ]] || {
+    echo "rounded-corners: ${RC_TAG} is not the reviewed commit ${RC_COMMIT}" >&2; exit 1; }
+cmake -S /tmp/rounded-corners -B /tmp/rounded-corners/build -DCMAKE_INSTALL_PREFIX=/usr \
+    -DCMAKE_BUILD_TYPE=Release
+cmake --build /tmp/rounded-corners/build -j "$(nproc)"
+cmake --install /tmp/rounded-corners/build
+rpm -qa --qf '%{NAME}\n' | sort -u > /tmp/rpms-after
+comm -13 /tmp/rpms-before /tmp/rpms-after > /tmp/rpms-added
+if [[ -s /tmp/rpms-added ]]; then
+    xargs -a /tmp/rpms-added dnf -y remove --noautoremove
+fi
+rpm -qa --qf '%{NAME}-%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\n' | sort > /tmp/nevra-after
+if ! cmp -s /tmp/nevra-before /tmp/nevra-after; then
+    echo "package set differs from before the rounded-corners build:" >&2
+    diff /tmp/nevra-before /tmp/nevra-after >&2 || true
+    exit 1
+fi
+rm -rf /tmp/rounded-corners /tmp/rpms-* /tmp/nevra-* /run/dnf
+[[ -n "$(find /usr/lib64/qt6/plugins -name 'kwin4_effect_shapecorners.so')" ]] \
+    || { echo "rounded-corners effect not installed" >&2; exit 1; }
+install -D -m 0644 /dev/stdin /usr/share/licenses/aevora/kde-rounded-corners.txt <<EOF_NOTE
+KDE-Rounded-Corners ${RC_TAG} (${RC_COMMIT}), GPL-3.0, ${RC_URL}
+EOF_NOTE
+
+# Aevora application style (D14, D27): Kvantum draws the Qt widgets using two original Aevora
+# themes generated from design/components/application-style (tools/make-kvantum-themes.py).
+# Kvantum is the Fedora package (GPL-3.0-or-later). The stock themes in kvantum-data are not
+# shipped (D20): only the Aevora themes remain. Dawn uses the "kvantum" style (theme Aevora);
+# Dusk uses "kvantum-dark", which Kvantum maps to AevoraDark by itself.
+rpm -qa --qf '%{NAME}\n' | sort -u > /tmp/rpms-before
+rpm -qa --qf '%{NAME}-%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\n' | sort > /tmp/nevra-before
+printf '%s\n' kvantum kvantum-data | sort -u > /tmp/rpms-wanted
+KV_EXCLUDE="$(comm -23 /tmp/rpms-before /tmp/rpms-wanted | paste -sd,)"
+dnf -y install --setopt=install_weak_deps=False --setopt=exclude="${KV_EXCLUDE}" kvantum
+rpm -qa --qf '%{NAME}-%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\n' | sort > /tmp/nevra-after
+comm -23 /tmp/nevra-before /tmp/nevra-after > /tmp/nevra-lost
+if [[ -s /tmp/nevra-lost ]]; then
+    echo "installing kvantum changed packages that were already in the image:" >&2
+    cat /tmp/nevra-lost >&2
+    exit 1
+fi
+KV_NEVRA="$(rpm -q --qf '%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}' kvantum)"
+rm -rf /tmp/rpms-* /tmp/nevra-* /run/dnf
+find /usr/share/Kvantum -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+# Every Aevora application-style theme: Aevora (Dawn/Dusk) and one light/dark pair per accent family.
+KV_THEMES=(Aevora AevoraDark AevoraCoast AevoraCoastDark AevoraEmber AevoraEmberDark
+           AevoraGraphite AevoraGraphiteDark AevoraSage AevoraSageDark)
+for theme in "${KV_THEMES[@]}"; do
+    put "${RUNTIME}/kvantum/${theme}/${theme}.kvconfig" "/usr/share/Kvantum/${theme}/${theme}.kvconfig"
+    put "${RUNTIME}/kvantum/${theme}/${theme}.svg" "/usr/share/Kvantum/${theme}/${theme}.svg"
+done
+put "${RUNTIME}/kvantum/kvantum.kvconfig" /etc/xdg/Kvantum/kvantum.kvconfig
+install -D -m 0644 /dev/stdin /usr/share/licenses/aevora/kvantum.txt <<EOF_NOTE
+Kvantum (${KV_NEVRA}), GPL-3.0-or-later, https://github.com/tsujan/Kvantum, Fedora package, unmodified.
+The stock themes of kvantum-data are removed. The Aevora and AevoraDark themes are original
+Aevora work generated by desktop/shell/runtime/tools/make-kvantum-themes.py.
+EOF_NOTE
+[[ -e /usr/lib64/qt6/plugins/styles/libkvantum.so ]] || { echo "Kvantum style plugin missing" >&2; exit 1; }
+# Aevora Plasma theme (glass top bar, dock, pop-ups, tooltips, desktop widgets) and the
+# Aevora Workspaces pill switcher. Both are original Aevora work generated or written in
+# desktop/shell/runtime (tools/make-plasma-theme.py, plasmoids/org.aevora.workspaces).
+while IFS= read -r -d '' src; do
+    put "${src}" "/usr/share/plasma/desktoptheme/aevora/${src#"${RUNTIME}/desktoptheme/aevora/"}"
+done < <(find "${RUNTIME}/desktoptheme/aevora" -type f -print0)
+for f in metadata.json contents/ui/main.qml; do
+    put "${RUNTIME}/plasmoids/org.aevora.workspaces/${f}" "/usr/share/plasma/plasmoids/org.aevora.workspaces/${f}"
+done
+# Aevora Control Centre (top bar) and the helper that does its system work.
+for f in metadata.json contents/ui/main.qml contents/ui/Tile.qml contents/ui/SliderCard.qml; do
+    put "${RUNTIME}/plasmoids/org.aevora.controlcentre/${f}" "/usr/share/plasma/plasmoids/org.aevora.controlcentre/${f}"
+done
+put_exec "${RUNTIME}/bin/aevora-quick" /usr/bin/aevora-quick
+# Aevora Home (top bar, Meta key) and the helper that lists apps, keeps favourites and opens ECHO.
+for f in metadata.json contents/ui/main.qml; do
+    put "${RUNTIME}/plasmoids/org.aevora.home/${f}" "/usr/share/plasma/plasmoids/org.aevora.home/${f}"
+done
+put_exec "${RUNTIME}/bin/aevora-home" /usr/bin/aevora-home
+# ECHO, the offline assistant: one launcher for the dock, Home and the AI menu.
+put "${RUNTIME}/applications/org.aevora.echo.desktop" /usr/share/applications/org.aevora.echo.desktop
+# Keep the application style (Kvantum) in step with the active theme, however it was chosen.
+for unit in aevora-style-sync.service aevora-style-sync.path; do
+    put "${RUNTIME}/systemd/${unit}" "/usr/lib/systemd/user/${unit}"
+done
+systemctl --global enable aevora-style-sync.path aevora-style-sync.service
+# Aevora Files (preview, reference 04): a QML view run in its own window by plasmawindowed,
+# and the helper that does its file operations (paths passed as arguments, never via a shell).
+for f in metadata.json contents/ui/main.qml contents/ui/FilesView.qml; do
+    put "${RUNTIME}/plasmoids/org.aevora.files/${f}" "/usr/share/plasma/plasmoids/org.aevora.files/${f}"
+done
+put_exec "${RUNTIME}/bin/aevora-files" /usr/bin/aevora-files
+put "${RUNTIME}/applications/org.aevora.files.desktop" /usr/share/applications/org.aevora.files.desktop
+# Aevora window frames (KWin Aurorae themes, generated by tools/make-window-frames.py).
+for theme in AevoraDawn AevoraDusk; do
+    for f in metadata.desktop "${theme}rc" decoration.svg close.svg minimize.svg maximize.svg restore.svg; do
+        put "${RUNTIME}/aurorae/${theme}/${f}" "/usr/share/aurorae/themes/${theme}/${f}"
+    done
+done
+
+# Aevora icon themes (original artwork, D28): Aevora for Dawn (falls back to Breeze) and
+# AevoraDark for Dusk (falls back to Breeze Dark). Generated by tools/make-icons.py.
+for theme in Aevora AevoraDark; do
+    while IFS= read -r -d '' src; do
+        put "${src}" "/usr/share/icons/${theme}/${src#"${RUNTIME}/icons/${theme}/"}"
+    done < <(find "${RUNTIME}/icons/${theme}" -type f -print0)
+    gtk-update-icon-cache -f "/usr/share/icons/${theme}" 2>/dev/null || true
+done
+# Window manager, decoration and named workspaces (Work, Personal, Studio).
+for cfg in kwinrc breezerc; do
+    require_file "${RUNTIME}/look/${cfg}"
+    python3 /ctx/merge-ini.py "${PROFILE}/${cfg}" "${RUNTIME}/look/${cfg}"
+    python3 /ctx/merge-ini.py "/etc/xdg/${cfg}" "${RUNTIME}/look/${cfg}"
+done
+
+# Defaults for new users: Aevora Dawn (light) and Aevora Dusk (dark) Global Themes.
+# Written to /etc/xdg and to the kde-settings profile so they apply whichever is read.
+# Keep the profile's font settings; replace only the groups we own.
+put "${RUNTIME}/kdeglobals" /etc/xdg/kdeglobals
+python3 - "${PROFILE}/kdeglobals" "${RUNTIME}/kdeglobals" <<'PY'
+import configparser, sys
+profile, ours = sys.argv[1], sys.argv[2]
+def load(path):
+    c = configparser.ConfigParser(interpolation=None, strict=False)
+    c.optionxform = str
+    c.read(path, encoding="utf-8")
+    return c
+p, o = load(profile), load(ours)
+for section in o.sections():
+    if p.has_section(section):
+        p.remove_section(section)
+    p.add_section(section)
+    for key, value in o.items(section):
+        p.set(section, key, value)
+with open(profile, "w", encoding="utf-8") as fh:
+    p.write(fh, space_around_delimiters=False)
+PY
+cat "${PROFILE}/kdeglobals"
+printf '[KSplash]\nTheme=org.aevora.dawn.desktop\n' > "${PROFILE}/ksplashrc"
+sed -i -e 's/;dev\.getaurora\.aurora-docs\.desktop//' "${PROFILE}/kicker-extra-favoritesrc"
+# Lock screen and login screen (Plasma Login Manager) use the Aevora wallpaper.
+sed -i -e 's#file:///usr/share/wallpapers/Aurora/#file:///usr/share/wallpapers/Aevora/#g' \
+    "${PROFILE}/kscreenlockerrc" /usr/lib/plasmalogin/defaults.conf
+# Plasma Login reads WallpaperPluginId (the lock screen's key, WallpaperPlugin, is ignored there).
+if ! grep -q '^WallpaperPluginId=' /usr/lib/plasmalogin/defaults.conf; then
+    sed -i -e '/^\[Greeter\]$/a WallpaperPluginId=org.kde.image' /usr/lib/plasmalogin/defaults.conf
+fi
+printf '[Theme]\nname=aevora\n\n[Wallpapers]\ndefaultWallpaperTheme=Aevora\ndefaultFileSuffix=.png\ndefaultWidth=3840\ndefaultHeight=2160\n' > "${PROFILE}/plasmarc"
+if [[ -e /usr/share/wallpapers/Default || -L /usr/share/wallpapers/Default ]]; then
+    ls -ld /usr/share/wallpapers/Default
+    rm -rf /usr/share/wallpapers/Default
+fi
+ln -s Aevora /usr/share/wallpapers/Default
+
+# Nothing may still name the removed Aurora look-and-feel as a default.
+if grep -rIl 'dev\.getaurora\.aurora' "${PROFILE}" /etc/xdg 2>/dev/null; then
+    echo "Aurora look-and-feel still referenced as a default" >&2
+    exit 1
+fi
+if grep -rIl 'wallpapers/Aurora' "${PROFILE}" /etc/xdg /usr/lib/plasmalogin 2>/dev/null; then
+    echo "removed Aurora wallpaper still referenced" >&2
+    exit 1
+fi
+grep -q 'Theme=org.aevora.dawn.desktop' "${PROFILE}/ksplashrc" || { echo "splash default missing" >&2; exit 1; }
+for f in /etc/xdg/kdeglobals "${PROFILE}/kdeglobals"; do
+    grep -qx 'LookAndFeelPackage=org.aevora.dawn.desktop' "${f}" || { echo "Aevora default missing in ${f}" >&2; exit 1; }
+    grep -qx 'ColorScheme=AevoraDawn' "${f}" || { echo "Aevora colour default missing in ${f}" >&2; exit 1; }
+done
+
+# --- Positive checks on the result (039 P2): every intended default must be present ------
+assert_line() {  # file, exact line
+    grep -qxF -- "$2" "$1" || { echo "expected '$2' in $1" >&2; exit 1; }
+}
+for f in /usr/lib/os-release /etc/os-release; do
+    assert_line "${f}" 'NAME="Aevora"'
+    assert_line "${f}" 'PRETTY_NAME="Aevora (development build)"'
+    assert_line "${f}" 'LOGO=aevora'
+    assert_line "${f}" 'DEFAULT_HOSTNAME="aevora"'
+    assert_line "${f}" 'VARIANT="Development build"'
+    assert_line "${f}" 'ID=aurora'  # kept pending the dependency audit
+    if grep -qE '^(HOME|DOCUMENTATION|SUPPORT|BUG_REPORT)_URL=' "${f}"; then
+        echo "product URLs must stay unset (R61): ${f}" >&2
+        exit 1
+    fi
+done
+assert_line /etc/xdg/kcm-about-distrorc 'LogoPath=/usr/share/pixmaps/aevora-logo.png'
+for f in /etc/xdg/kdeglobals "${PROFILE}/kdeglobals"; do
+    assert_line "${f}" 'DefaultLightLookAndFeel=org.aevora.dawn.desktop'
+    assert_line "${f}" 'DefaultDarkLookAndFeel=org.aevora.dusk.desktop'
+done
+grep -q 'file:///usr/share/wallpapers/Aevora/' "${PROFILE}/kscreenlockerrc" || { echo "lock wallpaper not Aevora" >&2; exit 1; }
+grep -q 'file:///usr/share/wallpapers/Aevora/' /usr/lib/plasmalogin/defaults.conf || { echo "login wallpaper not Aevora" >&2; exit 1; }
+assert_line /usr/lib/plasmalogin/defaults.conf 'WallpaperPluginId=org.kde.image'
+[[ "$(readlink /usr/share/wallpapers/Default)" == Aevora ]] || { echo "default wallpaper link wrong" >&2; exit 1; }
+for lnf in org.aevora.dawn.desktop org.aevora.dusk.desktop org.aevora.coast.desktop org.aevora.sage.desktop org.aevora.ember.desktop org.aevora.graphite.desktop; do
+    test -s "/usr/share/plasma/look-and-feel/${lnf}/contents/layouts/org.kde.plasma.desktop-layout.js"
+done
+test -s /usr/share/plasma/look-and-feel/org.aevora.dawn.desktop/contents/splash/Splash.qml
+assert_line /usr/share/plasma/plasma-welcome/intro-customization.desktop 'Icon=aevora'
+assert_line "${PROFILE}/plasma-welcomerc" 'ShowUpdatePage=false'
+if grep -rIl -i 'aurora' /usr/share/plasma/plasma-welcome/intro-customization.desktop /usr/share/icons/hicolor/scalable/places/distributor-logo*.svg; then
+    echo "Aurora branding still in the welcome page or distributor logo" >&2
+    exit 1
+fi
+assert_line "${PROFILE}/kwinrc" 'kwin4_effect_shapecornersEnabled=true'
+assert_line "${PROFILE}/kwinrc" 'Name_1=Work'
+assert_line "${PROFILE}/kwinrc" 'BottomRight=ShowDesktop'
+assert_line "${PROFILE}/kwinrc" 'LayoutName=thumbnail_grid'
+assert_line "${PROFILE}/kdeglobals" 'font=Inter,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1'
+for f in /etc/xdg/kdeglobals "${PROFILE}/kdeglobals"; do
+    assert_line "${f}" 'widgetStyle=kvantum'
+done
+assert_line /usr/share/plasma/look-and-feel/org.aevora.dawn.desktop/contents/defaults 'widgetStyle=kvantum'
+assert_line /usr/share/plasma/look-and-feel/org.aevora.dusk.desktop/contents/defaults 'widgetStyle=kvantum-dark'
+assert_line /etc/xdg/Kvantum/kvantum.kvconfig 'theme=Aevora'
+[[ "$(find /usr/share/Kvantum -mindepth 1 -maxdepth 1 -printf '%f\n' | sort | paste -sd,)" == "$(printf '%s\n' "${KV_THEMES[@]}" | sort | paste -sd,)" ]] || { echo "unexpected Kvantum themes installed" >&2; exit 1; }
+for theme in "${KV_THEMES[@]}"; do
+    test -s "/usr/share/Kvantum/${theme}/${theme}.svg" && test -s "/usr/share/Kvantum/${theme}/${theme}.kvconfig"
+done
+assert_line "${PROFILE}/plasmarc" 'name=aevora'
+for lnf in org.aevora.dawn.desktop org.aevora.dusk.desktop org.aevora.coast.desktop org.aevora.sage.desktop org.aevora.ember.desktop org.aevora.graphite.desktop; do
+    assert_line "/usr/share/plasma/look-and-feel/${lnf}/contents/defaults" 'name=aevora'
+    if grep -q 'org.kde.plasma.pager' "/usr/share/plasma/look-and-feel/${lnf}/contents/layouts/org.kde.plasma.desktop-layout.js"; then
+        echo "${lnf} layout still uses the stock pager" >&2; exit 1
+    fi
+done
+for f in metadata.json plasmarc widgets/panel-background.svg dialogs/background.svg widgets/tooltip.svg \
+         widgets/background.svg solid/widgets/panel-background.svg solid/dialogs/background.svg \
+         translucent/widgets/panel-background.svg translucent/dialogs/background.svg; do
+    test -s "/usr/share/plasma/desktoptheme/aevora/${f}" || { echo "Aevora Plasma theme missing ${f}" >&2; exit 1; }
+done
+test -s /usr/share/plasma/plasmoids/org.aevora.workspaces/contents/ui/main.qml
+assert_line "${PROFILE}/kwinrc" 'theme=__aurorae__svg__AevoraDawn'
+assert_line /usr/share/plasma/look-and-feel/org.aevora.dawn.desktop/contents/defaults 'theme=__aurorae__svg__AevoraDawn'
+assert_line /usr/share/plasma/look-and-feel/org.aevora.dusk.desktop/contents/defaults 'theme=__aurorae__svg__AevoraDusk'
+grep -q 'org.aevora.controlcentre' /usr/share/plasma/look-and-feel/org.aevora.dawn.desktop/contents/layouts/org.kde.plasma.desktop-layout.js
+test -x /usr/bin/aevora-quick
+test -s /usr/share/applications/org.aevora.echo.desktop
+[[ -z "$(find /usr/share/color-schemes -maxdepth 1 -name '*.colors' ! -name 'Aevora*.colors')" ]] || { echo "stock colour schemes still installed" >&2; exit 1; }
+test -x /usr/bin/aevora-home && test -s /usr/share/plasma/plasmoids/org.aevora.home/contents/ui/main.qml
+grep -q '"org.kde.plasma.launchermenu"' /usr/share/plasma/plasmoids/org.aevora.home/metadata.json
+for lnf in org.aevora.dawn.desktop org.aevora.dusk.desktop; do
+    layout="/usr/share/plasma/look-and-feel/${lnf}/contents/layouts/org.kde.plasma.desktop-layout.js"
+    if ! grep -q 'org.aevora.home' "${layout}" || grep -q 'org.kde.plasma.kickoff' "${layout}"; then
+        echo "${lnf} layout does not use Aevora Home" >&2; exit 1
+    fi
+done
+test -x /usr/bin/aevora-files && test -s /usr/share/plasma/plasmoids/org.aevora.files/contents/ui/FilesView.qml
+if ! command -v plasmawindowed >/dev/null || ! command -v gio >/dev/null; then
+    echo "Aevora Files needs plasmawindowed and gio" >&2
+    exit 1
+fi
+test -s /usr/share/aurorae/themes/AevoraDawn/decoration.svg && test -s /usr/share/aurorae/themes/AevoraDusk/close.svg
+for f in /etc/xdg/kdeglobals "${PROFILE}/kdeglobals"; do
+    assert_line "${f}" 'Theme=Aevora'
+done
+assert_line /usr/share/plasma/look-and-feel/org.aevora.dawn.desktop/contents/defaults 'Theme=Aevora'
+assert_line /usr/share/plasma/look-and-feel/org.aevora.dusk.desktop/contents/defaults 'Theme=AevoraDark'
+for theme in Aevora AevoraDark; do
+    test -s "/usr/share/icons/${theme}/index.theme" \
+        && test -s "/usr/share/icons/${theme}/scalable/places/folder.svg" \
+        && test -s "/usr/share/icons/${theme}/scalable/apps/org.aevora.files.svg" \
+        || { echo "icon theme ${theme} incomplete" >&2; exit 1; }
+done
+test -x /usr/bin/aevora-run-exe
+test -s /usr/share/flatpak/preinstall.d/aevora-bottles.preinstall
+assert_line /etc/xdg/kde-mimeapps.list 'application/x-ms-dos-executable=org.aevora.windows-app.desktop'
+for scheme in AevoraDawn AevoraDusk AevoraCoast AevoraSage AevoraEmber AevoraGraphite; do
+    test -s "/usr/share/color-schemes/${scheme}.colors" || { echo "colour scheme ${scheme} missing" >&2; exit 1; }
+done
+for lnf in coast sage ember graphite; do
+    assert_line "/usr/share/plasma/look-and-feel/org.aevora.${lnf}.desktop/contents/defaults" "ColorScheme=Aevora${lnf^}"
+done
+test -L /etc/systemd/user/default.target.wants/aevora-style-sync.path
+echo "Aevora defaults verified"

@@ -1,0 +1,94 @@
+#!/usr/bin/bash
+# Install an Aevora app bundle from Flathub for the current user (D5/R17, R69, D7).
+#   aevora-bundle --choose BUNDLE        pick apps in a dialog, then install in a terminal window
+#   aevora-bundle --install BUNDLE ID... install the given app IDs from that bundle
+#   aevora-bundle --list BUNDLE          show the bundle
+# Bundles are read from /usr/share/aevora/bundles/<name>.list ("flathub-id|description").
+# Nothing is installed without the user choosing it. Apps run in their Flatpak sandbox.
+set -euo pipefail
+
+BUNDLES=/usr/share/aevora/bundles
+declare -A DESC=()
+ORDER=()
+
+load() {
+    local file="${BUNDLES}/$1.list" id desc
+    [[ "$1" =~ ^[a-z]+$ && -f "${file}" ]] || { echo "unknown bundle: $1" >&2; exit 2; }
+    while IFS='|' read -r id desc; do
+        [[ -z "${id}" || "${id}" == \#* ]] && continue
+        DESC["${id}"]="${desc}"
+        ORDER+=("${id}")
+    done < "${file}"
+}
+
+install_one() {  # retries, because large Flathub downloads can time out on slow links
+    local id="$1" attempt
+    for attempt in 1 2 3; do
+        if flatpak install --user --noninteractive flathub "${id}"; then
+            return 0
+        fi
+        echo "-- attempt ${attempt} for ${id} did not finish; trying again in $((attempt * 15)) seconds"
+        sleep $((attempt * 15))
+    done
+    return 1
+}
+
+install_apps() {
+    local id failed=()
+    for id in "$@"; do
+        [[ -n "${DESC[${id}]:-}" ]] || { echo "not in this bundle: ${id}" >&2; exit 2; }
+    done
+    # One install at a time: parallel downloads compete and time out.
+    exec 9>"${XDG_RUNTIME_DIR:-/tmp}/aevora-bundle.lock"
+    if ! flock -n 9; then
+        echo "Another app installation is still running. This one will start when it finishes..."
+        flock 9
+    fi
+    # Let the first-boot installs (browser, app store) finish first; they share the same downloads.
+    if systemctl is-active --quiet flatpak-preinstall.service 2>/dev/null; then
+        echo "Waiting for the first-start app installation (browser and app store) to finish..."
+        while systemctl is-active --quiet flatpak-preinstall.service; do sleep 10; done
+    fi
+    flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+    for id in "$@"; do
+        echo "== Installing ${DESC[${id}]}"
+        if ! install_one "${id}"; then
+            failed+=("${id}")
+        fi
+    done
+    if [[ "${#failed[@]}" -gt 0 ]]; then
+        echo "Could not install: ${failed[*]}. Check the internet connection and run the installer again;"
+        echo "what already downloaded is kept, so a second try is quicker."
+        return 1
+    fi
+    echo "Done. The apps are in the application menu under their own names."
+}
+
+action="${1:-}"
+bundle="${2:-}"
+[[ -n "${bundle}" ]] || { echo "usage: aevora-bundle --choose|--list BUNDLE | --install BUNDLE ID..." >&2; exit 2; }
+load "${bundle}"
+
+case "${action}" in
+    --list)
+        for id in "${ORDER[@]}"; do printf '%-26s %s\n' "${id}" "${DESC[${id}]}"; done
+        ;;
+    --install)
+        shift 2
+        [[ "$#" -gt 0 ]] || { echo "usage: aevora-bundle --install BUNDLE ID..." >&2; exit 2; }
+        install_apps "$@"
+        ;;
+    --choose)
+        args=()
+        for id in "${ORDER[@]}"; do args+=("${id}" "${DESC[${id}]}" on); done
+        picked="$(kdialog --icon aevora --title "Install apps" --geometry 620x340 --separate-output \
+            --checklist "Choose apps to install from Flathub:" "${args[@]}")" || exit 0
+        mapfile -t chosen <<< "${picked}"
+        [[ -n "${chosen[0]:-}" ]] || exit 0
+        exec konsole --hold -e /usr/bin/aevora-bundle --install "${bundle}" "${chosen[@]}"
+        ;;
+    *)
+        echo "usage: aevora-bundle --choose|--list BUNDLE | --install BUNDLE ID..." >&2
+        exit 2
+        ;;
+esac

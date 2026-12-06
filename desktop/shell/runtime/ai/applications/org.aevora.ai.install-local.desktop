@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Install Local AI Apps
+GenericName=AI apps that run on this computer
+Comment=Choose and install Jan, Alpaca (Ollama), Speech Note and Upscayl from Flathub
+Exec=aevora-bundle --choose ai
+Icon=aevora
+Categories=System;X-Aevora-AI;
+Keywords=AI;local;offline;ollama;jan;llm;

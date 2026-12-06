@@ -1,0 +1,18 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Aevora project"
+            }
+        ],
+        "Category": "File System",
+        "Description": "Aevora Files: quick access, recent items and folder browsing (preview)",
+        "Icon": "system-file-manager",
+        "Id": "org.aevora.files",
+        "License": "GPL-2.0-or-later",
+        "Name": "Aevora Files",
+        "Version": "0.1"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

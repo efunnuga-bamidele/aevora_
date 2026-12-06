@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Desktop Layout
+Comment=Choose the Signature, Classic or Developer desktop layout
+Exec=aevora-layout --choose
+Icon=aevora
+Categories=Settings;DesktopSettings;
+Keywords=layout;panel;dock;taskbar;signature;classic;developer;

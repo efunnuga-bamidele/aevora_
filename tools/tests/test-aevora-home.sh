@@ -1,0 +1,115 @@
+#!/usr/bin/env bash
+# Acceptance cases for aevora-home (the Home launcher helper), with a fake application
+# folder and stand-ins for the programs it starts.
+# Usage: bash tools/tests/test-aevora-home.sh [path-to-aevora-home]
+set -uo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+SCRIPT="${1:-${HERE}/../../desktop/shell/runtime/bin/aevora-home}"
+WORK="$(mktemp -d)"
+trap 'rm -rf "${WORK}"' EXIT
+pass=0; fail=0
+result() {  # result DESCRIPTION STATUS
+    if [[ "$2" -eq 0 ]]; then echo "ok   $1"; pass=$((pass+1)); else echo "FAIL $1"; fail=$((fail+1)); fi
+}
+LOG="${WORK}/calls.log"
+fake() {  # fake NAME < body: a stand-in that logs its arguments, then runs the body
+    { echo '#!/usr/bin/bash'; echo "echo \"$1 \$*\" >> \"\${CALLS}\""; cat; } > "${WORK}/bin/$1"
+    chmod +x "${WORK}/bin/$1"
+}
+same() {  # same DESCRIPTION ACTUAL EXPECTED
+    if [[ "$2" == "$3" ]]; then result "$1" 0; else result "$1" 1; echo "     got: $2"; fi
+}
+logged() {  # logged PATTERN: wait up to 3 s for a detached stand-in to log PATTERN
+    for _ in $(seq 30); do grep -q -- "$1" "${LOG}" 2>/dev/null && return 0; sleep 0.1; done
+    return 1
+}
+app() {  # app DIR FILE [extra lines]: write a desktop entry
+    local dir="$1" file="$2"; shift 2
+    mkdir -p "$(dirname "${dir}/${file}")"
+    { echo "[Desktop Entry]"; echo "Type=Application"; echo "Exec=true"; printf '%s\n' "$@"; } > "${dir}/${file}"
+}
+mkdir -p "${WORK}/bin" "${WORK}/home"
+SYS="${WORK}/share/applications"; USR="${WORK}/home/.local/share/applications"
+app "${SYS}" org.kde.konsole.desktop "Name=Konsole" "Name[de]=Terminal" "Icon=utilities-terminal"
+app "${SYS}" systemsettings.desktop "Name=System Settings" "Icon=preferences-system"
+app "${SYS}" org.kde.dolphin.desktop "Name=Dolphin" "Icon=system-file-manager"
+app "${SYS}" hidden.desktop "Name=Hidden helper" "NoDisplay=true"
+app "${SYS}" gnome-only.desktop "Name=GNOME only" "OnlyShowIn=GNOME;"
+app "${SYS}" overridden.desktop "Name=Overridden"
+app "${USR}" overridden.desktop "Name=Overridden" "Hidden=true"
+app "${SYS}" kde/okular.desktop "Name=Okular" "Icon=okular"
+app "${SYS}" missing-tool.desktop "Name=Missing tool" "TryExec=no-such-program-aevora"
+app "${SYS}" tabbed.desktop "Name=Tab	Name" "Icon=x"
+printf '[Desktop Entry]\nType=Link\nName=A link\nURL=https://example.org\n' > "${SYS}/link.desktop"
+for t in gio notify-send waydroid wl-copy qdbus-qt6 loginctl systemctl; do fake "$t" <<< 'exit 0'; done
+export PATH="${WORK}/bin:${PATH}" HOME="${WORK}/home" XDG_CONFIG_HOME="${WORK}/home/.config" \
+       XDG_DATA_HOME="${WORK}/home/.local/share" XDG_DATA_DIRS="${WORK}/share" CALLS="${LOG}" LANG=C
+FAVS="${WORK}/home/.config/aevora/home-favourites"
+
+out="$(python3 "${SCRIPT}" apps)"
+ids="$(cut -f1 <<< "${out}" | sort | paste -sd,)"
+same "apps lists only what KDE should show (hidden, other-desktop, overridden, links and missing tools left out)" \
+    "${ids}" "kde-okular.desktop,org.kde.dolphin.desktop,org.kde.konsole.desktop,systemsettings.desktop,tabbed.desktop"
+
+same "apps are sorted by name and a tab inside a name cannot break the columns" \
+    "$(cut -f2 <<< "${out}" | paste -sd,)" "Dolphin,Konsole,Okular,System Settings,Tab Name"
+
+grep -qx $'org.kde.konsole.desktop\tKonsole\tutilities-terminal\t1' <<< "${out}"
+result "a default favourite is marked in the list" $?
+
+LANG=de_DE.UTF-8 python3 "${SCRIPT}" apps | grep -q $'^org.kde.konsole.desktop\tTerminal\t'
+result "app names follow the user's language" $?
+
+same "first use: the default favourites that are installed, in order" \
+    "$(python3 "${SCRIPT}" favourites | paste -sd,)" "org.kde.dolphin.desktop,org.kde.konsole.desktop,systemsettings.desktop"
+
+python3 "${SCRIPT}" favourite add kde-okular.desktop && python3 "${SCRIPT}" favourite remove org.kde.konsole.desktop
+same "adding and removing a favourite is kept" \
+    "$(python3 "${SCRIPT}" favourites | paste -sd,)" "org.kde.dolphin.desktop,systemsettings.desktop,kde-okular.desktop"
+
+before="$(cat "${FAVS}")"
+python3 "${SCRIPT}" favourite add no-such.desktop 2>/dev/null; rc=$?
+{ [[ ${rc} -eq 2 ]] && [[ "$(cat "${FAVS}")" == "${before}" ]]; }; result "an unknown app is refused and the favourites stay as they were" $?
+
+: > "${LOG}"
+python3 "${SCRIPT}" launch kde-okular.desktop
+logged "gio launch ${SYS}/kde/okular.desktop"; result "launch opens the app from its own entry" $?
+
+: > "${LOG}"
+python3 "${SCRIPT}" launch hidden.desktop 2>/dev/null; rc=$?
+sleep 0.5
+{ [[ ${rc} -eq 2 ]] && ! grep -q "^gio" "${LOG}"; }; result "launch refuses anything that is not a listed app" $?
+
+: > "${LOG}"
+python3 "${SCRIPT}" ask "what is the boiler pressure"; rc=$?
+{ [[ ${rc} -eq 1 ]] && grep -q "notify-send .*ECHO isn't installed yet" "${LOG}"; }
+result "ask without ECHO says so plainly" $?
+python3 "${SCRIPT}" info | grep -qx 'echo=missing'; result "info reports ECHO as missing" $?
+
+fake waydroid <<'BODY'
+[[ "$1 $2" == "app list" ]] && echo "Name: Aevora ECHO" && echo "packageName: org.aevora.pocket"
+exit 0
+BODY
+: > "${LOG}"
+python3 "${SCRIPT}" ask "what is the boiler pressure"
+{ logged "waydroid app launch org.aevora.pocket" && grep -q "wl-copy -- what is the boiler pressure" "${LOG}"; }
+result "ask with the Android ECHO opens it and copies the question" $?
+python3 "${SCRIPT}" info | grep -qx 'echo=android'; result "info reports the Android ECHO" $?
+
+fake aevora-echo <<< 'exit 0'
+: > "${LOG}"
+python3 "${SCRIPT}" ask "it's 5 bar; is that ok"
+{ logged "aevora-echo it's 5 bar; is that ok" && ! grep -q "waydroid app launch" "${LOG}"; }
+result "the native ECHO is preferred and gets the question as one argument" $?
+
+: > "${LOG}"
+python3 "${SCRIPT}" power restart
+grep -q "qdbus-qt6 org.kde.LogoutPrompt /LogoutPrompt org.kde.LogoutPrompt.promptReboot" "${LOG}"
+result "restart asks through KDE's own confirmation screen" $?
+
+: > "${LOG}"
+python3 "${SCRIPT}" power explode 2>/dev/null; rc=$?
+{ [[ ${rc} -eq 2 ]] && [[ ! -s "${LOG}" ]]; }; result "an unknown power action is refused and nothing runs" $?
+
+echo "aevora-home: ${pass} passed, ${fail} failed"
+[[ ${fail} -eq 0 ]]

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Aevora Welcome
+Comment=Choose your layout, appearance and apps
+Exec=aevora-welcome
+Icon=aevora
+Categories=Settings;

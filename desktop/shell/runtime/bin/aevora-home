@@ -1,0 +1,277 @@
+#!/usr/bin/env python3
+"""aevora-home: the commands behind the Aevora Home launcher.
+
+  aevora-home info                      name=<first name>, echo=native|android|missing
+  aevora-home apps                      one app per line: id<TAB>name<TAB>icon<TAB>favourite(0|1)
+  aevora-home favourites                favourite app ids, in order, one per line
+  aevora-home favourite add|remove ID   change the favourites (kept in ~/.config/aevora)
+  aevora-home launch ID                 open an app by its desktop id
+  aevora-home ask [QUESTION]            open ECHO (the question is copied for pasting)
+  aevora-home power lock|sleep|logout|restart|shutdown
+
+Apps are read from the standard application folders, the same ones the rest of the
+desktop uses. Only apps meant to be shown on KDE are listed. Exit status 2 means the
+request itself was wrong (unknown command, app or action).
+"""
+import configparser
+import locale
+import os
+import pathlib
+import pwd
+import shutil
+import subprocess
+import sys
+
+ECHO_ANDROID = "org.aevora.pocket"
+DEFAULT_FAVOURITES = [
+    "org.kde.dolphin.desktop",
+    "org.mozilla.firefox.desktop",
+    "org.kde.konsole.desktop",
+    "io.github.kolunmi.Bazaar.desktop",
+    "org.aevora.echo.desktop",
+    "org.aevora.ai.claude.desktop",
+    "systemsettings.desktop",
+]
+QDBUS_NAMES = ("qdbus-qt6", "qdbus6", "qdbus")
+
+
+def fail(message):
+    print(f"aevora-home: {message}", file=sys.stderr)
+    sys.exit(2)
+
+
+def data_dirs():
+    home = os.environ.get("XDG_DATA_HOME") or str(pathlib.Path.home() / ".local/share")
+    rest = os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share"
+    return [home] + [d for d in rest.split(":") if d]
+
+
+def config_file():
+    base = os.environ.get("XDG_CONFIG_HOME") or str(pathlib.Path.home() / ".config")
+    return pathlib.Path(base) / "aevora" / "home-favourites"
+
+
+def languages():
+    lang = os.environ.get("LC_ALL") or os.environ.get("LC_MESSAGES") or os.environ.get("LANG") or ""
+    lang = lang.split(".")[0].split("@")[0]
+    out = []
+    if lang and lang not in ("C", "POSIX"):
+        out.append(lang)
+        if "_" in lang:
+            out.append(lang.split("_")[0])
+    return out
+
+
+def read_entry(path):
+    parser = configparser.RawConfigParser(strict=False, interpolation=None)
+    parser.optionxform = str  # keys are case-sensitive (Name[de] and so on)
+    try:
+        parser.read(path, encoding="utf-8")
+    except (configparser.Error, UnicodeDecodeError, OSError):
+        return None
+    if not parser.has_section("Desktop Entry"):
+        return None
+    return dict(parser.items("Desktop Entry"))
+
+
+def shown_on_kde(entry):
+    if entry.get("Type") != "Application":
+        return False
+    if entry.get("NoDisplay", "").lower() == "true" or entry.get("Hidden", "").lower() == "true":
+        return False
+    only = [d for d in entry.get("OnlyShowIn", "").split(";") if d]
+    if only and "KDE" not in only:
+        return False
+    if "KDE" in entry.get("NotShowIn", "").split(";"):
+        return False
+    try_exec = entry.get("TryExec")
+    if try_exec and not (os.path.isabs(try_exec) and os.access(try_exec, os.X_OK)) and not shutil.which(try_exec):
+        return False
+    return True
+
+
+def all_entries():
+    """Every desktop id with its file; the first folder that has an id wins, as in XDG."""
+    found = {}
+    for base in data_dirs():
+        root = pathlib.Path(base) / "applications"
+        if not root.is_dir():
+            continue
+        for path in sorted(root.rglob("*.desktop")):
+            desktop_id = str(path.relative_to(root)).replace(os.sep, "-")
+            if desktop_id not in found:
+                found[desktop_id] = path
+    return found
+
+
+def visible_apps():
+    apps = {}
+    langs = languages()
+    for desktop_id, path in all_entries().items():
+        entry = read_entry(path)
+        if not entry or not shown_on_kde(entry):
+            continue
+        name = next((entry[f"Name[{l}]"] for l in langs if f"Name[{l}]" in entry), entry.get("Name"))
+        if not name:
+            continue
+        apps[desktop_id] = {"name": name, "icon": entry.get("Icon", "application-x-executable"), "path": path}
+    return apps
+
+
+def favourites(apps=None):
+    apps = visible_apps() if apps is None else apps
+    file = config_file()
+    if file.exists():
+        wanted = [line.strip() for line in file.read_text(encoding="utf-8").splitlines() if line.strip()]
+    else:
+        wanted = DEFAULT_FAVOURITES
+    seen, out = set(), []
+    for desktop_id in wanted:
+        if desktop_id in apps and desktop_id not in seen:
+            seen.add(desktop_id)
+            out.append(desktop_id)
+    return out
+
+
+def save_favourites(ids):
+    file = config_file()
+    file.parent.mkdir(parents=True, exist_ok=True)
+    tmp = file.with_suffix(".tmp")
+    tmp.write_text("".join(i + "\n" for i in ids), encoding="utf-8")
+    tmp.replace(file)
+
+
+def clean(text):
+    return text.replace("\t", " ").replace("\n", " ")
+
+
+def run_quietly(argv, timeout=5):
+    try:
+        return subprocess.run(argv, capture_output=True, text=True, timeout=timeout)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+
+
+def echo_kind():
+    if shutil.which("aevora-echo"):
+        return "native"
+    if shutil.which("waydroid"):
+        listing = run_quietly(["waydroid", "app", "list"], timeout=3)
+        if listing and listing.returncode == 0 and ECHO_ANDROID in listing.stdout:
+            return "android"
+    return "missing"
+
+
+def first_name():
+    try:
+        gecos = pwd.getpwuid(os.getuid()).pw_gecos.split(",")[0].strip()
+    except KeyError:
+        gecos = ""
+    name = gecos or os.environ.get("USER", "")
+    return name.split()[0] if name.split() else ""
+
+
+def notify(title, body):
+    if shutil.which("notify-send"):
+        run_quietly(["notify-send", "--app-name=Aevora", "--icon=aevora", title, body])
+
+
+def detach(argv):
+    subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                     stderr=subprocess.DEVNULL, start_new_session=True)
+
+
+def cmd_ask(question):
+    kind = echo_kind()
+    if question and shutil.which("wl-copy") and kind == "android":
+        run_quietly(["wl-copy", "--", question])
+    if kind == "native":
+        detach(["aevora-echo"] + ([question] if question else []))
+    elif kind == "android":
+        detach(["waydroid", "app", "launch", ECHO_ANDROID])
+        if question:
+            notify("ECHO is opening", "Your question is copied: paste it into ECHO.")
+    else:
+        notify("ECHO isn't installed yet",
+               "Install ECHO on this computer to ask it questions offline.")
+        return 1
+    return 0
+
+
+def qdbus():
+    return next((shutil.which(n) for n in QDBUS_NAMES if shutil.which(n)), None)
+
+
+def cmd_power(action):
+    prompt = {"logout": "promptLogout", "restart": "promptReboot", "shutdown": "promptShutDown"}
+    if action == "lock":
+        argv = ["loginctl", "lock-session"]
+    elif action == "sleep":
+        argv = ["systemctl", "suspend"]
+    elif action in prompt:
+        tool = qdbus()
+        if not tool:
+            notify("Can't reach the session", "The shutdown screen is not available.")
+            return 1
+        # KDE's own confirmation screen, so nothing ends without the user agreeing.
+        argv = [tool, "org.kde.LogoutPrompt", "/LogoutPrompt", f"org.kde.LogoutPrompt.{prompt[action]}"]
+    else:
+        fail(f"unknown power action: {action}")
+    result = run_quietly(argv, timeout=10)
+    return 0 if result and result.returncode == 0 else 1
+
+
+def main(argv):
+    try:
+        locale.setlocale(locale.LC_ALL, "")
+    except locale.Error:
+        pass
+    if not argv:
+        fail("usage: aevora-home info|apps|favourites|favourite|launch|ask|power")
+    command, args = argv[0], argv[1:]
+    if command == "info":
+        print(f"name={first_name()}")
+        print(f"echo={echo_kind()}")
+    elif command == "apps":
+        apps = visible_apps()
+        favs = set(favourites(apps))
+        for desktop_id, app in sorted(apps.items(), key=lambda kv: locale.strxfrm(kv[1]["name"].casefold())):
+            print("\t".join([desktop_id, clean(app["name"]), clean(app["icon"]),
+                             "1" if desktop_id in favs else "0"]))
+    elif command == "favourites":
+        for desktop_id in favourites():
+            print(desktop_id)
+    elif command == "favourite":
+        if len(args) != 2 or args[0] not in ("add", "remove"):
+            fail("usage: aevora-home favourite add|remove ID")
+        apps = visible_apps()
+        current = favourites(apps)
+        action, desktop_id = args
+        if action == "add":
+            if desktop_id not in apps:
+                fail(f"no such app: {desktop_id}")
+            if desktop_id not in current:
+                current.append(desktop_id)
+        else:
+            current = [i for i in current if i != desktop_id]
+        save_favourites(current)
+    elif command == "launch":
+        if len(args) != 1:
+            fail("usage: aevora-home launch ID")
+        apps = visible_apps()
+        if args[0] not in apps:
+            fail(f"no such app: {args[0]}")
+        detach(["gio", "launch", str(apps[args[0]]["path"])])
+    elif command == "ask":
+        return cmd_ask(" ".join(args).strip())
+    elif command == "power":
+        if len(args) != 1:
+            fail("usage: aevora-home power lock|sleep|logout|restart|shutdown")
+        return cmd_power(args[0])
+    else:
+        fail(f"unknown command: {command}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

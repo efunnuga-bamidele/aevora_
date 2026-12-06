@@ -1,0 +1,15 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Aevora project"
+            }
+        ],
+        "Description": "Aevora glass panels, pop-ups and widgets for Dawn and Dusk",
+        "Id": "aevora",
+        "License": "GPL-2.0-or-later",
+        "Name": "Aevora",
+        "Version": "0.1"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

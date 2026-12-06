@@ -1,0 +1,12 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Aevora project"
+            }
+        ],
+        "Id": "Aevora",
+        "License": "CC-BY-4.0",
+        "Name": "Aevora Dawn and Dusk"
+    }
+}

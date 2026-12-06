@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Restore Previous Desktop Layout
+Comment=Bring back the panels saved before the last layout change
+Exec=aevora-layout --restore-menu
+Icon=edit-undo
+Categories=Settings;

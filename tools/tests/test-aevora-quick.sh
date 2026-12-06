@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# Acceptance cases for aevora-quick (the Control Centre helper), with stand-ins for the
+# system tools it calls. Usage: bash tools/tests/test-aevora-quick.sh [path-to-aevora-quick]
+set -uo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+SCRIPT="${1:-${HERE}/../../desktop/shell/runtime/bin/aevora-quick}"
+WORK="$(mktemp -d)"
+trap 'rm -rf "${WORK}"' EXIT
+pass=0; fail=0
+result() {  # result DESCRIPTION STATUS
+    if [[ "$2" -eq 0 ]]; then echo "ok   $1"; pass=$((pass+1)); else echo "FAIL $1"; fail=$((fail+1)); fi
+}
+mkdir -p "${WORK}/bin" "${WORK}/home"
+LOG="${WORK}/calls.log"
+fake() {  # fake NAME < body: a stand-in that logs its arguments, then runs the body
+    { echo '#!/usr/bin/bash'; echo "echo \"$1 \$*\" >> \"\${CALLS}\""; cat; } > "${WORK}/bin/$1"
+    chmod +x "${WORK}/bin/$1"
+}
+fake kreadconfig6 <<'BODY'
+cat "${FAKEROOT}/lnf" 2>/dev/null
+BODY
+fake kwriteconfig6 <<< 'exit 0'
+fake plasma-apply-lookandfeel <<'BODY'
+printf '%s' "$2" > "${FAKEROOT}/lnf"
+BODY
+for t in nmcli wpctl qdbus-qt6 bluetoothctl; do fake "$t" <<< 'exit 1'; done
+export PATH="${WORK}/bin:${PATH}" HOME="${WORK}/home" XDG_CONFIG_HOME="${WORK}/home/.config" CALLS="${LOG}" FAKEROOT="${WORK}"
+
+printf 'org.aevora.ember.desktop' > "${WORK}/lnf"
+out="$(bash "${SCRIPT}" status)"
+grep -qx 'theme=ember' <<< "${out}"; result "status reports the active Aevora theme" $?
+
+printf 'org.kde.breeze.desktop' > "${WORK}/lnf"
+out="$(bash "${SCRIPT}" status)"
+grep -qx 'theme=dawn' <<< "${out}"; result "a non-Aevora theme reads as dawn" $?
+
+: > "${LOG}"; printf 'org.aevora.ember.desktop' > "${WORK}/lnf"
+bash "${SCRIPT}" sync-style
+grep -q -- "kwriteconfig6 --file ${WORK}/home/.config/Kvantum/kvantum.kvconfig --group General --key theme AevoraEmber" "${LOG}"
+result "sync-style points Kvantum at the Ember family" $?
+
+: > "${LOG}"; printf 'org.aevora.dusk.desktop' > "${WORK}/lnf"
+bash "${SCRIPT}" sync-style
+grep -q -- "--key theme Aevora$" "${LOG}"; result "Dawn and Dusk share the Aevora family" $?
+
+: > "${LOG}"
+bash "${SCRIPT}" theme graphite
+{ grep -q "plasma-apply-lookandfeel -a org.aevora.graphite.desktop" "${LOG}" && grep -q -- "--key theme AevoraGraphite" "${LOG}"; }
+result "theme graphite applies the Global Theme and matches the style" $?
+
+: > "${LOG}"
+bash "${SCRIPT}" theme neon 2>/dev/null; rc=$?
+{ [[ ${rc} -eq 2 ]] && ! grep -q plasma-apply "${LOG}"; }; result "an unknown theme is refused and nothing changes" $?
+
+bash "${SCRIPT}" volume 101 2>/dev/null; rc=$?
+if [[ ${rc} -eq 2 ]]; then ok=0; else ok=1; fi; result "volume above 100 is refused" "${ok}"
+
+for t in nmcli wpctl qdbus-qt6 kreadconfig6; do fake "$t" <<< 'sleep 30'; done
+start=$(date +%s); bash "${SCRIPT}" status >/dev/null; took=$(( $(date +%s) - start ))
+if [[ ${took} -le 8 ]]; then ok=0; else ok=1; fi
+result "status returns within 8 s even when every service hangs (${took} s)" "${ok}"
+
+echo "aevora-quick: ${pass} passed, ${fail} failed"
+exit $(( fail > 0 ))

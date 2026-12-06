@@ -1,0 +1,8 @@
+[Common]
+OutlineIntensity=OutlineOff
+
+[Windeco]
+TitleAlignment=AlignCenterFullWidth
+ButtonSize=ButtonDefault
+DrawBackgroundGradient=false
+DrawTitleBarSeparator=false

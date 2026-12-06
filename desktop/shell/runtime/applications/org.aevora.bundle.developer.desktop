@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Install Code Editor
+Comment=Install VSCodium (Aevora Studio stage 0) from Flathub
+Exec=aevora-bundle --choose developer
+Icon=aevora
+Categories=Development;
+Keywords=code;editor;vscode;vscodium;studio;

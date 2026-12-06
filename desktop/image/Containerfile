@@ -1,0 +1,31 @@
+# Aevora desktop image (ADR-0001 v0.3, section 1)
+# Derived from the Universal Blue image-template (Apache-2.0). See NOTICE.md.
+# Build from the repository root:
+#   podman build -f desktop/image/Containerfile .
+# The root .containerignore limits the context to the directories copied below.
+
+# Build inputs are mounted from this stage, not copied into the image.
+FROM scratch AS ctx
+COPY desktop/image/build_files /
+COPY desktop/image/system_files /system_files
+COPY desktop/shell/artwork /shell/artwork
+COPY desktop/shell/runtime /shell/runtime
+
+# Parent: Aurora stable, pinned by digest and never by tag (ADR-0001 test 2).
+# To change it, follow PARENT.md. tools/check-parent-pin.sh enforces the pin.
+FROM ghcr.io/ublue-os/aurora@sha256:275b08c681fde94cbc6edd3497e7f28c19c077c5db6c82f2e5d03639db1e9bce
+
+# Editions are build arguments from one Containerfile; G-D1 measures "personal".
+ARG AEVORA_EDITION=personal
+
+# Layer order (ADR-0001 section 1):
+#   audit-driven removals -> Aevora services -> shell assets -> branding -> defaults.
+# See build_files/build.sh.
+RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
+    --mount=type=cache,dst=/var/cache \
+    --mount=type=cache,dst=/var/log \
+    --mount=type=tmpfs,dst=/tmp \
+    AEVORA_EDITION="${AEVORA_EDITION}" /ctx/build.sh
+
+# Verify the final image is a valid bootc image.
+RUN bootc container lint

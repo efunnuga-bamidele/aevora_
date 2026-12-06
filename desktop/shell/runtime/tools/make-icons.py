@@ -1,0 +1,265 @@
+#!/usr/bin/env python3
+"""Generate the Aevora icon theme ("Aevora").
+
+Usage: make-icons.py <output-dir>
+
+Writes <output-dir>/Aevora/ and <output-dir>/AevoraDark/ with index.theme and scalable SVG icons for places (folders,
+home, trash, drives), common file types and the core apps (files, terminal, browser,
+settings, text editor, software store). Everything else falls back to Breeze through
+Inherits=. One visual language: soft rounded shapes, a gentle top-to-bottom gradient,
+a 1 px light edge, and white line glyphs. Original Aevora work (artwork licence per D28);
+output is deterministic (UTF-8, LF, no BOM).
+"""
+import os
+import sys
+
+# Aevora palette: (top, bottom) gradient stops per hue.
+HUES = {
+    "blue": ("#5b9cff", "#2f6fe4"), "sky": ("#58c3f0", "#2b8fd0"), "teal": ("#3fcfb4", "#159a86"),
+    "green": ("#5ad27e", "#24a253"), "amber": ("#ffc55a", "#f0962e"), "coral": ("#ff8a7a", "#e5534b"),
+    "pink": ("#ff8fc7", "#e0559c"), "violet": ("#a98bff", "#7356e8"), "slate": ("#8c96a8", "#5d6678"),
+    "ink": ("#41444f", "#24262d"), "sand": ("#d9b58c", "#b0855a"),
+}
+
+
+def f(x):
+    return ("%.2f" % x).rstrip("0").rstrip(".")
+
+
+def svg(body, defs=""):
+    return ('<?xml version="1.0" encoding="UTF-8"?>\n'
+            '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">\n'
+            f"<defs>{defs}</defs>\n{body}\n</svg>\n")
+
+
+def grad(gid, hue):
+    top, bottom = HUES[hue]
+    return (f'<linearGradient id="{gid}" x1="0" y1="0" x2="0" y2="1">'
+            f'<stop offset="0" stop-color="{top}"/><stop offset="1" stop-color="{bottom}"/></linearGradient>')
+
+
+SHADOW = ('<filter id="sh" x="-20%" y="-20%" width="140%" height="150%">'
+          '<feDropShadow dx="0" dy="1.5" stdDeviation="1.6" flood-color="#000" flood-opacity="0.22"/></filter>')
+LINE = 'fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"'
+
+# Line glyphs drawn in white, centred on (32, 38) for folders and (32, 34) for app tiles.
+GLYPHS = {
+    "documents": '<path {L} d="M24 33h16M24 39h16M24 45h10"/>',
+    "download": '<path {L} d="M32 30v14M26 38l6 6 6-6M24 48h16"/>',
+    "music": '<path {L} d="M28 46a3.5 3.5 0 1 1 0-0.1V32l12-3v14"/><circle cx="36.5" cy="43" r="3.5" fill="#fff"/><circle cx="24.5" cy="46" r="3.5" fill="#fff"/>',
+    "pictures": '<path {L} d="M23 46l7-8 5 5 3-3 5 6zM23 31h18v15H23z"/><circle cx="37" cy="35" r="2" fill="#fff"/>',
+    "videos": '<path fill="#ffffff" d="M28 30.5v15l12-7.5z"/>',
+    "desktop": '<path {L} d="M23 31h18v11H23zM29 47h6M32 42v5"/>',
+    "home": '<path {L} d="M23 39l9-8 9 8M26 37v10h12V37"/>',
+    "templates": '<path {L} d="M25 31h14v16H25zM29 36h6M29 41h6"/>',
+    "public": '<circle cx="32" cy="34" r="4" fill="#fff"/><path fill="#fff" d="M24 47a8 8 0 0 1 16 0z"/>',
+    "projects": '<path {L} d="M24 32h7l2 3h7v11H24z"/>',
+}
+
+
+def folder(hue, glyph=None):
+    top, bottom = HUES[hue]
+    defs = (SHADOW + grad("g", hue)
+            + f'<linearGradient id="b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{bottom}"/>'
+            f'<stop offset="1" stop-color="{bottom}" stop-opacity="0.85"/></linearGradient>')
+    back = '<path fill="url(#b)" d="M6 16a5 5 0 0 1 5-5h13.5a4 4 0 0 1 3 1.4l3.2 3.6H53a5 5 0 0 1 5 5v4H6z"/>'
+    front = ('<rect x="6" y="20" width="52" height="36" rx="6" fill="url(#g)"/>'
+             '<rect x="6.5" y="20.5" width="51" height="35" rx="5.5" fill="none" stroke="#ffffff" stroke-opacity="0.35"/>')
+    g = GLYPHS[glyph].replace("{L}", LINE) if glyph else ""
+    return svg(f'<g filter="url(#sh)">{back}{front}</g>{g}', defs)
+
+
+def tile(hue, glyph_svg):
+    """App icon: a rounded square with a light edge and a white glyph."""
+    defs = SHADOW + grad("g", hue)
+    base = ('<rect x="6" y="6" width="52" height="52" rx="14" fill="url(#g)" filter="url(#sh)"/>'
+            '<rect x="6.5" y="6.5" width="51" height="51" rx="13.5" fill="none" stroke="#ffffff" stroke-opacity="0.35"/>')
+    return svg(base + glyph_svg, defs)
+
+
+def page(hue, label=None, glyph_svg=""):
+    """File-type icon: a white page with a folded corner and a coloured band with a label."""
+    defs = SHADOW + grad("g", hue)
+    body = ('<g filter="url(#sh)"><path fill="#ffffff" d="M14 6h24l14 14v34a4 4 0 0 1-4 4H14a4 4 0 0 1-4-4V10a4 4 0 0 1 4-4z"/></g>'
+            '<path fill="#e3e6ee" d="M38 6v10a4 4 0 0 0 4 4h10z"/>'
+            '<path fill="none" stroke="#000000" stroke-opacity="0.08" d="M14 6.5h23.8l13.7 13.7V54a3.5 3.5 0 0 1-3.5 3.5H14a3.5 3.5 0 0 1-3.5-3.5V10A3.5 3.5 0 0 1 14 6.5z"/>')
+    if label:
+        size = 10 if len(label) <= 3 else 8
+        body += (f'<rect x="10" y="38" width="42" height="14" rx="3" fill="url(#g)"/>'
+                 f'<text x="31" y="48.5" text-anchor="middle" font-family="Inter, sans-serif" font-size="{size}" '
+                 f'font-weight="700" fill="#ffffff">{label}</text>')
+    return svg(body + glyph_svg, defs)
+
+
+def page_glyph(hue, path):
+    top, bottom = HUES[hue]
+    return f'<path fill="none" stroke="{bottom}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="{path}"/>'
+
+
+def trash(full):
+    defs = SHADOW + grad("g", "slate")
+    paper = ('<path fill="#ffffff" d="M22 10h14l4 4v10H22z"/><path fill="#e8ebf2" d="M28 12h16v12H28z" transform="rotate(10 36 18)"/>'
+             if full else "")
+    body = (f'{paper}<g filter="url(#sh)"><rect x="12" y="20" width="40" height="7" rx="3.5" fill="url(#g)"/>'
+            '<path fill="url(#g)" d="M15 28h34l-3 26a4 4 0 0 1-4 3.5H22a4 4 0 0 1-4-3.5z"/></g>'
+            '<path fill="none" stroke="#ffffff" stroke-opacity="0.75" stroke-width="2.4" stroke-linecap="round" d="M26 34v17M32 34v17M38 34v17"/>')
+    return svg(body, defs)
+
+
+def drive(hue, removable):
+    defs = SHADOW + grad("g", hue)
+    body = ('<rect x="8" y="22" width="48" height="22" rx="6" fill="url(#g)" filter="url(#sh)"/>'
+            '<rect x="8.5" y="22.5" width="47" height="21" rx="5.5" fill="none" stroke="#fff" stroke-opacity="0.35"/>'
+            '<circle cx="46" cy="33" r="2.6" fill="#7dffb0"/>'
+            '<path stroke="#ffffff" stroke-opacity="0.7" stroke-width="2.4" stroke-linecap="round" d="M16 33h18"/>')
+    if removable:
+        body += '<rect x="22" y="12" width="20" height="10" rx="2" fill="#c9cfdb"/><path fill="#8c96a8" d="M27 15h3v4h-3zM34 15h3v4h-3z"/>'
+    return svg(body, defs)
+
+
+APP_GLYPHS = {
+    "files": f'<path {LINE} d="M19 24h9l3 4h14v14a3 3 0 0 1-3 3H22a3 3 0 0 1-3-3z"/>',
+    "terminal": f'<path {LINE} d="M19 25l8 7-8 7M31 41h13"/>',
+    "browser": ('<circle cx="32" cy="32" r="15" fill="none" stroke="#fff" stroke-width="3"/>'
+                '<path fill="#ffffff" d="M38.5 25.5l-4.2 9-9 4.2 4.2-9z"/><circle cx="32" cy="32" r="1.8" fill="#2b8fd0"/>'),
+    "settings": (f'<path {LINE} d="M20 25h24M20 32h24M20 39h24"/>'
+                 '<circle cx="36" cy="25" r="3.6" fill="#5d6678" stroke="#fff" stroke-width="2.6"/>'
+                 '<circle cx="26" cy="32" r="3.6" fill="#5d6678" stroke="#fff" stroke-width="2.6"/>'
+                 '<circle cx="39" cy="39" r="3.6" fill="#5d6678" stroke="#fff" stroke-width="2.6"/>'),
+    "editor": f'<path {LINE} d="M22 42l2.5-8 13-13a3.5 3.5 0 0 1 5 5l-13 13zM34.5 24l5 5M22 46h20"/>',
+    "store": (f'<path {LINE} d="M21 27h22l-2 17a3 3 0 0 1-3 2.6H26a3 3 0 0 1-3-2.6zM27 27v-2a5 5 0 0 1 10 0v2"/>'),
+    "monitor": f'<path {LINE} d="M18 23h28v18H18zM27 47h10M32 41v6"/>',
+    "help": (f'<path {LINE} d="M27 27a5 5 0 1 1 6.5 4.8c-1 .3-1.5 1.2-1.5 2.2v2"/><circle cx="32" cy="42" r="2" fill="#fff"/>'),
+}
+
+ICONS = {
+    # places
+    "places/folder.svg": lambda: folder("blue"),
+    "places/inode-directory.svg": lambda: folder("blue"),
+    "places/folder-blue.svg": lambda: folder("blue"),
+    "places/folder-documents.svg": lambda: folder("sky", "documents"),
+    "places/folder-download.svg": lambda: folder("teal", "download"),
+    "places/folder-downloads.svg": lambda: folder("teal", "download"),
+    "places/folder-music.svg": lambda: folder("coral", "music"),
+    "places/folder-pictures.svg": lambda: folder("violet", "pictures"),
+    "places/folder-images.svg": lambda: folder("violet", "pictures"),
+    "places/folder-videos.svg": lambda: folder("pink", "videos"),
+    "places/folder-video.svg": lambda: folder("pink", "videos"),
+    "places/folder-desktop.svg": lambda: folder("slate", "desktop"),
+    "places/user-desktop.svg": lambda: folder("slate", "desktop"),
+    "places/user-home.svg": lambda: folder("blue", "home"),
+    "places/folder-home.svg": lambda: folder("blue", "home"),
+    "places/folder-templates.svg": lambda: folder("amber", "templates"),
+    "places/folder-publicshare.svg": lambda: folder("green", "public"),
+    "places/folder-projects.svg": lambda: folder("violet", "projects"),
+    "places/user-trash.svg": lambda: trash(False),
+    "places/user-trash-full.svg": lambda: trash(True),
+    "devices/drive-harddisk.svg": lambda: drive("slate", False),
+    "devices/drive-removable-media.svg": lambda: drive("sky", True),
+    "devices/drive-removable-media-usb.svg": lambda: drive("sky", True),
+    # file types
+    "mimetypes/text-x-generic.svg": lambda: page("slate", None, page_glyph("slate", "M18 18h16M18 25h28M18 32h28M18 39h20")),
+    "mimetypes/text-plain.svg": lambda: page("slate", "TXT"),
+    "mimetypes/text-markdown.svg": lambda: page("slate", "MD"),
+    "mimetypes/application-pdf.svg": lambda: page("coral", "PDF"),
+    "mimetypes/image-x-generic.svg": lambda: page("violet", None, page_glyph("violet", "M17 44l9-11 7 7 4-4 9 8zM17 22h30v22H17z")),
+    "mimetypes/image-png.svg": lambda: page("violet", "PNG"),
+    "mimetypes/image-jpeg.svg": lambda: page("violet", "JPG"),
+    "mimetypes/image-svg+xml.svg": lambda: page("violet", "SVG"),
+    "mimetypes/x-office-document.svg": lambda: page("blue", "DOC"),
+    "mimetypes/application-vnd.openxmlformats-officedocument.wordprocessingml.document.svg": lambda: page("blue", "DOCX"),
+    "mimetypes/application-vnd.oasis.opendocument.text.svg": lambda: page("blue", "ODT"),
+    "mimetypes/x-office-spreadsheet.svg": lambda: page("green", "XLS"),
+    "mimetypes/text-csv.svg": lambda: page("green", "CSV"),
+    "mimetypes/application-vnd.openxmlformats-officedocument.spreadsheetml.sheet.svg": lambda: page("green", "XLSX"),
+    "mimetypes/x-office-presentation.svg": lambda: page("amber", "PPT"),
+    "mimetypes/application-vnd.openxmlformats-officedocument.presentationml.presentation.svg": lambda: page("amber", "PPTX"),
+    "mimetypes/package-x-generic.svg": lambda: page("sand", "ZIP"),
+    "mimetypes/application-zip.svg": lambda: page("sand", "ZIP"),
+    "mimetypes/application-x-compressed-tar.svg": lambda: page("sand", "TAR"),
+    "mimetypes/audio-x-generic.svg": lambda: page("pink", None, page_glyph("pink", "M26 42V24l14-3v18") + '<circle cx="23" cy="42" r="3.6" fill="#e0559c"/><circle cx="37" cy="39" r="3.6" fill="#e0559c"/>'),
+    "mimetypes/video-x-generic.svg": lambda: page("pink", None, '<path fill="#e0559c" d="M24 22v22l18-11z"/>'),
+    "mimetypes/text-x-script.svg": lambda: page("teal", None, page_glyph("teal", "M22 26l-6 6 6 6M42 26l6 6-6 6M35 22l-6 20")),
+    "mimetypes/text-x-python.svg": lambda: page("teal", "PY"),
+    "mimetypes/application-json.svg": lambda: page("teal", "JSON"),
+    "mimetypes/text-html.svg": lambda: page("sky", "HTML"),
+    "mimetypes/application-x-executable.svg": lambda: page("ink", "RUN"),
+    "mimetypes/application-octet-stream.svg": lambda: page("slate"),
+    "mimetypes/unknown.svg": lambda: page("slate"),
+    # apps
+    "apps/org.aevora.files.svg": lambda: tile("blue", APP_GLYPHS["files"]),
+    "apps/system-file-manager.svg": lambda: tile("blue", APP_GLYPHS["files"]),
+    "apps/org.kde.dolphin.svg": lambda: tile("blue", APP_GLYPHS["files"]),
+    "apps/utilities-terminal.svg": lambda: tile("ink", APP_GLYPHS["terminal"]),
+    "apps/org.kde.konsole.svg": lambda: tile("ink", APP_GLYPHS["terminal"]),
+    "apps/internet-web-browser.svg": lambda: tile("sky", APP_GLYPHS["browser"]),
+    "apps/preferences-system.svg": lambda: tile("slate", APP_GLYPHS["settings"]),
+    "apps/systemsettings.svg": lambda: tile("slate", APP_GLYPHS["settings"]),
+    "apps/accessories-text-editor.svg": lambda: tile("amber", APP_GLYPHS["editor"]),
+    "apps/org.kde.kwrite.svg": lambda: tile("amber", APP_GLYPHS["editor"]),
+    "apps/org.kde.kate.svg": lambda: tile("violet", APP_GLYPHS["editor"]),
+    "apps/system-software-install.svg": lambda: tile("teal", APP_GLYPHS["store"]),
+    "apps/io.github.kolunmi.Bazaar.svg": lambda: tile("teal", APP_GLYPHS["store"]),
+    "apps/org.kde.plasma-systemmonitor.svg": lambda: tile("green", APP_GLYPHS["monitor"]),
+    "apps/help-browser.svg": lambda: tile("sky", APP_GLYPHS["help"]),
+}
+
+INDEX = """[Icon Theme]
+Name={name}
+Comment=Aevora icons (original Aevora artwork); other icons come from {parent_label}
+Inherits={parent},hicolor
+Example=folder
+DisplayDepth=32
+Directories=scalable/apps,scalable/places,scalable/devices,scalable/mimetypes
+
+[scalable/apps]
+Size=64
+MinSize=16
+MaxSize=512
+Context=Applications
+Type=Scalable
+
+[scalable/places]
+Size=64
+MinSize=16
+MaxSize=512
+Context=Places
+Type=Scalable
+
+[scalable/devices]
+Size=64
+MinSize=16
+MaxSize=512
+Context=Devices
+Type=Scalable
+
+[scalable/mimetypes]
+Size=64
+MinSize=16
+MaxSize=512
+Context=MimeTypes
+Type=Scalable
+"""
+
+
+def write(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(text)
+
+
+def main():
+    if len(sys.argv) != 2:
+        sys.exit(__doc__.strip().splitlines()[2])
+    # Aevora (Dawn) falls back to Breeze; AevoraDark (Dusk) carries the same icons and falls
+    # back to Breeze Dark, so inherited monochrome icons stay readable on dark surfaces.
+    for name, parent, label in (("Aevora", "breeze", "Breeze"), ("AevoraDark", "breeze-dark", "Breeze Dark")):
+        root = os.path.join(sys.argv[1], name)
+        write(os.path.join(root, "index.theme"), INDEX.format(name=name, parent=parent, parent_label=label))
+        for rel, make in sorted(ICONS.items()):
+            write(os.path.join(root, "scalable", rel), make())
+    print(f"Aevora icons: {len(ICONS)} in Aevora and AevoraDark")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Windows App
+GenericName=Run a Windows program
+Comment=Open .exe and .msi programs through Bottles in a sandbox
+Icon=application-x-executable
+Exec=aevora-run-exe %f
+MimeType=application/x-ms-dos-executable;application/x-msdownload;application/x-msi;application/x-ms-installer;application/vnd.microsoft.portable-executable;
+NoDisplay=true
+Categories=System;

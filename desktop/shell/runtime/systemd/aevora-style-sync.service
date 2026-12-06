@@ -1,0 +1,10 @@
+[Unit]
+Description=Match the Aevora application style to the active theme
+Documentation=file:///usr/bin/aevora-quick
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/aevora-quick sync-style
+
+[Install]
+WantedBy=default.target

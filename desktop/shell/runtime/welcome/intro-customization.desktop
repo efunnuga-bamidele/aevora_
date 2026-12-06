@@ -1,0 +1,6 @@
+# Aevora text for the Plasma Welcome intro page. No product URL until R61.
+[Desktop Entry]
+Type=Application
+Name=Welcome to Aevora, an AI-first desktop built on Plasma. This is a development build.
+Icon=aevora
+Comment=Aevora development build

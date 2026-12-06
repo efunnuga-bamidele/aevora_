@@ -1,0 +1,5 @@
+# Local AI apps (D5, R17). LM Studio is not on Flathub and is not offered here.
+ai.jan.Jan|Jan: chat with local AI models, offline
+com.jeffser.Alpaca|Alpaca: chat with local models through Ollama
+net.mkiol.SpeechNote|Speech Note: offline speech-to-text, text-to-speech, translation
+org.upscayl.Upscayl|Upscayl: AI image upscaling

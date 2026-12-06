@@ -1,0 +1,81 @@
+# Pre-merge checks (ADR-0009 v0.7, section 5).
+# Runs on GitHub-hosted runners only: read-only token, no secrets, nothing pushed.
+# The Gatekeeper `security-gate` status is separate and comes from the Gatekeeper app.
+name: Pre-merge checks
+
+on:
+  pull_request:
+  merge_group:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: premerge-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Lint and policy checks
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Parent image matches the approved record (ADR-0001 test 2)
+        run: bash tools/check-parent-pin.sh desktop/image
+
+      - name: Acceptance cases for the parent check
+        run: bash tools/tests/test-check-parent-pin.sh
+
+      - name: Artwork validation (fixed manifest, format allowlists, fail closed)
+        run: |
+          python3 desktop/image/build_files/validate-artwork.py desktop/shell/artwork
+          bash tools/tests/test-validate-artwork.sh
+
+      - name: Application style (Kvantum themes match the generator, complete, Dawn/Dusk parity)
+        run: bash tools/tests/test-kvantum-themes.sh
+
+      - name: Plasma theme and workspace widget
+        run: bash tools/tests/test-plasma-theme.sh
+
+      - name: Aevora icon themes
+        run: bash tools/tests/test-icons.sh
+
+      - name: Windows programs open safely
+        run: bash tools/tests/test-run-exe.sh
+
+      - name: Control Centre helper
+        run: bash tools/tests/test-aevora-quick.sh
+
+      - name: Home launcher helper
+        run: bash tools/tests/test-aevora-home.sh
+
+      - name: Shell lint
+        run: >-
+          shellcheck desktop/image/build_files/build.sh tools/check-parent-pin.sh
+          tools/tests/test-check-parent-pin.sh tools/tests/test-validate-artwork.sh
+          tools/tests/test-kvantum-themes.sh tools/tests/test-plasma-theme.sh tools/tests/test-icons.sh
+          tools/tests/test-run-exe.sh desktop/shell/runtime/bin/aevora-run-exe
+          tools/tests/test-aevora-quick.sh tools/tests/test-aevora-home.sh tools/build-installer.sh
+          desktop/shell/runtime/bin/aevora-quick
+          desktop/shell/runtime/bin/aevora-layout desktop/shell/runtime/bin/aevora-bundle
+          desktop/shell/runtime/bin/aevora-welcome
+
+  smoke-build:
+    name: Unprivileged smoke build (no push)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Whether this job is a required or an advisory check is decided at Gate 0 from
+      # observed feasibility and recorded in infrastructure/ci-controls.md. Until that
+      # record exists it is advisory. The build context is the repository root,
+      # limited by .containerignore.
+      - name: Build the image without pushing
+        run: podman build -f desktop/image/Containerfile --tag aevora-smoke:premerge .

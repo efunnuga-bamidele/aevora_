@@ -1,0 +1,263 @@
+#!/usr/bin/env python3
+"""Generate the Aevora Plasma desktop theme ("aevora").
+
+Usage: make-plasma-theme.py <output-dir>
+
+Writes <output-dir>/aevora/ with metadata.json, plasmarc and SVG frames for panels,
+pop-ups, tooltips and desktop widgets. Fills use Plasma's ColorScheme classes, so the
+one theme follows Aevora Dawn and Aevora Dusk. Three variants are written:
+  base         glass, used when KWin can blur behind it
+  translucent  less transparent, used when compositing works but blur does not
+  solid        opaque, used without compositing (the solid fallback)
+Original Aevora work; output is deterministic (UTF-8, LF, no BOM).
+"""
+import json
+import math
+import os
+import sys
+
+# Glass recipe per frame kind: corner radius, fill opacity per variant,
+# highlight (inner 1 px edge) and outline opacity, shadow size, content margins.
+KINDS = {
+    # floating top bar and dock
+    "panel":   dict(r=14, fill={"base": 0.40, "translucent": 0.84, "solid": 1.0},
+                    hi=0.30, line=0.10, shadow=0, margin=4),
+    # every pop-up: launcher, calendar, tray, notifications, menus drawn by Plasma
+    "dialog":  dict(r=18, fill={"base": 0.54, "translucent": 0.90, "solid": 1.0},
+                    hi=0.32, line=0.12, shadow=24, margin=12),
+    "tooltip": dict(r=10, fill={"base": 0.68, "translucent": 0.94, "solid": 1.0},
+                    hi=0.28, line=0.12, shadow=12, margin=8),
+    # widgets placed on the desktop
+    "widget":  dict(r=18, fill={"base": 0.38, "translucent": 0.82, "solid": 1.0},
+                    hi=0.30, line=0.10, shadow=18, margin=14),
+}
+FILES = {
+    "widgets/panel-background.svg": ("panel", ["", "north-", "south-", "east-", "west-", "floating-"]),
+    "dialogs/background.svg": ("dialog", [""]),
+    "widgets/tooltip.svg": ("tooltip", [""]),
+    "widgets/background.svg": ("widget", [""]),
+}
+PIECES = ["topleft", "top", "topright", "left", "center", "right", "bottomleft", "bottom", "bottomright"]
+
+STYLE = ('<style type="text/css" id="current-color-scheme">'
+         '.ColorScheme-Background{color:#f5f5f7;}'
+         '.ColorScheme-Text{color:#1d1d1f;}'
+         '</style>')
+
+
+def f(x):
+    return ("%.3f" % x).rstrip("0").rstrip(".")
+
+
+class Sheet:
+    """Lays elements out on a grid; every element gets an invisible bounds rect."""
+
+    def __init__(self):
+        self.parts = []
+        self.y = 0
+
+    def group(self, eid, x, y, w, h, body=""):
+        self.parts.append(
+            f'<g id="{eid}"><rect x="{f(x)}" y="{f(y)}" width="{f(w)}" height="{f(h)}" '
+            f'fill="none" stroke="none"/>{body}</g>')
+
+
+def pt(c, r, deg):
+    return (c[0] + r * math.cos(math.radians(deg)), c[1] + r * math.sin(math.radians(deg)))
+
+
+def sector(c, r, a0, a1):
+    p0, p1 = pt(c, r, a0), pt(c, r, a1)
+    return (f"M{f(c[0])},{f(c[1])} L{f(p0[0])},{f(p0[1])} "
+            f"A{f(r)},{f(r)} 0 0 1 {f(p1[0])},{f(p1[1])} Z")
+
+
+def annulus(c, ro, ri, a0, a1):
+    o0, o1, i0, i1 = pt(c, ro, a0), pt(c, ro, a1), pt(c, ri, a0), pt(c, ri, a1)
+    return (f"M{f(o0[0])},{f(o0[1])} A{f(ro)},{f(ro)} 0 0 1 {f(o1[0])},{f(o1[1])} "
+            f"L{f(i1[0])},{f(i1[1])} A{f(ri)},{f(ri)} 0 0 0 {f(i0[0])},{f(i0[1])} Z")
+
+
+def rect(x, y, w, h, style):
+    return f'<rect x="{f(x)}" y="{f(y)}" width="{f(w)}" height="{f(h)}" style="{style}"/>'
+
+
+# Corner cells: (arc centre offset inside the cell, start angle). Angles in screen degrees.
+CORNERS = {"topleft": ((1, 1), 180), "topright": ((0, 1), 270),
+           "bottomright": ((0, 0), 0), "bottomleft": ((1, 0), 90)}
+# Edge cells: the side the outline sits on.
+EDGES = {"top": "t", "bottom": "b", "left": "l", "right": "r"}
+
+
+def frame(sheet, prefix, ox, oy, r, fill_op, hi, line, gid):
+    """A rounded glass frame cut into nine pieces. Every piece is drawn only inside its
+    own cell (Qt sizes an element by everything in it and ignores clipping)."""
+    size = 3 * r
+    fill = f"fill:currentColor;fill-opacity:{f(fill_op)}"
+    edge = f"fill:currentColor;fill-opacity:{f(line)}"
+    glow = f"fill:#ffffff;fill-opacity:{f(hi)}"
+    sheen_op = 0.0 if fill_op >= 1.0 else 0.22
+    sheen = f"fill:url(#{gid}-sheen)"
+    defs = [f'<linearGradient id="{gid}-sheen" gradientUnits="userSpaceOnUse" x1="0" y1="{f(oy)}" '
+            f'x2="0" y2="{f(oy + r)}"><stop offset="0" stop-color="#ffffff" stop-opacity="{f(sheen_op)}"/>'
+            f'<stop offset="1" stop-color="#ffffff" stop-opacity="0"/></linearGradient>']
+    cells = {
+        "topleft": (0, 0), "top": (r, 0), "topright": (2 * r, 0),
+        "left": (0, r), "center": (r, r), "right": (2 * r, r),
+        "bottomleft": (0, 2 * r), "bottom": (r, 2 * r), "bottomright": (2 * r, 2 * r),
+    }
+    for piece, (cx, cy) in cells.items():
+        x, y = ox + cx, oy + cy
+        top = piece.startswith("top")
+        parts = []
+        if piece in CORNERS:
+            (kx, ky), a0 = CORNERS[piece]
+            c = (x + kx * r, y + ky * r)
+            parts.append(f'<path class="ColorScheme-Background" style="{fill}" d="{sector(c, r, a0, a0 + 90)}"/>')
+            if top and sheen_op:
+                parts.append(f'<path style="{sheen}" d="{sector(c, r, a0, a0 + 90)}"/>')
+            if hi:
+                parts.append(f'<path style="{glow}" d="{annulus(c, r - 1, r - 2, a0, a0 + 90)}"/>')
+            if line:
+                parts.append(f'<path class="ColorScheme-Text" style="{edge}" d="{annulus(c, r, r - 1, a0, a0 + 90)}"/>')
+        else:
+            parts.append(f'<g class="ColorScheme-Background">{rect(x, y, r, r, fill)}</g>')
+            if top and sheen_op:
+                parts.append(rect(x, y, r, r, sheen))
+            side = EDGES.get(piece)
+            if side and (hi or line):
+                band = {"t": (x, y, r, 1), "b": (x, y + r - 1, r, 1),
+                        "l": (x, y, 1, r), "r": (x + r - 1, y, 1, r)}[side]
+                inner = {"t": (x, y + 1, r, 1), "b": (x, y + r - 2, r, 1),
+                         "l": (x + 1, y, 1, r), "r": (x + r - 2, y, 1, r)}[side]
+                if hi:
+                    parts.append(rect(*inner, glow))
+                if line:
+                    parts.append(f'<g class="ColorScheme-Text">{rect(*band, edge)}</g>')
+        sheet.group(f"{prefix}{piece}", x, y, r, r, "".join(parts))
+    return defs, size
+
+
+def shadow(sheet, prefix, ox, oy, s, r, gid, a=0.20):
+    """Soft shadow around the frame (Plasma 'shadow-' prefix): gradients that fade out
+    over s pixels, slightly heavier below. Each piece stays inside its own cell."""
+    stops = (f'<stop offset="0" stop-color="#000000" stop-opacity="{f(a)}"/>'
+             f'<stop offset="0.45" stop-color="#000000" stop-opacity="{f(a * 0.35)}"/>'
+             f'<stop offset="1" stop-color="#000000" stop-opacity="0"/>')
+    defs = []
+    span = 3 * r
+    c = s + span
+    cells = {
+        "topleft": (0, 0, s, s), "top": (s, 0, span, s), "topright": (c, 0, s, s),
+        "left": (0, s, s, span), "right": (c, s, s, span),
+        "bottomleft": (0, c, s, s), "bottom": (s, c, span, s), "bottomright": (c, c, s, s),
+    }
+    # direction each piece fades towards, and for corners the gradient centre
+    for piece, (cx, cy, cw, ch) in cells.items():
+        x, y = ox + cx, oy + cy
+        gid_p = f"{gid}-{piece}"
+        if piece in ("top", "bottom", "left", "right"):
+            x1, y1, x2, y2 = {"top": (0, y + ch, 0, y), "bottom": (0, y, 0, y + ch),
+                              "left": (x + cw, 0, x, 0), "right": (x, 0, x + cw, 0)}[piece]
+            defs.append(f'<linearGradient id="{gid_p}" gradientUnits="userSpaceOnUse" x1="{f(x1)}" '
+                        f'y1="{f(y1)}" x2="{f(x2)}" y2="{f(y2)}">{stops}</linearGradient>')
+        else:
+            gx = x + (cw if "left" in piece else 0)
+            gy = y + (ch if piece.startswith("top") else 0)
+            defs.append(f'<radialGradient id="{gid_p}" gradientUnits="userSpaceOnUse" cx="{f(gx)}" '
+                        f'cy="{f(gy)}" r="{f(s)}">{stops}</radialGradient>')
+        sheet.group(f"{prefix}{piece}", x, y, cw, ch, rect(x, y, cw, ch, f"fill:url(#{gid_p})"))
+    for side in ("top", "bottom", "left", "right"):
+        margin = s + 4 if side == "bottom" else s - 4
+        sheet.group(f"{prefix}hint-{side}-margin", ox + c + s + 4, oy, max(1, margin), max(1, margin))
+    return defs, c + s
+
+
+def hints(sheet, ox, oy, margin):
+    for side in ("top", "bottom", "left", "right"):
+        sheet.group(f"hint-{side}-margin", ox, oy, margin, margin)
+        ox += margin + 2
+
+
+def build_svg(rel, variant):
+    kind, prefixes = FILES[rel]
+    k = KINDS[kind]
+    sheet = Sheet()
+    defs = []
+    x = 0
+    y = 0
+    for i, prefix in enumerate(prefixes):
+        d, size = frame(sheet, prefix, x, y, k["r"], k["fill"][variant], k["hi"], k["line"],
+                        f"c{i}")
+        defs += d
+        y += size + 8
+    # one mask set (Plasma blurs only inside the shape, so the glass keeps its corners)
+    d, size = frame(sheet, "mask-", x, y, k["r"], 1.0, 0, 0, "cm")
+    defs += d
+    y += size + 8
+    # The top bar and dock carry no shadow: on the wallpaper it read as a smudge past their
+    # edges (Dele, VM and hardware tests). Pop-ups, tooltips and desktop widgets keep theirs.
+    if kind != "panel":
+        d, size = shadow(sheet, "shadow-", x, y, k["shadow"], k["r"], "cs", k.get("shadow_alpha", 0.20))
+        defs += d
+        y += size + 8
+    hints(sheet, x, y, k["margin"])
+    y += k["margin"] + 8
+    sheet.group("hint-stretch-borders", x, y, 4, 4)
+    y += 12
+    width = max(200, 3 * k["r"] + 2 * k["shadow"] + 40)
+    return ('<?xml version="1.0" encoding="UTF-8"?>\n'
+            f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{f(y)}" '
+            f'viewBox="0 0 {width} {f(y)}">\n'
+            f'<!-- Aevora Plasma theme: {rel} ({variant}). Generated by make-plasma-theme.py. -->\n'
+            f'{STYLE}\n<defs>{"".join(defs)}</defs>\n'
+            + "\n".join(sheet.parts) + "\n</svg>\n")
+
+
+METADATA = {
+    "KPlugin": {
+        "Authors": [{"Name": "Aevora project"}],
+        "Description": "Aevora glass panels, pop-ups and widgets for Dawn and Dusk",
+        "Id": "aevora",
+        "License": "GPL-2.0-or-later",
+        "Name": "Aevora",
+        "Version": "0.1",
+    },
+    "X-Plasma-API-Minimum-Version": "6.0",
+}
+PLASMARC = """[ContrastEffect]
+enabled=true
+contrast=0.45
+intensity=1.15
+saturation=1.6
+
+[BlurBehindEffect]
+enabled=true
+
+[AdaptiveTransparency]
+enabled=false
+"""
+
+
+def write(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(text)
+
+
+def main():
+    if len(sys.argv) != 2:
+        sys.exit(__doc__.strip().splitlines()[2])
+    root = os.path.join(sys.argv[1], "aevora")
+    write(os.path.join(root, "metadata.json"), json.dumps(METADATA, indent=4, sort_keys=True) + "\n")
+    write(os.path.join(root, "plasmarc"), PLASMARC)
+    count = 0
+    for rel in sorted(FILES):
+        for variant, sub in (("base", ""), ("translucent", "translucent"), ("solid", "solid")):
+            write(os.path.join(root, sub, rel), build_svg(rel, variant))
+            count += 1
+    print(f"aevora: {count} frames")
+
+
+if __name__ == "__main__":
+    main()

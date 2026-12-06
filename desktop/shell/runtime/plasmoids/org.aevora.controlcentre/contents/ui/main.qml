@@ -1,0 +1,270 @@
+// Aevora Control Centre (references desktop-layout-references-v1, images 06 and 07):
+// themes from design/tokens.json.
+// a top-bar button that opens one glass panel of quick controls. Wi-Fi, Bluetooth and
+// Dawn/Dusk are tiles; sound and brightness are slider cards. The system work is done by
+// aevora-quick; this file only shows state and sends requests. Original Aevora work.
+import QtQuick
+import QtQuick.Layouts
+import org.kde.plasma.plasmoid
+import org.kde.plasma.core as PlasmaCore
+import org.kde.plasma.plasma5support as P5Support
+import org.kde.kirigami as Kirigami
+
+PlasmoidItem {
+    id: root
+
+    property string wifi: ""
+    property string ssid: ""
+    property string bluetooth: ""
+    property string theme: "dawn"
+    property int volume: -1
+    property int brightness: -1
+    // The six Aevora themes (design/tokens.json): surface colour and accent for the picker dots.
+    readonly property var themes: [
+        { id: "dawn", name: i18n("Dawn"), surface: "#F5F5F7", accent: "#2F6FEB" },
+        { id: "dusk", name: i18n("Dusk"), surface: "#171719", accent: "#7AA7FF" },
+        { id: "coast", name: i18n("Coast"), surface: "#E8F1F0", accent: "#0F766E" },
+        { id: "sage", name: i18n("Sage"), surface: "#E6E8E4", accent: "#465B50" },
+        { id: "ember", name: i18n("Ember"), surface: "#130E11", accent: "#F2A65A" },
+        { id: "graphite", name: i18n("Graphite"), surface: "#111214", accent: "#D1D5DB" }
+    ]
+    function themeLabel(id) {
+        for (let i = 0; i < themes.length; i++) if (themes[i].id === id) return themes[i].name;
+        return i18n("Dawn");
+    }
+
+    switchWidth: Kirigami.Units.gridUnit * 20
+    switchHeight: Kirigami.Units.gridUnit * 18
+    Plasmoid.icon: "preferences-system"
+    toolTipMainText: i18n("Control Centre")
+    toolTipSubText: i18n("Wi-Fi, Bluetooth, theme, sound and brightness")
+
+    P5Support.DataSource {
+        id: shell
+        engine: "executable"
+        onNewData: (source, data) => {
+            if (source === "aevora-quick status") {
+                root.read(data["stdout"] || "");
+            } else {
+                Qt.callLater(root.refresh);
+            }
+            disconnectSource(source);
+        }
+    }
+
+    function run(command) { shell.connectSource(command); }
+    function refresh() { run("aevora-quick status"); }
+    function read(text) {
+        const lines = text.split("\n");
+        for (let i = 0; i < lines.length; i++) {
+            const at = lines[i].indexOf("=");
+            if (at < 0) continue;
+            const key = lines[i].slice(0, at);
+            const value = lines[i].slice(at + 1);
+            if (key === "wifi") wifi = value;
+            else if (key === "ssid") ssid = value;
+            else if (key === "bluetooth") bluetooth = value;
+            else if (key === "theme") theme = value;
+            else if (key === "volume") volume = value === "" ? -1 : parseInt(value);
+            else if (key === "brightness") brightness = value === "" ? -1 : parseInt(value);
+        }
+    }
+
+    onExpandedChanged: {
+        if (root.expanded) root.refresh();
+    }
+    Component.onCompleted: refresh()
+
+    compactRepresentation: MouseArea {
+        id: button
+        Layout.minimumWidth: Kirigami.Units.iconSizes.smallMedium + Kirigami.Units.smallSpacing * 4
+        hoverEnabled: true
+        activeFocusOnTab: true
+        Accessible.role: Accessible.Button
+        Accessible.name: i18n("Control Centre")
+        onClicked: root.expanded = !root.expanded
+        Keys.onPressed: event => {
+            if (event.key === Qt.Key_Space || event.key === Qt.Key_Return) { root.expanded = !root.expanded; event.accepted = true; }
+        }
+
+        Rectangle {
+            anchors.centerIn: parent
+            width: parent.width
+            height: Math.min(parent.height - 4, Kirigami.Units.gridUnit * 1.4)
+            radius: height / 2
+            color: root.expanded ? Qt.alpha(Kirigami.Theme.highlightColor, 0.9)
+                 : button.containsMouse ? Qt.alpha(Kirigami.Theme.textColor, 0.12) : "transparent"
+            border.width: button.activeFocus ? 2 : 0
+            border.color: Kirigami.Theme.focusColor
+
+            // Two small switches: the Control Centre mark.
+            Column {
+                anchors.centerIn: parent
+                spacing: 2
+                Repeater {
+                    model: 2
+                    Rectangle {
+                        width: 13; height: 6; radius: 3
+                        color: "transparent"
+                        border.width: 1.2
+                        border.color: root.expanded ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.textColor
+                        Rectangle {
+                            width: 4; height: 4; radius: 2
+                            y: 1
+                            x: index === 0 ? 1 : parent.width - width - 1
+                            color: parent.border.color
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fullRepresentation: Item {
+        Layout.preferredWidth: Kirigami.Units.gridUnit * 21
+        Layout.preferredHeight: grid.implicitHeight + Kirigami.Units.largeSpacing * 2
+        Layout.minimumWidth: Layout.preferredWidth
+        Layout.minimumHeight: Layout.preferredHeight
+
+        GridLayout {
+            id: grid
+            anchors.fill: parent
+            anchors.margins: Kirigami.Units.smallSpacing
+            columns: 2
+            columnSpacing: Kirigami.Units.largeSpacing
+            rowSpacing: Kirigami.Units.largeSpacing
+
+            Tile {
+                Layout.columnSpan: 2
+                Layout.fillWidth: true
+                iconName: "network-wireless-symbolic"
+                title: i18n("Wi-Fi")
+                visible: root.wifi !== ""
+                on: root.wifi === "enabled"
+                detail: !on ? i18n("Off") : (root.ssid !== "" ? root.ssid : i18n("Not connected"))
+                onToggled: root.run("aevora-quick wifi " + (on ? "off" : "on"))
+            }
+            Tile {
+                Layout.fillWidth: true
+                iconName: "network-bluetooth-symbolic"
+                title: i18n("Bluetooth")
+                visible: root.bluetooth !== ""
+                on: root.bluetooth === "yes"
+                detail: on ? i18n("On") : i18n("Off")
+                onToggled: root.run("aevora-quick bluetooth " + (on ? "off" : "on"))
+            }
+            Tile {
+                Layout.fillWidth: true
+                Layout.columnSpan: root.bluetooth === "" ? 2 : 1
+                readonly property bool dark: root.theme === "dusk" || root.theme === "ember" || root.theme === "graphite"
+                iconName: dark ? "weather-clear-night-symbolic" : "weather-clear-symbolic"
+                title: dark ? i18n("Dark") : i18n("Light")
+                detail: root.themeLabel(root.theme)
+                on: dark
+                onToggled: root.run("aevora-quick theme " + (dark ? "dawn" : "dusk"))
+            }
+            // Themes: one dot per Aevora theme (its surface with its accent inside).
+            Rectangle {
+                Layout.columnSpan: 2
+                Layout.fillWidth: true
+                implicitHeight: themesColumn.implicitHeight + Kirigami.Units.largeSpacing * 2
+                radius: Kirigami.Units.gridUnit * 1.1
+                color: Qt.alpha(Kirigami.Theme.textColor, 0.08)
+                border.width: 1
+                border.color: Qt.alpha("#ffffff", 0.22)
+                ColumnLayout {
+                    id: themesColumn
+                    anchors.fill: parent
+                    anchors.margins: Kirigami.Units.largeSpacing
+                    spacing: Kirigami.Units.smallSpacing
+                    Text {
+                        text: i18n("Theme")
+                        color: Kirigami.Theme.textColor
+                        font.weight: Font.DemiBold
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 0
+                        Repeater {
+                            model: root.themes
+                            delegate: Item {
+                                required property var modelData
+                                Layout.fillWidth: true
+                                implicitHeight: Kirigami.Units.gridUnit * 3.2
+                                Rectangle {
+                                    id: dot
+                                    readonly property bool current: root.theme === modelData.id
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    width: Kirigami.Units.gridUnit * 2; height: width; radius: width / 2
+                                    color: modelData.surface
+                                    border.width: current ? 3 : (dotFocus.activeFocus ? 2 : 1)
+                                    border.color: current || dotFocus.activeFocus ? Kirigami.Theme.highlightColor
+                                                                                  : Qt.alpha(Kirigami.Theme.textColor, 0.25)
+                                    Rectangle {
+                                        anchors.centerIn: parent
+                                        width: parent.width * 0.45; height: width; radius: width / 2
+                                        color: modelData.accent
+                                    }
+                                }
+                                Text {
+                                    anchors.top: dot.bottom
+                                    anchors.topMargin: 2
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    text: modelData.name
+                                    color: Kirigami.Theme.textColor
+                                    font.pointSize: Kirigami.Theme.smallFont.pointSize
+                                }
+                                FocusScope {
+                                    id: dotFocus
+                                    anchors.fill: parent
+                                    activeFocusOnTab: true
+                                    Accessible.role: Accessible.RadioButton
+                                    Accessible.name: modelData.name
+                                    Accessible.checked: root.theme === modelData.id
+                                    Keys.onPressed: event => {
+                                        if (event.key === Qt.Key_Space || event.key === Qt.Key_Return) {
+                                            root.run("aevora-quick theme " + modelData.id); event.accepted = true;
+                                        }
+                                    }
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.run("aevora-quick theme " + modelData.id)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            SliderCard {
+                Layout.columnSpan: 2
+                Layout.fillWidth: true
+                visible: root.volume >= 0
+                title: i18n("Sound")
+                lowIcon: "audio-volume-low-symbolic"
+                highIcon: "audio-volume-high-symbolic"
+                value: Math.max(0, root.volume) / 100
+                onMoved: v => root.run("aevora-quick volume " + Math.round(v * 100))
+            }
+            SliderCard {
+                Layout.columnSpan: 2
+                Layout.fillWidth: true
+                visible: root.brightness >= 0
+                title: i18n("Display")
+                lowIcon: "brightness-low-symbolic"
+                highIcon: "brightness-high-symbolic"
+                value: Math.max(0, root.brightness) / 100
+                onMoved: v => root.run("aevora-quick brightness " + Math.round(v * 100))
+            }
+            Tile {
+                Layout.columnSpan: 2
+                Layout.fillWidth: true
+                implicitHeight: Kirigami.Units.gridUnit * 2.4
+                iconName: "configure-symbolic"
+                title: i18n("All settings")
+                onToggled: { root.expanded = false; root.run("systemsettings"); }
+            }
+        }
+    }
+}

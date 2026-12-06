@@ -1,0 +1,139 @@
+#!/usr/bin/bash
+# Switch the Aevora desktop layout (D27, 040 item 3).
+#   aevora-layout signature | classic | developer [--no-side]
+#   aevora-layout --choose     pick a layout in a dialog
+#   aevora-layout --restore    bring back the panels saved before the last change
+#
+# Safety:
+#  * the current panel configuration is saved before every change (last 10 kept);
+#  * the new panels are built first; the old ones are removed only if that succeeds,
+#    otherwise the new ones are removed again and nothing else changes;
+#  * only panels on the main screen are replaced; other screens keep their panels;
+#  * open windows, virtual desktops and the colour scheme are not touched.
+set -euo pipefail
+
+LAYOUTS=/usr/share/aevora/layouts
+CONFIG="${XDG_CONFIG_HOME:-${HOME}/.config}"
+BACKUPS="${XDG_DATA_HOME:-${HOME}/.local/share}/aevora/layout-backups"
+SAVED_FILES=(plasma-org.kde.plasma.desktop-appletsrc plasmashellrc)
+
+usage() {
+    echo "usage: aevora-layout signature | classic | developer [--no-side] | --choose | --restore" >&2
+    exit 2
+}
+
+say() {  # message to the terminal, and to a dialog when started from the menu
+    echo "aevora-layout: $1" >&2
+    if [[ "${from_menu:-false}" == true ]]; then
+        kdialog --icon aevora --title "Desktop layout" "${2:---sorry}" "$1" || true
+    fi
+}
+
+backup() {
+    local dir
+    mkdir -p "${BACKUPS}"
+    # unique even for several changes in the same second (041, Codex)
+    dir="$(mktemp -d "${BACKUPS}/$(date +%Y%m%d-%H%M%S)-XXXXXX")"
+    for f in "${SAVED_FILES[@]}"; do
+        if [[ -f "${CONFIG}/${f}" ]]; then cp -p "${CONFIG}/${f}" "${dir}/"; fi
+    done
+    # keep the ten most recent backups
+    find "${BACKUPS}" -mindepth 1 -maxdepth 1 -type d -printf '%T@ %p\n' | sort -n \
+        | head -n -10 | cut -d' ' -f2- | xargs -r -d '\n' rm -rf
+}
+
+saved_when() {  # 20261201-014805 -> 2026-12-01 01:48
+    local b
+    b="$(basename "$1")"
+    echo "${b:0:4}-${b:4:2}-${b:6:2} ${b:9:2}:${b:11:2}"
+}
+
+restore() {
+    local latest
+    latest="$(find "${BACKUPS}" -mindepth 1 -maxdepth 1 -type d -printf '%T@ %p\n' 2>/dev/null \
+        | sort -n | tail -n 1 | cut -d' ' -f2-)"
+    if [[ -z "${latest}" ]]; then
+        say "There is no saved layout to restore yet."
+        exit 1
+    fi
+    if [[ "${from_menu:-false}" == true ]]; then
+        kdialog --icon aevora --title "Desktop layout" --yesno "Restore the panels saved on $(saved_when "${latest}")?
+
+The desktop shell restarts for a moment; open windows stay open." || exit 0
+    fi
+    systemctl --user stop plasma-plasmashell.service 2>/dev/null || kquitapp6 plasmashell 2>/dev/null || true
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+        pgrep -u "$(id -u)" -x plasmashell >/dev/null || break
+        sleep 0.5
+    done
+    if pgrep -u "$(id -u)" -x plasmashell >/dev/null; then
+        say "The desktop shell could not be stopped, so nothing was restored."
+        exit 1
+    fi
+    for f in "${SAVED_FILES[@]}"; do
+        if [[ -f "${latest}/${f}" ]]; then cp -p "${latest}/${f}" "${CONFIG}/${f}"; fi
+    done
+    systemctl --user start plasma-plasmashell.service 2>/dev/null || (setsid plasmashell >/dev/null 2>&1 &)
+    echo "aevora-layout: restored ${latest}"
+}
+
+# One change at a time: apply and restore are serialised per user (041, Codex).
+lock="${XDG_RUNTIME_DIR:-/tmp}/aevora-layout.lock"
+exec 9>"${lock}"
+if ! flock -w 20 9; then
+    echo "aevora-layout: another layout change is still running" >&2
+    exit 1
+fi
+
+from_menu=false
+choice="${1:-}"
+side=true
+case "${choice}" in
+    --restore-menu) from_menu=true; restore; exit 0 ;;
+    --restore) restore; exit 0 ;;
+    --choose)
+        from_menu=true
+        choice="$(kdialog --icon aevora --title "Desktop layout" --radiolist "Choose a desktop layout.
+
+This replaces the panels on your main screen. Your current panels are saved first; \
+use \"Restore Previous Desktop Layout\" in the menu to bring them back." \
+            signature "Signature: top bar and centred launcher" on \
+            classic "Classic: bottom taskbar" off \
+            developer "Developer: top panel and side launcher" off)" || exit 0
+        ;;
+esac
+case "${choice}" in
+    signature|classic) ;;
+    developer) [[ "${2:-}" == "--no-side" ]] && side=false ;;
+    *) usage ;;
+esac
+[[ -f "${LAYOUTS}/${choice}.js" ]] || { say "layout file missing: ${LAYOUTS}/${choice}.js"; exit 1; }
+
+qdbus_bin="$(command -v qdbus-qt6 || command -v qdbus6 || command -v qdbus || true)"
+[[ -n "${qdbus_bin}" ]] || { say "qdbus was not found, so the layout cannot be changed."; exit 1; }
+
+backup
+
+script="var AEVORA_SIDE = ${side};
+var aevoraKeep = {};
+var aevoraOld = panels();
+for (var i = 0; i < aevoraOld.length; i++) { aevoraKeep[aevoraOld[i].id] = true; }
+try {
+$(cat "${LAYOUTS}/${choice}.js")
+} catch (aevoraError) {
+    var aevoraNow = panels();
+    for (var j = 0; j < aevoraNow.length; j++) {
+        if (!aevoraKeep[aevoraNow[j].id]) { aevoraNow[j].remove(); }
+    }
+    throw aevoraError;
+}
+for (var k = 0; k < aevoraOld.length; k++) {
+    if (aevoraOld[k].screen === 0 || aevoraOld[k].screen === undefined) { aevoraOld[k].remove(); }
+}"
+
+if "${qdbus_bin}" org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "${script}"; then
+    echo "aevora-layout: ${choice} applied (previous panels saved in ${BACKUPS})"
+else
+    say "The ${choice} layout could not be applied. Your previous panels were left in place."
+    exit 1
+fi

@@ -1,0 +1,112 @@
+#!/usr/bin/env bash
+# aevora-quick: the commands behind the Aevora Control Centre.
+#   aevora-quick status              print key=value lines (wifi, ssid, bt, theme, volume, brightness)
+#   aevora-quick wifi on|off
+#   aevora-quick bluetooth on|off
+#   aevora-quick theme dawn|dusk|coast|sage|ember|graphite
+#   aevora-quick sync-style          match the application style (Kvantum) to the active theme
+#   aevora-quick volume <0-100>
+#   aevora-quick brightness <0-100>
+# Anything a machine does not have (no Wi-Fi, no Bluetooth, no backlight) is reported empty,
+# and the Control Centre hides or dims that control.
+set -uo pipefail
+
+SCREEN=/org/kde/ScreenBrightness/display0
+# Every query is time-limited: a missing service (for example no Bluetooth adapter, where
+# bluetoothctl would wait for ever) must never freeze the Control Centre.
+T="timeout 1"
+QDBUS="$(command -v qdbus-qt6 || command -v qdbus6 || command -v qdbus || echo qdbus-qt6)"
+
+THEMES="dawn dusk coast sage ember graphite"
+
+# Kvantum family for each Aevora theme; light and dark variants come from the widget style.
+family_of() {
+    case "$1" in
+        coast) echo AevoraCoast ;;
+        sage) echo AevoraSage ;;
+        ember) echo AevoraEmber ;;
+        graphite) echo AevoraGraphite ;;
+        *) echo Aevora ;;
+    esac
+}
+
+current_theme() {  # dawn, dusk, coast, sage, ember or graphite (dawn for anything else)
+    local lnf name
+    lnf="$(${T} kreadconfig6 --group KDE --key LookAndFeelPackage 2>/dev/null)"
+    name="${lnf#org.aevora.}"
+    name="${name%.desktop}"
+    case " ${THEMES} " in
+        *" ${name} "*) echo "${name}" ;;
+        *) echo dawn ;;
+    esac
+}
+
+sync_style() {  # point Kvantum at the active theme's family; leaves other Kvantum settings alone
+    local family
+    family="$(family_of "$(current_theme)")"
+    mkdir -p "${XDG_CONFIG_HOME:-${HOME}/.config}/Kvantum"
+    kwriteconfig6 --file "${XDG_CONFIG_HOME:-${HOME}/.config}/Kvantum/kvantum.kvconfig" \
+        --group General --key theme "${family}"
+}
+
+has_bluetooth() {
+    compgen -G '/sys/class/bluetooth/hci*' >/dev/null
+}
+
+status() {
+    local wifi ssid bt vol bri max
+    wifi="$(${T} nmcli -t -f WIFI radio 2>/dev/null)"
+    ssid="$(${T} nmcli -t -f active,ssid dev wifi list --rescan no 2>/dev/null | sed -n 's/^yes://p' | head -n1)"
+    bt=""
+    if has_bluetooth; then
+        bt="$(${T} bluetoothctl show 2>/dev/null | sed -n 's/.*Powered: //p' | head -n1)"
+    fi
+    vol="$(${T} wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null | awk '{print int($2 * 100 + 0.5)}')"
+    bri="$(${T} "${QDBUS}" org.kde.ScreenBrightness "${SCREEN}" Brightness 2>/dev/null)"
+    max="$(${T} "${QDBUS}" org.kde.ScreenBrightness "${SCREEN}" MaxBrightness 2>/dev/null)"
+    printf 'wifi=%s\nssid=%s\nbluetooth=%s\n' "${wifi}" "${ssid}" "${bt}"
+    printf 'theme=%s\n' "$(current_theme)"
+    printf 'volume=%s\n' "${vol}"
+    if [[ "${bri}" =~ ^[0-9]+$ && "${max}" =~ ^[0-9]+$ && "${max}" -gt 0 ]]; then
+        printf 'brightness=%s\n' $(( bri * 100 / max ))
+    else
+        printf 'brightness=\n'
+    fi
+}
+
+percent() {
+    if [[ ! "${1:-}" =~ ^[0-9]+$ ]] || (( $1 > 100 )); then
+        echo "expected 0-100" >&2
+        exit 2
+    fi
+}
+
+case "${1:-}" in
+    status) status ;;
+    wifi)
+        [[ "${2:-}" == on || "${2:-}" == off ]] || exit 2
+        ${T} nmcli radio wifi "$2" ;;
+    bluetooth)
+        [[ "${2:-}" == on || "${2:-}" == off ]] || exit 2
+        has_bluetooth || exit 1
+        ${T} bluetoothctl power "$2" >/dev/null ;;
+    theme)
+        case " ${THEMES} " in
+            *" ${2:-} "*) ;;
+            *) echo "expected one of: ${THEMES}" >&2; exit 2 ;;
+        esac
+        plasma-apply-lookandfeel -a "org.aevora.$2.desktop"
+        sync_style ;;
+    sync-style) sync_style ;;
+    volume)
+        percent "${2:-}"
+        ${T} wpctl set-volume @DEFAULT_AUDIO_SINK@ "$2%" ;;
+    brightness)
+        percent "${2:-}"
+        max="$(${T} "${QDBUS}" org.kde.ScreenBrightness "${SCREEN}" MaxBrightness)"
+        [[ "${max}" =~ ^[0-9]+$ && "${max}" -gt 0 ]] || exit 1
+        ${T} "${QDBUS}" org.kde.ScreenBrightness "${SCREEN}" SetBrightness $(( $2 * max / 100 )) 0 ;;
+    *)
+        sed -n '2,9s/^# \{0,1\}//p' "$0" >&2
+        exit 2 ;;
+esac

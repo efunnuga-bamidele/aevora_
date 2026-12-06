@@ -1,0 +1,13 @@
+[Default Applications]
+application/x-ms-dos-executable=org.aevora.windows-app.desktop
+application/x-msdownload=org.aevora.windows-app.desktop
+application/x-msi=org.aevora.windows-app.desktop
+application/x-ms-installer=org.aevora.windows-app.desktop
+application/vnd.microsoft.portable-executable=org.aevora.windows-app.desktop
+
+[Added Associations]
+application/x-ms-dos-executable=org.aevora.windows-app.desktop;
+application/x-msdownload=org.aevora.windows-app.desktop;
+application/x-msi=org.aevora.windows-app.desktop;
+application/x-ms-installer=org.aevora.windows-app.desktop;
+application/vnd.microsoft.portable-executable=org.aevora.windows-app.desktop;

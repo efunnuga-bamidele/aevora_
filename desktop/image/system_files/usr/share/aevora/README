@@ -1,0 +1,4 @@
+Aevora desktop image.
+
+This directory holds Aevora's read-only system data.
+The file "edition" beside this one is written at build time.

@@ -1,0 +1,12 @@
+<!DOCTYPE Menu PUBLIC "-//freedesktop//DTD Menu 1.0//EN"
+ "http://www.freedesktop.org/standards/menu-spec/1.0/menu.dtd">
+<Menu>
+  <Name>Applications</Name>
+  <Menu>
+    <Name>Aevora AI</Name>
+    <Directory>aevora-ai.directory</Directory>
+    <Include>
+      <Category>X-Aevora-AI</Category>
+    </Include>
+  </Menu>
+</Menu>

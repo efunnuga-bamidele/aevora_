@@ -1,0 +1,9 @@
+[Unit]
+Description=Watch for theme changes to keep the Aevora application style in step
+
+[Path]
+PathChanged=%h/.config/kdeglobals
+Unit=aevora-style-sync.service
+
+[Install]
+WantedBy=default.target

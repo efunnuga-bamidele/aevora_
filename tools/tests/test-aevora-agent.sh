@@ -369,7 +369,7 @@ jq_py 'not r["result"]["isError"]'; result "on again: calls work" $?
 call 63 click '{"x":1,"y":2}'
 jq_py "r[\"result\"][\"isError\"] and \"no-such-uinput is not writable\" in ${text_of}" && [[ ! -s "${CALLS}" ]]
 result "input without a writable /dev/uinput: a plain message, nothing run" $?
-live_indicator() { local p; for p in $(ls "${STATE}/indicator"); do kill -0 "${p}" 2>/dev/null && echo "${p}"; done; }
+live_indicator() { local f; for f in "${STATE}"/indicator/*; do kill -0 "${f##*/}" 2>/dev/null && echo "${f##*/}"; done; }
 indicator_pid="$(live_indicator)"
 kill -KILL "${indicator_pid}"
 for _ in $(seq 30); do kill -0 "${indicator_pid}" 2>/dev/null || break; sleep 0.1; done

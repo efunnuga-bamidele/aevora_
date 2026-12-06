@@ -100,6 +100,7 @@ jobs:
           desktop/shell/runtime/bin/aevora-claude-desktop tools/tests/test-claude-desktop.sh
           tools/tests/test-aevora-browser.sh desktop/shell/runtime/bin/aevora-open-web
           desktop/installer/aevora-disk-guard tools/installer-config.sh tools/tests/test-installer-guard.sh
+          desktop/installer/aevora-disk-guard tools/installer-config.sh tools/tests/test-installer-guard.sh tools/vm-test-installer-guard.sh
 
   smoke-build:
     name: Unprivileged smoke build (no push)

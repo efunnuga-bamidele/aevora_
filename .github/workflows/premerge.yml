@@ -43,6 +43,12 @@ jobs:
       - name: Plasma theme and workspace widget
         run: bash tools/tests/test-plasma-theme.sh
 
+      - name: Pointer styles (cursor themes match the generator, every cursor name, Xcursor build)
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends librsvg2-bin
+          bash tools/tests/test-cursors.sh
+
       - name: Aevora icon themes
         run: bash tools/tests/test-icons.sh
 
@@ -129,6 +135,7 @@ jobs:
           desktop/shell/runtime/lib/aevora/distrobox-app.sh desktop/shell/runtime/bin/aevora-chatgpt-desktop tools/tests/test-chatgpt-desktop.sh
           tools/tests/test-ai-web-apps.sh desktop/shell/runtime/bin/aevora-web-app desktop/shell/runtime/bin/aevora-github-copilot
           desktop/shell/runtime/bin/aevora-vscode tools/tests/test-vscode-copilot.sh
+          tools/tests/test-cursors.sh
 
   smoke-build:
     name: Unprivileged smoke build (no push)

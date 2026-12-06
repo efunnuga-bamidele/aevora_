@@ -43,6 +43,27 @@ for svg in sorted((rt / "aurorae").glob("*/decoration.svg")):
             for child in e:
                 if child.tag.endswith("path") and "A" in (child.get("d") or ""):
                     fails.append(f"{svg.relative_to(rt)} {e.get('id')} draws its own arc")
+# H16: pop-up shadows start at the window's edge on every side (a margin larger than the edge
+# piece leaves a bare band, a smaller one puts shadow under the glass) and the corner pieces cut
+# out the frame's rounded corner.
+def size(el):
+    r = next(c for c in el if c.tag.endswith("rect"))
+    return float(r.get("width")), float(r.get("height"))
+for svg in sorted((rt / "desktoptheme/aevora").rglob("*.svg")):
+    els = {e.get("id"): e for e in ET.fromstring(svg.read_bytes()).iter() if e.get("id")}
+    if "shadow-top" not in els:
+        continue
+    name = svg.relative_to(rt)
+    edge = {"top": size(els["shadow-top"])[1], "bottom": size(els["shadow-bottom"])[1],
+            "left": size(els["shadow-left"])[0], "right": size(els["shadow-right"])[0]}
+    for side, thick in edge.items():
+        m = size(els[f"shadow-hint-{side}-margin"])
+        if m != (thick, thick):
+            fails.append(f"{name} shadow margin {side} {m} is not the edge thickness {thick}")
+    for corner in ("topleft", "topright", "bottomleft", "bottomright"):
+        paths = [c for c in els[f"shadow-{corner}"] if c.tag.endswith("path")]
+        if not any(" A" in (c.get("d") or "") and c.get("fill-rule") == "evenodd" for c in paths):
+            fails.append(f"{name} shadow-{corner} does not follow the rounded corner")
 meta = json.loads((rt / "plasmoids/org.aevora.workspaces/metadata.json").read_text(encoding="utf-8"))
 if meta["KPlugin"]["Id"] != "org.aevora.workspaces":
     fails.append("workspaces plasmoid has the wrong id")

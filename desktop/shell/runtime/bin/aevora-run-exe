@@ -51,7 +51,7 @@ fi
 run() { flatpak run --filesystem="$(dirname -- "${file}")":ro --command=bottles-cli "${APP}" "$@"; }
 
 # Create the shared bottle the first time.
-if ! run list bottles 2>/dev/null | grep -qF -- "${BOTTLE}"; then
+if ! grep -qF -- "${BOTTLE}" <<<"$(run list bottles 2>/dev/null)"; then
     run new --bottle-name "${BOTTLE}" --environment application >/dev/null
 fi
 exec flatpak run --filesystem="$(dirname -- "${file}")":ro --command=bottles-cli "${APP}" \

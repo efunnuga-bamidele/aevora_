@@ -1,4 +1,8 @@
 [Default Applications]
+text/html=org.chromium.Chromium.desktop
+application/xhtml+xml=org.chromium.Chromium.desktop
+x-scheme-handler/http=org.chromium.Chromium.desktop
+x-scheme-handler/https=org.chromium.Chromium.desktop
 application/x-ms-dos-executable=org.aevora.windows-app.desktop
 application/x-msdownload=org.aevora.windows-app.desktop
 application/x-msi=org.aevora.windows-app.desktop
@@ -31,6 +35,10 @@ audio/x-m4b=org.kde.elisa.desktop
 audio/matroska=org.kde.elisa.desktop
 
 [Added Associations]
+text/html=org.chromium.Chromium.desktop;
+application/xhtml+xml=org.chromium.Chromium.desktop;
+x-scheme-handler/http=org.chromium.Chromium.desktop;
+x-scheme-handler/https=org.chromium.Chromium.desktop;
 application/x-ms-dos-executable=org.aevora.windows-app.desktop;
 application/x-msdownload=org.aevora.windows-app.desktop;
 application/x-msi=org.aevora.windows-app.desktop;

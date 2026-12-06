@@ -103,3 +103,13 @@ Status: **done** = in this tree and covered by a test; **built** = also seen in 
 | H19 | ECHO (APK) is ARM-only (arm64-v8a): needs libhoudini on Intel (waydroid_script, installed by hand 6 Dec, not in the image: proprietary). ECHO setup should offer it, and pick org.aevora.pocket itself instead of asking | open |
 | H20 | ECHO opens Android full screen with no minimise: set persist.waydroid.multi_windows true | open |
 | R4 | Aevora status icons (184: Wi-Fi, wired, battery and charging, Bluetooth, sound, microphone, brightness, night light, notifications, clipboard, media, phone) in light and dark; tidy tray: phone, sound, network, battery shown, the rest behind the arrow (layout and one-time update) | done, not built |
+
+## Browser (PROJECT_STATE items 9 and 10, option A; docs/AEVORA-BROWSER.md)
+
+| # | Item | Status |
+|---|------|--------|
+| B1 | Aevora browser: Chromium from Flathub on first start, default for web pages and links (dock, Home); Firefox kept installed | prototype, not merged |
+| B2 | Aevora settings as recommended policies (Aevora blue, start page on home, new tab and startup) through Flatpak's `org.chromium.Chromium.Policy` extension, linked in at boot | prototype, not merged; seen applied in Flathub Chromium 158 (headless) |
+| B3 | Offline start page: greeting, clock, the person's own shortcuts; no search box, no network | prototype, not merged |
+| B4 | Websites as apps: Chromium's "Install page as app"; Flathub's Chromium already has home access, so no override | prototype, not merged; check on the Chuwi |
+| B5 | ECHO sidebar | open: waits for native ECHO with a local endpoint (E3) |

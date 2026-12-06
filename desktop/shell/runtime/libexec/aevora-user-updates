@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Aevora's once-per-person updates (kconf_update/*.upd), run at every login (R8-8).
+#
+# KDE runs kconf_update at login only for .upd files whose modification time differs from the one
+# it last recorded, and the recorded time defaults to 0. Files in an ostree image all have mtime 0,
+# so KDE takes Aevora's updates for done and never runs them (kconfig: KonfUpdate::findUpdateFiles).
+# Named explicitly, kconf_update runs every update whose Id is not yet in the person's
+# kconf_updaterc and records it there, so each still runs once per person.
+set -uo pipefail
+KCONF_UPDATE="${AEVORA_KCONF_UPDATE:-/usr/libexec/kf6/kconf_update}"
+UPD_DIR="${AEVORA_UPD_DIR:-/usr/share/kconf_update}"
+shopt -s nullglob
+files=("${UPD_DIR}"/aevora-*.upd)
+(( ${#files[@]} )) || exit 0
+[[ -x "${KCONF_UPDATE}" ]] || { echo "aevora-user-updates: ${KCONF_UPDATE} not found" >&2; exit 1; }
+exec "${KCONF_UPDATE}" "${files[@]}"

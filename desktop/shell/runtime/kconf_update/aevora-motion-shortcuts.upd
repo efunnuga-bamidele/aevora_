@@ -1,5 +1,7 @@
 # Aevora R5-motion: Meta+Tab opens Overview (Mission Control). Runs once per user (kconf_update).
 Version=6
 
-Id=aevora-2026-12-meta-tab-overview
+# R8-8: a new Id, so the update runs again for everyone. The first one never ran at login (mtime 0)
+# and, where run by hand, took Plasma 6.8's Alt+Tab-first ordering for a person's own setting.
+Id=aevora-2026-12-meta-tab-overview-2
 Script=aevora-motion-shortcuts.py,python3

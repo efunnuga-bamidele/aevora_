@@ -56,6 +56,11 @@ XDG_CONFIG_HOME="${tmp}" python3 "${UPD}.py"
 grep -qxF 'Overview=Meta+Tab,Meta+W,Toggle Overview' "${tmp}/kglobalshortcutsrc" \
     && grep -qxF 'Walk Through Windows=Alt+Tab,Meta+Tab\tAlt+Tab,Walk Through Windows' "${tmp}/kglobalshortcutsrc"
 result "update script: stock shortcuts become Overview=Meta+Tab, Walk=Alt+Tab" $?
+printf '[kwin]\nOverview=Meta+W,Meta+W,Toggle Overview\nWalk Through Windows=Alt+Tab\\tMeta+Tab,Alt+Tab\\tMeta+Tab,Walk Through Windows\n' > "${tmp}/kglobalshortcutsrc"
+XDG_CONFIG_HOME="${tmp}" python3 "${UPD}.py"
+grep -qxF 'Overview=Meta+Tab,Meta+W,Toggle Overview' "${tmp}/kglobalshortcutsrc" \
+    && grep -qxF 'Walk Through Windows=Alt+Tab,Meta+Tab\tAlt+Tab,Walk Through Windows' "${tmp}/kglobalshortcutsrc"
+result "update script: Plasma 6.8's stock order (Alt+Tab first) counts as stock too (R8-8)" $?
 printf '[kwin]\nOverview=Meta+Space,Meta+W,Toggle Overview\n' > "${tmp}/kglobalshortcutsrc"
 XDG_CONFIG_HOME="${tmp}" python3 "${UPD}.py"
 [[ "$(cat "${tmp}/kglobalshortcutsrc")" == $'[kwin]\nOverview=Meta+Space,Meta+W,Toggle Overview' ]]

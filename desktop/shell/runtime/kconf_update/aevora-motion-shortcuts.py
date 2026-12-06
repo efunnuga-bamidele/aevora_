@@ -17,6 +17,17 @@ WALK = ("Walk Through Windows",
         "Alt+Tab,Meta+Tab\\tAlt+Tab,Walk Through Windows")
 
 
+def same(line, key, value):
+    """Is `line` key=value, whatever the order of several keys in a field (R8-8: Plasma 6.8
+    writes Walk Through Windows as Alt+Tab before Meta+Tab, the reverse of the stock default)?"""
+    if not line.startswith(key + "="):
+        return False
+    def fields(v):
+        parts = v.split(",", 2)
+        return [sorted(p.split("\\t")) for p in parts[:2]] + parts[2:]
+    return fields(line[len(key) + 1:]) == fields(value)
+
+
 def main():
     base = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
     path = os.path.join(base, "kglobalshortcutsrc")
@@ -35,7 +46,7 @@ def main():
     found = []
     for key, stock, wanted in (OVERVIEW, WALK):
         idx = next((i for i, ln in enumerate(section) if ln.startswith(key + "=")), None)
-        if idx is not None and section[idx] != f"{key}={stock}":
+        if idx is not None and not same(section[idx], key, stock):
             return 0  # the person set one of the two shortcuts themselves: change neither
         found.append((idx, key, wanted))
     for idx, key, wanted in found:

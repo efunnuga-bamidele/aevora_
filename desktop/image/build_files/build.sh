@@ -844,6 +844,13 @@ put "${RUNTIME}/kconf_update/aevora-motion-shortcuts.py" /usr/share/kconf_update
 # user, so the dock's ECHO pin opens the native ECHO (kconf_update/aevora-echo-native-launcher.py).
 put "${RUNTIME}/kconf_update/aevora-echo-native-launcher.upd" /usr/share/kconf_update/aevora-echo-native-launcher.upd
 put "${RUNTIME}/kconf_update/aevora-echo-native-launcher.py" /usr/share/kconf_update/aevora-echo-native-launcher.py
+# R8-8: KDE skips .upd files whose mtime is 0, as every file in the image is; run Aevora's at login.
+put_exec "${RUNTIME}/libexec/aevora-user-updates" /usr/libexec/aevora/aevora-user-updates
+put "${RUNTIME}/systemd/aevora-user-updates.service" /usr/lib/systemd/user/aevora-user-updates.service
+systemctl --global enable aevora-user-updates.service
+test -x /usr/libexec/kf6/kconf_update || { echo "kconf_update missing: Aevora's user updates cannot run" >&2; exit 1; }
+test -L /etc/systemd/user/plasma-workspace.target.wants/aevora-user-updates.service \
+    || { echo "aevora-user-updates not enabled" >&2; exit 1; }
 
 # Defaults for new users: Aevora Dawn (light) and Aevora Dusk (dark) Global Themes.
 # Written to /etc/xdg and to the kde-settings profile so they apply whichever is read.

@@ -61,6 +61,9 @@ jobs:
       - name: ECHO launcher (Waydroid setup and install)
         run: bash tools/tests/test-aevora-echo.sh
 
+      - name: First-run setup screen (Aevora background, H5)
+        run: bash tools/tests/test-setup-screen.sh
+
       - name: Shell lint
         run: >-
           shellcheck desktop/image/build_files/build.sh tools/check-parent-pin.sh
@@ -73,6 +76,7 @@ jobs:
           desktop/shell/runtime/bin/aevora-layout desktop/shell/runtime/bin/aevora-bundle
           desktop/shell/runtime/bin/aevora-welcome
           desktop/shell/runtime/bin/aevora-echo tools/tests/test-aevora-echo.sh
+          tools/tests/test-setup-screen.sh
 
   smoke-build:
     name: Unprivileged smoke build (no push)

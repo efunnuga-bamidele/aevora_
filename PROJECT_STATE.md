@@ -1,6 +1,6 @@
 # Aevora: project state (handover)
 
-Last updated: 6 Dec 2026, 03:15. Read this first in any new session.
+Last updated: 6 Dec 2026, 08:55. Read this first in any new session.
 
 ## Where things stand
 
@@ -14,6 +14,46 @@ Last updated: 6 Dec 2026, 03:15. Read this first in any new session.
   trimmed). Key documents exist in Dele's Google Drive.
 - Not in this tree: git history before 5 Dec, ADRs, `CHANGELOG.md`, `Mobile/`, the tablet
   launcher (`Aevora-TabS9FE`), `design/tokens.json`. The original roadmap is in `docs/ROADMAP.md`.
+
+## Release two (Dele, 6 Dec 2026, 08:51): everything pending, shipped as ONE update
+
+Release one, part 1 is on `main` and installed on the Chuwi (snap layouts, ECHO, boot logo...).
+Dele: "add all that is needed to the next update and begin that now". Integration branch:
+**`release/two`** (from `main`). Each piece is built on its own branch from `release/two`, checked,
+then merged into `release/two`. `release/two` goes to `main` once, when everything is in and
+Dele has seen previews. Already in `release/two`: top bar 40 px + Inter clock + trash tile (H14, H15).
+
+**Cloud session (claude.ai) builds:**
+- R1 ECHO first run: `aevora-echo` passes `-c https://ota.waydro.id/system -v https://ota.waydro.id/vendor`
+  to `waydroid init` (Fedora's Waydroid has no default OTA; seen on the Chuwi 6 Dec 08:40).
+- R2 System locale `en_GB.UTF-8` by default (login screen showed 12 h US time); boot menu entries
+  read "Aevora" not "Aevora (development build)"; screenshot keys: Print = whole screen,
+  Meta+Shift+S = region, Meta+Print = window.
+- R3 Snap layouts: 8 px gaps between snapped windows and at screen edges; subtle outline on the
+  focused window; the layout picker shows every layout clearly.
+- R4 Dock and tray: rounded task highlight inside the dock and a dot under open apps
+  (`widgets/tasks.svg`); Aevora status icons (wifi, battery, bluetooth, sound, brightness,
+  night light, notifications, clipboard, media, phone); tray shows battery, wifi, sound and phone,
+  the rest behind the arrow.
+- R5 Looks: icon sets WhiteSur (macOS), Fluent (Windows 11), Papirus, Colloid; window styles
+  WhiteSur, Fluent, Klassy; global themes "Aevora Mac" and "Aevora Eleven". Pinned versions.
+- R6 Login and lock screen: Aevora wallpaper (H6), larger rounded password box, Aevora icons,
+  default account picture.
+
+**Laptop session (Claude Code on the Chuwi) builds**, because they need the real machine,
+sudo or a VM:
+- L1 H16 pop-up shadow (branch `fix/h16-popup-shadow`, in progress): finish, check live, merge
+  into `release/two`.
+- L2 Aevora browser (prototype `feat/aevora-browser`, option A): finish, check on the Chuwi
+  (start page, colours, ECHO side panel, Install page as app), merge into `release/two`.
+- L3 Claude Desktop (prototype `feat/claude-desktop`, Distrobox option A): finish, install it
+  on the Chuwi, check it signs in, merge into `release/two`.
+- L4 Aevora Agent (decision 4): build after L3; ask Dele before the `/dev/uinput` rule goes in.
+- L5 Installer guard I1-I4 (decision 2A), tested in a VM with a fake Windows disk.
+- Also on the Chuwi: snap layouts TESTING.md, Ctrl+Shift+Esc, ECHO with the APK.
+
+Rules for both: rebase on `release/two` before merging into it; never merge to `main` without
+Dele's word; nothing that erases a disk is automated.
 
 ## Release one: state after the night of 6–7 Dec 2026
 

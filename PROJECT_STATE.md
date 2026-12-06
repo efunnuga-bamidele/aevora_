@@ -58,7 +58,7 @@ sudo or a VM:
     tabs), replacing today's open-in-browser launchers in `ai/applications/`.
   - GitHub Copilot: Copilot CLI (`brew install copilot-cli`, needs a Copilot subscription) with a
     "GitHub Copilot" launcher that opens it in Konsole; VS Code from Flathub with the Copilot
-    extension if Dele wants the editor too (ask).
+    extension: Dele wants both (6 Dec, 09:09).
   - Icons: an Aevora tile per service with its initial and its own colour; no company logos.
 - L4 Aevora Agent (decision 4): build after L3; ask Dele before the `/dev/uinput` rule goes in.
 - L5 Installer guard I1-I4 (decision 2A), tested in a VM with a fake Windows disk.

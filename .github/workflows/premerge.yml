@@ -58,6 +58,9 @@ jobs:
       - name: Updates helper
         run: bash tools/tests/test-aevora-update.sh
 
+      - name: ECHO launcher (Waydroid setup and install)
+        run: bash tools/tests/test-aevora-echo.sh
+
       - name: First-run setup screen (Aevora background, H5)
         run: bash tools/tests/test-setup-screen.sh
 
@@ -71,7 +74,9 @@ jobs:
           desktop/shell/runtime/bin/aevora-update tools/tests/test-aevora-update.sh
           desktop/shell/runtime/bin/aevora-quick
           desktop/shell/runtime/bin/aevora-layout desktop/shell/runtime/bin/aevora-bundle
-          desktop/shell/runtime/bin/aevora-welcome tools/tests/test-setup-screen.sh
+          desktop/shell/runtime/bin/aevora-welcome
+          desktop/shell/runtime/bin/aevora-echo tools/tests/test-aevora-echo.sh
+          tools/tests/test-setup-screen.sh
 
   smoke-build:
     name: Unprivileged smoke build (no push)

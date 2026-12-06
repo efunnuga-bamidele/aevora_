@@ -57,7 +57,7 @@ same "apps are sorted by name and a tab inside a name cannot break the columns" 
 grep -qx $'org.kde.konsole.desktop\tKonsole\tutilities-terminal\t1' <<< "${out}"
 result "a default favourite is marked in the list" $?
 
-grep -q $'^org.kde.konsole.desktop\tTerminal\t' <<<"$(LANG=de_DE.UTF-8 python3 "${SCRIPT}" apps)"
+grep -q $'^org.kde.konsole.desktop\tTerminal\t' <<< "$(LANG=de_DE.UTF-8 python3 "${SCRIPT}" apps)"
 result "app names follow the user's language" $?
 
 same "first use: the default favourites that are installed, in order" \
@@ -69,9 +69,7 @@ same "adding and removing a favourite is kept" \
 
 before="$(cat "${FAVS}")"
 python3 "${SCRIPT}" favourite add no-such.desktop 2>/dev/null; rc=$?
-refused=1
-[[ ${rc} -eq 2 && "$(cat "${FAVS}")" == "${before}" ]] && refused=0
-result "an unknown app is refused and the favourites stay as they were" "${refused}"
+if [[ ${rc} -eq 2 && "$(cat "${FAVS}")" == "${before}" ]]; then ok=0; else ok=1; fi; result "an unknown app is refused and the favourites stay as they were" "${ok}"
 
 : > "${LOG}"
 python3 "${SCRIPT}" launch kde-okular.desktop
@@ -86,23 +84,48 @@ sleep 0.5
 python3 "${SCRIPT}" ask "what is the boiler pressure"; rc=$?
 { [[ ${rc} -eq 1 ]] && grep -q "notify-send .*ECHO isn't installed yet" "${LOG}"; }
 result "ask without ECHO says so plainly" $?
-grep -qx 'echo=missing' <<<"$(python3 "${SCRIPT}" info)"; result "info reports ECHO as missing" $?
+grep -qx 'echo=missing' <<< "$(python3 "${SCRIPT}" info)"; result "info reports ECHO as missing" $?
 
 fake waydroid <<'BODY'
-[[ "$1 $2" == "app list" ]] && echo "Name: Aevora ECHO" && echo "packageName: org.aevora.pocket"
+[[ "$1" == status ]] && printf 'Session:\tRUNNING\n'
+[[ "$1 ${2:-}" == "app list" ]] && echo "Name: Aevora ECHO" && echo "packageName: org.aevora.pocket"
 exit 0
 BODY
 : > "${LOG}"
 python3 "${SCRIPT}" ask "what is the boiler pressure"
 { logged "waydroid app launch org.aevora.pocket" && grep -q "wl-copy -- what is the boiler pressure" "${LOG}"; }
 result "ask with the Android ECHO opens it and copies the question" $?
-grep -qx 'echo=android' <<<"$(python3 "${SCRIPT}" info)"; result "info reports the Android ECHO" $?
+grep -qx 'echo=android' <<< "$(python3 "${SCRIPT}" info)"; result "info reports the Android ECHO" $?
+
+mkdir -p "${WORK}/home/.config/aevora"; echo 'package=com.example.echo' > "${WORK}/home/.config/aevora/echo.conf"
+grep -qx 'echo=missing' <<< "$(python3 "${SCRIPT}" info)"
+result "info looks for the package id aevora-echo remembered (Android running, ECHO gone)" $?
+fake waydroid <<'BODY'
+[[ "$1" == status ]] && printf 'Session:\tRUNNING\n'
+[[ "$1 ${2:-}" == "app list" ]] && echo "Name: ECHO" && echo "packageName: com.example.echo"
+exit 0
+BODY
+grep -qx 'echo=android' <<< "$(python3 "${SCRIPT}" info)"; result "info finds ECHO by its remembered package id" $?
+
+# After a restart Android is stopped and lists nothing: what aevora-echo remembered counts.
+fake waydroid <<'BODY'
+[[ "$1" == status ]] && printf 'Session:\tSTOPPED\n'
+exit 0
+BODY
+grep -qx 'echo=android' <<< "$(python3 "${SCRIPT}" info)"
+result "Android stopped (after a restart): a remembered ECHO still counts as installed" $?
+echo "package=\$(touch x) y" > "${WORK}/home/.config/aevora/echo.conf"
+grep -qx 'echo=missing' <<< "$(python3 "${SCRIPT}" info)"; result "a damaged echo.conf does not count as ECHO installed" $?
+rm -f "${WORK}/home/.config/aevora/echo.conf"
 
 fake aevora-echo <<< 'exit 0'
+fake waydroid <<< 'exit 0'
+grep -qx 'echo=missing' <<< "$(python3 "${SCRIPT}" info)"; result "the ECHO launcher alone does not count as ECHO installed" $?
 : > "${LOG}"
 python3 "${SCRIPT}" ask "it's 5 bar; is that ok"
-{ logged "aevora-echo it's 5 bar; is that ok" && ! grep -q "waydroid app launch" "${LOG}"; }
-result "the native ECHO is preferred and gets the question as one argument" $?
+sleep 0.5
+{ logged "aevora-echo it's 5 bar; is that ok" && ! grep -q -e "waydroid app launch" -e "notify-send" "${LOG}"; }
+result "ask hands over to aevora-echo (which sets ECHO up if needed) with the question as one argument" $?
 
 : > "${LOG}"
 python3 "${SCRIPT}" power restart

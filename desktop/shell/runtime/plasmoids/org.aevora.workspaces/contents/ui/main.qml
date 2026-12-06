@@ -7,6 +7,7 @@ import org.kde.plasma.plasmoid
 import org.kde.plasma.core as PlasmaCore
 import org.kde.kirigami as Kirigami
 import org.kde.taskmanager as TaskManager
+import plasma.applet.org.kde.plasma.pager as Pager
 
 PlasmoidItem {
     id: root
@@ -15,12 +16,15 @@ PlasmoidItem {
     Plasmoid.backgroundHints: PlasmaCore.Types.NoBackground
 
     TaskManager.VirtualDesktopInfo { id: desktops }
+    // VirtualDesktopInfo.requestActivate is not Q_INVOKABLE (plasma-workspace 6.8), so QML cannot
+    // call it. Plasma's own Pager switches with PagerModel.changePage(row), which we do too.
+    Pager.PagerModel { id: pager; enabled: true; pagerType: Pager.PagerModel.VirtualDesktops }
 
     function step(delta) {
         const ids = desktops.desktopIds;
         const at = ids.indexOf(desktops.currentDesktop);
         const next = (at + delta + ids.length) % ids.length;
-        desktops.requestActivate(ids[next]);
+        pager.changePage(next);
     }
 
     fullRepresentation: Item {
@@ -60,7 +64,7 @@ PlasmoidItem {
                     Accessible.name: label.text
                     Keys.onPressed: event => {
                         if (event.key === Qt.Key_Space || event.key === Qt.Key_Return) {
-                            desktops.requestActivate(desktopId);
+                            pager.changePage(index);
                             event.accepted = true;
                         }
                     }
@@ -82,7 +86,7 @@ PlasmoidItem {
                     MouseArea {
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: desktops.requestActivate(pill.desktopId)
+                        onClicked: pager.changePage(index)
                     }
                 }
             }

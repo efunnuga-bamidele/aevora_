@@ -512,7 +512,7 @@ AURORAE_DIR=/usr/share/aurorae/themes
 for color in "" -dark; do  # WhiteSur's own install_aurorae, round variant at 1x
     theme="${AURORAE_DIR}/WhiteSur${color}"
     rm -rf "${theme}"
-    cp -r "${LOOKS_SRC}/WhiteSur-kde/aurorae/main/WhiteSur${color}" "${theme}"
+    cp -R "${LOOKS_SRC}/WhiteSur-kde/aurorae/main/WhiteSur${color}" "${theme}"
     cp "${LOOKS_SRC}/WhiteSur-kde/aurorae/common/assets${color}/"*.svg "${theme}/"
     cp "${LOOKS_SRC}/WhiteSur-kde/aurorae/"{metadata.desktop,metadata.json} "${theme}/"
     cp "${LOOKS_SRC}/WhiteSur-kde/aurorae/main/WhiteSur${color}rc" "${theme}/WhiteSur${color}rc"
@@ -520,7 +520,7 @@ for color in "" -dark; do  # WhiteSur's own install_aurorae, round variant at 1x
 done
 for variant in Fluent-round Fluent-round-dark; do
     rm -rf "${AURORAE_DIR:?}/${variant}"
-    cp -r "${LOOKS_SRC}/Fluent-kde/aurorae/${variant}" "${AURORAE_DIR}/${variant}"
+    cp -R "${LOOKS_SRC}/Fluent-kde/aurorae/${variant}" "${AURORAE_DIR}/${variant}"
 done
 rm -rf "${LOOKS_SRC}"
 # Window manager, decoration and named workspaces (Work, Personal, Studio).

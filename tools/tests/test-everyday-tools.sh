@@ -140,7 +140,7 @@ grep -qF 'KDE Connect is no longer a default system tray entry' "${BUILD}"; resu
 tray_ok=0
 for f in "${RT}"/layouts/signature.js "${RT}"/plasma-updates/aevora-2026-12-tray.js; do
     grep -qE '"org\.kde\.kdeconnect"' "$f" || { echo "     no kdeconnect in $f"; tray_ok=1; }
-    if grep -A6 -E '(AEVORA_TRAY_HIDDEN|var hidden) =' "$f" | grep -qE '"org\.kde\.kdeconnect"'; then
+    if grep -qE '"org\.kde\.kdeconnect"' <<<"$(grep -A6 -E '(AEVORA_TRAY_HIDDEN|var hidden) =' "$f")"; then
         echo "     kdeconnect hidden in $f"; tray_ok=1
     fi
 done

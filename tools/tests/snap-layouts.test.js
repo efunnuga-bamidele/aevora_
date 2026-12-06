@@ -209,5 +209,41 @@ for (const { name, a } of AREAS) {
     check("nothing to close when the offer is not open", !L.dismissOnActivation(false, other, [a]));
 }
 
+// Gaps (Dele, 6 Dec): every snapped window keeps GAP px from its neighbours and from the
+// work area's edges, never overlaps another, and stays inside the work area.
+for (const { name, a } of AREAS) {
+    for (const layout of L.LAYOUTS) {
+        const wins = L.windowRects(a, layout);
+        const zones = L.layoutRects(a, layout);
+        let ok = true, why = "";
+        wins.forEach((w, i) => {
+            const z = layout.zones[i], r = zones[i];
+            const expect = {
+                left: z[0] <= 0 ? L.GAP : L.GAP / 2, top: z[1] <= 0 ? L.GAP : L.GAP / 2,
+                right: z[2] >= 1 ? L.GAP : L.GAP / 2, bottom: z[3] >= 1 ? L.GAP : L.GAP / 2,
+            };
+            const got = {
+                left: w.x - r.x, top: w.y - r.y,
+                right: (r.x + r.width) - (w.x + w.width), bottom: (r.y + r.height) - (w.y + w.height),
+            };
+            for (const k of Object.keys(expect)) {
+                if (Math.abs(got[k] - expect[k]) > 1e-9) { ok = false; why = `${layout.id} zone ${i} ${k} ${got[k]}`; }
+            }
+            if (w.x < a.x + L.GAP - 1e-9 || w.y < a.y + L.GAP - 1e-9
+                || w.x + w.width > a.x + a.width - L.GAP + 1e-9 || w.y + w.height > a.y + a.height - L.GAP + 1e-9) {
+                ok = false; why = `${layout.id} zone ${i} leaves the work area`;
+            }
+            wins.forEach((o, j) => { if (j > i && overlap(w, o) > 0) { ok = false; why = `${layout.id} ${i}/${j} overlap`; } });
+        });
+        check(`${name}: ${layout.id} windows keep an ${L.GAP} px gap`, ok, why);
+    }
+}
+{   // Two halves on 1920x1080 under a 40 px bar: 8 px at the edges, 8 px between.
+    const [l, r] = L.windowRects({ x: 0, y: 40, width: 1920, height: 1040 }, L.LAYOUTS[0]);
+    check("halves on 1920x1080: 8 px at the edges and 8 px between",
+        l.x === 8 && l.y === 48 && r.x - (l.x + l.width) === 8 && 1920 - (r.x + r.width) === 8 && 1080 - (l.y + l.height) === 8,
+        `${fmt(l)} | ${fmt(r)}`);
+}
+
 console.log(`snap-layouts geometry: ${failed === 0 ? "all passed" : failed + " failed"}`);
 process.exit(failed > 0 ? 1 : 0);

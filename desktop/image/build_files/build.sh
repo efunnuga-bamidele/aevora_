@@ -745,6 +745,7 @@ for f in "${BOOT_WATERMARKS[@]}"; do
     [[ "$(sha256_of "${f}")" == "${WATERMARK_SUM}" ]] || { echo "${f} is not the Aevora watermark" >&2; exit 1; }
 done
 test -s /usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/aevora-2026-12-topbar.js
+test -s /usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/aevora-2026-12-focus-outline.js
 grep -q 'autoFontAndSize": false' /usr/share/plasma/look-and-feel/org.aevora.dawn.desktop/contents/layouts/org.kde.plasma.desktop-layout.js \
     || { echo "clock still auto-sized in the layout" >&2; exit 1; }
 echo "Aevora defaults verified"

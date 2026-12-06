@@ -19,7 +19,7 @@ Window {
     signal dismissed()  // a click outside the offer
 
     readonly property var zoneRect: layout >= 0 && zone >= 0
-        ? Layouts.layoutRects({ x: area.x, y: area.y, width: area.width, height: area.height }, Layouts.LAYOUTS[layout])[zone]
+        ? Layouts.windowRects({ x: area.x, y: area.y, width: area.width, height: area.height }, Layouts.LAYOUTS[layout])[zone]
         : { x: 0, y: 0, width: 0, height: 0 }
 
     flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint

@@ -92,3 +92,4 @@ Status: **done** = in this tree and covered by a test; **built** = also seen in 
 | H13 | Dark fringe on the top window corners: the title bar (Aurorae) draws its own arc and the shadow shows through its edge pixels. Fix: square title-bar corners, let the rounded-corners effect draw the one curve | done, not built |
 | H14 | Top bar 27 px felt cramped and the clock text was scaled up in another face: bar 40 px (Dele chose 40), clock in Inter 10, no auto-size; existing desktops via a one-time Plasma update script | done, not built |
 | H15 | Dock trash much smaller than the app icons and a bare can: now a silver tile like the apps. Still to check on the Chuwi: whether the trash widget itself sits smaller than the launchers | done, not built |
+| R3 | Snap layouts: 8 px gaps between snapped windows and at the edges (picker and assist outlines match); thin accent outline on the focused window only, existing desktops via a one-time update | done, not built |

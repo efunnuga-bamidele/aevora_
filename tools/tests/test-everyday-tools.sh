@@ -90,7 +90,7 @@ result "without the source it says so and starts in the home folder" $?
 result "a conversation that ran and then failed is not followed by a second one" $?
 
 builds "the shortcut daemon reads the edited Task Manager entry" \
-    'ln -sf "${SYSMON}" /usr/share/kglobalaccel/org.kde.plasma-systemmonitor.desktop'
+    "ln -sf \"\${SYSMON}\" /usr/share/kglobalaccel/org.kde.plasma-systemmonitor.desktop"
 
 # An empty PATH folder: the launcher needs only shell built-ins to get this far.
 env -i HOME="${WORK}/home" PATH="${WORK}/nobin" "$(command -v bash)" "${LAUNCHER}" < /dev/null > "${WORK}/out" 2>&1

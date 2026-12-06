@@ -45,6 +45,9 @@ in time, tell Dele and let him choose: wait, or ship without it.
     - **Claude Code – Aevora** launcher built in (opens Konsole in `~/aevora_` and runs
       `claude --continue || claude`); Dele made one by hand in `~/.local/share/applications`.
     - **Start at login**: point Dele to System Settings > Autostart; nothing extra to build.
+    - **Media players** (Dele said yes, 6 Dec): VLC (`org.videolan.VLC`) and Elisa
+      (`org.kde.elisa`) preinstalled on first start (`flatpak/aevora-media.preinstall`), VLC the
+      default for video files and Elisa for music in `kde-mimeapps.list`.
     - **Websites as apps**: "Install page as app" in the Aevora browser (Chromium-based), with
       Flatpak permission to write `~/.local/share/applications` and `~/.local/share/icons`.
 11. **Final test** of everything together on the Chuwi, then merge `release/one` to `main`.

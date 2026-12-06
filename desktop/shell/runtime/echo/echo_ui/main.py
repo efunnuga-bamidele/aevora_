@@ -12,7 +12,9 @@ from PySide6.QtWidgets import QApplication
 from echo_core import catalogue, handoff, options, paths
 from echo_core import keys, vault  # sealed chats and memory (E10, E12)
 from echo_core.engine import Engine
+from echo_core.guardian import open_default as open_guardian  # E11
 from echo_core.library import ModelLibrary, Settings
+from echo_core.tools import Toolbox  # E11
 from echo_ui.bridge import EchoBridge
 
 QML = Path(__file__).resolve().parent / "qml" / "Main.qml"
@@ -30,6 +32,8 @@ def build_bridge():
     stores = vault.open_stores(paths.data_dir(), keys.SecretServiceKeyProvider())
     bridge = EchoBridge(library, engine, stores.history)
     bridge.attach_memory(stores.memory, stores.paused)
+    guardian = open_guardian()  # E11 Guardian: audit.db, guardian.json, tools
+    bridge.attach_guardian(guardian, Toolbox(guardian))
     return bridge
 
 

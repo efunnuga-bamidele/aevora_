@@ -5,6 +5,7 @@ Python threads; results come back to the UI thread through queued Qt signals.
 """
 import platform
 import threading
+import uuid  # E11 Guardian: review card ids
 
 from PySide6 import __version__ as PYSIDE_VERSION
 from PySide6.QtCore import (Property, QAbstractListModel, QByteArray, QModelIndex, QObject, Qt,
@@ -30,6 +31,7 @@ def size_text(size):
 
 class MessageModel(QAbstractListModel):
     ROLE, TEXT, PENDING, ATTACHMENTS = range(Qt.UserRole + 1, Qt.UserRole + 5)
+    CARD = Qt.UserRole + 20  # E11 Guardian: a review card's state (role "review" rows)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -37,7 +39,8 @@ class MessageModel(QAbstractListModel):
 
     def roleNames(self):
         return {self.ROLE: QByteArray(b"role"), self.TEXT: QByteArray(b"text"),
-                self.PENDING: QByteArray(b"pending"), self.ATTACHMENTS: QByteArray(b"attachments")}
+                self.PENDING: QByteArray(b"pending"), self.ATTACHMENTS: QByteArray(b"attachments"),
+                self.CARD: QByteArray(b"card")}  # E11 Guardian
 
     def rowCount(self, parent=QModelIndex()):
         return 0 if parent.isValid() else len(self._rows)
@@ -47,7 +50,8 @@ class MessageModel(QAbstractListModel):
             return None
         row = self._rows[index.row()]
         return {self.ROLE: row["role"], self.TEXT: row["text"], self.PENDING: row["pending"],
-                self.ATTACHMENTS: row["attachments"]}.get(role)
+                self.ATTACHMENTS: row["attachments"],
+                self.CARD: row.get("card", {})}.get(role)  # E11 Guardian
 
     def reset(self, rows):
         """rows: (role, text, attachment names)."""
@@ -79,6 +83,26 @@ class MessageModel(QAbstractListModel):
 
     def last_text(self):
         return self._rows[-1]["text"] if self._rows else ""
+
+    # --- E11 Guardian: review cards inline in the chat ---------------------------------
+    def append_card(self, card):
+        self.beginInsertRows(QModelIndex(), len(self._rows), len(self._rows))
+        self._rows.append({"role": "review", "text": card["summary"], "pending": False,
+                           "attachments": [], "card": dict(card)})
+        self.endInsertRows()
+
+    def update_card(self, card_id, **changes):
+        for i, row in enumerate(self._rows):
+            if row.get("card", {}).get("id") == card_id:
+                row["card"] = dict(row["card"], **changes)
+                index = self.index(i)
+                self.dataChanged.emit(index, index, [self.CARD])
+                return
+
+    def open_card_ids(self):
+        return [r["card"]["id"] for r in self._rows
+                if r.get("card", {}).get("state") in ("pending", "running")]
+    # --- end E11 -----------------------------------------------------------------------
 
 
 class EchoBridge(QObject):
@@ -242,21 +266,27 @@ class EchoBridge(QObject):
         pending = list(self._pending)
         if (not text and not pending) or self._busy:
             return
+        # E11 Guardian: a tool request, not a question (files attached are for the model)
+        if not pending and self._guardian_tool_turn(text):
+            return
         model_id = self.library.active_id()
         if model_id is None:
             self._set_status("Download a model first: open Models.")
             return
-        if self._current < 0:
-            title = text or pending[0].name
-            title = title if len(title) <= 48 else title[:47].rstrip() + "…"
-            project = self._current_project if self._current_project >= 0 else None
-            self._current = self.history.create_conversation(title, project_id=project)
-            self.currentConversationChanged.emit()
+        self._ensure_chat(text or pending[0].name)
         self.history.add_message(self._current, "user", text, attachments=[(a.name, a.text) for a in pending])
         self._pending = []
         self.pendingAttachmentsChanged.emit()
         self._messages.append("user", text, attachments=[a.name for a in pending])
         self._start_answer(model_id)
+
+    def _ensure_chat(self, title):
+        """Open a new chat (in the project shown) for the first message, if none is open."""
+        if self._current < 0:
+            title = title if len(title) <= 48 else title[:47].rstrip() + "…"
+            project = self._current_project if self._current_project >= 0 else None
+            self._current = self.history.create_conversation(title, project_id=project)
+            self.currentConversationChanged.emit()
 
     def _start_answer(self, model_id):
         """Send the open chat (its last message is the person's) and stream the answer in."""
@@ -298,6 +328,7 @@ class EchoBridge(QObject):
     @Slot()
     def stop(self):
         self.engine.cancel()
+        self.guardianStop()  # E11 Guardian: Stop and Esc are the kill switch
 
     # --- conversation niceties (E13): regenerate, rename, pin, copy -------------------------
     @Slot()
@@ -308,13 +339,17 @@ class EchoBridge(QObject):
         stored = self.history.messages(self._current)
         if not stored or stored[-1].role != "assistant":
             return
+        tool = self._regenerate_tool(stored)  # E11 Guardian
         model_id = self.library.active_id()
-        if model_id is None:
+        if tool is None and model_id is None:
             self._set_status("Download a model first: open Models.")
             return
         self.history.delete_message(stored[-1].id)
         self._messages.remove_last()
-        self._start_answer(model_id)
+        if tool is not None:
+            self._guardian_act(*tool)  # judged again: a fresh grant or a new review card
+        else:
+            self._start_answer(model_id)
 
     @Slot(int, str)
     def renameChat(self, conversation_id, title):
@@ -674,6 +709,162 @@ class EchoBridge(QObject):
         except (memory_backup.BackupError, memory_core.MemoryRefused) as e:
             self._memory_result(str(e))
     # --- end memory (E12) ---------------------------------------------------------------
+
+    # --- E11 Guardian and tools (docs/echo-native/ARCHITECTURE.md section 9) -------------
+    guardianChanged = Signal()
+    _toolDone = Signal(str, int, bool, str)  # card id ("" = no card), chat id, ok, text
+
+    _guardian = None
+    _toolbox = None
+
+    def attach_guardian(self, guardian, toolbox):
+        """Turn on tools (main.py does; without it every message goes to the model)."""
+        self._guardian, self._toolbox = guardian, toolbox
+        self._cards = {}  # card id -> (plan, verdict, chat id)
+        self._toolDone.connect(self._on_tool_done)
+        self.guardianChanged.emit()
+
+    def _guardian_plan(self, text):
+        """(plan, error) when text is a tool request (plan None if it cannot be done), else None."""
+        if self._guardian is None:
+            return None
+        from echo_core import intents
+        from echo_core.tools import ToolError
+        intent = intents.parse(text)
+        if intent is None:
+            return None
+        try:
+            return self._toolbox.plan(intent), ""
+        except ToolError as e:
+            return None, str(e)
+
+    def _guardian_tool_turn(self, text):
+        found = self._guardian_plan(text)
+        if found is None:
+            return False
+        self._ensure_chat(text)
+        self.history.add_message(self._current, "user", text)
+        self._messages.append("user", text)
+        self.conversationsChanged.emit()
+        self._guardian_act(*found)
+        return True
+
+    def _regenerate_tool(self, stored):
+        """(plan, error) when the last question was a tool request answered by a tool, else None."""
+        question = next((m for m in reversed(stored) if m.role == "user"), None)
+        if question is None or self.history.attachments(self._current).get(question.id):
+            return None  # files attached: that question went to the model
+        return self._guardian_plan(question.text)
+
+    def _guardian_act(self, plan, error):
+        """Guardian judges the plan afresh: blocked, allowed with a new grant, or a review card."""
+        from echo_core.guardian import Decision
+        if plan is None:
+            self._tool_reply(error)
+            return
+        verdict = self._guardian.evaluate(plan)
+        self.guardianChanged.emit()
+        if verdict.decision is Decision.BLOCK:
+            self._tool_reply(f"Guardian blocked this: {verdict.reason}")
+        elif verdict.decision is Decision.ALLOW:
+            self._run_tool("", self._current, plan, self._guardian.allow(plan, verdict))
+        else:
+            card_id = uuid.uuid4().hex
+            self._cards[card_id] = (plan, verdict, self._current)
+            self._messages.append_card({"id": card_id, "summary": plan.summary, "tier": plan.tier,
+                                        "tool": plan.tool, "state": "pending", "result": ""})
+
+    def _tool_reply(self, text, chat=None):
+        chat = self._current if chat is None else chat
+        self.history.add_message(chat, "assistant", text)
+        if chat == self._current:
+            self._messages.append("assistant", text)
+
+    def _run_tool(self, card_id, chat, plan, grant):
+        from echo_core.guardian import GrantRefused
+
+        def work():
+            try:
+                result = self._toolbox.execute(plan, grant)
+                self._toolDone.emit(card_id, chat, result.ok, result.text)
+            except GrantRefused as e:
+                self._toolDone.emit(card_id, chat, False, f"Guardian refused: {e}")
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _on_tool_done(self, card_id, chat, ok, text):
+        if card_id:
+            self._messages.update_card(card_id, state="done" if ok else "failed", result=text)
+            self.history.add_message(chat, "assistant", text)
+        else:
+            self._tool_reply(text, chat)
+        self.guardianChanged.emit()
+
+    @Slot(str)
+    def approveAction(self, card_id):
+        from echo_core.guardian import GrantRefused
+        plan, verdict, chat = self._cards.pop(card_id, (None, None, None))
+        if plan is None:
+            return
+        try:
+            grant = self._guardian.approve(plan, verdict)
+        except GrantRefused as e:
+            self._messages.update_card(card_id, state="failed", result=str(e))
+            self.guardianChanged.emit()
+            return
+        self._messages.update_card(card_id, state="running")
+        self._run_tool(card_id, chat, plan, grant)
+
+    @Slot(str)
+    def rejectAction(self, card_id):
+        plan, _, chat = self._cards.pop(card_id, (None, None, None))
+        if plan is None:
+            return
+        self._guardian.reject(plan)
+        self._messages.update_card(card_id, state="rejected", result="Not done.")
+        self.history.add_message(chat, "assistant", f"Not done: {plan.summary}.")
+        self.guardianChanged.emit()
+
+    @Slot()
+    def guardianStop(self):
+        """Kill switch: void every grant and open card (the answer stream is cancelled by stop)."""
+        if self._guardian is None:
+            return
+        self._guardian.stop()
+        for card_id in self._messages.open_card_ids():
+            self._messages.update_card(card_id, state="cancelled", result="Stopped.")
+        self._cards.clear()
+        self.guardianChanged.emit()
+
+    @Property(str, notify=guardianChanged)
+    def guardianPreset(self):
+        return self._guardian.preset if self._guardian else ""
+
+    @Property("QVariantList", notify=guardianChanged)
+    def guardianPresets(self):
+        from echo_core.guardian import PRESETS
+        if self._guardian is None:
+            return []
+        return [{"id": p.id, "name": p.name, "description": p.description,
+                 "available": self._guardian.preset_available(p.id)} for p in PRESETS]
+
+    @Property("QVariantList", notify=guardianChanged)
+    def guardianActivity(self):
+        import time as _time
+        if self._guardian is None:
+            return []
+        return [dict(r, when=_time.strftime("%d %b %H:%M", _time.localtime(r["at"])))
+                for r in self._guardian.recent(100)]
+
+    @Slot(str)
+    def setGuardianPreset(self, preset_id):
+        from echo_core.guardian import PresetLocked
+        try:
+            self._guardian.set_preset(preset_id)
+        except (PresetLocked, ValueError) as e:
+            self._set_status(str(e))
+        self.guardianChanged.emit()
+    # --- end E11 -----------------------------------------------------------------------
 
     def shutdown(self):
         for cancel in self._cancel_by_id.values():

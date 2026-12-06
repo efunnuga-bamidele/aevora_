@@ -139,5 +139,54 @@ class BridgeProjectsTest(unittest.TestCase):
         self.assertIn("Where this came from:\n[1] Note:", answer.text)
 
 
+    # --- E11 Guardian in the merged send flow ------------------------------------------
+    def attach_guardian(self):
+        from echo_core.guardian import AuditLog, Guardian
+        from echo_core.tools import Toolbox
+
+        def no_commands(*args, **kwargs):
+            raise AssertionError("the calculator runs no command")
+        self.guardian = Guardian(AuditLog(":memory:"))
+        self.bridge.attach_guardian(self.guardian, Toolbox(self.guardian, run=no_commands, dirs=[]))
+
+    def test_tool_request_in_a_project_is_answered_by_the_tool_and_questions_still_reach_the_model(self):
+        from echo_core import keys as keyring, memory
+        store = memory.MemoryStore(self.dir / "memory.db", keyring.load(keyring.StaticKeyProvider(bytes(32))))
+        self.addCleanup(store.close)
+        store.add_note("Zephyrine services the boiler every May")
+        self.bridge.attach_memory(store)
+        self.attach_guardian()
+        project = self.bridge.createProject("Home")
+        self.bridge.setProjectInstructions(project, "Answer in British English.")
+        self.bridge.send("What is 2+2?")
+        chat = self.bridge.currentConversation
+        self.wait(lambda: len(self.history.messages(chat)) == 2)
+        self.assertEqual([(m.role, m.text) for m in self.history.messages(chat)],
+                         [("user", "What is 2+2?"), ("assistant", "2+2 = 4")])
+        self.assertEqual(self.engine.asked, [])  # the tool answered, not the model
+        self.assertEqual(self.bridge.conversations[0]["projectId"], project)
+        self.bridge.send("When is the boiler serviced?")
+        self.wait(lambda: not self.bridge.busy and self.engine.asked)
+        [(messages, _)] = self.engine.asked
+        self.assertEqual([m["role"] for m in messages].count("system"), 1)
+        self.assertTrue(messages[0]["content"].startswith("Answer in British English."))
+        self.assertIn("Zephyrine services the boiler every May", messages[0]["content"])
+        self.assertEqual(messages[-1], {"role": "user", "content": "When is the boiler serviced?"})
+        self.assertEqual(self.bridge.currentConversation, chat)
+
+    def test_regenerating_a_tool_answer_needs_a_fresh_grant_and_skips_the_model(self):
+        self.attach_guardian()
+        self.bridge.send("What is 2+2?")
+        chat = self.bridge.currentConversation
+        self.wait(lambda: len(self.history.messages(chat)) == 2)
+        self.bridge.regenerate()
+        self.wait(lambda: len(self.history.messages(chat)) == 2
+                  and self.history.messages(chat)[-1].role == "assistant")
+        self.assertEqual([(m.role, m.text) for m in self.history.messages(chat)],
+                         [("user", "What is 2+2?"), ("assistant", "2+2 = 4")])
+        self.assertEqual(self.engine.asked, [])
+        self.assertEqual([r["event"] for r in self.guardian.recent(10)].count("allow"), 2)
+
+
 if __name__ == "__main__":
     unittest.main()

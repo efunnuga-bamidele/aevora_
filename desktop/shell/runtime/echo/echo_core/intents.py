@@ -1,0 +1,115 @@
+"""Tool intents from chat text, found by a small deterministic parser.
+
+Phase 1 choice: engine.stream_chat does not pass OpenAI `tools` to llama-server, and a small
+model's function calls would need their own checking. Clear phrases ("set a timer for 1 minute",
+"remind me at 7am", "what is 23*19", "open Dolphin", "email bob@example.com about lunch", "show
+Lagos on a map") are matched here instead: same text, same plan, every time, and nothing the
+model writes can start an action. Anything else goes to the model as a normal question.
+"""
+import re
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+
+
+@dataclass(frozen=True)
+class Intent:
+    tool: str            # Toolbox.plan_<tool>
+    params: dict = field(default_factory=dict)
+
+
+NUMBER_WORDS = {"a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6,
+                "ten": 10, "fifteen": 15, "twenty": 20, "thirty": 30, "half an": 0.5, "half a": 0.5}
+UNITS = {"s": 1, "sec": 1, "secs": 1, "second": 1, "seconds": 1, "m": 60, "min": 60, "mins": 60,
+         "minute": 60, "minutes": 60, "h": 3600, "hr": 3600, "hrs": 3600, "hour": 3600, "hours": 3600}
+_AMOUNT = r"(\d+(?:\.\d+)?|half an?|an?|one|two|three|four|five|six|ten|fifteen|twenty|thirty)"
+_UNIT = r"(seconds?|secs?|minutes?|mins?|hours?|hrs?|[smh])"
+_DURATION = re.compile(_AMOUNT + r"\s*" + _UNIT + r"\b", re.I)
+_TIME = r"(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)?"
+_DAY = r"(today|tonight|tomorrow|on\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday))"
+_ARITH = r"[\d\s.,+\-*/×÷x^%()]+"
+WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+
+
+def _seconds(text):
+    total, pos = 0.0, 0
+    for m in _DURATION.finditer(text):
+        if text[pos:m.start()].strip(" ,and") != "":
+            return None
+        amount = m.group(1).lower()
+        total += (NUMBER_WORDS[amount] if amount in NUMBER_WORDS else float(amount)) \
+            * UNITS[m.group(2).lower()]
+        pos = m.end()
+    return int(total) if total and text[pos:].strip(" .!") == "" else None
+
+
+def _when(now, day, hour, minute, meridiem):
+    hour, minute = int(hour), int(minute or 0)
+    meridiem = (meridiem or "").replace(".", "").lower()
+    if meridiem == "pm" and hour < 12:
+        hour += 12
+    elif meridiem == "am" and hour == 12:
+        hour = 0
+    if hour > 23 or minute > 59:
+        return None
+    base = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+    day = (day or "").lower()
+    if day == "tomorrow":
+        return base + timedelta(days=1)
+    if day.startswith("on "):
+        ahead = (WEEKDAYS.index(day.split()[-1]) - now.weekday()) % 7 or 7
+        return base + timedelta(days=ahead)
+    return base if base > now or day in ("today", "tonight") else base + timedelta(days=1)
+
+
+def parse(text, now=None):
+    """Intent for text, or None when it is an ordinary question for the model."""
+    now = now or datetime.now()
+    t = re.sub(r"\s+", " ", text.strip()).rstrip("?!. ")
+    low = t.lower()
+
+    m = re.fullmatch(r"(?:/timer|(?:please )?(?:set|start)(?: me)? (?:a |an )?timer(?: for)?|"
+                     r"timer for) (.+)", t, re.I)
+    if m and (seconds := _seconds(m.group(1))):
+        return Intent("timer", {"seconds": seconds})
+
+    m = re.fullmatch(r"(?:remind me|set (?:an? )?(?:alarm|reminder)|wake me(?: up)?)(?: to (.+?))?"
+                     r" (?:at|for) " + _TIME + r"(?: " + _DAY + r")?(?: to (.+))?", t, re.I)
+    if m:
+        when = _when(now, m.group(5), m.group(2), m.group(3), m.group(4))
+        if when:
+            label = (m.group(1) or m.group(6) or "").strip()
+            return Intent("alarm", {"when": when, "label": label})
+
+    if re.fullmatch(r"(?:cancel|stop|delete|clear) (?:my |all |all my |the )?(?:timers?|alarms?|"
+                    r"reminders?)", low):
+        return Intent("timer_cancel")
+    if re.fullmatch(r"(?:list|show)(?: me)? (?:my )?(?:timers|alarms|reminders)|what (?:timers|"
+                    r"alarms|reminders) (?:do i have|are set)", low):
+        return Intent("timer_list")
+
+    m = re.fullmatch(r"(?:what(?:'s| is)|calculate|calc|compute|/calc|work out) (" + _ARITH + ")", t, re.I) \
+        or re.fullmatch(r"(" + _ARITH + r")\s*=?", t)
+    if m and re.search(r"\d", m.group(1)) and re.search(r"\d\s*[-+*/×÷x^%]|\)\s*[-+*/×÷x^]", m.group(1)):
+        return Intent("calc", {"expression": m.group(1).strip()})
+
+    m = re.fullmatch(r"(?:draft |write |send )?(?:an? )?e-?mail(?: to)? (\S+@\S+?)(?: (?:about|re|"
+                     r"regarding|saying) (.+))?", t, re.I)
+    if m:
+        return Intent("email", {"to": m.group(1), "subject": (m.group(2) or "").strip()})
+
+    m = re.fullmatch(r"(?:show|find|locate|where is) (.+?) on (?:a |the )?map|(?:map of|"
+                     r"open ?street ?map) (.+)", t, re.I)
+    if m:
+        return Intent("map", {"query": (m.group(1) or m.group(2)).strip()})
+
+    m = re.fullmatch(r"(?:add|put|schedule|create|draft)(?: an? (?:event|meeting))? (.+?)"
+                     r"(?: (?:to|in|on) (?:my |the )?calendar)? " + _DAY + " at " + _TIME, t, re.I)
+    if m and ("calendar" in low or low.startswith("schedule")):
+        when = _when(now, m.group(2), m.group(3), m.group(4), m.group(5))
+        if when:
+            return Intent("calendar", {"title": m.group(1).strip(), "start": when})
+
+    m = re.fullmatch(r"(?:open|launch) (?:the )?(.+?)(?: app)?", t, re.I)
+    if m and len(m.group(1).split()) <= 3:
+        return Intent("open_app", {"name": m.group(1).strip()})
+    return None

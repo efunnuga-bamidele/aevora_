@@ -1,9 +1,10 @@
 [Desktop Entry]
 Type=Application
 Name=DeepSeek
-GenericName=AI assistant (web)
-Comment=DeepSeek's assistant. Opens in your web browser; third-party service with its own terms
-Exec=aevora-open-web https://chat.deepseek.com/
-Icon=internet-web-browser
+GenericName=AI assistant
+Comment=DeepSeek's assistant. Opens in its own window; third-party service with its own terms
+Exec=aevora-web-app deepseek
+StartupWMClass=chrome-chat.deepseek.com__-Default
+Icon=org.aevora.ai.deepseek
 Categories=Network;X-Aevora-AI;
 Keywords=AI;assistant;chat;

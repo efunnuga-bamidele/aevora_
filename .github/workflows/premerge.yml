@@ -79,5 +79,13 @@ jobs:
       # observed feasibility and recorded in infrastructure/ci-controls.md. Until that
       # record exists it is advisory. The build context is the repository root,
       # limited by .containerignore.
+      # The image is about 9 GB; a hosted runner has too little free disk until the
+      # preinstalled toolchains it does not need are removed.
+      - name: Free disk space on the runner
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache /usr/local/share/boost /usr/share/swift
+          sudo docker image prune --all --force >/dev/null || true
+          df -h /
+
       - name: Build the image without pushing
         run: podman build -f desktop/image/Containerfile --tag aevora-smoke:premerge .

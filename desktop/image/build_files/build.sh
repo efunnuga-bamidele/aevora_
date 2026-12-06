@@ -474,10 +474,9 @@ done
 assert_line /usr/share/plasma/look-and-feel/org.aevora.dawn.desktop/contents/defaults 'Theme=Aevora'
 assert_line /usr/share/plasma/look-and-feel/org.aevora.dusk.desktop/contents/defaults 'Theme=AevoraDark'
 for theme in Aevora AevoraDark; do
-    test -s "/usr/share/icons/${theme}/index.theme" \
-        && test -s "/usr/share/icons/${theme}/scalable/places/folder.svg" \
-        && test -s "/usr/share/icons/${theme}/scalable/apps/org.aevora.files.svg" \
-        || { echo "icon theme ${theme} incomplete" >&2; exit 1; }
+    for f in index.theme scalable/places/folder.svg scalable/apps/org.aevora.files.svg; do
+        test -s "/usr/share/icons/${theme}/${f}" || { echo "icon theme ${theme} incomplete: ${f}" >&2; exit 1; }
+    done
 done
 test -x /usr/bin/aevora-run-exe
 test -s /usr/share/flatpak/preinstall.d/aevora-bottles.preinstall

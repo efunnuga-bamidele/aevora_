@@ -108,6 +108,7 @@ ready() {
 key_is_anthropics() {  # key_is_anthropics FILE: it holds one primary key, with Anthropic's fingerprint
     local listing primaries
     # A throwaway gpg home: the container shares the person's home, and ~/.gnupg is theirs.
+    # shellcheck disable=SC2016  # expanded by the shell inside the container
     listing="$(in_box sh -c 'd="$(mktemp -d)" || exit 1
         gpg --homedir "$d" --batch --with-colons --show-keys "$1"; rc=$?; rm -rf "$d"; exit "$rc"' \
         sh "$1" 2>> "${LOG}")" || return 1
@@ -183,6 +184,7 @@ Set it up now?" || exit 0
     fi
     step "Anthropic's signing key couldn't be put in place." \
         sudo mv -f "${KEY_NEW}" "${KEY}"
+    # shellcheck disable=SC2016  # $1 and $2 belong to the inner sh
     step "Anthropic's software source couldn't be added." \
         sudo sh -c 'printf "%s\n" "$1" > "$2"' sh "${REPO_LINE}" "${REPO_LIST}"
     step "Anthropic's software source couldn't be reached. Check the internet connection and try again." \

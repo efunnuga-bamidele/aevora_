@@ -77,6 +77,7 @@ the guard on its own, not inside Anaconda). One run in a VM, ISO built by bootc-
 | E2 | Android ECHO via Waydroid: add Waydroid to the image, first-run setup, install the APK | done, not built; needs a check on the Chuwi |
 | E3 | Native ECHO for the desktop (`aevora-echo`): Linux build of the engine | open (needs the engine source) |
 | E4 | Aevora Agent: ECHO and Claude Code can see and act on the desktop | open |
+| E5 | ECHO (native), phase 1 foundation: llama-server built from llama.cpp b13032 into the image, Python core (engine, catalogue, resumable checked downloads, E4B/E2B speed check, chat history), Kirigami window with chats, Models and first run (`aevora-echo-native`, `org.aevora.echo-native.desktop`); Waydroid ECHO unchanged | done, not built: unit tests in pre-merge (fake llama-server); needs the image build and a real model run on the Chuwi |
 
 ## Platform
 

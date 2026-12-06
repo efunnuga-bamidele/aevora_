@@ -12,11 +12,43 @@ Kirigami.ApplicationWindow {
 
     pageStack.initialPage: ChatPage {
         onOpenLibrary: root.pageStack.layers.push(libraryPage)
+        onOpenMemory: root.pageStack.layers.push(memoryPage)  // memory (E12)
+        onOpenSettings: root.pageStack.layers.push(settingsPage)  // E14
+        onOpenGuardian: root.pageStack.layers.push(guardianPage)  // E11
     }
+
+    // --- memory (E12): the Memory page and the locked-wallet banner ---------------------
+    Component {
+        id: memoryPage
+        MemoryPage {}
+    }
+    header: Kirigami.InlineMessage {
+        visible: echo.memoryPaused !== ""
+        type: Kirigami.MessageType.Warning
+        position: Kirigami.InlineMessage.Position.Header
+        text: echo.memoryPaused
+    }
+    // --- end memory (E12) ---------------------------------------------------------------
+
+    // --- E11 Guardian: its page, and Esc anywhere in the window is the kill switch ---
+    Component {
+        id: guardianPage
+        GuardianPage {}
+    }
+    Shortcut {
+        sequence: "Esc"
+        onActivated: echo.stop()
+    }
+    // --- end E11 ---
 
     Component {
         id: libraryPage
         LibraryPage {}
+    }
+
+    Component {  // E14
+        id: settingsPage
+        SettingsPage {}
     }
 
     Component {

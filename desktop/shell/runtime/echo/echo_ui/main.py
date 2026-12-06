@@ -9,10 +9,12 @@ from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuickControls2 import QQuickStyle
 from PySide6.QtWidgets import QApplication
 
-from echo_core import catalogue, handoff, paths
+from echo_core import catalogue, handoff, options, paths
+from echo_core import keys, vault  # sealed chats and memory (E10, E12)
 from echo_core.engine import Engine
-from echo_core.history import HistoryStore
+from echo_core.guardian import open_default as open_guardian  # E11
 from echo_core.library import ModelLibrary, Settings
+from echo_core.tools import Toolbox  # E11
 from echo_ui.bridge import EchoBridge
 
 QML = Path(__file__).resolve().parent / "qml" / "Main.qml"
@@ -23,9 +25,16 @@ def build_bridge():
     library = ModelLibrary(cat, paths.models_dir(), paths.cache_dir() / "downloads",
                            Settings(paths.config_dir() / "settings.json"))
     paths.state_dir().mkdir(parents=True, exist_ok=True)
-    engine = Engine(log_path=paths.state_dir() / "engine.log")
-    history = HistoryStore(paths.data_dir() / "chats.db")
-    return EchoBridge(library, engine, history)
+    opts = options.load(library.settings)  # Settings page (E14): context size and threads
+    engine = Engine(context=opts.context, threads=opts.threads or None,
+                    log_path=paths.state_dir() / "engine.log")
+    # Sealed chats and memory (E10, E12): a locked wallet pauses saving, never plain text.
+    stores = vault.open_stores(paths.data_dir(), keys.SecretServiceKeyProvider())
+    bridge = EchoBridge(library, engine, stores.history)
+    bridge.attach_memory(stores.memory, stores.paused)
+    guardian = open_guardian()  # E11 Guardian: audit.db, guardian.json, tools
+    bridge.attach_guardian(guardian, Toolbox(guardian))
+    return bridge
 
 
 def main(argv=None):

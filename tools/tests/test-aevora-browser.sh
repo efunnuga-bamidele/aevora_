@@ -2,7 +2,7 @@
 # The Aevora browser (docs/AEVORA-BROWSER.md): Chromium from Flathub with Aevora's policies, an
 # offline start page, the default browser, and build.sh installing and asserting each piece.
 # Also the ECHO side panel: the extension, its build-time packing and policies, and the
-# aevora-echo: link handler (aevora-home ask-url), run with a stand-in for aevora-echo.
+# aevora-echo: link handler (aevora-home ask-url), run with a stand-in for aevora-echo-native.
 # Cheap and CI-safe: no image build and no Flatpak; needs python3 and openssl.
 # Usage: bash tools/tests/test-aevora-browser.sh [path-to-aevora-home]
 set -uo pipefail
@@ -364,12 +364,13 @@ result "each build makes its own key (a new id each time)" "${st}"
 
 # --- ECHO side panel: the aevora-echo: link handler --------------------------------------
 mkdir -p "${WORK}/bin" "${WORK}/home"
-# Stand-in for aevora-echo: records each argument it was given, NUL-terminated.
-cat > "${WORK}/bin/aevora-echo" <<'SH'
+# Stand-in for the native ECHO (aevora-echo-native, E15: the only ECHO): records each argument
+# it was given, NUL-terminated. The question comes after --ask, as one argument.
+cat > "${WORK}/bin/aevora-echo-native" <<'SH'
 #!/usr/bin/bash
 printf '%s\0' "$@" > "${ECHO_ARGS}.tmp" && mv "${ECHO_ARGS}.tmp" "${ECHO_ARGS}"
 SH
-for t in notify-send waydroid wl-copy; do printf '#!/usr/bin/bash\nexit 0\n' > "${WORK}/bin/${t}"; done
+printf '#!/usr/bin/bash\nexit 0\n' > "${WORK}/bin/notify-send"
 chmod +x "${WORK}/bin/"*
 ask_url() {  # ask_url URL...: run the handler as the desktop entry does; sets rc
     rm -f "${WORK}/args"
@@ -384,22 +385,22 @@ echo_got() {  # echo_got: wait up to 3 s for the stand-in, then print its argume
 nasty=$'$(touch pwned) `touch pwned`; touch pwned && rm -rf ~ | cat "a" \'b\' \\ > out < in * ?\nsecond line\t--help'
 url="aevora-echo:ask?q=$(python3 -I -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "${nasty}")"
 ask_url "${url}"
-want="$(printf '1\n'; python3 -I -c 'import sys; print(repr(sys.argv[1]))' "${nasty}")"
+want="$(printf "2\n'--ask'\n"; python3 -I -c 'import sys; print(repr(sys.argv[1]))' "${nasty}")"
 got="$(echo_got)"
 [[ "${rc}" -eq 0 && "${got}" == "${want}" && ! -e "${WORK}/pwned" && ! -e "${WORK}/out" ]]; st=$?
 result "shell metacharacters reach ECHO as one argument, decoded, never run" "${st}"
 [[ "${got}" == "${want}" ]] || printf '     got: %s\n' "${got}"
 ask_url 'aevora-echo:ask?q=-n'
-[[ "${rc}" -eq 0 && "$(echo_got)" == "$(printf "1\n'-n'")" ]]; st=$?
+[[ "${rc}" -eq 0 && "$(echo_got)" == "$(printf "2\n'--ask'\n'-n'")" ]]; st=$?
 result "a question that looks like an option is still just the question" "${st}"
 ask_url 'aevora-echo:ask?q=a%00b%1Bc'
-[[ "${rc}" -eq 0 && "$(echo_got)" == "$(printf "1\n'a b c'")" ]]; st=$?
+[[ "${rc}" -eq 0 && "$(echo_got)" == "$(printf "2\n'--ask'\n'a b c'")" ]]; st=$?
 result "control characters in the question become spaces" "${st}"
 ask_url "aevora-echo:ask?q=$(printf 'x%.0s' $(seq 2500))"
-[[ "${rc}" -eq 0 && "$(echo_got)" == "$(printf "1\n'%s'" "$(printf 'x%.0s' $(seq 2000))")" ]]; st=$?
+[[ "${rc}" -eq 0 && "$(echo_got)" == "$(printf "2\n'--ask'\n'%s'" "$(printf 'x%.0s' $(seq 2000))")" ]]; st=$?
 result "a very long question is cut to 2000 characters" "${st}"
 ask_url $'aevora-echo:ask?q=a%E2%80%AEb%E2%80%A8c%E2%80%A9d%C2%A0e%E2%80%8Bf'
-[[ "${rc}" -eq 0 && "$(echo_got)" == $'1\n\'a b c d\\xa0e f\'' ]]; st=$?
+[[ "${rc}" -eq 0 && "$(echo_got)" == $'2\n\'--ask\'\n\'a b c d\\xa0e f\'' ]]; st=$?
 result "format and line/paragraph separator characters (U+202E, U+2028...) become spaces" "${st}"
 refused=0
 for bad in 'aevora-echo:launch?q=konsole' 'aevora-echo:open?q=x' 'aevora-echo:run?cmd=rm' \
@@ -420,18 +421,6 @@ result "aevora-echo: links open the handler (hidden desktop entry)" $?
 grep -qxF 'x-scheme-handler/aevora-echo=org.aevora.echo-link.desktop' <<<"${defaults}" \
     && grep -qxF 'x-scheme-handler/aevora-echo=org.aevora.echo-link.desktop;' <<<"${added}"
 result "the handler is the default for aevora-echo: links" $?
-# Release seven: with the native ECHO installed, the link goes to it: --ask, then the question
-# as one argument (the Android launcher above is the fallback without it).
-cp "${WORK}/bin/aevora-echo" "${WORK}/bin/aevora-echo-native"
-mv "${WORK}/bin/aevora-echo" "${WORK}/aevora-echo.off"
-ask_url "${url}"
-want="$(printf "2\n'--ask'\n"; python3 -I -c 'import sys; print(repr(sys.argv[1]))' "${nasty}")"
-got="$(echo_got)"
-[[ "${rc}" -eq 0 && "${got}" == "${want}" && ! -e "${WORK}/pwned" ]]; st=$?
-result "with the native ECHO: the link's question reaches it after --ask, as one argument, never run" "${st}"
-[[ "${got}" == "${want}" ]] || printf '     got: %s\n' "${got}"
-mv "${WORK}/aevora-echo.off" "${WORK}/bin/aevora-echo"
-mv "${WORK}/bin/aevora-echo-native" "${WORK}/aevora-echo-native.off"
 # The panel's page actions, built by echo-link.js (node) from oversize, untidy page text: each
 # link is within what the handler keeps, ask-url accepts it, and ECHO gets the question whole.
 cat > "${WORK}/links.js" <<'JS'
@@ -458,7 +447,7 @@ sys.exit(1 if links[3][1] else 0)' "${WORK}/links.json" || st=1
 for i in 0 1 2; do
     [[ "${st}" -eq 0 ]] || break
     url="$(python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1]))[int(sys.argv[2])][2])' "${WORK}/links.json" "${i}")"
-    want="$(python3 -I -c 'import json, sys; q = json.load(open(sys.argv[1]))[int(sys.argv[2])][3]; print(1); print(repr(q))' "${WORK}/links.json" "${i}")"
+    want="$(python3 -I -c 'import json, sys; q = json.load(open(sys.argv[1]))[int(sys.argv[2])][3]; print(2); print(repr("--ask")); print(repr(q))' "${WORK}/links.json" "${i}")"
     ask_url "${url}"
     [[ "${rc}" -eq 0 && "$(echo_got)" == "${want}" && ! -e "${WORK}/pwned" ]] || { st=1; echo "     link ${i} not taken whole"; }
 done

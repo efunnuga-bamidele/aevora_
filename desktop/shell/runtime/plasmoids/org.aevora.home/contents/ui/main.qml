@@ -17,7 +17,7 @@ PlasmoidItem {
     id: root
 
     property string userName: ""
-    property string echoKind: "missing"   // native, android or missing
+    property string echoKind: "missing"   // native or missing
     property var apps: []                  // { id, name, icon, fav }, sorted by name
     property var favouriteIds: []          // in the user's order
     property string query: ""
@@ -475,7 +475,6 @@ PlasmoidItem {
                     Text {
                         Layout.fillWidth: true
                         text: root.echoKind === "native" ? i18n("Your offline assistant, running on this computer.")
-                            : root.echoKind === "android" ? i18n("Your offline assistant, running in the Android layer.")
                             : i18n("ECHO isn't installed on this computer yet.")
                         color: Qt.alpha(Kirigami.Theme.textColor, 0.65)
                         wrapMode: Text.Wrap

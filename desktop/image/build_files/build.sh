@@ -522,10 +522,10 @@ for theme in "${CURSOR_THEMES[@]}"; do
         || { echo "cursor theme ${theme}: default is not an Xcursor file" >&2; exit 1; }
 done
 # --- end R5-styles ----------------------------------------------------------------------------
-# ECHO on Android (E2): Waydroid runs the Android ECHO app. Fedora's package (GPL-3.0-only),
-# installed so that nothing already in the image changes. The Android system is not in the
-# image: aevora-echo asks before downloading it (waydroid init, about 1 GB) on first use, and
-# the person brings the ECHO APK. Fedora's preset enables waydroid-container.service.
+# Waydroid: Android apps on the desktop. Fedora's package (GPL-3.0-only), installed so that
+# nothing already in the image changes. The Android system is not in the image: Waydroid
+# downloads it (waydroid init, about 1 GB) when the person sets it up. Fedora's preset enables
+# waydroid-container.service. (E15: ECHO no longer runs here; it is the native app below.)
 rpm -qa --qf '%{NAME}\n' | sort -u > /tmp/rpms-before
 rpm -qa --qf '%{NAME}-%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\n' | sort > /tmp/nevra-before
 printf '%s\n' waydroid | sort -u > /tmp/rpms-wanted
@@ -543,7 +543,7 @@ rm -rf /tmp/rpms-* /tmp/nevra-* /run/dnf
 install -D -m 0644 /dev/stdin /usr/share/licenses/aevora/waydroid.txt <<EOF_NOTE
 Waydroid (${WD_NEVRA}), GPL-3.0-only, https://github.com/waydroid/waydroid, Fedora package, unmodified.
 The Android system images are not part of Aevora: Waydroid downloads them when the person
-agrees to set up ECHO (waydroid init). The ECHO app is not part of this image either.
+sets Waydroid up (waydroid init).
 EOF_NOTE
 put "${RUNTIME}/systemd/aevora-waydroid.tmpfiles.conf" /usr/lib/tmpfiles.d/aevora-waydroid.conf
 # R7-8: room for every app that watches files (KDE warned at 90 % of 256 instances on the Chuwi).
@@ -693,18 +693,24 @@ LLAMA_HELP="$(/usr/libexec/aevora/echo-llama-server --help 2>&1)"
 for flag in --api-key-file --no-webui --offline --host --port; do
     grep -q -- "${flag}" <<< "${LLAMA_HELP}" || { echo "echo-llama-server lacks ${flag}: ECHO relies on it" >&2; exit 1; }
 done
-# The app: Python core and Kirigami window. PySide6 is Fedora's (LGPL-3.0), added only if the
-# parent lacks it and only so that nothing already in the image changes.
-if ! rpm -q python3-pyside6 >/dev/null; then
+# The app: Python core and Kirigami window. PySide6 (LGPL-3.0), cryptography (Apache-2.0 or
+# BSD-3-Clause, AES-GCM sealing for chats and memory) and secretstorage (BSD-3-Clause, the key in
+# KWallet) are Fedora's, added only if the parent lacks them and only so that nothing already in
+# the image changes.
+ECHO_PY_RPMS=()
+for p in python3-pyside6 python3-cryptography python3-secretstorage; do
+    rpm -q "${p}" >/dev/null || ECHO_PY_RPMS+=("${p}")
+done
+if [[ ${#ECHO_PY_RPMS[@]} -gt 0 ]]; then
     rpm -qa --qf '%{NAME}\n' | sort -u > /tmp/rpms-before
     rpm -qa --qf '%{NAME}-%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\n' | sort > /tmp/nevra-before
-    printf '%s\n' python3-pyside6 | sort -u > /tmp/rpms-wanted
+    printf '%s\n' "${ECHO_PY_RPMS[@]}" | sort -u > /tmp/rpms-wanted
     PYSIDE_EXCLUDE="$(comm -23 /tmp/rpms-before /tmp/rpms-wanted | paste -sd,)"
-    dnf -y install --setopt=install_weak_deps=False --setopt=exclude="${PYSIDE_EXCLUDE}" python3-pyside6
+    dnf -y install --setopt=install_weak_deps=False --setopt=exclude="${PYSIDE_EXCLUDE}" "${ECHO_PY_RPMS[@]}"
     rpm -qa --qf '%{NAME}-%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\n' | sort > /tmp/nevra-after
     comm -23 /tmp/nevra-before /tmp/nevra-after > /tmp/nevra-lost
     if [[ -s /tmp/nevra-lost ]]; then
-        echo "installing python3-pyside6 changed packages that were already in the image:" >&2
+        echo "installing ECHO's Python packages changed packages that were already in the image:" >&2
         cat /tmp/nevra-lost >&2
         exit 1
     fi
@@ -713,13 +719,16 @@ fi
 install -D -m 0644 /dev/stdin /usr/share/licenses/aevora/pyside6.txt <<EOF_NOTE
 PySide6 ($(rpm -q --qf '%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}' python3-pyside6)), LGPL-3.0-only, Fedora package, unmodified. Used by ECHO's window.
 EOF_NOTE
+install -D -m 0644 /dev/stdin /usr/share/licenses/aevora/echo-python.txt <<EOF_NOTE
+$(rpm -q --qf '%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}' python3-cryptography), Apache-2.0 OR BSD-3-Clause; $(rpm -q --qf '%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}' python3-secretstorage), BSD-3-Clause. Fedora packages, unmodified. Used by ECHO to seal chats and memory with a key kept in the wallet.
+EOF_NOTE
 while IFS= read -r -d '' f; do
     put "${f}" "/usr/lib/aevora/echo/${f#"${RUNTIME}/echo/"}"
 done < <(find "${RUNTIME}/echo/echo_core" "${RUNTIME}/echo/echo_ui" -type f \( -name '*.py' -o -name '*.qml' \) -print0)
 put "${RUNTIME}/echo/catalogue.json" /usr/share/aevora/echo/catalogue.json
 put_exec "${RUNTIME}/bin/aevora-echo-native" /usr/bin/aevora-echo-native
 # Release seven: the native ECHO is "the" ECHO, under the id the dock and Home already pin
-# (org.aevora.echo.desktop); the Waydroid one is "ECHO (Android)" below. Its icon is Dele's
+# (org.aevora.echo.desktop) and, since E15, the only ECHO. Its icon is Dele's
 # companion avatar (tools/make-echo-icon.py), and the 16 companion characters are installed for
 # the window (Dele's own art from the ECHO app's assets, Dele's go-ahead 6 Dec).
 put "${RUNTIME}/applications/org.aevora.echo.desktop" /usr/share/applications/org.aevora.echo.desktop
@@ -730,14 +739,16 @@ while IFS= read -r -d '' f; do
     put "${f}" "/usr/share/aevora/echo/companions/${f##*/}"
 done < <(find "${RUNTIME}/echo/companions" -maxdepth 1 -type f -name '*.png' -print0)
 python3 -I -m compileall -q /usr/lib/aevora/echo
-for qml in Main ChatPage MessageBubble LibraryPage FirstRunPage; do
+for qml in Main ChatPage MessageBubble LibraryPage FirstRunPage MemoryPage SettingsPage GuardianPage ReviewCard; do
     test -s "/usr/lib/aevora/echo/echo_ui/qml/${qml}.qml" || { echo "ECHO window file ${qml}.qml missing" >&2; exit 1; }
 done
 for module in org/kde/kirigami org/kde/desktop; do
     test -d "/usr/lib64/qt6/qml/${module}" || { echo "QML module ${module} missing: the ECHO window needs it" >&2; exit 1; }
 done
 python3 -I -c 'import sys; sys.path.insert(0, "/usr/lib/aevora/echo")
-import PySide6.QtQml, PySide6.QtQuickControls2, PySide6.QtWidgets, echo_ui.bridge
+import PySide6.QtQml, PySide6.QtQuickControls2, PySide6.QtWidgets, echo_ui.bridge, secretstorage
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from echo_core import backup, keys, memory, seal, vault
 from echo_core import catalogue
 c = catalogue.load()
 assert c.default == "gemma4-e4b" and c.fallback == "gemma4-e2b", "ECHO default model changed"
@@ -751,6 +762,8 @@ for size in 16 22 24 32 48 64 128 256 512; do
 done
 [[ "$(find /usr/share/aevora/echo/companions -name '*.png' | wc -l)" -eq 19 ]] \
     || { echo "ECHO companion art incomplete (16 characters and 3 pet sheets expected)" >&2; exit 1; }
+test -x /usr/bin/pdftotext \
+    || { echo "pdftotext missing (poppler-utils, from the base image): ECHO reads PDF attachments with it" >&2; exit 1; }
 # Aevora Plasma theme (glass top bar, dock, pop-ups, tooltips, desktop widgets) and the
 # Aevora Workspaces pill switcher. Both are original Aevora work generated or written in
 # desktop/shell/runtime (tools/make-plasma-theme.py, plasmoids/org.aevora.workspaces).
@@ -783,14 +796,6 @@ AEVORA_DOCK_FILES=(metadata.json contents/config/main.xml contents/config/config
 put_exec "${RUNTIME}/bin/aevora-dock" /usr/bin/aevora-dock
 # R8-4: the dock's settings page sizes its panels through `aevora-dock apply` and this script.
 put "${RUNTIME}/lib/aevora/dock-apply.js" /usr/lib/aevora/dock-apply.js
-# ECHO (Android), the phone app through Waydroid, kept as a backup to the native ECHO: its
-# launcher, and the helper behind it that sets up the Android layer and installs ECHO on first
-# use (asking first).
-put "${RUNTIME}/applications/org.aevora.echo-android.desktop" /usr/share/applications/org.aevora.echo-android.desktop
-put_exec "${RUNTIME}/bin/aevora-echo" /usr/bin/aevora-echo
-# Run as root through pkexec, only after the person agreed: adds the ARM translation layer
-# (libhoudini, downloaded on the machine; never part of the image) for phone-only apps.
-put_exec "${RUNTIME}/libexec/aevora-echo-arm" /usr/libexec/aevora/aevora-echo-arm
 # Claude Desktop (decision 3A) and ChatGPT: each vendor's app runs in its own Ubuntu Distrobox
 # that the helper creates on first use, asking first. Nothing of Anthropic's or OpenAI's is in
 # the image except OpenAI's public signing key, which the ChatGPT helper checks the .deb with.
@@ -926,6 +931,10 @@ put "${RUNTIME}/kconf_update/aevora-motion-shortcuts.py" /usr/share/kconf_update
 # user, so the dock's ECHO pin opens the native ECHO (kconf_update/aevora-echo-native-launcher.py).
 put "${RUNTIME}/kconf_update/aevora-echo-native-launcher.upd" /usr/share/kconf_update/aevora-echo-native-launcher.upd
 put "${RUNTIME}/kconf_update/aevora-echo-native-launcher.py" /usr/share/kconf_update/aevora-echo-native-launcher.py
+# E15: the Android ECHO is gone; drop its launcher copy and state files, once per user
+# (kconf_update/aevora-echo-android-cleanup.py). Native ECHO's own folders are not touched.
+put "${RUNTIME}/kconf_update/aevora-echo-android-cleanup.upd" /usr/share/kconf_update/aevora-echo-android-cleanup.upd
+put "${RUNTIME}/kconf_update/aevora-echo-android-cleanup.py" /usr/share/kconf_update/aevora-echo-android-cleanup.py
 # R8-8: KDE skips .upd files whose mtime is 0, as every file in the image is; run Aevora's at login.
 put_exec "${RUNTIME}/libexec/aevora-user-updates" /usr/libexec/aevora/aevora-user-updates
 put "${RUNTIME}/systemd/aevora-user-updates.service" /usr/lib/systemd/user/aevora-user-updates.service
@@ -1131,10 +1140,13 @@ assert_line /usr/share/plasma/look-and-feel/org.aevora.dusk.desktop/contents/def
 grep -q 'org.aevora.controlcentre' /usr/share/plasma/look-and-feel/org.aevora.dawn.desktop/contents/layouts/org.kde.plasma.desktop-layout.js
 test -x /usr/bin/aevora-quick
 test -s /usr/share/applications/org.aevora.echo.desktop
-test -s /usr/share/applications/org.aevora.echo-android.desktop
 [[ ! -e /usr/share/applications/org.aevora.echo-native.desktop ]] || { echo "a second native ECHO launcher" >&2; exit 1; }
-test -x /usr/bin/aevora-echo
-test -x /usr/libexec/aevora/aevora-echo-arm
+[[ ! -e /usr/share/applications/org.aevora.echo-android.desktop && ! -e /usr/bin/aevora-echo ]] \
+    || { echo "the Android ECHO (E15: removed) is still installed" >&2; exit 1; }
+for f in aevora-echo-native-launcher aevora-echo-android-cleanup; do
+    { test -s "/usr/share/kconf_update/${f}.upd" && test -s "/usr/share/kconf_update/${f}.py"; } \
+        || { echo "one-time ECHO update ${f} missing" >&2; exit 1; }
+done
 # Every Waydroid/LXC folder in /var is also created at boot (machines that update into this image).
 for d in /var/lib/lxc /var/lib/lxcfs /var/lib/waydroid; do
     grep -qE "^d ${d} " /usr/lib/tmpfiles.d/aevora-waydroid.conf || { echo "no tmpfiles entry for ${d}" >&2; exit 1; }
@@ -1142,7 +1154,7 @@ done
 [[ "$(systemctl is-enabled waydroid-container.service)" == enabled ]] \
     || { echo "waydroid-container.service is not enabled" >&2; exit 1; }
 for tool in kdialog pkexec python3 git; do
-    command -v "${tool}" >/dev/null || { echo "${tool} missing: aevora-echo needs it" >&2; exit 1; }
+    command -v "${tool}" >/dev/null || { echo "${tool} missing: Aevora's helpers need it" >&2; exit 1; }
 done
 # Kvantum and other packages installed above bring colour schemes too: remove all but Aevora's.
 find /usr/share/color-schemes -maxdepth 1 -type f -name '*.colors' ! -name 'Aevora*.colors' -delete

@@ -70,14 +70,13 @@ jobs:
       - name: Updates helper
         run: bash tools/tests/test-aevora-update.sh
 
-      - name: ECHO launcher (Waydroid setup and install)
-        run: bash tools/tests/test-aevora-echo.sh
-
-      - name: ECHO is the native ECHO (launcher ids, avatar icon, companion art, one-time pin update)
+      - name: ECHO is the native ECHO (launcher ids, avatar icon, companion art, one-time updates for the pin and the Android ECHO cleanup)
         run: bash tools/tests/test-echo-native-launcher.sh
 
-      - name: ECHO native core (engine against a fake llama-server, downloads, model choice, history, one window)
+      - name: ECHO native core (engine against a fake llama-server, downloads, model choice, history, one window, sealed memory)
         run: |
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends python3-cryptography
           find desktop/shell/runtime/echo -name '*.py' -print0 | xargs -0 python3 -m py_compile desktop/shell/runtime/bin/aevora-echo-native
           python3 -m unittest discover -v -s desktop/shell/runtime/echo/tests -t desktop/shell/runtime/echo
 
@@ -124,9 +123,6 @@ jobs:
       - name: Pinned apps exist (dock layouts and Home favourites)
         run: bash tools/tests/test-pinned-apps.sh
 
-      - name: Dock update moves exported Claude and ChatGPT pins to Aevora's launchers
-        run: node tools/tests/test-plasma-update-ai-pins.js
-
       - name: Theme and icon caches are refreshed once after each update
         run: bash tools/tests/test-aevora-theme-cache.sh
       - name: Once-per-person updates run at login (KDE skips image files with mtime 0)
@@ -156,14 +152,14 @@ jobs:
           tools/tests/test-run-exe.sh desktop/shell/runtime/bin/aevora-run-exe
           tools/tests/test-aevora-quick.sh tools/tests/test-aevora-home.sh tools/build-installer.sh tools/tests/test-snap-layouts.sh
           desktop/shell/runtime/bin/aevora-update tools/tests/test-aevora-update.sh tools/tests/test-boot-logo.sh
-          desktop/shell/runtime/libexec/aevora-echo-arm desktop/shell/runtime/libexec/aevora-theme-cache
+          desktop/shell/runtime/libexec/aevora-theme-cache
           tools/tests/test-aevora-theme-cache.sh
           desktop/shell/runtime/libexec/aevora-user-updates tools/tests/test-user-updates.sh
           desktop/shell/runtime/vpn/aevora-nordvpn-group tools/tests/test-vpn-apps.sh
           desktop/shell/runtime/bin/aevora-quick
           desktop/shell/runtime/bin/aevora-layout desktop/shell/runtime/bin/aevora-bundle
           desktop/shell/runtime/bin/aevora-welcome tools/tests/test-setup-screen.sh tools/tests/test-aevora-welcome.sh
-          desktop/shell/runtime/bin/aevora-echo tools/tests/test-aevora-echo.sh tools/tests/test-echo-native-launcher.sh
+          tools/tests/test-echo-native-launcher.sh
           tools/tests/test-everyday-tools.sh desktop/shell/runtime/bin/aevora-claude-code
           desktop/shell/runtime/bin/aevora-claude-desktop tools/tests/test-claude-desktop.sh
           tools/tests/test-aevora-browser.sh desktop/shell/runtime/bin/aevora-open-web

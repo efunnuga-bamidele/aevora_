@@ -3,16 +3,26 @@
 Long work (starting the engine, streaming an answer, downloads, the speed check) runs on
 Python threads; results come back to the UI thread through queued Qt signals.
 """
+import platform
 import threading
+import uuid  # E11 Guardian: review card ids
 
+from PySide6 import __version__ as PYSIDE_VERSION
 from PySide6.QtCore import (Property, QAbstractListModel, QByteArray, QModelIndex, QObject, Qt,
-                            Signal, Slot)
+                            QUrl, Signal, Slot, qVersion)
+from PySide6.QtGui import QGuiApplication
 
+from echo_core import attachments as att
 from echo_core import download as dl
+from echo_core import backup as memory_backup  # memory (E12)
+from echo_core import memory as memory_core    # memory (E12)
+from echo_core import options, paths, prompt
+from echo_core.engine import physical_cores
 from echo_core.engine import EngineError
 from echo_core.sse import StreamError
 
 HISTORY_TURNS = 20  # messages sent back to the model as context
+LLAMA_NOTE = "/usr/share/licenses/aevora/llama.cpp.txt"  # build.sh: "llama.cpp TAG (COMMIT), ..."
 
 
 def size_text(size):
@@ -20,7 +30,8 @@ def size_text(size):
 
 
 class MessageModel(QAbstractListModel):
-    ROLE, TEXT, PENDING = range(Qt.UserRole + 1, Qt.UserRole + 4)
+    ROLE, TEXT, PENDING, ATTACHMENTS = range(Qt.UserRole + 1, Qt.UserRole + 5)
+    CARD = Qt.UserRole + 20  # E11 Guardian: a review card's state (role "review" rows)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -28,7 +39,8 @@ class MessageModel(QAbstractListModel):
 
     def roleNames(self):
         return {self.ROLE: QByteArray(b"role"), self.TEXT: QByteArray(b"text"),
-                self.PENDING: QByteArray(b"pending")}
+                self.PENDING: QByteArray(b"pending"), self.ATTACHMENTS: QByteArray(b"attachments"),
+                self.CARD: QByteArray(b"card")}  # E11 Guardian
 
     def rowCount(self, parent=QModelIndex()):
         return 0 if parent.isValid() else len(self._rows)
@@ -37,17 +49,26 @@ class MessageModel(QAbstractListModel):
         if not index.isValid():
             return None
         row = self._rows[index.row()]
-        return {self.ROLE: row["role"], self.TEXT: row["text"], self.PENDING: row["pending"]}.get(role)
+        return {self.ROLE: row["role"], self.TEXT: row["text"], self.PENDING: row["pending"],
+                self.ATTACHMENTS: row["attachments"],
+                self.CARD: row.get("card", {})}.get(role)  # E11 Guardian
 
     def reset(self, rows):
+        """rows: (role, text, attachment names)."""
         self.beginResetModel()
-        self._rows = [{"role": r, "text": t, "pending": False} for r, t in rows]
+        self._rows = [{"role": r, "text": t, "pending": False, "attachments": list(a)} for r, t, a in rows]
         self.endResetModel()
 
-    def append(self, role, text, pending=False):
+    def append(self, role, text, pending=False, attachments=()):
         self.beginInsertRows(QModelIndex(), len(self._rows), len(self._rows))
-        self._rows.append({"role": role, "text": text, "pending": pending})
+        self._rows.append({"role": role, "text": text, "pending": pending, "attachments": list(attachments)})
         self.endInsertRows()
+
+    def remove_last(self):
+        if self._rows:
+            self.beginRemoveRows(QModelIndex(), len(self._rows) - 1, len(self._rows) - 1)
+            self._rows.pop()
+            self.endRemoveRows()
 
     def extend_last(self, text):
         self._rows[-1]["text"] += text
@@ -63,6 +84,26 @@ class MessageModel(QAbstractListModel):
     def last_text(self):
         return self._rows[-1]["text"] if self._rows else ""
 
+    # --- E11 Guardian: review cards inline in the chat ---------------------------------
+    def append_card(self, card):
+        self.beginInsertRows(QModelIndex(), len(self._rows), len(self._rows))
+        self._rows.append({"role": "review", "text": card["summary"], "pending": False,
+                           "attachments": [], "card": dict(card)})
+        self.endInsertRows()
+
+    def update_card(self, card_id, **changes):
+        for i, row in enumerate(self._rows):
+            if row.get("card", {}).get("id") == card_id:
+                row["card"] = dict(row["card"], **changes)
+                index = self.index(i)
+                self.dataChanged.emit(index, index, [self.CARD])
+                return
+
+    def open_card_ids(self):
+        return [r["card"]["id"] for r in self._rows
+                if r.get("card", {}).get("state") in ("pending", "running")]
+    # --- end E11 -----------------------------------------------------------------------
+
 
 class EchoBridge(QObject):
     conversationsChanged = Signal()
@@ -74,6 +115,12 @@ class EchoBridge(QObject):
     setupChanged = Signal()
     askRequested = Signal(str)  # put this in the composer ("" = just bring the window forward)
     asked = Signal(str)         # from the hand-over thread (a second start, Home, the browser)
+    # --- projects, attachments, settings (E13, E14) ---
+    projectsChanged = Signal()
+    currentProjectChanged = Signal()
+    pendingAttachmentsChanged = Signal()
+    engineOptionsChanged = Signal()
+    _attached = Signal(str, str, str, bool)  # name, text, error, truncated
     # From worker threads (queued to the UI thread).
     _piece = Signal(str)
     _loaded = Signal()
@@ -100,6 +147,10 @@ class EchoBridge(QObject):
         self._downloaded.connect(self._on_downloaded)
         self._benchmarked.connect(self._on_benchmarked)
         self.asked.connect(self.ask)
+        # --- projects, attachments (E13) ---
+        self._current_project = -1  # -1: every chat
+        self._pending = []          # att.Extracted for the next question
+        self._attached.connect(self._on_attached)
         chats = self.history.conversations()
         if chats:
             self.openChat(chats[0].id)
@@ -107,7 +158,11 @@ class EchoBridge(QObject):
     # --- properties --------------------------------------------------------------------
     @Property("QVariantList", notify=conversationsChanged)
     def conversations(self):
-        return [{"id": c.id, "title": c.title} for c in self.history.conversations()]
+        """The chats of the project shown (all of them when none is)."""
+        project = self._current_project if self._current_project >= 0 else None
+        return [{"id": c.id, "title": c.title, "pinned": c.pinned,
+                 "projectId": -1 if c.project_id is None else c.project_id}
+                for c in self.history.conversations(project_id=project)]
 
     @Property(int, notify=currentConversationChanged)
     def currentConversation(self):
@@ -184,7 +239,9 @@ class EchoBridge(QObject):
         if self._busy:
             return
         self._current = conversation_id
-        self._messages.reset([(m.role, m.text) for m in self.history.messages(conversation_id)])
+        names = {i: [a.name for a in found] for i, found in self.history.attachments(conversation_id).items()}
+        self._messages.reset([(m.role, m.text, names.get(m.id, ()))
+                              for m in self.history.messages(conversation_id)])
         self.currentConversationChanged.emit()
 
     @Slot(int)
@@ -206,40 +263,63 @@ class EchoBridge(QObject):
     @Slot(str)
     def send(self, text):
         text = text.strip()
-        if not text or self._busy:
+        pending = list(self._pending)
+        if (not text and not pending) or self._busy:
+            return
+        # E11 Guardian: a tool request, not a question (files attached are for the model)
+        if not pending and self._guardian_tool_turn(text):
             return
         model_id = self.library.active_id()
         if model_id is None:
             self._set_status("Download a model first: open Models.")
             return
+        self._ensure_chat(text or pending[0].name)
+        self.history.add_message(self._current, "user", text, attachments=[(a.name, a.text) for a in pending])
+        self._pending = []
+        self.pendingAttachmentsChanged.emit()
+        self._messages.append("user", text, attachments=[a.name for a in pending])
+        self._start_answer(model_id)
+
+    def _ensure_chat(self, title):
+        """Open a new chat (in the project shown) for the first message, if none is open."""
         if self._current < 0:
-            title = text if len(text) <= 48 else text[:47].rstrip() + "…"
-            self._current = self.history.create_conversation(title)
+            title = title if len(title) <= 48 else title[:47].rstrip() + "…"
+            project = self._current_project if self._current_project >= 0 else None
+            self._current = self.history.create_conversation(title, project_id=project)
             self.currentConversationChanged.emit()
-        self.history.add_message(self._current, "user", text)
-        context = [{"role": m.role, "content": m.text}
-                   for m in self.history.messages(self._current)][-HISTORY_TURNS:]
+
+    def _start_answer(self, model_id):
+        """Send the open chat (its last message is the person's) and stream the answer in."""
+        opts = options.load(self.library.settings)
+        stored = self.history.messages(self._current)
+        context = prompt.build_messages(
+            stored, self.history.attachments(self._current),
+            self.history.project_instructions(self._current), turns=HISTORY_TURNS,
+            budget=opts.context * 2,  # about half the context (4 characters a token)
+            memory=self._memory_prompt(stored[-1].text))  # memory (E12): relevant notes, cited
         self._assistant_id = self.history.add_message(self._current, "assistant", "")
         self.conversationsChanged.emit()
-        self._messages.append("user", text)
         self._messages.append("assistant", "", pending=True)
         self._set_busy(True)
         self._set_status("" if self.engine.running else "Waking ECHO up…")
         path = self.library.path(model_id)
-        threading.Thread(target=self._answer, args=(path, context), daemon=True).start()
+        threading.Thread(target=self._answer, args=(path, context, opts.temperature), daemon=True).start()
 
-    def _answer(self, path, context):
+    def _answer(self, path, context, temperature=None):
         error = ""
         try:
             self.engine.start(path)
             self._loaded.emit()
-            for piece in self.engine.stream_chat(context):
+            for piece in self.engine.stream_chat(context, temperature=temperature):
                 self._piece.emit(piece)
         except (EngineError, StreamError) as e:
             error = str(e)
         self._answered.emit(error)
 
     def _on_answered(self, error):
+        if not error and self._sources:  # memory (E12): "Where this came from"
+            self._messages.extend_last("\n\n" + self._sources)
+        self._sources = ""
         self._messages.finish_last()
         self.history.update_message(self._assistant_id, self._messages.last_text())
         self._set_busy(False)
@@ -248,6 +328,175 @@ class EchoBridge(QObject):
     @Slot()
     def stop(self):
         self.engine.cancel()
+        self.guardianStop()  # E11 Guardian: Stop and Esc are the kill switch
+
+    # --- conversation niceties (E13): regenerate, rename, pin, copy -------------------------
+    @Slot()
+    def regenerate(self):
+        """Answer the last question again, in place of the last answer."""
+        if self._busy or self._current < 0:
+            return
+        stored = self.history.messages(self._current)
+        if not stored or stored[-1].role != "assistant":
+            return
+        tool = self._regenerate_tool(stored)  # E11 Guardian
+        model_id = self.library.active_id()
+        if tool is None and model_id is None:
+            self._set_status("Download a model first: open Models.")
+            return
+        self.history.delete_message(stored[-1].id)
+        self._messages.remove_last()
+        if tool is not None:
+            self._guardian_act(*tool)  # judged again: a fresh grant or a new review card
+        else:
+            self._start_answer(model_id)
+
+    @Slot(int, str)
+    def renameChat(self, conversation_id, title):
+        title = title.strip()
+        if title:
+            self.history.rename(conversation_id, title)
+            self.conversationsChanged.emit()
+
+    @Slot(int, bool)
+    def pinChat(self, conversation_id, pinned):
+        self.history.set_pinned(conversation_id, pinned)
+        self.conversationsChanged.emit()
+
+    @Slot(str)
+    def copyText(self, text):
+        QGuiApplication.clipboard().setText(text)
+
+    # --- projects (E13) ----------------------------------------------------------------
+    @Property("QVariantList", notify=projectsChanged)
+    def projects(self):
+        return [{"id": p.id, "name": p.name, "instructions": p.instructions} for p in self.history.projects()]
+
+    @Property(int, notify=currentProjectChanged)
+    def currentProject(self):
+        return self._current_project
+
+    @Slot(int)
+    def showProject(self, project_id):
+        """Show one project's chats (-1: all chats); new chats start in it."""
+        self._current_project = project_id
+        self.currentProjectChanged.emit()
+        self.conversationsChanged.emit()
+
+    @Slot(str, result=int)
+    def createProject(self, name):
+        name = name.strip()
+        if not name:
+            return -1
+        project_id = self.history.create_project(name)
+        self.projectsChanged.emit()
+        self.showProject(project_id)
+        return project_id
+
+    @Slot(int, str)
+    def renameProject(self, project_id, name):
+        if name.strip():
+            self.history.rename_project(project_id, name.strip())
+            self.projectsChanged.emit()
+
+    @Slot(int, str)
+    def setProjectInstructions(self, project_id, instructions):
+        self.history.set_project_instructions(project_id, instructions.strip())
+        self.projectsChanged.emit()
+
+    @Slot(int)
+    def deleteProject(self, project_id):
+        self.history.delete_project(project_id)
+        self.projectsChanged.emit()
+        if self._current_project == project_id:
+            self.showProject(-1)
+        else:
+            self.conversationsChanged.emit()
+
+    @Slot(int, int)
+    def moveChat(self, conversation_id, project_id):
+        """project_id -1 takes the chat out of its project."""
+        self.history.move_conversation(conversation_id, None if project_id < 0 else project_id)
+        self.conversationsChanged.emit()
+
+    # --- attachments (E13) -------------------------------------------------------------
+    @Property("QVariantList", notify=pendingAttachmentsChanged)
+    def pendingAttachments(self):
+        return [{"name": a.name, "truncated": a.truncated} for a in self._pending]
+
+    @Slot(str)
+    def attach(self, url):
+        """Read a file chosen in the file dialog (a file:// URL or a path) on a worker thread."""
+        path = QUrl(url).toLocalFile() if url.startswith("file:") else url
+        self._set_status("Reading the file…")
+
+        def work():
+            try:
+                got = att.extract(path)
+                self._attached.emit(got.name, got.text, "", got.truncated)
+            except (att.AttachmentError, OSError) as e:
+                self._attached.emit("", "", str(e), False)
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _on_attached(self, name, text, error, truncated):
+        if error:
+            self._set_status(error)
+            return
+        self._pending.append(att.Extracted(name, text, truncated))
+        self.pendingAttachmentsChanged.emit()
+        self._set_status(f"Only the first {att.TEXT_LIMIT // 1000} KB of {name}'s text is kept."
+                         if truncated else "")
+
+    @Slot(int)
+    def removeAttachment(self, index):
+        if 0 <= index < len(self._pending):
+            del self._pending[index]
+            self.pendingAttachmentsChanged.emit()
+
+    # --- settings (E14) ----------------------------------------------------------------
+    @Property("QVariantMap", notify=engineOptionsChanged)
+    def engineOptions(self):
+        opts = options.load(self.library.settings)
+        return {"context": opts.context, "threads": opts.threads, "autoThreads": physical_cores(),
+                "temperature": -1.0 if opts.temperature is None else opts.temperature}
+
+    @Slot(int, int, float, result=str)
+    def saveEngineOptions(self, context, threads, temperature):
+        """temperature < 0: the model's default. Returns "" or what was wrong."""
+        try:
+            opts = options.save(self.library.settings, context, threads,
+                                None if temperature < 0 else round(temperature, 2))
+        except ValueError as e:
+            return str(e)
+        self.engine.context = opts.context
+        self.engine.threads = opts.threads or physical_cores()
+        if not self._busy:
+            self.engine.stop()  # the next question starts it with the new options
+        self.engineOptionsChanged.emit()
+        return ""
+
+    @Slot()
+    def clearHistory(self):
+        if self._busy:
+            return
+        self.history.clear()
+        self.newChat()
+        self.conversationsChanged.emit()
+
+    @Property(str, constant=True)
+    def dataFolder(self):
+        return QUrl.fromLocalFile(str(paths.data_dir())).toString()
+
+    @Property("QVariantMap", constant=True)
+    def versions(self):
+        try:
+            with open(LLAMA_NOTE, encoding="utf-8") as f:
+                engine = f.readline().split(":")[0].strip()
+        except OSError:
+            engine = "not installed"
+        return {"engine": engine, "qt": qVersion(), "pyside": PYSIDE_VERSION,
+                "python": platform.python_version()}
 
     # --- models ------------------------------------------------------------------------
     @Slot(str)
@@ -361,8 +610,266 @@ class EchoBridge(QObject):
                              "fetching the lighter model.")
             self.downloadModel(chosen)
 
+    # --- memory (E12): notes, documents, search, forget, .echomem backup ------------------
+    # Set by attach_memory() after construction; None while the wallet is locked.
+    memory = None
+    _memory_paused = ""
+    _memory_query = ""
+    _memory_status = ""
+    _sources = ""
+    memoryChanged = Signal()
+
+    def attach_memory(self, store, paused=""):
+        self.memory, self._memory_paused = store, paused
+        self.memoryChanged.emit()
+
+    def _memory_prompt(self, question):
+        """The memory DATA block for prompt.build_messages; keeps its citations for the answer."""
+        found = memory_core.context_for(self.memory, question)
+        self._sources = found.sources_text()
+        return found.prompt
+
+    def _memory_result(self, status):
+        self._memory_status = status
+        self.memoryChanged.emit()
+
+    @Property(bool, notify=memoryChanged)
+    def memoryAvailable(self):
+        return self.memory is not None
+
+    @Property(str, notify=memoryChanged)
+    def memoryPaused(self):
+        return self._memory_paused
+
+    @Property(str, notify=memoryChanged)
+    def memoryStatus(self):
+        return self._memory_status
+
+    @Property("QVariantList", notify=memoryChanged)
+    def memoryItems(self):
+        if self.memory is None:
+            return []
+        if self._memory_query.strip():
+            return [{"id": h.item_id, "kind": h.kind, "title": h.title, "text": h.passage,
+                     "neverLeaves": h.label == "NEVER_LEAVES"}
+                    for h in self.memory.search(self._memory_query, limit=50)]
+        return [{"id": i.id, "kind": i.kind, "title": i.title, "text": i.text,
+                 "neverLeaves": i.label == "NEVER_LEAVES"} for i in self.memory.items()]
+
+    @Slot(str)
+    def searchMemory(self, query):
+        self._memory_query = query
+        self.memoryChanged.emit()
+
+    @Slot(str, bool)
+    def addNote(self, text, never_leaves):
+        if self.memory is None:
+            return
+        try:
+            self.memory.add_note(text, never_leaves)
+            self._memory_result("Saved.")
+        except memory_core.MemoryRefused as e:
+            self._memory_result(str(e))
+
+    @Slot(str, bool)
+    def importDocument(self, url, never_leaves):
+        if self.memory is None:
+            return
+        try:
+            self.memory.add_document(QUrl(url).toLocalFile() or url, never_leaves)
+            self._memory_result("Document added to memory.")
+        except memory_core.MemoryRefused as e:
+            self._memory_result(str(e))
+
+    @Slot(int)
+    def forgetMemory(self, item_id):
+        if self.memory is not None and self.memory.forget(item_id):
+            self._memory_result("Forgotten.")
+
+    @Slot(str, result=str)
+    def exportBackup(self, url):
+        """Write a .echomem file; returns the recovery key to show once ("" on failure)."""
+        if self.memory is None:
+            return ""
+        try:
+            key = memory_backup.export(self.memory, QUrl(url).toLocalFile() or url)
+        except (memory_backup.BackupError, OSError) as e:
+            self._memory_result(str(e))
+            return ""
+        self._memory_result("Backup saved. Keep the recovery key separately from the backup.")
+        return key
+
+    @Slot(str, str)
+    def importBackup(self, url, recovery_key):
+        if self.memory is None:
+            return
+        try:
+            added = memory_backup.restore(self.memory, QUrl(url).toLocalFile() or url, recovery_key)
+            self._memory_result(f"Restored {added} item(s) from the backup.")
+        except (memory_backup.BackupError, memory_core.MemoryRefused) as e:
+            self._memory_result(str(e))
+    # --- end memory (E12) ---------------------------------------------------------------
+
+    # --- E11 Guardian and tools (docs/echo-native/ARCHITECTURE.md section 9) -------------
+    guardianChanged = Signal()
+    _toolDone = Signal(str, int, bool, str)  # card id ("" = no card), chat id, ok, text
+
+    _guardian = None
+    _toolbox = None
+
+    def attach_guardian(self, guardian, toolbox):
+        """Turn on tools (main.py does; without it every message goes to the model)."""
+        self._guardian, self._toolbox = guardian, toolbox
+        self._cards = {}  # card id -> (plan, verdict, chat id)
+        self._toolDone.connect(self._on_tool_done)
+        self.guardianChanged.emit()
+
+    def _guardian_plan(self, text):
+        """(plan, error) when text is a tool request (plan None if it cannot be done), else None."""
+        if self._guardian is None:
+            return None
+        from echo_core import intents
+        from echo_core.tools import ToolError
+        intent = intents.parse(text)
+        if intent is None:
+            return None
+        try:
+            return self._toolbox.plan(intent), ""
+        except ToolError as e:
+            return None, str(e)
+
+    def _guardian_tool_turn(self, text):
+        found = self._guardian_plan(text)
+        if found is None:
+            return False
+        self._ensure_chat(text)
+        self.history.add_message(self._current, "user", text)
+        self._messages.append("user", text)
+        self.conversationsChanged.emit()
+        self._guardian_act(*found)
+        return True
+
+    def _regenerate_tool(self, stored):
+        """(plan, error) when the last question was a tool request answered by a tool, else None."""
+        question = next((m for m in reversed(stored) if m.role == "user"), None)
+        if question is None or self.history.attachments(self._current).get(question.id):
+            return None  # files attached: that question went to the model
+        return self._guardian_plan(question.text)
+
+    def _guardian_act(self, plan, error):
+        """Guardian judges the plan afresh: blocked, allowed with a new grant, or a review card."""
+        from echo_core.guardian import Decision
+        if plan is None:
+            self._tool_reply(error)
+            return
+        verdict = self._guardian.evaluate(plan)
+        self.guardianChanged.emit()
+        if verdict.decision is Decision.BLOCK:
+            self._tool_reply(f"Guardian blocked this: {verdict.reason}")
+        elif verdict.decision is Decision.ALLOW:
+            self._run_tool("", self._current, plan, self._guardian.allow(plan, verdict))
+        else:
+            card_id = uuid.uuid4().hex
+            self._cards[card_id] = (plan, verdict, self._current)
+            self._messages.append_card({"id": card_id, "summary": plan.summary, "tier": plan.tier,
+                                        "tool": plan.tool, "state": "pending", "result": ""})
+
+    def _tool_reply(self, text, chat=None):
+        chat = self._current if chat is None else chat
+        self.history.add_message(chat, "assistant", text)
+        if chat == self._current:
+            self._messages.append("assistant", text)
+
+    def _run_tool(self, card_id, chat, plan, grant):
+        from echo_core.guardian import GrantRefused
+
+        def work():
+            try:
+                result = self._toolbox.execute(plan, grant)
+                self._toolDone.emit(card_id, chat, result.ok, result.text)
+            except GrantRefused as e:
+                self._toolDone.emit(card_id, chat, False, f"Guardian refused: {e}")
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _on_tool_done(self, card_id, chat, ok, text):
+        if card_id:
+            self._messages.update_card(card_id, state="done" if ok else "failed", result=text)
+            self.history.add_message(chat, "assistant", text)
+        else:
+            self._tool_reply(text, chat)
+        self.guardianChanged.emit()
+
+    @Slot(str)
+    def approveAction(self, card_id):
+        from echo_core.guardian import GrantRefused
+        plan, verdict, chat = self._cards.pop(card_id, (None, None, None))
+        if plan is None:
+            return
+        try:
+            grant = self._guardian.approve(plan, verdict)
+        except GrantRefused as e:
+            self._messages.update_card(card_id, state="failed", result=str(e))
+            self.guardianChanged.emit()
+            return
+        self._messages.update_card(card_id, state="running")
+        self._run_tool(card_id, chat, plan, grant)
+
+    @Slot(str)
+    def rejectAction(self, card_id):
+        plan, _, chat = self._cards.pop(card_id, (None, None, None))
+        if plan is None:
+            return
+        self._guardian.reject(plan)
+        self._messages.update_card(card_id, state="rejected", result="Not done.")
+        self.history.add_message(chat, "assistant", f"Not done: {plan.summary}.")
+        self.guardianChanged.emit()
+
+    @Slot()
+    def guardianStop(self):
+        """Kill switch: void every grant and open card (the answer stream is cancelled by stop)."""
+        if self._guardian is None:
+            return
+        self._guardian.stop()
+        for card_id in self._messages.open_card_ids():
+            self._messages.update_card(card_id, state="cancelled", result="Stopped.")
+        self._cards.clear()
+        self.guardianChanged.emit()
+
+    @Property(str, notify=guardianChanged)
+    def guardianPreset(self):
+        return self._guardian.preset if self._guardian else ""
+
+    @Property("QVariantList", notify=guardianChanged)
+    def guardianPresets(self):
+        from echo_core.guardian import PRESETS
+        if self._guardian is None:
+            return []
+        return [{"id": p.id, "name": p.name, "description": p.description,
+                 "available": self._guardian.preset_available(p.id)} for p in PRESETS]
+
+    @Property("QVariantList", notify=guardianChanged)
+    def guardianActivity(self):
+        import time as _time
+        if self._guardian is None:
+            return []
+        return [dict(r, when=_time.strftime("%d %b %H:%M", _time.localtime(r["at"])))
+                for r in self._guardian.recent(100)]
+
+    @Slot(str)
+    def setGuardianPreset(self, preset_id):
+        from echo_core.guardian import PresetLocked
+        try:
+            self._guardian.set_preset(preset_id)
+        except (PresetLocked, ValueError) as e:
+            self._set_status(str(e))
+        self.guardianChanged.emit()
+    # --- end E11 -----------------------------------------------------------------------
+
     def shutdown(self):
         for cancel in self._cancel_by_id.values():
             cancel.set()
         self.engine.stop()
         self.history.close()
+        if self.memory is not None:  # memory (E12)
+            self.memory.close()

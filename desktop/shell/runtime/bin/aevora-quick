@@ -10,6 +10,7 @@
 #   aevora-quick brightness <0-100>
 #   aevora-quick phone               open Aevora Link (KDE Connect) to pair or reach a phone
 #   aevora-quick dock aevora|classic the Aevora Dock or Plasma's own dock (aevora-dock)
+#   aevora-quick animations on       animation speed back to normal (status: animations=off at Instant)
 # Anything a machine does not have (no Wi-Fi, no Bluetooth, no backlight) is reported empty,
 # and the Control Centre hides or dims that control.
 set -uo pipefail
@@ -65,15 +66,24 @@ sync_style() {  # point Kvantum at the active look's theme; leaves other Kvantum
         --group General --key theme "${family}"
 }
 
+# System Settings' animation speed: "off" at Instant (kdeglobals [KDE] AnimationDurationFactor=0),
+# where the dock neither magnifies nor bounces and Release five's motion is gone; "on" otherwise.
+animations() {
+    local factor
+    factor="$(${T} kreadconfig6 --file kdeglobals --group KDE --key AnimationDurationFactor 2>/dev/null)"
+    if awk -v f="${factor}" 'BEGIN { exit !(f != "" && f + 0 == 0) }'; then echo off; else echo on; fi
+}
+
 has_bluetooth() {
     compgen -G '/sys/class/bluetooth/hci*' >/dev/null
 }
 
 status() {
-    local wifi ssid bt vol bri max phone="" reach
+    local wifi ssid bt vol bri max phone="" reach anim anims
     # Ask KDE Connect for paired phones in reach (one id per line) alongside the other queries,
     # so its time limit does not add to theirs.
     exec {reach}< <(command -v kdeconnect-app >/dev/null && ${T} kdeconnect-cli --list-available --id-only 2>/dev/null)
+    exec {anim}< <(animations)
     wifi="$(${T} nmcli -t -f WIFI radio 2>/dev/null)"
     ssid="$(${T} nmcli -t -f active,ssid dev wifi list --rescan no 2>/dev/null | sed -n 's/^yes://p' | head -n1)"
     bt=""
@@ -85,6 +95,9 @@ status() {
     max="$(${T} "${QDBUS}" org.kde.ScreenBrightness "${SCREEN}" MaxBrightness 2>/dev/null)"
     printf 'wifi=%s\nssid=%s\nbluetooth=%s\n' "${wifi}" "${ssid}" "${bt}"
     printf 'theme=%s\n' "$(current_theme)"
+    IFS= read -r anims <&"${anim}" || anims=on
+    printf 'animations=%s\n' "${anims}"
+    exec {anim}<&-
     # The Phone tile shows only where KDE Connect is installed, and turns green while a paired
     # phone is in reach (kdeconnect-cli prints one id per such device).
     if command -v kdeconnect-app >/dev/null; then
@@ -137,7 +150,11 @@ case "${1:-}" in
         command -v kdeconnect-app >/dev/null || exit 1
         kdeconnect-app ;;
     dock) exec aevora-dock "${@:2}" ;;
+    animations)
+        [[ "${2:-}" == on ]] || exit 2
+        # --notify: KWin and Plasma pick the new speed up at once, as from System Settings.
+        kwriteconfig6 --file kdeglobals --group KDE --key AnimationDurationFactor --notify 1 ;;
     *)
-        sed -n '2,11s/^# \{0,1\}//p' "$0" >&2
+        sed -n '2,13s/^# \{0,1\}//p' "$0" >&2
         exit 2 ;;
 esac

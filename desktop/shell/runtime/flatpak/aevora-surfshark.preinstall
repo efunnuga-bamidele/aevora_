@@ -1,0 +1,5 @@
+# Surfshark (R8-9): Surfshark's own app from Flathub (verified: surfshark.com), installed on
+# first start like the browser; closed source, so never in the image.
+[Flatpak Preinstall com.surfshark.Surfshark]
+Branch=stable
+IsRuntime=false

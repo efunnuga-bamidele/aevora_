@@ -1,0 +1,12 @@
+[Unit]
+Description=Let Aevora's administrators use the NordVPN app
+Documentation=file:///usr/libexec/aevora/aevora-nordvpn-group
+After=systemd-sysusers.service
+Before=nordvpnd.service display-manager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/aevora/aevora-nordvpn-group
+
+[Install]
+WantedBy=multi-user.target

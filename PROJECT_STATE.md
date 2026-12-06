@@ -1,6 +1,6 @@
 # Aevora: project state (handover)
 
-Last updated: 6 Dec 2026, 08:55. Read this first in any new session.
+Last updated: 6 Dec 2026, 19:50. Read this first in any new session.
 
 ## Where things stand
 
@@ -14,6 +14,42 @@ Last updated: 6 Dec 2026, 08:55. Read this first in any new session.
   trimmed). Key documents exist in Dele's Google Drive.
 - Not in this tree: git history before 5 Dec, ADRs, `CHANGELOG.md`, `Mobile/`, the tablet
   launcher (`Aevora-TabS9FE`), `design/tokens.json`. The original roadmap is in `docs/ROADMAP.md`.
+
+## Releases two to seven are on `main` (6 Dec 2026, evening)
+
+Everything below this section describes how the day was planned; this is where it ended.
+Each release went to `main` by pull request after `premerge.yml` passed (lint and the smoke
+image build, about 25 minutes), and `publish.yml` pushed the image.
+
+- **Release two** (#7): the release-two list below, all of it.
+- **Release three** (#8): dock icons full size (margin hints in `widgets/tasks.svg`); dock pins
+  and Home favourites moved to Aevora's Claude and ChatGPT tiles.
+- **Release four** (#9): Plasma's theme and icon caches cleared once per image build
+  (`aevora-theme-cache.service`, `/usr/share/aevora/build-id`), so new artwork shows after updates.
+- **Release five** (#10): Aevora Dock with macOS magnification and bounce (`org.aevora.dock`,
+  way back: `aevora-quick dock classic`), motion, Tahoe colours, Mac and Eleven looks, Aevora's own
+  Kvantum and cursor styles, browser round two (ad blocking, privacy defaults, ECHO page actions).
+- **Release six** (#11): the dock's root item asks for its resting width, so the panel builds it.
+- **Release seven** (#12, merged 19:41): native ECHO (Kirigami app on llama.cpp, E6-E9), dock pins
+  rearranged by drag (R7-3), `aevora-layout signature` keeps pins and clock settings (R7-4), live
+  fixes R7-1 to R7-9. Of the day's laptop findings: R7-8 inotify limits (a sysctl drop-in, 1024
+  instances; the initramfs parity check lists it as the one file a rebuild may add) and R7-9
+  (running apps kept the Kvantum theme they started with after a look change, so dialogs showed
+  Dusk controls on Dawn colours; `aevora-quick sync-style` now bounces widgetStyle through Fusion
+  and back with the KGlobalSettings StyleChanged signal; Dele confirmed on the open clock dialog).
+
+**Open after release seven** (all in `FIXES.md`):
+- R7-10: the top-bar clock turned 12-hour when OK was pressed in Digital Clock Settings with
+  Time display "Use region defaults", on an en_GB session. Workaround: 24-hour. Check whether
+  Home's clock (same `Qt.locale()` call) agrees; if so the session locale is at fault.
+- R7-3: Escape during a dock drag and the slide feel need a look on the Chuwi.
+- L3b: VS Code with the Copilot extension (ask Dele); ChatGPT window class unverified.
+- L4: Aevora Agent input stays off until Dele says yes to `ydotool` in the image.
+- L5: I4 rescue entry; before any ISO ships, a rootful ISO build and an in-Anaconda VM run.
+- E10: ECHO chat sealing, deferred.
+
+**The Chuwi runs Release six** (checked 6 Dec 18:00: no `<Theme>Dark` aliases in `/usr/share/Kvantum`);
+Release seven arrives with the next `bootc upgrade` once `publish.yml` finishes.
 
 ## Release two (Dele, 6 Dec 2026, 08:51): everything pending, shipped as ONE update
 
@@ -154,6 +190,14 @@ Merging: Dele said "merge" for the pieces built on 6 Dec. For the big release, m
 From 6 Dec Claude Code runs on the Chuwi itself (clone in `~/aevora_`). Look-and-feel can be
 tried live with `kwriteconfig6` and `qdbus-qt6 org.kde.KWin /KWin reconfigure`; permanent
 changes still go through the image (`/usr` is read-only), then `bootc upgrade`.
+Started from Claude Desktop, Claude Code's shell is **inside the `aevora-claude` Distrobox
+(Ubuntu)**: `/etc/os-release` says Ubuntu, there is no `rpm`, `/usr/share/Kvantum` is missing,
+and `apt` works with sudo (ShellCheck was installed there on 6 Dec). The host is one call away:
+`distrobox-host-exec <command>` (same `$HOME`, so `~/.config` and `~/.cache` are shared;
+`spectacle -b -n -a -o ~/.cache/x.png` screenshots the active host window for a look).
+Test suites run in the container; the one that needs `python3-dbus` is covered by CI.
+`gh` lives in `~/.local/bin` (the old Homebrew one went with WSL); `gh auth setup-git` points
+git's credential helper at it. `dnf` cannot install anything: the image is read-only.
 Updates on the laptop: the Control Centre's **Auto updates** and **Check now** (U1), built on
 Aurora's `uupd`; no terminal needed.
 

@@ -385,6 +385,7 @@ Waydroid (${WD_NEVRA}), GPL-3.0-only, https://github.com/waydroid/waydroid, Fedo
 The Android system images are not part of Aevora: Waydroid downloads them when the person
 agrees to set up ECHO (waydroid init). The ECHO app is not part of this image either.
 EOF_NOTE
+put "${RUNTIME}/systemd/aevora-waydroid.tmpfiles.conf" /usr/lib/tmpfiles.d/aevora-waydroid.conf
 [[ -x /usr/bin/waydroid ]] || { echo "waydroid missing" >&2; exit 1; }
 [[ -e /usr/lib/systemd/system/waydroid-container.service ]] \
     || { echo "waydroid-container.service missing" >&2; exit 1; }
@@ -624,6 +625,10 @@ grep -q 'org.aevora.controlcentre' /usr/share/plasma/look-and-feel/org.aevora.da
 test -x /usr/bin/aevora-quick
 test -s /usr/share/applications/org.aevora.echo.desktop
 test -x /usr/bin/aevora-echo
+# Every Waydroid/LXC folder in /var is also created at boot (machines that update into this image).
+for d in /var/lib/lxc /var/lib/lxcfs /var/lib/waydroid; do
+    grep -qE "^d ${d} " /usr/lib/tmpfiles.d/aevora-waydroid.conf || { echo "no tmpfiles entry for ${d}" >&2; exit 1; }
+done
 [[ "$(systemctl is-enabled waydroid-container.service)" == enabled ]] \
     || { echo "waydroid-container.service is not enabled" >&2; exit 1; }
 for tool in kdialog pkexec; do

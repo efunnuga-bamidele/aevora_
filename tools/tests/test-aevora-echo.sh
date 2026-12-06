@@ -256,5 +256,16 @@ bash "${SCRIPT}" >/dev/null 2>&1
 { logged "waydroid app launch org.aevora.echo" && [[ ! -e pwned && ! -e "${WORK}/home/pwned" ]]; }
 result "a damaged echo.conf is ignored" $?
 
+# Machines that update into the image get no /var from it: Waydroid's folders come from tmpfiles.
+ROOT="${HERE}/../.."
+TMPF="${ROOT}/desktop/shell/runtime/systemd/aevora-waydroid.tmpfiles.conf"
+ok=0
+for d in /var/lib/lxc /var/lib/lxcfs /var/lib/waydroid; do
+    grep -qE "^d ${d} 0755 root root - -$" "${TMPF}" || ok=1
+done
+grep -qF "put \"\${RUNTIME}/systemd/aevora-waydroid.tmpfiles.conf\" /usr/lib/tmpfiles.d/aevora-waydroid.conf" \
+    "${ROOT}/desktop/image/build_files/build.sh" || ok=1
+result "Waydroid's /var folders are created at boot on updated machines" "${ok}"
+
 echo "aevora-echo: ${pass} passed, ${fail} failed"
 exit $(( fail > 0 ))

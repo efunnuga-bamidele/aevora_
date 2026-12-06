@@ -136,6 +136,8 @@ jobs:
         run: |
           node tools/tests/test-dock-magnify.js
           node tools/tests/test-plasma-update-dock.js
+          node tools/tests/test-plasma-update-dock-strut.js
+          node tools/tests/test-dock-apply.js
           node tools/tests/test-dock-reorder.js
           node tools/tests/test-signature-layout.js
           bash tools/tests/test-aevora-dock.sh

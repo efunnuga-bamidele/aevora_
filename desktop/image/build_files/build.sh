@@ -693,9 +693,14 @@ put_exec "${RUNTIME}/bin/aevora-home" /usr/bin/aevora-home
 # Every file of the plasmoid (R8-1: a fixed list here missed release seven's reorder.js, and the
 # dock failed to load on the Chuwi); AEVORA_DOCK_FILES below names the ones the checks assert.
 install_plasmoid org.aevora.dock
-AEVORA_DOCK_FILES=(metadata.json contents/config/main.xml contents/code/magnify.js contents/code/dock.js
-                   contents/code/reorder.js contents/ui/main.qml contents/ui/DockIcon.qml)
+# Aevora Dock Space (R8-3): the widget in the thin panel that keeps windows clear of the dock.
+install_plasmoid org.aevora.dockstrut
+AEVORA_DOCK_FILES=(metadata.json contents/config/main.xml contents/config/config.qml contents/code/magnify.js
+                   contents/code/dock.js contents/code/reorder.js contents/ui/main.qml contents/ui/DockIcon.qml
+                   contents/ui/configDock.qml)
 put_exec "${RUNTIME}/bin/aevora-dock" /usr/bin/aevora-dock
+# R8-4: the dock's settings page sizes its panels through `aevora-dock apply` and this script.
+put "${RUNTIME}/lib/aevora/dock-apply.js" /usr/lib/aevora/dock-apply.js
 # ECHO (Android), the phone app through Waydroid, kept as a backup to the native ECHO: its
 # launcher, and the helper behind it that sets up the Android layer and installs ECHO on first
 # use (asking first).
@@ -1082,7 +1087,7 @@ done
 grep -o 'import "\.\./code/[^"]*"' /usr/share/plasma/plasmoids/org.aevora.dock/contents/ui/main.qml | sed 's/import "\.\.\///; s/"$//' | while read -r js; do
     test -s "/usr/share/plasma/plasmoids/org.aevora.dock/contents/${js}" || { echo "dock main.qml imports ${js}, not installed" >&2; exit 1; }
 done
-for plasmoid in org.aevora.dock org.aevora.home org.aevora.workspaces org.aevora.controlcentre org.aevora.files; do
+for plasmoid in org.aevora.dock org.aevora.dockstrut org.aevora.home org.aevora.workspaces org.aevora.controlcentre org.aevora.files; do
     [[ "$(cd "${RUNTIME}/plasmoids/${plasmoid}" && find . -type f | sort)" == "$(cd "/usr/share/plasma/plasmoids/${plasmoid}" && find . -type f | sort)" ]] \
         || { echo "installed ${plasmoid} differs from its source tree" >&2; exit 1; }
 done
@@ -1091,12 +1096,15 @@ for f in "${AEVORA_DOCK_FILES[@]}"; do
 done
 grep -q '"Id": "org.aevora.dock"' /usr/share/plasma/plasmoids/org.aevora.dock/metadata.json \
     || { echo "Aevora Dock metadata has the wrong id" >&2; exit 1; }
+{ test -s /usr/lib/aevora/dock-apply.js && grep -q 'aevora-dock: apply' /usr/lib/aevora/dock-apply.js; } \
+    || { echo "aevora-dock apply script missing" >&2; exit 1; }
 { test -x /usr/bin/aevora-dock && test -s "${PLASMA_UPDATES}/aevora-2026-12-dock.js"; } \
     || { echo "aevora-dock or its update script missing" >&2; exit 1; }
 for lnf in org.aevora.dawn.desktop org.aevora.dusk.desktop; do
     layout="/usr/share/plasma/look-and-feel/${lnf}/contents/layouts/org.kde.plasma.desktop-layout.js"
     # The layout may read pins from an old Icons-only Task Manager (R7-4); it must not add one.
-    if ! grep -q 'addWidget("org.aevora.dock")' "${layout}" || grep -q 'addWidget("org.kde.plasma.icontasks")' "${layout}"; then
+    if ! grep -q 'addWidget("org.aevora.dock")' "${layout}" || ! grep -q 'addWidget("org.aevora.dockstrut")' "${layout}" \
+        || grep -q 'addWidget("org.kde.plasma.icontasks")' "${layout}"; then
         echo "${lnf} layout does not use the Aevora Dock" >&2; exit 1
     fi
 done

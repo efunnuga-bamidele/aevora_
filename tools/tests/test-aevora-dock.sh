@@ -19,10 +19,13 @@ cat > "${WORK}/bin/qdbus-qt6" <<'EOF'
 #!/usr/bin/bash
 printf '%s' "$4" > "${SENT}"
 to="$(sed -n '1s/^var AEVORA_DOCK_TO = "\(.*\)";$/\1/p' "${SENT}")"
+grep -q 'print("aevora-dock: apply ' "${SENT}" && to=apply
 echo "aevora-dock: ${to} ${REPLY_COUNT:-1}"
 EOF
 chmod +x "${WORK}/bin/qdbus-qt6"
-export PATH="${WORK}/bin:${BIN}:${PATH}" SENT="${WORK}/sent.js" AEVORA_DOCK_SCRIPT="${UPDATE}"
+MAGNIFY="${HERE}/../../desktop/shell/runtime/plasmoids/org.aevora.dock/contents/code/magnify.js"
+APPLY="${HERE}/../../desktop/shell/runtime/lib/aevora/dock-apply.js"
+export PATH="${WORK}/bin:${BIN}:${PATH}" SENT="${WORK}/sent.js" AEVORA_DOCK_SCRIPT="${UPDATE}" AEVORA_DOCK_MAGNIFY="${MAGNIFY}" AEVORA_DOCK_APPLY="${APPLY}"
 
 out="$(bash "${BIN}/aevora-dock" classic)"; st=$?
 [[ ${st} -eq 0 && "${out}" == "aevora-dock: dock is now classic" ]]
@@ -46,6 +49,24 @@ result "no argument: usage, nothing sent" $?
 
 AEVORA_DOCK_SCRIPT="${WORK}/missing.js" bash "${BIN}/aevora-dock" classic 2>/dev/null; [[ $? -eq 1 ]]
 result "a missing update script is an error" $?
+
+# R8-4: `apply` sends the dock's geometry module (without its QML pragma) and the apply script.
+out="$(bash "${BIN}/aevora-dock" apply)"; st=$?
+[[ ${st} -eq 0 && "${out}" == "aevora-dock: settings applied" ]]
+result "apply: asks the shell and reports" $?
+{ ! grep -q '^\.pragma library$' "${SENT}"; } && grep -q '^function strutThickness(o) {$' "${SENT}" \
+    && [[ "$(tail -n "$(wc -l < "${APPLY}")" "${SENT}")" == "$(cat "${APPLY}")" ]]
+result "apply: sends magnify.js (pragma dropped) followed by dock-apply.js" $?
+out="$(REPLY_COUNT=0 bash "${BIN}/aevora-dock" apply)"; st=$?
+[[ ${st} -eq 0 && "${out}" == *"no Aevora Dock to apply settings to"* ]]
+result "apply: says so when there is no Aevora Dock" $?
+AEVORA_DOCK_APPLY="${WORK}/missing.js" bash "${BIN}/aevora-dock" apply 2>/dev/null; [[ $? -eq 1 ]]
+result "apply: a missing apply script is an error" $?
+if command -v node >/dev/null; then
+    bash "${BIN}/aevora-dock" apply >/dev/null
+    node -e 'const vm=require("vm"),fs=require("fs");const out=[];vm.runInNewContext(fs.readFileSync(process.argv[1],"utf8"),{panels:()=>[],knownWidgetTypes:["org.aevora.dock","org.aevora.dockstrut"],print:(s)=>out.push(s)});if(out[0]!=="aevora-dock: apply 0")process.exit(1)' "${SENT}"
+    result "apply: the script sent runs and reports" $?
+fi
 
 out="$(bash "${BIN}/aevora-quick" dock aevora)"; st=$?
 [[ ${st} -eq 0 && "${out}" == "aevora-dock: dock is now aevora" ]] && [[ "$(head -n1 "${SENT}")" == 'var AEVORA_DOCK_TO = "aevora";' ]]

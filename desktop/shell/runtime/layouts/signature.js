@@ -124,9 +124,24 @@ var AEVORA_DOCK_HEIGHT = 130;
 var aevoraDock = new Panel;
 aevoraDock.location = "bottom";
 aevoraDock.height = AEVORA_DOCK_HEIGHT;
-aevoraDock.hiding = "none";
+// R8-3 (Dele, 6 Dec): windows go below the dock's tall panel rather than stopping 130 px up; the
+// strut panel below keeps them clear of the resting dock.
+aevoraDock.hiding = "windowsgobelow";
 aevoraDock.floating = true;
 aevoraDock.lengthMode = "fit";
 aevoraDock.alignment = "center";
 aevoraTranslucent(aevoraDock);
 aevoraSet(aevoraDock.addWidget("org.aevora.dock"), ["General"], {"launchers": aevoraPins});
+
+// The room windows keep clear of the dock: a thin, invisible panel at the bottom left holding the
+// Aevora Dock Space widget (a pixel wide, no background; an empty panel reserves nothing). Its
+// height is the resting dock plus a small gap (magnify.js strutThickness(); the test checks it).
+var AEVORA_DOCK_STRUT = 94;
+var aevoraStrut = new Panel;
+aevoraStrut.location = "bottom";
+aevoraStrut.height = AEVORA_DOCK_STRUT;
+aevoraStrut.hiding = "none";
+aevoraStrut.floating = false;
+aevoraStrut.lengthMode = "fit";
+aevoraStrut.alignment = "left";
+aevoraStrut.addWidget("org.aevora.dockstrut");

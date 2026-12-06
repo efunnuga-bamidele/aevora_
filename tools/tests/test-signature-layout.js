@@ -35,13 +35,23 @@ function run(old) {
     const ctx = { Panel, panels: () => all.slice(), desktopById: () => null, gridUnit: 18, print() {} };
     vm.runInNewContext(src, ctx);
     const made = all.filter((p) => p.isNew);
-    const dock = made.find((p) => p.location === "bottom").widgets("org.aevora.dock")[0];
+    const dockPanel = made.find((p) => p.location === "bottom" && p.widgets("org.aevora.dock").length > 0);
+    const dock = dockPanel.widgets("org.aevora.dock")[0];
     const clock = made.find((p) => p.location === "top").widgets("org.kde.plasma.digitalclock")[0];
-    return { ctx, pins: dock.cfg.General.launchers, clock: clock.cfg.Appearance };
+    const strut = made.find((p) => p.widgets("org.aevora.dockstrut").length > 0);
+    return { ctx, pins: dock.cfg.General.launchers, clock: clock.cfg.Appearance, dockPanel, strut, made };
 }
 
 const fresh = run([]);
 check("a new desktop: the Signature pins", fresh.pins, fresh.ctx.AEVORA_LAUNCHERS);
+// R8-3: windows go below the dock's tall panel; a thin panel with the Aevora Dock Space keeps them
+// clear of the resting dock (94 px, magnify.js strutThickness; test-dock-magnify checks the number).
+check("the dock's panel lets windows go below it", [fresh.dockPanel.height, fresh.dockPanel.hiding], [130, "windowsgobelow"]);
+check("a thin left-aligned bottom panel holding only the Aevora Dock Space reserves 94 px",
+    fresh.strut && [fresh.strut.location, fresh.strut.height, fresh.strut.hiding, fresh.strut.floating, fresh.strut.lengthMode,
+        fresh.strut.alignment, fresh.strut.widgets().map((w) => w.type)],
+    ["bottom", 94, "none", false, "fit", "left", ["org.aevora.dockstrut"]]);
+check("two bottom panels in all: the dock and its strut", fresh.made.filter((p) => p.location === "bottom").length, 2);
 check("a new desktop: Aevora's clock (Inter 7 Regular, date beside the time)",
     [fresh.clock.fontFamily, fresh.clock.fontSize, fresh.clock.fontStyleName, fresh.clock.fontWeight,
      fresh.clock.dateDisplayFormat, "use24hFormat" in fresh.clock],

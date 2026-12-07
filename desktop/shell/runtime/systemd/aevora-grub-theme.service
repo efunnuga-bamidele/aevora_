@@ -1,0 +1,14 @@
+[Unit]
+Description=Install the Aevora boot menu theme in /boot
+Documentation=file:///usr/libexec/aevora/aevora-grub-theme
+RequiresMountsFor=/boot
+
+[Service]
+Type=oneshot
+# /boot is read-only on bootc; the script remounts it read-write in this unit's own mount
+# namespace only, and back to read-only when it is done.
+PrivateMounts=yes
+ExecStart=/usr/libexec/aevora/aevora-grub-theme
+
+[Install]
+WantedBy=multi-user.target

@@ -82,7 +82,8 @@ class BridgePetTest(unittest.TestCase):
         self.assertEqual(len(pet["companions"]), 16)
         self.assertTrue(pet["companions"][0]["url"].startswith("file:///"))
         self.bridge.setPetEnabled(True)
-        self.assertEqual(self.saved(), {"enabled": True, "companion": "dele-aevora", "held": False})
+        self.assertEqual(self.saved(), {"enabled": True, "companion": "dele-aevora", "held": False,
+                                        "walk": True, "size": 100, "spot_x": None, "spot_y": None})
         self.assertTrue(self.autostart.is_file())
         self.assertEqual(self.started, [True])
         self.bridge.setPetEnabled(False)
@@ -100,6 +101,18 @@ class BridgePetTest(unittest.TestCase):
         self.assertEqual(self.sent, ["show", "refresh"])
         self.bridge.choosePetCompanion("nobody")
         self.assertEqual(self.saved()["companion"], "ember")
+
+    def test_walk_around_and_size_are_saved_and_the_running_one_told(self):
+        self.assertEqual((self.bridge.pet["walk"], self.bridge.pet["size"]), (True, 100))
+        self.assertEqual(self.bridge.pet["sizes"], [75, 100, 125, 150])
+        self.bridge.setPetEnabled(True)
+        self.bridge.setPetWalk(False)
+        self.bridge.setPetSize(150)
+        self.bridge.setPetSize(90)  # not one of the sizes: nothing changes
+        self.wait()
+        self.assertEqual((self.saved()["walk"], self.saved()["size"]), (False, 150))
+        self.assertEqual((self.bridge.pet["walk"], self.bridge.pet["size"]), (False, 150))
+        self.assertEqual(self.sent, ["show", "refresh", "refresh"])
 
     def test_hold_typed_hides_it_and_is_not_sent_to_the_model(self):
         self.bridge.setPetEnabled(True)
@@ -202,7 +215,8 @@ class BridgePetTest(unittest.TestCase):
         self.bridge.stop()
         self.wait()
         self.assertFalse({"hold", "quit"} & set(self.sent), self.sent)
-        self.assertEqual(self.saved(), {"enabled": True, "companion": "dele-aevora", "held": False})
+        self.assertEqual(self.saved(), {"enabled": True, "companion": "dele-aevora", "held": False,
+                                        "walk": True, "size": 100, "spot_x": None, "spot_y": None})
 
 
 if __name__ == "__main__":

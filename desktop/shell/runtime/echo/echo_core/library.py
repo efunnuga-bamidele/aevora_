@@ -31,6 +31,19 @@ class Settings:
         return self._data.get(key, default)
 
     def set(self, **values):
+        self._write(lambda data: data.update(values))
+
+    def update(self, key, change):
+        """Replace KEY with change(its value on disk), read and written under the one lock, so
+        a writer in the other process cannot slip in between the read and the write."""
+        new = {}
+        def apply(data):
+            new["value"] = change(data.get(key))
+            data[key] = new["value"]
+        self._write(apply)
+        return new["value"]
+
+    def _write(self, change):
         # E24: the companion (aevora-echo-pet) writes its own key in the same file, so start
         # from what is on disk, not from what this process read at start. The read, the change
         # and the replace happen under a lock on settings.json.lock (both processes, and any
@@ -42,7 +55,7 @@ class Settings:
                 self._data = json.loads(self.path.read_text(encoding="utf-8"))
             except (FileNotFoundError, ValueError):
                 pass
-            self._data.update(values)
+            change(self._data)
             fd, tmp = tempfile.mkstemp(dir=self.path.parent, prefix=self.path.name + ".", suffix=".tmp")
             try:
                 with os.fdopen(fd, "w", encoding="utf-8") as f:

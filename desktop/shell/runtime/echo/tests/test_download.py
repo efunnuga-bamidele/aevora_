@@ -175,6 +175,24 @@ class DownloadTest(unittest.TestCase):
         lib.accept_licence("m")
         self.assertEqual(lib.download("m", **local).read_bytes(), PAYLOAD)
 
+    def test_projector_also_waits_for_the_licence(self):
+        from echo_core.catalogue import Catalogue, Projector
+        from echo_core.library import LicenceNotAccepted, ModelLibrary, Settings
+        projector = Projector("Test add-on", "mmproj-m.gguf", self.entry.url, len(PAYLOAD),
+                              hashlib.sha256(PAYLOAD).hexdigest())
+        entry = replace(self.entry, projector=projector, licence="Gemma Terms of Use",
+                        requires_acceptance=True, licence_url="https://ai.google.dev/gemma/terms",
+                        acceptable_use_url="https://ai.google.dev/gemma/prohibited_use_policy")
+        lib = ModelLibrary(Catalogue((entry,), "m", "m", 6.0), self.models, self.staging,
+                           Settings(self.models.parent / "settings.json"))
+        local = {"allowed_hosts": {"127.0.0.1"}, "allowed_schemes": ("http",)}
+        with self.assertRaises(LicenceNotAccepted):
+            lib.download_projector("m", **local)
+        self.assertEqual(self.server.ranges, [])
+        self.assertFalse(lib.projector_installed("m"))
+        lib.accept_licence("m")
+        self.assertEqual(lib.download_projector("m", **local), self.models / "mmproj-m.gguf")
+
     def test_already_installed_file_is_not_fetched_again(self):
         self.models.mkdir(parents=True)
         (self.models / "m.gguf").write_bytes(PAYLOAD)

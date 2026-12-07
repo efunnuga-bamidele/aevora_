@@ -92,6 +92,23 @@ class SettingsTest(unittest.TestCase):
                 pet.update(self.path, ART, **bad)
         self.assertEqual(pet.load(self.path, ART).companion, "bolt")
 
+    def test_a_write_landing_before_the_lock_is_kept(self):
+        # The other process saves the spot just before this one takes the lock to switch walking
+        # off: the merge must start from that write, not from a read taken earlier.
+        pet.update(self.path, ART, enabled=True)
+        import fcntl as _fcntl
+        original = _fcntl.flock
+        def flock(fd, op):
+            original(fd, op)
+            if op == _fcntl.LOCK_EX and not getattr(flock, "done", False):
+                flock.done = True
+                saved = Settings(self.path).get("pet")
+                self.path.write_text(__import__("json").dumps({"pet": saved | {"spot_x": 0.25, "spot_y": 0.75}}))
+        with mock.patch("echo_core.library.fcntl.flock", flock):
+            pet.update(self.path, ART, walk=False)
+        got = pet.load(self.path, ART)
+        self.assertEqual((got.walk, got.spot_x, got.spot_y, got.enabled), (False, 0.25, 0.75, True))
+
     def test_a_saved_companion_that_is_gone_falls_back_to_the_avatar(self):
         Settings(self.path).set(pet={"enabled": "yes", "companion": "nobody", "held": 1})
         self.assertEqual(pet.load(self.path, ART), pet.PetSettings(False, "dele-aevora", False))

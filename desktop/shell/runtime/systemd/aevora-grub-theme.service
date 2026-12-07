@@ -2,11 +2,13 @@
 Description=Install the Aevora boot menu theme in /boot
 Documentation=file:///usr/libexec/aevora/aevora-grub-theme
 RequiresMountsFor=/boot
+# Never alongside the other /boot writers: bootupd and rpm-ostree / ostree finalize.
+After=bootloader-update.service rpm-ostreed.service ostree-finalize-staged.service
 
 [Service]
 Type=oneshot
 # /boot is read-only on bootc; the script remounts it read-write in this unit's own mount
-# namespace only, and back to read-only when it is done.
+# namespace only (it stays read-only everywhere else).
 PrivateMounts=yes
 ExecStart=/usr/libexec/aevora/aevora-grub-theme
 

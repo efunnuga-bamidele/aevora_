@@ -107,7 +107,9 @@ class EngineTest(unittest.TestCase):
             time.sleep(0.05)
         freed = time.monotonic() - started - 0.5
         self.assertIsNot(self.engine._proc, first)  # the stuck server was replaced
-        self.assertIsNotNone(first.poll())
+        # stop() lets go of the process before it has finished exiting, so wait for it here
+        # rather than catching it mid-exit (the old poll() failed now and then on a busy host).
+        self.assertIsNotNone(first.wait(timeout=5))
         self.assertLess(freed, 3.0 + 2.0)  # 3 s wait, then at most a fast restart
         with self.engine._lock:  # the restart has finished: same model, ready and idle
             self.assertTrue(self.engine.running)

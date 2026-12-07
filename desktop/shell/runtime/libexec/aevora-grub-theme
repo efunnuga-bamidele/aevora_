@@ -90,7 +90,6 @@ source_sum() {
 # --- transaction: temporary names, renames, undo on error ---------------------------------
 TMPS=()
 UNDO=()
-REMOUNTED=0
 cleanup() {
     local rc=$? i
     if (( rc != 0 )); then
@@ -98,7 +97,6 @@ cleanup() {
         log "failed; /boot left as it was" >&2
     fi
     for i in "${TMPS[@]}"; do rm -rf -- "${i}"; done
-    if (( REMOUNTED )); then mount -o remount,ro "${BOOT}" || log "could not remount ${BOOT} read-only" >&2; fi
     exit "${rc}"
 }
 trap cleanup EXIT
@@ -106,8 +104,10 @@ trap cleanup EXIT
 writable() {
     [[ -z "${AEVORA_GRUB_BOOT:-}" ]] || return 0
     if findmnt -no OPTIONS --mountpoint "${BOOT}" | tr , '\n' | grep -qx ro; then
+        # Only in this unit's private mount namespace, as ostree does: never remounted read-only
+        # again here, since that would flip the shared superblock under another /boot writer.
+        # Everywhere else /boot stays read-only through its own mount flag.
         mount -o remount,rw "${BOOT}" || die "cannot remount ${BOOT} read-write"
-        REMOUNTED=1
     fi
 }
 # put_file TARGET: content on stdin (redirected, not piped: it must run in this shell), written to TARGET.aevora-tmp, synced, renamed over TARGET.
@@ -133,6 +133,15 @@ drop_path() {
     mv -- "${target}" "${backup}"
     UNDO+=("rm -rf -- '${target}'; mv -- '${backup}' '${target}'")
 }
+
+# --- a hand-edited block ------------------------------------------------------------------
+# A begin marker with no end marker after it: removing "the block" would remove everything after
+# it, so stop before touching /boot and change nothing.
+if [[ -f "${CUSTOM}" ]] && grep -q "^${BEGIN_MARK}" "${CUSTOM}" \
+    && ! awk -v b="${BEGIN_MARK}" -v e="${END_MARK}" '
+        index($0, b) == 1 { open = 1 } open && $0 == e { found = 1 } END { exit !found }' "${CUSTOM}"; then
+    die "${CUSTOM} has the Aevora begin marker but no end marker; leaving /boot as it is"
+fi
 
 # --- opt-out -------------------------------------------------------------------------------
 if [[ -e "${OPTOUT}" ]]; then

@@ -21,7 +21,7 @@ import os
 import random
 import re
 import shutil
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, fields
 from pathlib import Path
 
 from . import handoff, paths
@@ -207,7 +207,11 @@ class PetSettings:
 
 def load(settings_path, directory=None):
     """The saved settings, read afresh (the other process may have written them)."""
-    saved = Settings(Path(settings_path)).get("pet") or {}
+    return _from_saved(Settings(Path(settings_path)).get("pet"), directory)
+
+
+def _from_saved(saved, directory=None):
+    saved = saved or {}
     if not isinstance(saved, dict):
         saved = {}
     known = companions(directory)
@@ -238,14 +242,14 @@ def update(settings_path, directory=None, **changes):
     for key in ("enabled", "held", "walk"):
         if key in changes:
             changes[key] = bool(changes[key])
-    current = asdict(load(settings_path, directory))
-    unknown = set(changes) - set(current)
+    unknown = set(changes) - {f.name for f in fields(PetSettings)}
     if unknown:
         raise ValueError(f"not a companion setting: {', '.join(sorted(unknown))}")
-    settings = Settings(Path(settings_path))
-    new = PetSettings(**(current | changes))
-    settings.set(pet=asdict(new))
-    return new
+    # Read, merge and write under the settings lock: ECHO's window and the companion both write
+    # this key, and a read outside the lock could put back the other's stale values.
+    saved = Settings(Path(settings_path)).update(
+        "pet", lambda on_disk: asdict(PetSettings(**(asdict(_from_saved(on_disk, directory)) | changes))))
+    return PetSettings(**saved)
 
 
 # --- starting it, and at login ------------------------------------------------------------------

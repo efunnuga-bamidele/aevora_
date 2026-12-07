@@ -236,5 +236,13 @@ run > /dev/null && : > "${OPT}" && run > /dev/null
 [[ ! -e "${CUSTOM}" ]]
 result "opt-out removes a custom.cfg that held only the block" $?
 
+rm -f "${OPT}"
+printf 'menuentry "Mine" {\n  true\n}\n# BEGIN aevora-theme (edited by hand)\nset timeout=3\n# after the broken block\n' > "${CUSTOM}"
+before="$(snapshot)"; run > /dev/null 2>&1; rc=$?
+{ [[ ${rc} -ne 0 ]] && [[ "$(snapshot)" == "${before}" ]] && grep -qx '# after the broken block' "${CUSTOM}"; }
+result "a begin marker with no end marker: refuses, changes nothing, keeps the lines after it" $?
+! grep -q 'remount,ro' "${SCRIPT}"
+result "never remounts /boot read-only (would flip the shared superblock under bootupd)" $?
+
 echo "aevora-grub-theme: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]] && echo "all passed"

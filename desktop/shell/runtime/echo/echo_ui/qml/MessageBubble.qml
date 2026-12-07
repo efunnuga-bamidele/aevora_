@@ -80,6 +80,14 @@ Item {
             QQC2.ToolTip.visible: hovered
             onClicked: echo.copyText(bubble.text)
         }
+        QQC2.ToolButton {  // voice (E16)
+            icon.name: "audio-volume-high"
+            display: QQC2.AbstractButton.IconOnly
+            text: qsTr("Read aloud")
+            QQC2.ToolTip.text: text
+            QQC2.ToolTip.visible: hovered
+            onClicked: echo.readAloud(bubble.text)
+        }
         QQC2.ToolButton {
             visible: bubble.last
             enabled: !echo.busy

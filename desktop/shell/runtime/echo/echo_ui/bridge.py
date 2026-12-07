@@ -17,6 +17,7 @@ from echo_core import download as dl
 from echo_core import backup as memory_backup  # memory (E12)
 from echo_core import memory as memory_core    # memory (E12)
 from echo_core import options, paths, prompt
+from echo_core import voice as voice_core  # voice (E16)
 from echo_core.engine import physical_cores
 from echo_core.engine import EngineError
 from echo_core.sse import StreamError
@@ -324,11 +325,14 @@ class EchoBridge(QObject):
         self.history.update_message(self._assistant_id, self._messages.last_text())
         self._set_busy(False)
         self._set_status(error)
+        if not error:
+            self._voice_answered(self._messages.last_text())  # E16: "Read answers aloud"
 
     @Slot()
     def stop(self):
         self.engine.cancel()
         self.guardianStop()  # E11 Guardian: Stop and Esc are the kill switch
+        self.voiceStop()  # E16: stop listening and reading aloud
 
     # --- conversation niceties (E13): regenerate, rename, pin, copy -------------------------
     @Slot()
@@ -866,9 +870,180 @@ class EchoBridge(QObject):
         self.guardianChanged.emit()
     # --- end E11 -----------------------------------------------------------------------
 
+    # --- voice (E16): push-to-talk (pw-record, whisper-cli), read aloud (spd-say) ----------
+    voiceChanged = Signal()
+    transcribed = Signal(str)  # for the composer, to review; never sent by itself
+    _heard = Signal(str, str)  # transcript, error (from the listening thread)
+    _voiceProgress = Signal(float)
+    _voiceDownloaded = Signal(str)
+
+    _voice = None
+    _voice_state = ""  # "", listening, transcribing
+    _voice_stop = None
+    _voice_download = None
+    _voice_progress = 0.0
+    _voice_discard = False
+
+    def attach_voice(self, voice):
+        """Turn on push-to-talk and read aloud (main.py does)."""
+        self._voice = voice
+        self._heard.connect(self._on_heard)
+        self._voiceProgress.connect(self._on_voice_progress)
+        self._voiceDownloaded.connect(self._on_voice_downloaded)
+        self.voiceChanged.emit()
+
+    def _speech_entry(self):
+        return self.library.catalogue.speech
+
+    def _speech_path(self):
+        return self.library.models_dir / self._speech_entry().file
+
+    def _set_voice_state(self, state):
+        self._voice_state = state
+        self.voiceChanged.emit()
+
+    @Property(bool, notify=voiceChanged)
+    def voiceAvailable(self):
+        return self._voice is not None and self._speech_entry() is not None and not self._voice.available()
+
+    @Property(str, notify=voiceChanged)
+    def voiceState(self):
+        return self._voice_state
+
+    @Property(bool, notify=voiceChanged)
+    def listening(self):
+        return self._voice_state == "listening"
+
+    @Property("QVariantMap", notify=voiceChanged)
+    def speechModel(self):
+        entry = self._speech_entry()
+        if entry is None:
+            return {}
+        path = self._speech_path()
+        return {"name": entry.name, "sizeText": size_text(entry.size), "licence": entry.licence,
+                "installed": path.is_file() and path.stat().st_size == entry.size,
+                "downloading": self._voice_download is not None, "progress": self._voice_progress}
+
+    @Property(bool, notify=voiceChanged)
+    def readAnswersAloud(self):
+        return bool((self.library.settings.get("voice") or {}).get("read_aloud", False))
+
+    @Slot(bool)
+    def setReadAnswersAloud(self, on):
+        self.library.settings.set(voice={"read_aloud": bool(on)})
+        self.voiceChanged.emit()
+
+    @Slot()
+    def downloadSpeechModel(self):
+        if self._voice_download is not None or self._speech_entry() is None:
+            return
+        self._voice_download = threading.Event()
+        cancel = self._voice_download
+        self.voiceChanged.emit()
+
+        def work():
+            error = ""
+            try:
+                dl.download(self._speech_entry(), self.library.models_dir, self.library.staging_dir,
+                            cancelled=cancel.is_set,
+                            progress=lambda d, t: self._voiceProgress.emit(d / t if t else 0.0))
+            except dl.DownloadError as e:
+                error = str(e)
+            except OSError as e:
+                error = f"cannot save the speech model: {e.strerror or e}"
+            self._voiceDownloaded.emit(error)
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _on_voice_progress(self, fraction):
+        if fraction - self._voice_progress >= 0.01 or fraction >= 1.0:
+            self._voice_progress = fraction
+            self.voiceChanged.emit()
+
+    def _on_voice_downloaded(self, error):
+        self._voice_download = None
+        self._voice_progress = 0.0
+        self._set_status(error)
+        self.voiceChanged.emit()
+
+    @Slot()
+    def startListening(self):
+        if self._voice is None or self._voice_state:
+            return
+        missing = self._voice.available()
+        if missing:
+            self._set_status(missing)
+            return
+        if not self.speechModel.get("installed"):
+            self._set_status("Download the speech model first.")
+            return
+        self._voice.stop_speaking()
+        self._voice_stop = threading.Event()
+        stop, model = self._voice_stop, self._speech_path()
+        self._set_voice_state("listening")
+
+        def work():
+            try:
+                self._heard.emit(self._voice.listen(model, stop), "")
+            except (voice_core.VoiceError, OSError) as e:
+                self._heard.emit("", str(e))
+
+        threading.Thread(target=work, daemon=True).start()
+
+    @Slot()
+    def stopListening(self):
+        """Stop recording and transcribe what was said."""
+        if self._voice_state == "listening":
+            self._voice_stop.set()
+            self._set_voice_state("transcribing")
+
+    def _on_heard(self, text, error):
+        if self._voice_discard:
+            self._voice_discard = False
+            return
+        self._set_voice_state("")
+        if error:
+            self._set_status(error)
+        elif voice_core.is_stop_command(text):
+            self.stop()  # spoken "stop ECHO": the Stop button, not a message
+        elif text:
+            self.transcribed.emit(text)
+        else:
+            self._set_status("ECHO did not hear anything.")
+
+    @Slot(str)
+    def readAloud(self, text):
+        if self._voice is None:
+            return
+        try:
+            self._voice.say(text)
+        except voice_core.VoiceError as e:
+            self._set_status(str(e))
+
+    def _voice_answered(self, text):
+        if self._voice is not None and self.readAnswersAloud:
+            self.readAloud(text)
+
+    @Slot()
+    def voiceStop(self):
+        if self._voice is None:
+            return
+        if self._voice_state:  # Stop while listening: what was said is thrown away
+            self._voice_discard = True
+            self._voice_stop.set()
+            self._set_voice_state("")
+        self._voice.stop_speaking()
+    # --- end voice (E16) ---------------------------------------------------------------
+
     def shutdown(self):
         for cancel in self._cancel_by_id.values():
             cancel.set()
+        if self._voice is not None:  # voice (E16)
+            if self._voice_stop is not None:
+                self._voice_stop.set()
+            if self._voice_download is not None:
+                self._voice_download.set()
+            self._voice.stop_speaking()
         self.engine.stop()
         self.history.close()
         if self.memory is not None:  # memory (E12)

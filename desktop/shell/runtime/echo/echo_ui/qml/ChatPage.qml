@@ -47,8 +47,16 @@ Kirigami.Page {
             icon.name: "process-stop"
             displayHint: Kirigami.DisplayHint.AlwaysHide
             onTriggered: echo.stop()
-        }
+        },
         // --- end E11 ---
+        Kirigami.Action {  // voice (E16)
+            text: qsTr("Read answers aloud")
+            icon.name: "audio-volume-high"
+            checkable: true
+            checked: echo.readAnswersAloud
+            displayHint: Kirigami.DisplayHint.AlwaysHide
+            onTriggered: echo.setReadAnswersAloud(checked)
+        }
     ]
 
     RowLayout {
@@ -257,6 +265,18 @@ Kirigami.Page {
                 }
             }
 
+            // --- voice (E16): the mic indicator, shown whenever ECHO is listening ---
+            Kirigami.InlineMessage {
+                Layout.fillWidth: true
+                Layout.leftMargin: Kirigami.Units.largeSpacing * 2
+                Layout.rightMargin: Kirigami.Units.largeSpacing * 2
+                visible: echo.voiceState !== ""
+                type: echo.listening ? Kirigami.MessageType.Error : Kirigami.MessageType.Information
+                icon.name: echo.listening ? "audio-input-microphone" : "view-refresh"
+                text: echo.listening ? qsTr("Listening… (up to 30 seconds; release or click the microphone to finish)")
+                                     : qsTr("Writing down what you said…")
+            }
+
             // Composer
             RowLayout {
                 Layout.fillWidth: true
@@ -284,6 +304,26 @@ Kirigami.Page {
                     QQC2.ToolTip.visible: hovered
                     onClicked: fileDialog.open()
                 }
+                QQC2.ToolButton {  // voice (E16): hold to talk, or click to start and stop
+                    id: micButton
+                    property bool held: false
+                    visible: echo.voiceAvailable
+                    enabled: echo.voiceState !== "transcribing"
+                    checked: echo.listening
+                    icon.name: "audio-input-microphone"
+                    QQC2.ToolTip.text: qsTr("Speak: hold to talk, or click to start and click again to finish")
+                    QQC2.ToolTip.visible: hovered && !echo.listening
+                    onPressAndHold: {
+                        if (!page.voiceReady()) return
+                        held = true
+                        echo.startListening()
+                    }
+                    onReleased: if (held) { held = false; echo.stopListening() }
+                    onClicked: {
+                        if (echo.listening) echo.stopListening()
+                        else if (page.voiceReady()) echo.startListening()
+                    }
+                }
                 QQC2.Button {
                     icon.name: echo.busy ? "media-playback-stop" : "document-send"
                     text: echo.busy ? qsTr("Stop") : qsTr("Send")
@@ -303,6 +343,33 @@ Kirigami.Page {
             composer.cursorPosition = composer.length
             composer.forceActiveFocus()
         }
+    }
+
+    // --- voice (E16): the transcript is put in the composer to review, never sent by itself ---
+    Connections {
+        target: echo
+        function onTranscribed(text) {
+            composer.text = composer.text.trim() === "" ? text : composer.text + " " + text
+            composer.cursorPosition = composer.length
+            composer.forceActiveFocus()
+        }
+    }
+
+    function voiceReady() {
+        if (echo.speechModel.installed) return true
+        speechModelDialog.open()
+        return false
+    }
+
+    Kirigami.PromptDialog {
+        id: speechModelDialog
+        title: qsTr("Download the speech model?")
+        subtitle: echo.speechModel.downloading
+                  ? qsTr("Downloading… %1%").arg(Math.round(echo.speechModel.progress * 100))
+                  : qsTr("To understand speech, ECHO needs %1 (%2, %3 licence). It is downloaded once and then runs on this computer; what you say never leaves it.")
+                    .arg(echo.speechModel.name).arg(echo.speechModel.sizeText).arg(echo.speechModel.licence)
+        standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
+        onAccepted: echo.downloadSpeechModel()
     }
 
     // --- projects, rename, attachments (E13) -------------------------------------------

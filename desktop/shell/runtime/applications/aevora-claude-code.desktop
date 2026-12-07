@@ -5,4 +5,4 @@ Comment=Continue building Aevora with Claude
 Icon=aevora
 Exec=konsole -e bash -l /usr/bin/aevora-claude-code
 Terminal=false
-Categories=Development;
+Categories=Development;X-Aevora-AI;

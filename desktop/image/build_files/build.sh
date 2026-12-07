@@ -1578,6 +1578,20 @@ fi
     && grep -q '"Id": "org.aevora.start"' /usr/share/plasma/plasmoids/org.aevora.start/metadata.json \
     && grep -q '"org.kde.plasma.launchermenu"' /usr/share/plasma/plasmoids/org.aevora.start/metadata.json; } \
     || { echo "Aevora Start missing or not a launcher menu" >&2; exit 1; }
+# Start's All apps browses by category (the AI menu first); Recommended lists recent apps and files.
+grep -q 'id: categoryList' /usr/share/plasma/plasmoids/org.aevora.start/contents/ui/main.qml \
+    || { echo "Aevora Start has no category list in All apps" >&2; exit 1; }
+grep -q 'Kicker.RecentUsageModel' /usr/share/plasma/plasmoids/org.aevora.start/contents/ui/main.qml \
+    || { echo "Aevora Start's Recommended has no recent-usage model" >&2; exit 1; }
+# Every AI app in the AI menu: Aevora's launchers by category, the AI bundle's Flatpaks by name.
+grep -qF '<Category>X-Aevora-AI</Category>' /etc/xdg/menus/applications-merged/aevora-ai.menu \
+    || { echo "the AI menu does not take the X-Aevora-AI category" >&2; exit 1; }
+assert_line /usr/share/applications/aevora-claude-code.desktop 'Categories=Development;X-Aevora-AI;'
+while IFS='|' read -r id _; do
+    [[ -z "${id}" || "${id}" == \#* ]] && continue
+    grep -qF "<Filename>${id}.desktop</Filename>" /etc/xdg/menus/applications-merged/aevora-ai.menu \
+        || { echo "${id} (AI bundle) is not in the AI menu" >&2; exit 1; }
+done < /usr/share/aevora/bundles/ai.list
 # Screenshots and system language.
 REGION_SECTION="$(sed -n '/^\[Desktop Action RectangularRegionScreenShot\]$/,/^\[/p' "${SPECTACLE}")"
 grep -qx 'X-KDE-Shortcuts=Meta+Shift+Print,Meta+Shift+S' <<< "${REGION_SECTION}" \

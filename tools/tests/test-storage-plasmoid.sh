@@ -102,7 +102,7 @@ result "desktop entry: Storage in System, opens plasmawindowed org.aevora.storag
 # build.sh: installed, compared with its source tree, desktop entry installed, asserts present.
 grep -qx 'install_plasmoid org.aevora.storage' "${BUILD}"
 result "build.sh: install_plasmoid org.aevora.storage" $?
-grep -E '^for plasmoid in .* do$' "${BUILD}" | grep -qw 'org.aevora.storage'
+sed -n '/^for plasmoid in org.aevora.dock /,/; do$/p' "${BUILD}" | grep -qw 'org.aevora.storage'
 result "build.sh: in the installed-tree comparison loop" $?
 grep -qF "put \"\${RUNTIME}/applications/org.aevora.storage.desktop\" /usr/share/applications/org.aevora.storage.desktop" "${BUILD}"
 result "build.sh: installs org.aevora.storage.desktop" $?

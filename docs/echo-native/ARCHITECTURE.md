@@ -257,6 +257,8 @@ Acceptance:
 
 ### Phase 2 — Voice and vision
 
+Status: voice done except hands-free (E16); vision in progress.
+
 Scope: microphone push-to-talk and hands-free session (whisper.cpp), read aloud (speech-dispatcher
 or Piper, licence per voice checked), transcript review and speech corrections, photos and webcam
 through the projector, audio clips (≤ 30 s).

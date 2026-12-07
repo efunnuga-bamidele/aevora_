@@ -1,9 +1,10 @@
 [Desktop Entry]
 Type=Application
 Name=Perplexity
-GenericName=AI assistant (web)
-Comment=Answer engine with sources. Opens in your web browser; third-party service with its own terms
-Exec=aevora-open-web https://www.perplexity.ai/
-Icon=internet-web-browser
+GenericName=AI assistant
+Comment=Answer engine with sources. Opens in its own window; third-party service with its own terms
+Exec=aevora-web-app perplexity
+StartupWMClass=chrome-www.perplexity.ai__-Default
+Icon=org.aevora.ai.perplexity
 Categories=Network;X-Aevora-AI;
-Keywords=AI;assistant;chat;
+Keywords=AI;assistant;chat;search;

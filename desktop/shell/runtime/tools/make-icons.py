@@ -219,6 +219,7 @@ ICONS = {
     "apps/org.aevora.ai.gemini.svg": lambda: letter_tile("blue", "G"),
     "apps/org.aevora.ai.deepseek.svg": lambda: letter_tile("violet", "D"),
     "apps/org.aevora.ai.copilot.svg": lambda: letter_tile("amber", "M"),
+    "apps/org.aevora.ai.perplexity.svg": lambda: letter_tile("teal", "P"),
     "apps/org.aevora.ai.github-copilot.svg": lambda: letter_tile("ink", "GH"),
     "apps/org.aevora.ai.vscode.svg": lambda: letter_tile("sky", "VS"),
     # The Aevora Browser (Flathub's Chromium under Aevora's name; docs/AEVORA-BROWSER.md)

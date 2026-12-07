@@ -890,6 +890,8 @@ put_exec "${RUNTIME}/bin/aevora-home" /usr/bin/aevora-home
 install_plasmoid org.aevora.dock
 # Aevora Dock Space (R8-3): the widget in the thin panel that keeps windows clear of the dock.
 install_plasmoid org.aevora.dockstrut
+# Aevora Start: the Eleven taskbar's Start menu (pinned apps, All apps, search, power), in place of Kickoff.
+install_plasmoid org.aevora.start
 AEVORA_DOCK_FILES=(metadata.json contents/config/main.xml contents/config/config.qml contents/code/magnify.js
                    contents/code/dock.js contents/code/reorder.js contents/ui/main.qml contents/ui/DockIcon.qml
                    contents/ui/configDock.qml)
@@ -1295,7 +1297,7 @@ done
 grep -o 'import "\.\./code/[^"]*"' /usr/share/plasma/plasmoids/org.aevora.dock/contents/ui/main.qml | sed 's/import "\.\.\///; s/"$//' | while read -r js; do
     test -s "/usr/share/plasma/plasmoids/org.aevora.dock/contents/${js}" || { echo "dock main.qml imports ${js}, not installed" >&2; exit 1; }
 done
-for plasmoid in org.aevora.dock org.aevora.dockstrut org.aevora.home org.aevora.workspaces org.aevora.controlcentre org.aevora.files; do
+for plasmoid in org.aevora.dock org.aevora.dockstrut org.aevora.home org.aevora.workspaces org.aevora.controlcentre org.aevora.files org.aevora.start; do
     [[ "$(cd "${RUNTIME}/plasmoids/${plasmoid}" && find . -type f | sort)" == "$(cd "/usr/share/plasma/plasmoids/${plasmoid}" && find . -type f | sort)" ]] \
         || { echo "installed ${plasmoid} differs from its source tree" >&2; exit 1; }
 done
@@ -1559,6 +1561,14 @@ grep -qx 'X-KDE-PluginInfo-Name=WhiteSur-dark' /usr/share/aurorae/themes/WhiteSu
     || { echo "WhiteSur-dark window style misnamed" >&2; exit 1; }
 grep -q 'org.aevora.home\|kickoff' /usr/share/plasma/look-and-feel/org.aevora.eleven.desktop/contents/layouts/org.kde.plasma.desktop-layout.js \
     || { echo "Aevora Eleven has no taskbar layout" >&2; exit 1; }
+ELEVEN_LAYOUT=/usr/share/plasma/look-and-feel/org.aevora.eleven.desktop/contents/layouts/org.kde.plasma.desktop-layout.js
+if ! grep -q 'addWidget("org.aevora.start")' "${ELEVEN_LAYOUT}" || grep -q 'addWidget("org.kde.plasma.kickoff")' "${ELEVEN_LAYOUT}"; then
+    echo "Aevora Eleven's taskbar does not use Aevora Start" >&2; exit 1
+fi
+{ test -s /usr/share/plasma/plasmoids/org.aevora.start/contents/ui/main.qml \
+    && grep -q '"Id": "org.aevora.start"' /usr/share/plasma/plasmoids/org.aevora.start/metadata.json \
+    && grep -q '"org.kde.plasma.launchermenu"' /usr/share/plasma/plasmoids/org.aevora.start/metadata.json; } \
+    || { echo "Aevora Start missing or not a launcher menu" >&2; exit 1; }
 # Screenshots and system language.
 REGION_SECTION="$(sed -n '/^\[Desktop Action RectangularRegionScreenShot\]$/,/^\[/p' "${SPECTACLE}")"
 grep -qx 'X-KDE-Shortcuts=Meta+Shift+Print,Meta+Shift+S' <<< "${REGION_SECTION}" \

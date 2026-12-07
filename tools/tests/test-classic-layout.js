@@ -1,6 +1,6 @@
 // Runs layouts/classic.js (the Classic layout and the Aevora Eleven look's taskbar) against
 // stand-in panels (node, no Plasma) and checks the Windows 11-like essentials: one full-width
-// bottom bar about 48 px tall, a centred group of Start (Kickoff), Search and the pinned apps
+// bottom bar about 48 px tall, a centred group of Start (Aevora Start), Search and the pinned apps
 // between two spacers, and the status area, clock and show-desktop at the right.
 // Usage: node tools/tests/test-classic-layout.js
 "use strict";
@@ -28,12 +28,12 @@ check("bottom, full width, not floating, always shown",
     [bar.location, bar.lengthMode, bar.floating, bar.hiding], ["bottom", "fill", false, "none"]);
 check("48 px tall at an 18 px grid unit", bar.height, 48);
 check("centred group, then status at the right", bar.list.map((w) => w.type), [
-    "org.kde.plasma.panelspacer", "org.kde.plasma.kickoff", "org.kde.milou", "org.kde.plasma.icontasks",
+    "org.kde.plasma.panelspacer", "org.aevora.start", "org.kde.milou", "org.kde.plasma.icontasks",
     "org.kde.plasma.panelspacer", "org.kde.plasma.systemtray", "org.kde.plasma.digitalclock",
     "org.kde.plasma.showdesktop"]);
-const start = bar.list.find((w) => w.type === "org.kde.plasma.kickoff").cfg.General;
-check("Start: the Aevora mark, compact, favourites in a grid",
-    [start.icon, start.compactMode, start.favoritesDisplay], ["aevora-launcher-symbolic", true, 0]);
+const start = bar.list.find((w) => w.type === "org.aevora.start");
+check("Start: Aevora Start, not Kickoff", [!!start, bar.list.some((w) => w.type === "org.kde.plasma.kickoff")], [true, false]);
+check("Start: the Aevora mark", start && start.cfg.General.icon, "aevora-launcher-symbolic");
 const tasks = bar.list.find((w) => w.type === "org.kde.plasma.icontasks").cfg.General;
 check("pinned apps: Files, Browser, Terminal, Store, Task Manager, Settings", tasks.launchers, [
     "preferred://filemanager", "preferred://browser", "applications:org.kde.konsole.desktop",

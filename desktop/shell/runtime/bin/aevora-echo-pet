@@ -1,0 +1,12 @@
+#!/usr/bin/python3 -I
+"""ECHO's companion on the desktop (E24, docs/echo-native/ARCHITECTURE.md). Installed by build.sh."""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, "/usr/lib/aevora/echo")
+SOURCE = Path(__file__).resolve().parent.parent / "echo"  # run from the repository, not installed
+if (SOURCE / "echo_ui" / "pet_main.py").is_file():
+    sys.path.insert(0, str(SOURCE))
+from echo_ui.pet_main import main  # noqa: E402
+
+sys.exit(main())

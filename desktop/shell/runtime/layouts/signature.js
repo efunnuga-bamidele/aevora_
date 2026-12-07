@@ -113,7 +113,11 @@ aevoraSet(aevoraTop.addWidget("org.kde.plasma.digitalclock"), ["Appearance"], ae
            "dateDisplayFormat": "BesideTime", "showDate": true,
            // Inter 7 Regular, not scaled to the bar's height (Dele set it so on the Chuwi, 6 Dec).
            "autoFontAndSize": false, "fontFamily": "Inter", "fontSize": 7,
-           "fontStyleName": "Regular", "fontWeight": 400}, aevoraClock));
+           "fontStyleName": "Regular", "fontWeight": 400,
+           // Always 24-hour (R7-10): on Plasma 6.8.3 the top bar showed 12-hour time on an en_GB
+           // session while Home's clock, from the same locale, showed 24-hour. A person's own
+           // choice on the existing top bar clock still wins (aevoraClock).
+           "use24hFormat": 2}, aevoraClock));
 
 // The Aevora Dock (Release five, Dele 6 Dec): 64 px icons that magnify up to 1.75 times under
 // the pointer and bounce while an app starts, with the trash at the end. The panel is as tall as

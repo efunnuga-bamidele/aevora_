@@ -842,7 +842,7 @@ from echo_core import backup, keys, memory, seal, vault
 from echo_core import catalogue
 c = catalogue.load()
 assert c.default == "gemma4-e4b" and c.fallback == "gemma4-e2b", "ECHO default model changed"
-assert {m.licence for m in c.models} == {"Apache-2.0"}, "a non-Apache-2.0 model in the catalogue"
+assert all(m.licence in catalogue.OPEN_LICENCES or (m.requires_acceptance and m.licence_summary) for m in c.models), "a model that is neither Apache-2.0/MIT nor asks for its licence first"
 assert c.speech is not None and c.speech.licence == "MIT", "the speech model is missing or not MIT"' \
     || { echo "ECHO native does not import, or its catalogue is wrong" >&2; exit 1; }
 test -x /usr/libexec/aevora/aevora-echo-daemon || { echo "ECHO reminder helper missing" >&2; exit 1; }

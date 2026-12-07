@@ -173,7 +173,7 @@ class ModelLibrary:
                  "partial": self.partial_bytes(e.id), "active": e.id == active,
                  "isDefault": e.id == self.catalogue.default,
                  "requiresAcceptance": e.requires_acceptance, "licenceUrl": e.licence_url,
-                 "acceptableUseUrl": e.acceptable_use_url,
+                 "acceptableUseUrl": e.acceptable_use_url, "licenceSummary": e.licence_summary,
                  "licenceAccepted": self.licence_accepted(e.id)}
                 for e in self.catalogue.models]
 

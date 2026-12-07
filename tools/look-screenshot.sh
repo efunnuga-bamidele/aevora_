@@ -1,0 +1,197 @@
+#!/usr/bin/env bash
+# Render an Aevora Plasma look in a disposable nested KDE session and save a 1920x1080 shot.
+#
+#   tools/look-screenshot.sh <look-id> <out.png> [--open-start]
+#
+# <look-id> is the part of org.aevora.<look-id>.desktop (dawn, eleven, mac, ...).
+# The look's runtime pieces are taken from this checkout, laid out as /usr/share would be under
+# .scratch/look-root/share, and put first in XDG_DATA_DIRS. The session has its own private bus
+# (a dbus-daemon with a bus config that only listens on a socket in the session's own
+# XDG_RUNTIME_DIR and activates nothing), a fresh HOME and XDG_* directories, an empty environment
+# (no WAYLAND_DISPLAY, DISPLAY or DBUS_SESSION_BUS_ADDRESS of the live desktop) and a virtual KWin
+# output. Nothing talks to the live session's bus. KWin and Plasma run on the host (through
+# distrobox-host-exec when run from a container: an Aevora host has dbus-broker, which needs
+# systemd, but no dbus-daemon, so the bus daemon comes from where this script runs). Every process of the
+# session is recorded by pid and any still running at the end is stopped by that pid.
+set -euo pipefail
+
+die() { echo "look-screenshot: $*" >&2; exit 1; }
+[[ $# -ge 2 && $# -le 3 ]] || die "usage: $0 <look-id> <out.png> [--open-start]"
+LOOK=$1
+OUT=$2
+OPEN_START=0
+if [[ $# -eq 3 ]]; then
+    [[ $3 == --open-start ]] || die "unknown option: $3"
+    OPEN_START=1
+fi
+[[ ${LOOK} =~ ^[a-z0-9]+$ ]] || die "look id must be lower-case letters and digits: ${LOOK}"
+
+REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+RUNTIME=${REPO}/desktop/shell/runtime
+ART=${REPO}/desktop/shell/artwork
+LNF=org.aevora.${LOOK}.desktop
+[[ -d ${RUNTIME}/look-and-feel/${LNF} ]] || die "no look ${LNF} in ${RUNTIME}/look-and-feel"
+mkdir -p "$(dirname "${OUT}")"
+OUT=$(cd "$(dirname "${OUT}")" && pwd)/$(basename "${OUT}")
+
+ROOT=${REPO}/.scratch/look-root
+SHARE=${ROOT}/share
+SESSION=${ROOT}/session
+# Only this script's own scratch tree under the gitignored .scratch is replaced.
+rm -rf "${SHARE}" "${SESSION}" "${ROOT}/inner.sh" "${ROOT}/host.sh" "${ROOT}/bus.conf" "${ROOT}/pids.top" "${ROOT}/pids.tree"
+
+# --- the look's runtime pieces, where build.sh puts them under /usr/share ----------------------
+mkdir -p "${SHARE}/plasma/look-and-feel" "${SHARE}/plasma/desktoptheme" "${SHARE}/plasma/plasmoids" \
+    "${SHARE}/color-schemes" "${SHARE}/wallpapers" "${SHARE}/aevora/layouts" "${SHARE}/icons"
+cp -r "${RUNTIME}/desktoptheme/." "${SHARE}/plasma/desktoptheme/"
+cp -r "${RUNTIME}/plasmoids/." "${SHARE}/plasma/plasmoids/"
+cp "${RUNTIME}/color-schemes/"*.colors "${SHARE}/color-schemes/"
+cp "${RUNTIME}/layouts/signature.js" "${RUNTIME}/layouts/classic.js" "${RUNTIME}/layouts/developer.js" \
+    "${SHARE}/aevora/layouts/"
+cp -r "${RUNTIME}/icons/." "${SHARE}/icons/"
+for wp in "${ART}"/wallpapers/*/; do
+    wp=$(basename "${wp}")
+    mkdir -p "${SHARE}/wallpapers/${wp}/contents/images" "${SHARE}/wallpapers/${wp}/contents/images_dark"
+    cp "${ART}/wallpapers/${wp}/metadata.json" "${SHARE}/wallpapers/${wp}/"
+    cp "${ART}/wallpapers/${wp}/contents/images/3840x2160.png" "${SHARE}/wallpapers/${wp}/contents/images/"
+    cp "${ART}/wallpapers/${wp}/contents/images_dark/3840x2160.png" "${SHARE}/wallpapers/${wp}/contents/images_dark/"
+done
+for lnf_dir in "${RUNTIME}"/look-and-feel/*/; do
+    lnf=$(basename "${lnf_dir}")
+    dest=${SHARE}/plasma/look-and-feel/${lnf}
+    mkdir -p "${dest}/contents/layouts"
+    cp "${lnf_dir}/metadata.json" "${dest}/"
+    cp "${lnf_dir}/contents/defaults" "${dest}/contents/"
+    # As build.sh: Eleven has the Classic (taskbar) layout, every other look the Signature one.
+    layout=signature.js
+    [[ ${lnf} == org.aevora.eleven.desktop ]] && layout=classic.js
+    cat "${RUNTIME}/layouts/global-theme-prelude.js" "${RUNTIME}/layouts/${layout}" \
+        > "${dest}/contents/layouts/org.kde.plasma.desktop-layout.js"
+done
+
+# --- a fresh, private session environment -----------------------------------------------------
+mkdir -p "${SESSION}/home" "${SESSION}/config" "${SESSION}/data" "${SESSION}/cache" "${SESSION}/state"
+# The runtime directory holds the bus and Wayland sockets, whose paths must stay under 108 bytes,
+# so it is a fresh 0700 directory in /tmp (shared with the host), removed again on exit.
+RUNTIME_DIR=$(mktemp -d /tmp/aevora-look-XXXXXX)
+trap 'rm -rf "${RUNTIME_DIR}"' EXIT
+
+# Runs inside the nested KWin, on its private bus: apply the look, start the shell, take the shot.
+cat > "${ROOT}/inner.sh" <<'EOF_INNER'
+#!/bin/sh
+# $1 scratch root, $2 look package, $3 output file, $4 open the launcher (1/0)
+S=$1 LNF=$2 OUT=$3 OPEN=$4
+log() { echo "[look-screenshot] $*" >&2; }
+snapshot() {  # every descendant of the recorded session root: "pid comm" lines
+    ps -eo pid=,ppid=,comm= | awk -v root="$(cat "$S/pids.top")" '
+        { parent[$1] = $2; comm[$1] = $3; n[NR] = $1 }
+        END {
+            keep[root] = 1
+            do { added = 0
+                 for (i = 1; i <= NR; i++) { p = n[i]
+                     if (!(p in keep) && (parent[p] in keep)) { keep[p] = 1; added = 1 } }
+            } while (added)
+            for (p in keep) if (p in comm) print p, comm[p]
+        }' > "$S/pids.tree.new" && mv "$S/pids.tree.new" "$S/pids.tree"
+}
+log "bus $DBUS_SESSION_BUS_ADDRESS, wayland $WAYLAND_DISPLAY"
+plasma-apply-lookandfeel -a "$LNF" >&2 || log "plasma-apply-lookandfeel failed"
+wait_name() {  # $1 bus name: up to 60 s
+    i=0
+    until qdbus-qt6 "$1" / >/dev/null 2>&1; do
+        i=$((i + 1)); [ "$i" -ge 60 ] && { log "$1 did not come up"; return 1; }
+        sleep 1
+    done
+}
+# The private bus activates nothing, so the shell's daemons are started here.
+/usr/libexec/kactivitymanagerd >"$S/kactivitymanagerd.log" 2>&1 &
+KAMD_PID=$!
+wait_name org.kde.ActivityManager
+QT_FORCE_STDERR_LOGGING=1 plasmashell --no-respawn >"$S/plasmashell.log" 2>&1 &
+SHELL_PID=$!
+wait_name org.kde.plasmashell
+sleep 12
+kill -0 "$SHELL_PID" 2>/dev/null || log "plasmashell exited"
+log "shell: $(qdbus-qt6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript \
+    'print(desktops().length + " desktops, " + panels().length + " panels")' 2>&1)"
+snapshot
+if [ "$OPEN" = 1 ]; then
+    qdbus-qt6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.activateLauncherMenu >&2 \
+        || log "activateLauncherMenu failed"
+    sleep 4
+fi
+spectacle -b -n -f -o "$OUT" >&2 || log "spectacle failed"
+snapshot
+kill "$SHELL_PID" "$KAMD_PID" 2>/dev/null
+wait "$SHELL_PID" "$KAMD_PID" 2>/dev/null
+exit 0
+EOF_INNER
+chmod 0755 "${ROOT}/inner.sh"
+
+# Runs on the host: records its own pid (it becomes timeout, the root of the host-side tree).
+cat > "${ROOT}/host.sh" <<'EOF_HOST'
+#!/bin/sh
+S=$1 LNF=$2 OUT=$3 OPEN=$4 DATA=$5 BUS=$6 RUN=$7
+echo $$ > "$S/pids.top"
+X=$S/session
+exec timeout -k 10 240 env -i PATH=/usr/bin:/bin LANG=C.UTF-8 DBUS_SESSION_BUS_ADDRESS="$BUS" \
+    HOME="$X/home" XDG_CONFIG_HOME="$X/config" XDG_DATA_HOME="$X/data" XDG_CACHE_HOME="$X/cache" \
+    XDG_STATE_HOME="$X/state" XDG_RUNTIME_DIR="$RUN" XDG_DATA_DIRS="$DATA" \
+    XDG_CURRENT_DESKTOP=KDE KDE_FULL_SESSION=true KDE_SESSION_VERSION=6 \
+    kwin_wayland --virtual --width 1920 --height 1080 --no-lockscreen \
+        --exit-with-session "$S/inner.sh $S $LNF $OUT $OPEN"
+EOF_HOST
+chmod 0755 "${ROOT}/host.sh"
+
+# The private bus: one socket in the session's runtime directory, no service activation.
+BUS_SOCKET=${RUNTIME_DIR}/bus
+cat > "${ROOT}/bus.conf" <<EOF_BUS
+<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
+<busconfig>
+  <type>session</type>
+  <listen>unix:path=${BUS_SOCKET}</listen>
+  <auth>EXTERNAL</auth>
+  <pidfile>${SESSION}/bus.pid</pidfile>
+  <policy context="default">
+    <allow send_destination="*" eavesdrop="true"/>
+    <allow eavesdrop="true"/>
+    <allow own="*"/>
+  </policy>
+</busconfig>
+EOF_BUS
+
+HOST=()
+if [[ -e /run/.containerenv || -e /.dockerenv ]]; then
+    command -v distrobox-host-exec >/dev/null || die "in a container without distrobox-host-exec"
+    HOST=(distrobox-host-exec)
+fi
+command -v dbus-daemon >/dev/null || die "dbus-daemon not found"
+
+rm -f "${OUT}"
+status=0
+# The private bus daemon runs where this script runs, forked and recorded by pid (bus.pid). It is
+# not the parent of the host command: distrobox-host-exec itself needs the caller's own bus.
+env -i PATH=/usr/bin:/bin dbus-daemon --config-file="${ROOT}/bus.conf" --fork
+"${HOST[@]}" /bin/sh "${ROOT}/host.sh" "${ROOT}" "${LNF}" "${OUT}" "${OPEN_START}" \
+    "${SHARE}:/usr/local/share:/usr/share" "unix:path=${BUS_SOCKET}" "${RUNTIME_DIR}" > "${ROOT}/session.log" 2>&1 || status=$?
+# Stop the private bus daemon by its recorded pid (if the pid still names dbus-daemon).
+bus_pid=$(cat "${SESSION}/bus.pid")
+[[ $(cat "/proc/${bus_pid}/comm" 2>/dev/null) == dbus-daemon ]] && kill "${bus_pid}"
+
+# Stop whatever of the recorded session tree is still running, by pid (and only if the pid still
+# names the same program).
+leftover=0
+if [[ -s ${ROOT}/pids.tree ]]; then
+    while read -r pid comm; do
+        if "${HOST[@]}" sh -c "[ \"\$(cat /proc/${pid}/comm 2>/dev/null)\" = '${comm}' ]"; then
+            echo "stopping leftover ${comm} (pid ${pid})" >&2
+            "${HOST[@]}" kill "${pid}" 2>/dev/null || true
+            leftover=1
+        fi
+    done < "${ROOT}/pids.tree"
+fi
+[[ ${leftover} == 0 ]] || sleep 2
+
+[[ -s ${OUT} ]] || die "no screenshot (session exit ${status}); see ${ROOT}/session.log and ${ROOT}/plasmashell.log"
+echo "${OUT}"

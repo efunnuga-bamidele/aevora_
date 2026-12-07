@@ -4,6 +4,8 @@
 #  2. Each SVG is well-formed XML with unique element ids and no byte-order mark.
 #  3. Every element the kvconfig points at exists, in all nine pieces where it is a frame.
 #  4. Every theme defines the same elements (Aevora, the accent families, Mac and Eleven).
+#  5. <Theme>Dark aliases resolve (as build.sh makes them).
+#  6. R13: macOS-like context menus in every theme.
 # Usage: bash tools/tests/test-kvantum-themes.sh
 set -uo pipefail
 
@@ -165,3 +167,112 @@ for line in failures:
 print(f"ok  svg structure, element coverage and parity across {len(themes)} themes" if not failures else "")
 sys.exit(1 if failures else 0)
 PY
+status=$?
+
+# 6. R13 Qt style values, in every theme: macOS-like context menus.
+python3 - "${RUNTIME}/kvantum" <<'PY' || status=1
+import pathlib, re, sys
+import xml.etree.ElementTree as ET
+
+root = pathlib.Path(sys.argv[1])
+failures = []
+
+
+def section(cfg, name):
+    cfg = "\n" + cfg
+    start = cfg.index(f"\n[{name}]\n")
+    return cfg[start:].split("\n\n[")[0]
+
+
+def key(text, k):
+    m = re.search(rf"^{re.escape(k)}=(.*)$", text, re.M)
+    return m.group(1) if m else None
+
+
+def lum(c):
+    def ch(i):
+        v = int(c[i:i + 2], 16) / 255
+        return v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
+    return 0.2126 * ch(1) + 0.7152 * ch(3) + 0.0722 * ch(5)
+
+
+def shade(c, t):
+    """c mixed towards black by t, as the generator darkens an accent."""
+    return "#" + "".join(f"{round(int(c[i:i + 2], 16) * (1 - t)):02X}" for i in (1, 3, 5))
+
+
+def contrast(a, b):
+    la, lb = sorted((lum(a), lum(b)), reverse=True)
+    return (la + 0.05) / (lb + 0.05)
+
+
+themes = sorted(d.name for d in root.iterdir() if d.is_dir() and d.name.startswith("Aevora"))
+for theme in themes:
+    cfg = (root / theme / f"{theme}.kvconfig").read_text(encoding="utf-8")
+    tree = ET.fromstring((root / theme / f"{theme}.svg").read_bytes())
+    els = {e.get("id"): e for e in tree.iter() if e.get("id")}
+    general = section(cfg, "%General")
+
+    def want(text, k, v, where):
+        if key(text, k) != v:
+            failures.append(f"{theme} [{where}] {k}={key(text, k)}, want {v}")
+
+    def shapes(eid):
+        g = els.get(eid)
+        return [] if g is None else list(g)[1:]
+
+    # Menus: translucent and blurred, corners of 10 px with a blur region of the same radius.
+    for k, v in (("composite", "true"), ("popup_blurring", "true"), ("menu_blur_radius", "10"),
+                 ("reduce_menu_opacity", "0"), ("spread_menuitems", "true"), ("menu_separator_height", "9")):
+        want(general, k, v, "%General")
+    menu = section(cfg, "Menu")
+    for side in ("top", "bottom", "left", "right"):
+        want(menu, f"frame.{side}", "10", "Menu")
+    opac = [float(e.get("fill-opacity", 1)) for e in shapes("menu-normal")]
+    if not opac or not 0.8 <= max(opac) < 1:
+        failures.append(f"{theme}.svg menu-normal is not translucent ({opac})")
+    if not shapes("menu-shadow-top"):
+        failures.append(f"{theme}.svg menu-shadow-top draws no shadow")
+    # Rows: 24 px (16 px font + 2 x 4 px frame), the text 6 px in from the pill.
+    item = section(cfg, "MenuItem")
+    for k, v in (("frame.top", "4"), ("frame.bottom", "4"), ("frame.left", "10"), ("frame.right", "10"),
+                 ("text.margin", "1"), ("text.margin.top", "0"), ("text.margin.bottom", "0"),
+                 ("text.margin.left", "6"), ("text.margin.right", "6"),
+                 ("text.focus.color", "#FFFFFF"), ("text.toggle.color", "#FFFFFF"), ("text.press.color", "#FFFFFF")):
+        want(item, k, v, "MenuItem")
+    # Hover: an accent pill, 5 px in from the menu's sides, readable under white text.
+    accent = key(cfg, "highlight.color")
+    for state in ("toggled", "focused", "pressed"):
+        for piece in ("", "-topleft", "-top", "-topright", "-left", "-right", "-bottomleft", "-bottom", "-bottomright"):
+            if f"menuitem-{state}{piece}" not in els:
+                failures.append(f"{theme}.svg missing menuitem-{state}{piece}")
+        fills = {e.get("fill") for e in shapes(f"menuitem-{state}")}
+        if len(fills) != 1 or contrast(next(iter(fills)), "#FFFFFF") < 4.5:
+            failures.append(f"{theme}.svg menuitem-{state} fill {fills} is not a highlight white text reads on")
+        elif next(iter(fills)) not in {shade(accent, k / 20) for k in range(21)}:
+            failures.append(f"{theme}.svg menuitem-{state} fill {fills} is not a shade of the accent ({accent})")
+        g = els.get(f"menuitem-{state}-left")
+        if g is None or len(g) < 2 or float(g[1].get("x")) - float(g[0].get("x")) != 5 \
+                or float(g[0].get("width")) != 10:
+            failures.append(f"{theme}.svg menuitem-{state}-left is not a 5 px gap + 5 px pill side")
+        g = els.get(f"menuitem-{state}-topleft")
+        if g is None or "A5,4" not in "".join(e.get("d", "") for e in g):
+            failures.append(f"{theme}.svg menuitem-{state}-topleft is not a 5 x 4 px rounded corner")
+    # Separators: a thin line inset from both ends, in the separator's 9 px row.
+    g = els.get("menuitem-separator")
+    if g is None or len(g) < 2 or float(g[1].get("height")) != 1 or float(g[0].get("height")) != 9 \
+            or float(g[1].get("x")) - float(g[0].get("x")) < 5 or float(g[1].get("width")) >= float(g[0].get("width")):
+        failures.append(f"{theme}.svg menuitem-separator is not a 1 px line inset in a 9 px row")
+    # Submenu arrows: their own elements, white on the highlighted row.
+    for d in ("left", "right"):
+        for state in ("normal", "focused", "toggled", "pressed"):
+            if f"menuitem-arrow-{d}-{state}" not in els:
+                failures.append(f"{theme}.svg missing menuitem-arrow-{d}-{state}")
+        if not any(e.get("stroke") == "#FFFFFF" for e in shapes(f"menuitem-arrow-{d}-toggled")):
+            failures.append(f"{theme}.svg menuitem-arrow-{d}-toggled is not white")
+for line in failures:
+    print("FAIL", line)
+print(f"ok  R13 menu values across {len(themes)} themes" if not failures else "")
+sys.exit(1 if failures else 0)
+PY
+exit "${status}"

@@ -1,4 +1,5 @@
 """The window's projects, attachments, regenerate and rename (needs PySide6)."""
+import os
 import tempfile
 import threading
 import time
@@ -233,11 +234,20 @@ class BridgeProjectsTest(unittest.TestCase):
     def test_camera_shot_becomes_a_photo_attachment_and_the_file_is_deleted(self):
         from PySide6.QtGui import QImage
         self.bridge.library.projector_installed = lambda m: True
+        from unittest import mock
+        env = mock.patch.dict(os.environ, {"XDG_RUNTIME_DIR": str(self.dir)})
+        env.start()
+        self.addCleanup(env.stop)
         self.bridge.attach_vision(camera=True)
         self.assertTrue(self.bridge.cameraAvailable)
-        shot = self.dir / "camera-shot.jpg"
         small = QImage(40, 30, QImage.Format_RGB32)
         small.fill(0x336699)
+        other = self.dir / "not-the-camera.jpg"
+        small.save(str(other), "JPEG")
+        self.bridge.attachCameraShot(str(other))  # any other file: refused, left alone
+        self.assertTrue(other.exists())
+        self.assertEqual(self.bridge.pendingAttachments, [])
+        shot = Path(self.bridge.cameraShotPath)
         small.save(str(shot), "JPEG")
         self.bridge.attachCameraShot(str(shot))
         self.wait(lambda: self.bridge.pendingAttachments)

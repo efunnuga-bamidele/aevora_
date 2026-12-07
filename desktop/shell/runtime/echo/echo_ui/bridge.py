@@ -1177,6 +1177,10 @@ class EchoBridge(QObject):
         """The webcam's shot: read and deleted at once (before the panel closes), then the same
         path as a chosen photo."""
         path = QUrl(file_name).toLocalFile() if file_name.startswith("file:") else file_name
+        expected = self.cameraShotPath
+        if not expected or os.path.realpath(path) != os.path.realpath(expected):
+            self._set_status("ECHO only takes the camera's own photo from there.")
+            return  # never read or delete any other file QML hands over
         try:
             with open(path, "rb") as f:
                 data = f.read(att.PICTURE_LIMIT + 1)

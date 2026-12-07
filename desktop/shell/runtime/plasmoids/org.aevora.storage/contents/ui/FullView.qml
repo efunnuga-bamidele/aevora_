@@ -376,14 +376,18 @@ PlasmaExtras.Representation {
             Kirigami.Action {
                 text: i18n("Clean")
                 icon.name: "edit-clear-all"
+                enabled: view.store.cleaningId === ""
                 onTriggered: confirmClean.accept()
             }
         ]
         onAccepted: {
-            const id = confirmClean.item.id;
+            if (view.store.cleaningId !== "") return;  // one cleanup at a time
+            const item = confirmClean.item;
+            // Flatpak: exactly the runtimes the dialog named, each re-checked as unused.
+            const refs = item.id === "flatpak-unused" ? (item.refs || []).flatMap(r => ["--ref", r]) : [];
             view.store.cleanMessage = "";
-            view.store.cleaningId = id;
-            view.store.run(["clean", id, "--confirm"], view.store.cleaned);
+            view.store.cleaningId = item.id;
+            view.store.run(["clean", item.id, "--confirm"].concat(refs), view.store.cleaned);
         }
     }
 }

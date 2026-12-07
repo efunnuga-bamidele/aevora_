@@ -87,6 +87,37 @@ result "clean: the dialog names what is removed and that it cannot be undone" $?
 ! grep -niE 'clean all|cleanAll' "${PLASMOID}"/contents/ui/*.qml
 result "clean: no clean-all action" $?
 
+# One cleanup at a time: the accepted handler returns first if one is running, and both the
+# Clean… buttons and the dialog's Clean action are disabled meanwhile.
+python3 - "${PLASMOID}/contents/ui/FullView.qml" <<'PY'
+import re, sys
+src = open(sys.argv[1], encoding="utf-8").read()
+acc = re.search(r"onAccepted: \{\s*(.*?)\n", src)
+ok = (acc and acc.group(1).startswith('if (view.store.cleaningId !== "") return;')
+      and 'enabled: modelData.available === true && view.store.cleaningId === ""' in src
+      and re.search(r'enabled: view\.store\.cleaningId === ""\s*onTriggered: confirmClean\.accept\(\)', src))
+sys.exit(0 if ok else 1)
+PY
+result "clean: a second confirm while a cleanup runs starts nothing; Clean is disabled meanwhile" $?
+
+# What the dialog says is what the backend removes.
+python3 - "${PLASMOID}/contents/ui" "${RUNTIME}/bin/aevora-storage" <<'PY'
+import re, sys
+main = open(sys.argv[1] + "/main.qml", encoding="utf-8").read()
+full = open(sys.argv[1] + "/FullView.qml", encoding="utf-8").read()
+tool = open(sys.argv[2], encoding="utf-8").read()
+branch = lambda cid: re.search(r'item\.id === "%s"\) \{(.*?)\} else' % cid, main, re.S).group(1)
+trash, flatpak, podman = branch("trash"), branch("flatpak-unused"), branch("podman-images")
+ok = ('TRASH_PARTS = ("files", "info")' in tool and "item.paths" in trash
+      and "other drives is not touched" in trash and "gio" not in tool.split("def cmd_clean(")[0].split("def clean_trash")[1]
+      # flatpak: the dialog lists item.refs and the accepted handler passes exactly those
+      and "item.refs" in flatpak and '"--ref", r' in full and "--unused" not in tool
+      # podman: prune removes every untagged image no container uses; the dialog says so
+      and "with no tag that no container uses" in podman and '"--external"' in tool)
+sys.exit(0 if ok else 1)
+PY
+result "clean: the dialog names exactly what is removed (Trash files/info, the listed refs, prune)" $?
+
 # Theme colours only: no #rgb literals, Qt.rgba/hsla constructors or named colour strings.
 ! grep -nE '#[0-9a-fA-F]{3,8}\b|Qt\.(rgba?|hsla?|hsva?)\(|color:\s*"' "${PLASMOID}"/contents/ui/*.qml
 result "colours: no hard-coded colour literals" $?

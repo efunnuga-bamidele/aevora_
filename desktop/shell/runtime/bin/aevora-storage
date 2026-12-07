@@ -9,20 +9,27 @@
                                                      biggest folders (direct children of P) and
                                                      biggest files anywhere under P (default $HOME)
     aevora-storage cleanable [--budget S]           cleanup candidates, each with a stable id
-    aevora-storage clean ID --confirm               perform one cleanup
+    aevora-storage clean ID --confirm [--ref REF]...
+                                                     perform one cleanup; flatpak-unused needs
+                                                     the refs to remove (one --ref each, as
+                                                     listed by cleanable)
     aevora-storage health                           disk health from UDisks2 (no root needed)
 
 Sizes are bytes on disk (allocated blocks), hard links counted once. Scans never follow
 symlinks, stay on the starting filesystem and stop at the time budget ("partial": true).
 
-Safety: clean only empties the user's own ~/.cache, ~/.cache/thumbnails and Trash (each must
-resolve to that exact place under the real home folder; a symlink that points elsewhere is
-refused) or runs "flatpak uninstall --unused --noninteractive --user" / "podman image prune -f".
-It never touches documents, partitions or disks, refuses to run as root and never asks for
+Safety: clean only empties the user's own ~/.cache, ~/.cache/thumbnails and
+~/.local/share/Trash/{files,info} (each must resolve to that exact place under the real home
+folder; a symlink that points elsewhere is refused), or runs
+"flatpak uninstall --user --noninteractive REF..." for the given refs that are still unused, or
+"podman image prune -f". Folders are emptied through directory file descriptors opened without
+following symlinks: links are removed as links, and anything on another mount (a bind mount,
+sshfs, another drive) is left alone and reported in "skipped". It never touches documents,
+partitions or disks, refuses to run as root or with HOME at the root folder, and never asks for
 admin rights.
 
 Testing: HOME sets the home folder; AEVORA_STORAGE_MOUNTINFO and AEVORA_STORAGE_BY_LABEL replace
-/proc/self/mountinfo and /dev/disk/by-label; AEVORA_STORAGE_<TOOL> (GIO, FLATPAK, PODMAN, BUSCTL,
+/proc/self/mountinfo and /dev/disk/by-label; AEVORA_STORAGE_<TOOL> (FLATPAK, PODMAN, BUSCTL,
 PYTHON3) names the program to run for that tool, and an empty value means "not installed".
 Original Aevora work.
 """
@@ -71,7 +78,11 @@ HIDDEN_CATEGORIES = (  # key, path under home, label
 CACHE_DIR = ".cache"
 THUMBNAILS_DIR = ".cache/thumbnails"
 TRASH_DIR = ".local/share/Trash"
-TRASH_PARTS = ("files", "info", "expunged")
+TRASH_PARTS = ("files", "info")  # the only Trash folders clean empties
+# A directory opened for deleting inside it: never through a symlink.
+DIR_OPEN = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+MAX_DEPTH = 400  # deeper folders are left (and counted as errors) rather than run out of fds
+FLATPAK_REF = re.compile(r"(app|runtime)/[A-Za-z0-9._-]+/[A-Za-z0-9_.-]+/[A-Za-z0-9._-]+")
 
 FLATPAK_UNUSED_SNIPPET = r"""
 import json, gi
@@ -96,9 +107,12 @@ def emit(obj, code=0):
 
 
 def home_dir():
-    home = os.environ.get("HOME") or os.path.expanduser("~")
-    if not home or not os.path.isabs(home):
-        emit({"error": "HOME is not set to a full path"}, 1)
+    home = os.environ.get("HOME")
+    if home is None:
+        home = os.path.expanduser("~")  # the password database entry
+    # An empty HOME would make expanduser answer "/"; "/" and "//" are the root folder itself.
+    if not home or not os.path.isabs(home) or os.path.realpath(home) == "/":
+        emit({"error": "HOME is not set to your own folder (%r); nothing was done" % home}, 2)
     return os.path.normpath(home)
 
 
@@ -433,15 +447,23 @@ def unused_flatpaks():
 
 
 def dangling_images():
+    """The images "podman image prune" removes: no tag and not used by any container (prune
+    keeps a dangling image that a container, even a stopped or Buildah one, still uses)."""
     podman = tool("podman")
     if not podman:
         return None
     code, out = run([podman, "images", "--filter", "dangling=true", "--format", "json"])
     if code != 0:
         return None
+    code, ps = run([podman, "ps", "--all", "--external", "--format", "json"])
+    if code != 0:
+        return None
     try:
         images = json.loads(out or "[]") or []
-        return [{"id": str(i.get("Id", ""))[:12], "bytes": int(i.get("Size") or 0)} for i in images]
+        used = {str(c.get("ImageID", "")) for c in json.loads(ps or "[]") or []}
+        return [{"id": str(i.get("Id", ""))[:12], "bytes": int(i.get("Size") or 0)}
+                for i in images
+                if not int(i.get("Containers") or 0) and str(i.get("Id", "")) not in used]
     except (ValueError, AttributeError, TypeError):
         return None
 
@@ -472,9 +494,11 @@ def cmd_cleanable(args):
     try:
         trash = safe_dir(home, TRASH_DIR)
         if trash is not None:
-            size = sum(scan.walk(os.path.join(trash, p)) or 0 for p in TRASH_PARTS)
-            items.append({"id": "trash", "label": "Trash", "path": trash, "bytes": size,
-                          "available": size > 0})
+            parts = [safe_dir(home, os.path.join(TRASH_DIR, p)) for p in TRASH_PARTS]
+            parts = [p for p in parts if p]
+            size = sum(scan.walk(p) or 0 for p in parts)
+            items.append({"id": "trash", "label": "Trash", "path": trash, "paths": parts,
+                          "bytes": size, "available": size > 0})
     except Refused as e:
         items.append({"id": "trash", "label": "Trash", "bytes": 0, "available": False,
                       "note": str(e)})
@@ -499,61 +523,171 @@ def cmd_cleanable(args):
     emit({"items": items, "partial": scan.partial})
 
 
-def empty_dir(path, keep=()):
-    """Delete everything inside path (already checked by safe_dir) except the names in keep.
-    Symlinks are removed as links; their targets are never touched."""
-    errors = []
+def mount_id(fd):
+    """The id of the mount an open file is on, from /proc/self/fdinfo; None if unknown.
+    Unlike st_dev it tells a bind mount of a folder on the same filesystem apart."""
+    try:
+        with open("/proc/self/fdinfo/%d" % fd, encoding="ascii") as f:
+            for line in f:
+                if line.startswith("mnt_id:"):
+                    return int(line.split()[1])
+    except (OSError, ValueError, IndexError):
+        pass
+    return None
 
-    def note(_func, failed, _exc):
-        errors.append(failed)
 
-    for entry in list(os.scandir(path)):
-        if entry.name in keep:
-            continue
+def open_checked_dir(home, rel):
+    """(fd, path) of home/rel after safe_dir: opened from the real home folder one name at a
+    time, never through a symlink, so the folder emptied is the folder that was checked even
+    if a name is swapped afterwards. (None, None) if it doesn't exist."""
+    path = safe_dir(home, rel)
+    if path is None:
+        return None, None
+    fd = os.open(os.path.realpath(home), DIR_OPEN)
+    try:
+        for name in os.path.normpath(rel).split(os.sep):
+            child = os.open(name, DIR_OPEN, dir_fd=fd)
+            os.close(fd)
+            fd = child
+        if os.fstat(fd).st_uid != os.getuid():
+            raise Refused("%s is not a folder you own; nothing was deleted" % path)
+    except BaseException:
+        os.close(fd)
+        raise
+    return fd, path
+
+
+class Emptier:
+    """Deletes inside one open folder by directory fds only (no path is resolved again from
+    the top): each entry is lstat-ed relative to its folder, a symlink is unlinked as a link,
+    a sub-folder is opened with O_NOFOLLOW, emptied, then removed. An entry on another device
+    or mount (a bind mount, sshfs, a drive mounted inside) is never entered or removed: it is
+    listed in skipped. Nothing that fails is retried another way."""
+
+    def __init__(self, top_fd, top_path):
+        self.dev = os.fstat(top_fd).st_dev
+        self.mnt = mount_id(top_fd)
+        if self.mnt is None:
+            raise Refused("Could not tell which mount %s is on; nothing was deleted" % top_path)
+        self.errors = 0
+        self.skipped = []
+
+    def empty(self, fd, path, keep=(), depth=0):
+        """Delete what is inside the open folder fd; True when all of it is gone."""
         try:
-            if entry.is_dir(follow_symlinks=False):
-                if sys.version_info >= (3, 12):
-                    shutil.rmtree(entry.path, onexc=note)
-                else:
-                    shutil.rmtree(entry.path, onerror=note)
-            else:
-                os.unlink(entry.path)
+            names = [e.name for e in os.scandir(fd)]
         except OSError:
-            errors.append(entry.path)
-    return len(errors)
+            self.errors += 1
+            return False
+        gone = True
+        for name in names:
+            if name not in keep and not self.remove(fd, name, os.path.join(path, name), depth):
+                gone = False
+        return gone
+
+    def remove(self, parent, name, path, depth):
+        """Delete one entry of the open folder parent; True when it is gone."""
+        try:
+            st = os.stat(name, dir_fd=parent, follow_symlinks=False)
+        except FileNotFoundError:
+            return True
+        except OSError:
+            self.errors += 1
+            return False
+        if st.st_dev != self.dev:
+            self.skipped.append(path)
+            return False
+        if not stat.S_ISDIR(st.st_mode):  # a file, symlink, socket...: the entry itself
+            return self.attempt(os.unlink, name, parent)
+        if depth >= MAX_DEPTH:
+            self.errors += 1
+            return False
+        try:
+            fd = os.open(name, DIR_OPEN, dir_fd=parent)
+        except OSError:  # gone, swapped for a symlink (ELOOP) or unreadable: left alone
+            self.errors += 1
+            return False
+        try:
+            own = os.fstat(fd)
+            if (own.st_dev, own.st_ino) != (st.st_dev, st.st_ino):  # swapped since the lstat
+                self.errors += 1
+                return False
+            if mount_id(fd) != self.mnt:
+                self.skipped.append(path)
+                return False
+            if not self.empty(fd, path, depth=depth + 1):
+                return False
+        finally:
+            os.close(fd)
+        return self.attempt(os.rmdir, name, parent)
+
+    def attempt(self, op, name, parent):
+        try:
+            op(name, dir_fd=parent)
+        except FileNotFoundError:
+            pass
+        except OSError:
+            self.errors += 1
+            return False
+        return True
+
+
+def empty_dir(home, rel, keep=()):
+    """Empty home/rel (checked by safe_dir) except the top-level names in keep.
+    (freed bytes, errors, skipped paths)."""
+    fd, path = open_checked_dir(home, rel)
+    if fd is None:
+        return 0, 0, []
+    try:
+        before = sum(child_sizes(path, Scan(deadline_from(3600)), keep).values())
+        emptier = Emptier(fd, path)
+        emptier.empty(fd, path, keep)
+        after = sum(child_sizes(path, Scan(deadline_from(3600)), keep).values())
+    finally:
+        os.close(fd)
+    return max(0, before - after), emptier.errors, emptier.skipped
 
 
 def clean_folder(home, rel, keep=()):
-    path = safe_dir(home, rel)
-    if path is None:
-        return 0, 0
-    scan = Scan(deadline_from(3600))
-    before = sum(child_sizes(path, scan, keep).values())
-    errors = empty_dir(path, keep)
-    after = sum(child_sizes(path, Scan(deadline_from(3600)), keep).values())
-    return max(0, before - after), errors
+    return empty_dir(home, rel, keep)
 
 
 def clean_trash(home):
-    trash = safe_dir(home, TRASH_DIR)
-    if trash is None:
-        return 0, 0, "none"
-    parts = [safe_dir(home, os.path.join(TRASH_DIR, p)) for p in TRASH_PARTS]
-    parts = [p for p in parts if p]
+    """Empty only ~/.local/share/Trash/files and info, the Trash the dialog names. Trash
+    folders on other drives (.Trash-UID) are never touched."""
+    if safe_dir(home, TRASH_DIR) is None:
+        return 0, 0, []
+    freed, errors, skipped = 0, 0, []
+    for part in TRASH_PARTS:
+        f, e, s = empty_dir(home, os.path.join(TRASH_DIR, part))
+        freed, errors, skipped = freed + f, errors + e, skipped + s
+    return freed, errors, skipped
 
-    def size():
-        scan = Scan(deadline_from(3600))
-        return sum(scan.walk(p) or 0 for p in parts)
 
-    before = size()
-    gio = tool("gio")
-    if gio:
-        code, _ = run([gio, "trash", "--empty"], timeout=600)
-        if code != 0:
-            raise Refused("gio trash --empty failed")
-        return max(0, before - size()), 0, "gio"
-    errors = sum(empty_dir(p) for p in parts)
-    return max(0, before - size()), errors, "files"
+def clean_flatpaks(refs):
+    """Uninstall the given refs (those cleanable listed and the dialog named) that are still
+    unused user refs right now; any other is skipped, never replaced by another."""
+    flatpak = tool("flatpak")
+    if not flatpak:
+        raise Refused("Flatpak is not installed")
+    if not refs:
+        raise Refused("Name the unused runtimes to remove (--ref); nothing was removed")
+    for ref in refs:
+        if not FLATPAK_REF.fullmatch(ref):
+            raise Refused("%r is not a Flatpak ref; nothing was removed" % ref)
+    unused = unused_flatpaks()
+    if unused is None:
+        raise Refused("Unused runtimes could not be listed safely; nothing was removed")
+    now = {r["ref"]: r["bytes"] for r in unused["user"]}
+    wanted = list(dict.fromkeys(refs))
+    go = [r for r in wanted if r in now]
+    out = {"ok": True, "freed_bytes": 0, "removed": go,
+           "skipped": [r for r in wanted if r not in now]}
+    if go:
+        code, _ = run([flatpak, "uninstall", "--user", "--noninteractive"] + go, 1800)
+        out["ok"] = code == 0
+        out["freed_bytes"] = sum(now[r] for r in go) if out["ok"] else 0
+    return out
 
 
 def cmd_clean(args):
@@ -562,21 +696,21 @@ def cmd_clean(args):
               "id": args.id}, 2)
     if os.geteuid() == 0:
         emit({"error": "Aevora Storage cleans only as you, not as root", "id": args.id}, 2)
+    if args.ref and args.id != "flatpak-unused":
+        emit({"error": "--ref is only for flatpak-unused; nothing was deleted", "id": args.id}, 2)
     home = home_dir()
-    result = {"id": args.id, "ok": True, "freed_bytes": 0, "errors": 0}
+    result = {"id": args.id, "ok": True, "freed_bytes": 0, "errors": 0, "skipped": []}
     try:
         if args.id == "user-cache":
-            result["freed_bytes"], result["errors"] = clean_folder(home, CACHE_DIR, ("thumbnails",))
+            result["freed_bytes"], result["errors"], result["skipped"] = \
+                clean_folder(home, CACHE_DIR, ("thumbnails",))
         elif args.id == "thumbnails":
-            result["freed_bytes"], result["errors"] = clean_folder(home, THUMBNAILS_DIR)
+            result["freed_bytes"], result["errors"], result["skipped"] = \
+                clean_folder(home, THUMBNAILS_DIR)
         elif args.id == "trash":
-            result["freed_bytes"], result["errors"], result["method"] = clean_trash(home)
+            result["freed_bytes"], result["errors"], result["skipped"] = clean_trash(home)
         elif args.id == "flatpak-unused":
-            flatpak = tool("flatpak")
-            if not flatpak:
-                raise Refused("Flatpak is not installed")
-            code, _ = run([flatpak, "uninstall", "--unused", "--noninteractive", "--user"], 1800)
-            result["ok"] = code == 0
+            result.update(clean_flatpaks(args.ref))
         elif args.id == "podman-images":
             podman = tool("podman")
             if not podman:
@@ -587,6 +721,8 @@ def cmd_clean(args):
             raise Refused("Unknown cleanup id: %s" % args.id)
     except Refused as e:
         emit({"error": str(e), "id": args.id}, 2)
+    except OSError as e:  # a folder vanished or cannot be opened: say so, never a traceback
+        emit({"error": "Could not clean %s: %s" % (args.id, e), "id": args.id}, 2)
     emit(result, 0 if result["ok"] else 1)
 
 
@@ -727,6 +863,7 @@ def main(argv):
     s = sub.add_parser("clean")
     s.add_argument("id")
     s.add_argument("--confirm", action="store_true")
+    s.add_argument("--ref", action="append", default=[])
     sub.add_parser("health")
     args = p.parse_args(argv)
     {"overview": cmd_overview, "largest": cmd_largest, "cleanable": cmd_cleanable,

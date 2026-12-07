@@ -61,5 +61,21 @@ check("update: battery moved from hidden to shown", [hidIt.cfg.General.shownItem
 check("update: percentage on for a new battery widget", pct(hidIt), true);
 check("update: the existing battery widget is reused and shows its percentage",
       [hasOne.widgets("org.kde.plasma.battery").length, pct(hasOne)], [1, true]);
+// Aevora Storage in the tray: shown on new desktops; on existing ones added to the tray's
+// enabled extras (when it lists them) and shown.
+for (const file of ["layouts/signature.js", "layouts/classic.js"]) {
+    check(`${file}: Aevora Storage shown in the tray`, runLayout(file)[0].cfg.General.shownItems.includes("org.aevora.storage"), true);
+}
+const st = fs.readFileSync(path.join(RT, "plasma-updates/aevora-2026-12-storage.js"), "utf8");
+const listed = inner({ General: { extraItems: ["org.kde.plasma.battery"], shownItems: ["org.kde.plasma.volume"], hiddenItems: ["org.aevora.storage"] } });
+const defaults = inner({ General: {} });
+const st2 = [listed, defaults];
+vm.runInNewContext(st, { panels: () => [panel(1), panel(2)], desktopById: (id) => st2[id - 1] });
+check("storage update: added to the listed extras, shown, not hidden",
+      [listed.cfg.General.extraItems, listed.cfg.General.shownItems, listed.cfg.General.hiddenItems],
+      [["org.kde.plasma.battery", "org.aevora.storage"], ["org.kde.plasma.volume", "org.aevora.storage"], []]);
+check("storage update: a tray on defaults keeps them (no extras list written)", defaults.cfg.General.extraItems, undefined);
+vm.runInNewContext(st, { panels: () => [panel(1)], desktopById: () => listed });
+check("storage update: running twice adds nothing twice", listed.cfg.General.shownItems.filter((x) => x === "org.aevora.storage").length, 1);
 console.log(`tray battery: ${fail ? fail + " failed" : "all passed"}`);
 process.exit(fail ? 1 : 0);

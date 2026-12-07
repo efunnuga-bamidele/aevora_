@@ -113,8 +113,48 @@ check("running Dolphin pinned as preferred://filemanager: neither Keep nor Remov
 check("app pinned under its own URL: Remove from Dock", D.pinAction("applications:org.kde.konsole.desktop", true, 2) === "remove");
 check("app not pinned: Keep in Dock", D.pinAction("applications:org.kde.kate.desktop", false, -1) === "keep");
 check("no launcher URL: no pin entry", D.pinAction("", false, -1) === "");
+// Window picker: a click on an app with several windows, the menu's window entries, the dots.
+const run = (extra) => Object.assign({ IsWindow: true }, extra);
+const two = (a, b) => [{ active: a }, { active: b }];
+check("click: still starting does nothing", D.clickAction({ IsStartup: true }, [], true) === "none");
+check("click: a pinned app not open starts", D.clickAction({ IsLauncher: true }, [], true) === "launch");
+check("click: one window behind: brought forward", D.clickAction(run({ IsActive: false }), [], true) === "activate");
+check("click: one window in front: minimised (the toggle stays)", D.clickAction(run({ IsActive: true }), [], true) === "minimize");
+check("click: several windows, none in front: all brought forward",
+    D.clickAction(run({ IsGroupParent: true }), two(false, false), true) === "raiseAll");
+check("click: several windows, one in front: Window View to pick one, never minimised",
+    D.clickAction(run({ IsGroupParent: true, IsActive: true }), two(false, true), true) === "pick");
+check("click: several windows, one in front, no Window View: the next window",
+    D.clickAction(run({ IsGroupParent: true, IsActive: true }), two(true, false), false) === "cycle");
+check("next window: after the one in front, wrapping round",
+    D.nextWindow(two(true, false)) === 1 && D.nextWindow(two(false, true)) === 0 && D.nextWindow([{ active: false }, { active: false }, { active: true }]) === 0);
+check("next window: none in front: the first; no windows: none", D.nextWindow(two(false, false)) === 0 && D.nextWindow([]) === -1);
+check("menu title: the trailing app name goes", D.windowMenuText("Inbox - Gmail - Chromium", "Chromium") === "Inbox - Gmail", D.windowMenuText("Inbox - Gmail - Chromium", "Chromium"));
+check("menu title: KWin's <2> counter stays", D.windowMenuText("New Tab - Chromium <2>", "Chromium") === "New Tab<2>", D.windowMenuText("New Tab - Chromium <2>", "Chromium"));
+check("menu title: no title: the app's name", D.windowMenuText("", "Chromium") === "Chromium" && D.windowMenuText(" — Firefox", "Firefox") === "Firefox");
+const long = D.windowMenuText("A".repeat(80) + " - Chromium", "Chromium");
+check("menu title: cut to 48 characters with an ellipsis", long.length === D.MENU_TITLE_MAX && long.endsWith("…"), long.length);
+check("menu title: & is not taken for an accelerator", D.windowMenuText("Tom & Jerry", "Videos") === "Tom && Jerry");
+check("dots: one per window, at least one, at most three",
+    D.dotCount(1) === 1 && D.dotCount(2) === 2 && D.dotCount(3) === 3 && D.dotCount(7) === 3 && D.dotCount(0) === 1);
+
 // main.qml uses these (and libplasma's destroyedChanged for the panel background).
 const qml = fs.readFileSync(path.join(RT, "plasmoids/org.aevora.dock/contents/ui/main.qml"), "utf8");
+const activateFn = (qml.match(/function activate\(row, m\) \{[\s\S]*?\n    \}\n/) || [""])[0];
+check("main.qml: a click follows dock.js clickAction with Window View's availability",
+    /Dock\.clickAction\(m, windows, windowView\.registered\)/.test(activateFn));
+check("main.qml: only the single-window toggle minimises", (activateFn.match(/requestToggleMinimized/g) || []).length === 1
+    && /case "minimize":\s*tasksModel\.requestToggleMinimized\(idx\)/.test(activateFn));
+check("main.qml: pick opens KWin's Window View for the app's windows",
+    /case "pick":\s*showWindowView\(m\.WinIdList\)/.test(activateFn) && /member: "activate"/.test(qml)
+    && /watchedService: "org\.kde\.KWin\.Effect\.WindowView1"/.test(qml));
+check("main.qml: cycle brings the next window forward", /makeModelIndex\(row, Dock\.nextWindow\(windows\)\)/.test(activateFn));
+check("main.qml: the menu lists an app's windows above its items and a choice activates that window",
+    /menu\.addWindows\(index, root\.windowsOf\(index\)\)/.test(qml) && /menu\.addMenuItem\(item, openItem\)/.test(qml)
+    && /root\.activateWindow\(row, w\.id\)/.test(qml) && /checked: w\.active/.test(qml));
+check("main.qml: the icon is told how many windows the app has", /windowCount: model\.IsGroupParent === true \? \(model\.ChildCount \|\| 0\) : 1/.test(qml));
+const iconQml = fs.readFileSync(path.join(RT, "plasmoids/org.aevora.dock/contents/ui/DockIcon.qml"), "utf8");
+check("DockIcon.qml: one dot per window (dock.js dotCount)", /Dock\.dotCount\(icon\.windowCount\)/.test(iconQml));
 check("main.qml: reduced motion from dock.js", /reducedMotion: Dock\.reducedMotion\(Kirigami\.Units\.longDuration\)/.test(qml));
 check("main.qml: pin entry from the HasLauncher role", /Dock\.pinAction\(url, model\.HasLauncher === true,/.test(qml));
 check("main.qml: panel background back on destroyedChanged and releasePanel",

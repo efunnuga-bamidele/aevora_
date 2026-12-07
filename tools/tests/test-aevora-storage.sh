@@ -29,6 +29,7 @@ exit 0
 BODY
 fake podman <<'BODY'
 [[ "$1" == images ]] && cat "${F}/podman-images.json"
+[[ "$1" == ps ]] && cat "${F}/podman-ps.json"
 exit 0
 BODY
 fake python3 <<'BODY'
@@ -118,13 +119,21 @@ jq_py 'd["path"] == sys.argv[2]' "${HOME}" <<< "$(storage largest --limit 2)"
 result "largest: defaults to HOME" $?
 
 # --- cleanable: ids and sizes ---
-echo '[{"Id":"aaaaaaaaaaaaaaaa","Size":5000},{"Id":"bbbbbbbbbbbbbbbb","Size":7000}]' > "${F}/podman-images.json"
+# Dangling images that a container uses (counted by podman, or listed by podman ps) are kept by
+# prune, so they are not counted: only aaaa and bbbb are.
+echo '[{"Id":"aaaaaaaaaaaaaaaa","Size":5000,"Containers":0},{"Id":"bbbbbbbbbbbbbbbb","Size":7000},
+ {"Id":"cccccccccccccccc","Size":90000,"Containers":1},{"Id":"dddddddddddddddd","Size":80000,"Containers":0}]' > "${F}/podman-images.json"
+echo '[{"Id":"c1","ImageID":"dddddddddddddddd","State":"exited"}]' > "${F}/podman-ps.json"
 echo '{"user":[{"ref":"runtime/org.old.Platform/x86_64/1","bytes":300}],"system":[]}' > "${F}/flatpak-unused.json"
 out="$(storage cleanable)"
 jq_py '{i["id"] for i in d["items"]} == {"user-cache","thumbnails","trash","flatpak-unused","podman-images"}' <<< "${out}"
 result "cleanable: lists cache, thumbnails, trash, Flatpak and podman candidates by id" $?
 jq_py '{i["id"]: i["bytes"] for i in d["items"]}["podman-images"] == 12000 and {i["id"]: i["bytes"] for i in d["items"]}["flatpak-unused"] == 300 and {i["id"]: i["bytes"] for i in d["items"]}["trash"] > 0' <<< "${out}"
 result "cleanable: sizes from podman, the Flatpak lister and the Trash" $?
+jq_py '{i["id"]: i for i in d["items"]}["podman-images"]["count"] == 2' <<< "${out}"
+result "cleanable: dangling images a container still uses are not counted (prune keeps them)" $?
+jq_py '{i["id"]: i for i in d["items"]}["trash"]["paths"] == [sys.argv[2] + "/.local/share/Trash/files", sys.argv[2] + "/.local/share/Trash/info"]' "${HOME}" <<< "${out}"
+result "cleanable: the Trash item names exactly the folders clean empties (files, info)" $?
 
 # --- clean: refuses without --confirm, as an unknown id, or through a symlink ---
 storage clean user-cache > "${WORK}/o" 2>&1; rc=$?
@@ -169,23 +178,32 @@ out="$(storage clean thumbnails --confirm)"; rc=$?
 result "clean thumbnails: empties only the thumbnails folder" $?
 
 new_home
-out="$(storage clean trash --confirm)"; rc=$?
+mkdir -p "${HOME}/.local/share/Trash/expunged/x"
+: > "${LOG}"
+# gio is present here: emptying with it would also empty .Trash-UID folders on other drives.
+out="$(AEVORA_STORAGE_GIO="${WORK}/bin/gio" storage clean trash --confirm)"; rc=$?
 { [[ ${rc} -eq 0 ]] && [[ -z "$(ls -A "${HOME}/.local/share/Trash/files")" ]] \
     && [[ -z "$(ls -A "${HOME}/.local/share/Trash/info")" ]] && [[ -d "${HOME}/.local/share/Trash/files" ]] \
+    && [[ -d "${HOME}/.local/share/Trash/expunged/x" ]] && [[ ! -s "${LOG}" ]] \
     && [[ -s "${HOME}/Documents/thesis.txt" ]] && [[ -s "${HOME}/.cache/app/sub/blob" ]] \
-    && jq_py 'd["method"] == "files" and d["freed_bytes"] >= 8000' <<< "${out}"; }
-result "clean trash (no gio): deletes the Trash files and info, nothing else" $?
+    && jq_py 'd["freed_bytes"] >= 8000' <<< "${out}"; }
+result "clean trash: empties only Trash/files and Trash/info itself, never runs gio" $?
 
-new_home
+# Flatpak: exactly the refs named (as the dialog lists them), each re-checked as still unused.
 : > "${LOG}"
-AEVORA_STORAGE_GIO="${WORK}/bin/gio" storage clean trash --confirm > /dev/null; rc=$?
-{ [[ ${rc} -eq 0 ]] && grep -qx 'gio trash --empty' "${LOG}" && [[ -s "${HOME}/Documents/thesis.txt" ]]; }
-result "clean trash: uses gio trash --empty when gio is there" $?
-
+out="$(storage clean flatpak-unused --confirm --ref runtime/org.old.Platform/x86_64/1 --ref runtime/org.now.Used/x86_64/2)"; rc=$?
+{ [[ ${rc} -eq 0 ]] && grep -qx 'flatpak uninstall --user --noninteractive runtime/org.old.Platform/x86_64/1' "${LOG}" \
+    && [[ $(grep -c '^flatpak' "${LOG}") -eq 1 ]] \
+    && jq_py 'd["skipped"] == ["runtime/org.now.Used/x86_64/2"] and d["freed_bytes"] == 300' <<< "${out}"; }
+result "clean flatpak-unused: uninstalls only the named refs still unused, skips the rest" $?
 : > "${LOG}"
-storage clean flatpak-unused --confirm > /dev/null; rc=$?
-{ [[ ${rc} -eq 0 ]] && grep -qx 'flatpak uninstall --unused --noninteractive --user' "${LOG}" && [[ $(wc -l < "${LOG}") -eq 1 ]]; }
-result "clean flatpak-unused: runs only flatpak uninstall --unused --noninteractive --user" $?
+storage clean flatpak-unused --confirm > "${WORK}/o"; rc=$?
+{ [[ ${rc} -eq 2 ]] && ! grep -q '^flatpak' "${LOG}" && jq_py '"error" in d' < "${WORK}/o"; }
+result "clean flatpak-unused: without --ref it removes nothing (no --unused fallback)" $?
+: > "${LOG}"
+storage clean flatpak-unused --confirm --ref=--all > /dev/null; rc=$?
+{ [[ ${rc} -eq 2 ]] && ! grep -q '^flatpak' "${LOG}"; }
+result "clean flatpak-unused: a --ref that is not a Flatpak ref is refused" $?
 : > "${LOG}"
 storage clean podman-images --confirm > /dev/null; rc=$?
 { [[ ${rc} -eq 0 ]] && grep -qx 'podman image prune -f' "${LOG}" && [[ $(wc -l < "${LOG}") -eq 1 ]]; }
@@ -193,6 +211,80 @@ result "clean podman-images: runs only podman image prune -f" $?
 : > "${LOG}"
 storage clean podman-images > /dev/null 2>&1
 [[ ! -s "${LOG}" ]]; result "clean podman-images without --confirm runs nothing" $?
+
+# --- clean: the risky paths ---
+for h in "/" "" "//"; do
+    HOME="${h}" storage clean user-cache --confirm > "${WORK}/o" 2>&1; rc=$?
+    { [[ ${rc} -eq 2 ]] && jq_py '"error" in d' < "${WORK}/o"; }
+    result "clean: HOME='${h}' is refused (exit 2, JSON error)" $?
+done
+
+new_home
+chmod 000 "${HOME}/.cache"
+storage clean user-cache --confirm > "${WORK}/o" 2>&1; rc=$?
+chmod 755 "${HOME}/.cache"
+{ [[ ${rc} -eq 2 ]] && jq_py '"error" in d' < "${WORK}/o" && [[ -s "${HOME}/.cache/app/sub/blob" ]]; }
+result "clean: a folder it cannot open is a JSON error (exit 2), never a traceback" $?
+
+new_home
+if unshare -r true 2> /dev/null; then
+    unshare -r python3 "${SCRIPT}" clean user-cache --confirm > "${WORK}/o" 2>&1; rc=$?
+    { [[ ${rc} -eq 2 ]] && jq_py '"root" in d["error"]' < "${WORK}/o" && [[ -s "${HOME}/.cache/app/sub/blob" ]]; }
+    result "clean: refused as root (uid 0 in a user namespace), nothing deleted" $?
+else
+    echo "skip clean as root: unshare -r is not allowed here"
+fi
+
+new_home
+for d in "${HOME}/.local/share/Trash/files" "${HOME}/.cache/thumbnails"; do
+    ln -s "${HOME}/Documents" "${d}/docs-link"
+    ln -s "${HOME}/Documents/thesis.txt" "${d}/thesis-link"
+done
+storage clean trash --confirm > /dev/null && storage clean thumbnails --confirm > /dev/null; rc=$?
+{ [[ ${rc} -eq 0 ]] && [[ -s "${HOME}/Documents/thesis.txt" ]] \
+    && [[ -z "$(ls -A "${HOME}/.local/share/Trash/files")" ]] && [[ -z "$(ls -A "${HOME}/.cache/thumbnails")" ]]; }
+result "clean trash and thumbnails: symlinks inside are removed as links, their targets kept" $?
+
+# A mount inside ~/.cache (a bind mount on the same filesystem, and a tmpfs: another device) is
+# never entered or removed. Real mounts in a user+mount namespace when allowed, else simulated.
+new_home
+mkdir -p "${WORK}/bound" "${HOME}/.cache/bindmnt" "${HOME}/.cache/tmpmnt"
+echo keep > "${WORK}/bound/precious.txt"
+if unshare -rm unshare -U --map-user="$(id -u)" --map-group="$(id -g)" true 2> /dev/null; then
+    cat > "${WORK}/in-ns.sh" <<'NS'
+# in-ns.sh BOUND HOME UID GID SCRIPT OUT: mount, clean as UID (not root), check the tmpfs file
+mount --bind "$1" "$2/.cache/bindmnt" && mount -t tmpfs tmpfs "$2/.cache/tmpmnt" || exit 3
+echo keep > "$2/.cache/tmpmnt/on-tmpfs.txt"
+unshare -U --map-user="$3" --map-group="$4" python3 "$5" clean user-cache --confirm > "$6" || exit 4
+test -s "$2/.cache/tmpmnt/on-tmpfs.txt"
+NS
+    unshare -rm bash "${WORK}/in-ns.sh" "${WORK}/bound" "${HOME}" "$(id -u)" "$(id -g)" "${SCRIPT}" "${WORK}/o"; rc=$?
+    { [[ ${rc} -eq 0 ]] && [[ -s "${WORK}/bound/precious.txt" ]] && [[ ! -e "${HOME}/.cache/app" ]] \
+        && jq_py 'sorted(d["skipped"]) == sorted(sys.argv[2] + n for n in ("/.cache/bindmnt", "/.cache/tmpmnt"))' "${HOME}" < "${WORK}/o"; }
+    result "clean user-cache: a bind mount and a tmpfs mounted inside are skipped and kept (real mounts)" $?
+else
+    echo "note: user+mount namespaces are not allowed here; simulating the mount by st_dev"
+    echo keep > "${HOME}/.cache/bindmnt/precious.txt"
+    python3 - "${SCRIPT}" "${HOME}" <<'PY'
+import importlib.machinery, importlib.util, os, sys
+loader = importlib.machinery.SourceFileLoader("aevora_storage", sys.argv[1])
+mod = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+loader.exec_module(mod)
+real_stat = os.stat
+def fake_stat(path, *a, **k):  # bindmnt looks like another device's root
+    st = real_stat(path, *a, **k)
+    if path == "bindmnt" and k.get("dir_fd") is not None:
+        st = os.stat_result(st[:2] + (st.st_dev + 1,) + st[3:])
+    return st
+mod.os.stat = fake_stat
+freed, errors, skipped = mod.empty_dir(sys.argv[2], ".cache", ("thumbnails",))
+ok = skipped == [os.path.join(os.path.realpath(sys.argv[2]), ".cache", "bindmnt")]
+sys.exit(0 if ok else 1)
+PY
+    rc=$?
+    { [[ ${rc} -eq 0 ]] && [[ -s "${HOME}/.cache/bindmnt/precious.txt" ]] && [[ ! -e "${HOME}/.cache/app" ]]; }
+    result "clean user-cache: an entry on another device is skipped and kept (simulated)" $?
+fi
 
 # --- health: UDisks2 over busctl ---
 cat > "${F}/objects.json" <<'EOF'
@@ -219,8 +311,10 @@ result "health: without busctl it reports unavailable" $?
 result "static: no mkfs, wipefs, parted, sgdisk, fdisk, sudo or pkexec" $?
 ! grep -nE '"dd"|rm -rf|shell=True|os\.system|os\.popen|"rm"' "${SCRIPT}"
 result "static: no dd, rm -rf, shell or os.system" $?
-awk '/^def /{fn=$2} /rmtree\(/{ if (fn !~ /^empty_dir\(/) bad=1 } END{exit bad}' "${SCRIPT}"
-result "static: rmtree only inside empty_dir (which only gets checked cache/trash folders)" $?
+! grep -n 'rmtree' "${SCRIPT}"
+result "static: no rmtree (it descends into mount points); deleting goes through directory fds" $?
+awk '/^(def|class) /{fn=$2} /os\.(unlink|rmdir|remove)\b|\.attempt\(/{ if (fn !~ /^Emptier/) bad=1 } END{exit bad}' "${SCRIPT}"
+result "static: unlink and rmdir only inside Emptier" $?
 awk '/^def /{fn=$2} /empty_dir\(/ && !/^def /{ if (fn !~ /^(clean_folder|clean_trash)\(/) bad=1 } END{exit bad}' "${SCRIPT}"
 result "static: empty_dir is only called by the cache and trash cleaners" $?
 

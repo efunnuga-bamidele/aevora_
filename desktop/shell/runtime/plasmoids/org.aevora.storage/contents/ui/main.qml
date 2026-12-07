@@ -129,14 +129,16 @@ PlasmoidItem {
         } else if (item.id === "thumbnails") {
             what = i18n("All thumbnail pictures in %1. They are made again when you browse folders.", item.path);
         } else if (item.id === "trash") {
-            what = i18n("Every file in the Trash (%1). Those files are deleted for good.", item.path);
+            // aevora-storage empties exactly these folders (TRASH_PARTS), nothing else.
+            what = i18n("Everything inside %1: the files in your Trash and the notes on where they came from. Those files are deleted for good. Trash on other drives is not touched.",
+                        (item.paths || []).join(i18n(" and ")));
         } else if (item.id === "flatpak-unused") {
-            what = i18np("%1 Flatpak runtime installed for you that no app uses: %2.",
-                         "%1 Flatpak runtimes installed for you that no app uses: %2.",
+            what = i18np("%1 Flatpak runtime installed for you that no app uses: %2. One that an app starts using before you clean is kept.",
+                         "%1 Flatpak runtimes installed for you that no app uses: %2. Any that an app starts using before you clean is kept.",
                          item.count || 0, (item.refs || []).join(", "));
         } else if (item.id === "podman-images") {
-            what = i18np("%1 unused container image (no tag and no container uses it).",
-                         "%1 unused container images (no tag and no container uses them).", item.count || 0);
+            // podman image prune: every untagged image no container uses, when it runs.
+            what = i18n("Every container image with no tag that no container uses (%1 now).", item.count || 0);
         } else {
             what = item.label + (item.path ? " (" + item.path + ")" : "");
         }

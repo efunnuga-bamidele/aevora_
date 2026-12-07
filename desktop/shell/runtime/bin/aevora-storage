@@ -1,8 +1,10 @@
 #!/usr/bin/python3
 """aevora-storage: the backend of Aevora Storage. Every command prints one JSON object.
 
-    aevora-storage overview [--budget S]            drives (bind mounts of one device shown once)
-                                                     and how much each home category uses
+    aevora-storage overview [--budget S] [--drives-only]
+                                                     drives (bind mounts of one device shown once)
+                                                     and how much each home category uses;
+                                                     --drives-only skips the home scan (fast)
     aevora-storage largest [--path P] [--limit N] [--budget S]
                                                      biggest folders (direct children of P) and
                                                      biggest files anywhere under P (default $HOME)
@@ -335,6 +337,8 @@ def home_categories(home, scan):
 
 def cmd_overview(args):
     home = home_dir()
+    if args.drives_only:  # the tray's light check: statvfs only, no walk of the home folder
+        emit({"drives": drives(), "home": home, "partial": False})
     scan = Scan(deadline_from(args.budget))
     emit({"drives": drives(), "home": home, "categories": home_categories(home, scan),
           "partial": scan.partial})
@@ -713,6 +717,7 @@ def main(argv):
     sub = p.add_subparsers(dest="command", required=True)
     s = sub.add_parser("overview")
     s.add_argument("--budget", type=float, default=20.0)
+    s.add_argument("--drives-only", action="store_true")
     s = sub.add_parser("largest")
     s.add_argument("--path")
     s.add_argument("--limit", type=int, default=10)

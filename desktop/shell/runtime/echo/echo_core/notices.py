@@ -25,6 +25,7 @@ from .voice import _die_with_echo
 RING = 200            # notices kept; the oldest goes first
 MAX_SUMMARY = 200     # characters kept of a summary
 MAX_BODY = 1000       # and of a body
+RAW_LIMIT = 20000     # characters looked at for secrets, before the caps above
 HIDDEN = "•••• (hidden)"
 OWN_APPS = {"echo", "aevora-echo", "org.aevora.echo"}  # ECHO's own timers, reminders, briefing
 MATCH = "type=method_call,interface=org.freedesktop.Notifications,member=Notify"
@@ -49,6 +50,11 @@ _CODE_WORDS = (r"code|otp|one[- ]time|verif\w*|passcode|pin|2fa|two[- ]factor|"
 _CODE = r"(?<![\w#/-])(?<!\d[.,:])(?:[A-Z]{1,3}-)?\d{4,8}(?![\w/]|[.,:]\d|-\d)|(?<![\w#/-])(?<!\d[.,:])\d{3}[- ]\d{3}(?![\w/]|[.,:]\d|-\d)"
 _NEAR_WORD = re.compile(rf"(?:\b(?:{_CODE_WORDS})\b.{{0,30}}?)({_CODE})|({_CODE}).{{0,30}}?\b(?:{_CODE_WORDS})\b",
                         re.I | re.S)
+# Letters and digits together (Steam Guard "F7K2Q", "AB12CD"): only next to a code word.
+_ALNUM = r"(?-i:(?<![\w-])(?=[A-Z0-9]*\d)(?=[A-Z0-9]*[A-Z])[A-Z0-9]{4,10}(?![\w-]))"
+_ALNUM_WORDS = _CODE_WORDS + r"|guard"
+_NEAR_ALNUM = re.compile(rf"(?:\b(?:{_ALNUM_WORDS})\b.{{0,30}}?)({_ALNUM})|({_ALNUM}).{{0,30}}?\b(?:{_ALNUM_WORDS})\b",
+                         re.I | re.S)
 _SIX = re.compile(r"(?<![\w#/-])(?<!\d[.,:])(?:[A-Z]{1,3}-)?\d{6}(?![\w/]|[.,:]\d|-\d)")
 _PASSWORD = re.compile(r"\b(password|passphrase|passwd|pwd|token|api[- ]?key|secret)\b"
                        r"(\s*(?:is|:|=)\s*)(\S+)", re.I)
@@ -64,6 +70,9 @@ def hide_secrets(text):
     while (m := _NEAR_WORD.search(out)) is not None:  # each pass hides one code
         start, end = m.span(1) if m.group(1) else m.span(2)
         out = out[:start] + HIDDEN + out[end:]
+    while (m := _NEAR_ALNUM.search(out)) is not None:
+        start, end = m.span(1) if m.group(1) else m.span(2)
+        out = out[:start] + HIDDEN + out[end:]
     return _SIX.sub(HIDDEN, out)
 
 
@@ -71,12 +80,14 @@ _TAG = re.compile(r"<[^>]{0,200}>")
 
 
 def make_notice(app, summary, body, at, urgency=1):
-    """A Notice with markup dropped, lengths capped and secrets masked (hidden when any were)."""
-    summary = _TAG.sub("", summary or "")[:MAX_SUMMARY]
-    body = _TAG.sub("", body or "")[:MAX_BODY]
+    """A Notice with markup dropped, secrets masked (hidden when any were), then lengths capped.
+    Masking comes first so a cut never leaves half a code behind."""
+    summary = _TAG.sub("", (summary or "")[:RAW_LIMIT])
+    body = _TAG.sub("", (body or "")[:RAW_LIMIT])
     safe_summary, safe_body = hide_secrets(summary), hide_secrets(body)
     hidden = safe_summary != summary or safe_body != body
-    return Notice((app or "")[:80], safe_summary, safe_body, float(at), hidden, int(urgency))
+    return Notice((app or "")[:80], safe_summary[:MAX_SUMMARY], safe_body[:MAX_BODY],
+                  float(at), hidden, int(urgency))
 
 
 # --- urgent / reply / noise ------------------------------------------------------------------
@@ -212,8 +223,12 @@ class Monitor:
     def _read(self, proc):
         for line in proc.stdout:
             notice = parse_line(line)
-            if notice is not None and self._proc is proc:
-                self.add(notice)
+            if notice is not None:
+                with self._lock:
+                    if self._proc is not proc:  # stop() ran: nothing may land after it cleared
+                        break
+                    self._ring.append(notice)
+                self.on_change()
         proc.stdout.close()
         if self._proc is proc:  # it ended by itself (no session bus, busctl refused)
             proc.wait()
@@ -223,7 +238,8 @@ class Monitor:
 
     def stop(self):
         """Stop watching and forget every notice."""
-        proc, self._proc = self._proc, None
+        with self._lock:
+            proc, self._proc = self._proc, None
         if proc is not None:
             proc.terminate()
             try:

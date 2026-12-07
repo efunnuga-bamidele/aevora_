@@ -21,8 +21,8 @@ class CatalogueTest(unittest.TestCase):
         self.assertEqual(c.default, "gemma4-e4b")
         self.assertEqual(c.fallback, "gemma4-e2b")
         self.assertEqual(c.fallback_below_tps, 6.0)
-        for m in c.models:  # E26: Apache 2.0, or a licence the person accepts first
-            self.assertTrue(m.licence == "Apache-2.0" or m.requires_acceptance, m.id)
+        for m in c.models:  # E26: Apache 2.0 or MIT, or a licence the person accepts first
+            self.assertTrue(m.licence in cat.OPEN_LICENCES or m.requires_acceptance, m.id)
         for m in c.models:
             self.assertTrue(m.url.startswith("https://huggingface.co/"), m.id)
             self.assertRegex(m.url, r"/resolve/[0-9a-f]{40}/", m.id)
@@ -80,7 +80,9 @@ class CatalogueTest(unittest.TestCase):
                {"requires_acceptance": "yes"},
                {"licence_url": "http://www.llama.com/llama3_2/license/"},
                {"licence_url": None},
-               {"acceptable_use_url": ""}]
+               {"acceptable_use_url": ""},
+               {"licence_summary": None},  # the dialog would have nothing to say
+               {"licence_summary": "  "}]
         for changes in bad:
             with self.subTest(changes), self.assertRaisesRegex(ValueError, "llama32-3b"):
                 self.load_with("llama32-3b", **changes)
@@ -89,7 +91,27 @@ class CatalogueTest(unittest.TestCase):
         # an Apache-2.0 model may still ask first
         self.assertTrue(self.load_with("ministral3-3b", **{
             "requires_acceptance": True, "licence_url": "https://example.org/l",
-            "acceptable_use_url": "https://example.org/u"}).get("ministral3-3b").requires_acceptance)
+            "acceptable_use_url": "https://example.org/u", "licence_summary": "Some terms."}
+        ).get("ministral3-3b").requires_acceptance)
+
+    # --- the Android ECHO models: every one pinned, and the custom licences ask first ----------
+    ANDROID = {"qwen3-06b": "Apache-2.0", "deepseek-r1-15b": "MIT", "gemma3-1b": "Gemma Terms of Use",
+               "qwen25-15b": "Apache-2.0", "smollm2-17b": "Apache-2.0",
+               "lfm25-12b-thinking": "LFM Open License v1.0", "lfm3-17b": "LFM Open License v1.0",
+               "phi4-mini": "MIT", "qwen3-17b": "Apache-2.0", "qwen25-coder-15b": "Apache-2.0",
+               "qwen25-math-15b": "Apache-2.0", "qwen25-coder-3b": "Qwen Research License"}
+
+    def test_android_models_are_pinned_with_their_licences(self):
+        c = cat.load(SHIPPED)
+        for model_id, licence in self.ANDROID.items():
+            m = c.get(model_id)
+            self.assertEqual(m.licence, licence, model_id)
+            self.assertEqual(m.requires_acceptance, licence not in cat.OPEN_LICENCES, model_id)
+            if m.requires_acceptance:
+                self.assertTrue(m.licence_url.startswith("https://") and m.licence_summary, model_id)
+        self.assertEqual(c.get("phi4-mini").role, "Technical")
+        self.assertEqual(c.get("qwen25-math-15b").role, "Maths")
+        self.assertIn("Prohibited Use", c.get("gemma3-1b").licence_summary)
 
 
 class FakeEngine:
@@ -150,6 +172,7 @@ class LibraryTest(unittest.TestCase):
         self.assertFalse(rows["llama32-3b"]["licenceAccepted"])
         self.assertEqual(rows["llama32-3b"]["licence"], "Llama 3.2 Community License")
         self.assertEqual(rows["llama32-3b"]["licenceUrl"], "https://www.llama.com/llama3_2/license/")
+        self.assertIn("Built with Llama", rows["llama32-3b"]["licenceSummary"])  # the dialog's text
         when = datetime.datetime(2026, 12, 7, 9, 30, tzinfo=datetime.timezone.utc)
         self.lib.accept_licence("llama32-3b", now=when)
         stored = Settings(self.settings.path).get("accepted_licences")  # on disk, read afresh

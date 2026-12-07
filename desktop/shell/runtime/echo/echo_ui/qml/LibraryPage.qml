@@ -89,19 +89,22 @@ Kirigami.ScrollablePage {
         }
     }
 
-    // E26: a model with its own licence (Llama 3.2) is accepted once; ECHO's core refuses the
-    // download until then and keeps the acceptance, with its time, in settings.json.
+    // E26: a model with its own licence (Llama, Gemma, LFM, Qwen Research) is accepted once; ECHO's
+    // core refuses the download until then and keeps the acceptance, with its time, in settings.json.
+    // The dialog shows the catalogue's licence_summary for that model.
     Kirigami.PromptDialog {
         id: licenceDialog
         property string modelId: ""
         property string licence: ""
         property string licenceUrl: ""
         property string useUrl: ""
+        property string summary: ""
         function ask(row) {
             modelId = row.id
             licence = row.licence
             licenceUrl = row.licenceUrl
             useUrl = row.acceptableUseUrl
+            summary = row.licenceSummary
             title = qsTr("Download %1?").arg(row.name)
             open()
         }
@@ -134,7 +137,7 @@ Kirigami.ScrollablePage {
             QQC2.Label {
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
-                text: qsTr("Free to use; Meta's licence and acceptable-use policy apply; \"Built with Llama\" attribution if you share things made with it.")
+                text: licenceDialog.summary
             }
             QQC2.Button {
                 flat: true
@@ -146,6 +149,7 @@ Kirigami.ScrollablePage {
                 flat: true
                 icon.name: "internet-web-browser"
                 text: qsTr("Read the acceptable-use policy")
+                visible: licenceDialog.useUrl !== licenceDialog.licenceUrl  // some licences hold their own use terms
                 onClicked: Qt.openUrlExternally(licenceDialog.useUrl)
             }
         }

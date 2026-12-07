@@ -10,7 +10,7 @@ _FILE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*\.gguf")
 _SPEECH_FILE = re.compile(r"ggml-[A-Za-z0-9._-]+\.bin")  # E16: whisper.cpp's model format
 # E26: licences that need no prompt; any other licence must carry requires_acceptance and its links.
 OPEN_LICENCES = frozenset({"Apache-2.0", "MIT"})
-_LICENCE_TERMS = ("licence_url", "acceptable_use_url", "requires_acceptance")
+_LICENCE_TERMS = ("licence_url", "acceptable_use_url", "requires_acceptance", "licence_summary")
 
 
 @dataclass(frozen=True)
@@ -29,6 +29,7 @@ class ModelEntry:
     licence_url: str = ""
     acceptable_use_url: str = ""
     requires_acceptance: bool = False
+    licence_summary: str = ""  # the licence dialog's plain-words text, for a model that asks first
 
 
 @dataclass(frozen=True)
@@ -47,12 +48,14 @@ def _well_formed(entry):
 
 
 def _licence_well_formed(entry):
-    """E26: a licence other than Apache-2.0/MIT needs requires_acceptance and both https links."""
+    """E26: a licence other than Apache-2.0/MIT needs requires_acceptance, both https links and
+    the short summary the licence dialog shows."""
     if not isinstance(entry.requires_acceptance, bool):
         return False
     if entry.requires_acceptance:
         return all(isinstance(u, str) and u.startswith("https://")
-                   for u in (entry.licence_url, entry.acceptable_use_url))
+                   for u in (entry.licence_url, entry.acceptable_use_url)) \
+            and isinstance(entry.licence_summary, str) and entry.licence_summary.strip() != ""
     return entry.licence in OPEN_LICENCES
 
 
@@ -100,7 +103,7 @@ def load(path=CATALOGUE_PATH):
         if not _well_formed(entry):
             raise ValueError(f"catalogue entry {entry.id!r} is malformed")
         if not _licence_well_formed(entry):
-            raise ValueError(f"catalogue entry {entry.id!r} has licence terms but no acceptance and links")
+            raise ValueError(f"catalogue entry {entry.id!r} has licence terms but no acceptance, links and summary")
         models.append(entry)
     speech = _entry(raw["speech"], _SPEECH_FILE) if "speech" in raw else None
     catalogue = Catalogue(tuple(models), raw["default"], raw["fallback"],

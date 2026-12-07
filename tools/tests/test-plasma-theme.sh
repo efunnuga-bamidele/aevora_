@@ -115,6 +115,11 @@ for state in ("normal", "minimized", "hover"):
 w = pill_width("focus")
 if w is None or w < 14:
     fails.append(f"aevora-eleven tasks.svg focus pill is {w} px wide, not a wide pill (>= 14)")
+for state, base in (("focus-hover", "focus"), ("minimized-hover", "minimized"), ("attention-hover", "attention")):
+    if f"{state}-bottom" not in els:
+        fails.append(f"aevora-eleven tasks.svg has no {state} frame")
+    elif pill_width(state) != pill_width(base):
+        fails.append(f"aevora-eleven tasks.svg {state} pill is {pill_width(state)} px, not {base}'s {pill_width(base)}")
 meta = json.loads((rt / "plasmoids/org.aevora.workspaces/metadata.json").read_text(encoding="utf-8"))
 if meta["KPlugin"]["Id"] != "org.aevora.workspaces":
     fails.append("workspaces plasmoid has the wrong id")

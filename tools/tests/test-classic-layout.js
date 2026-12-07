@@ -29,8 +29,7 @@ check("bottom, full width, not floating, always shown",
 check("48 px tall at an 18 px grid unit", bar.height, 48);
 check("centred group, then status at the right", bar.list.map((w) => w.type), [
     "org.kde.plasma.panelspacer", "org.kde.plasma.kickoff", "org.kde.milou", "org.kde.plasma.icontasks",
-    "org.kde.plasma.panelspacer", "org.kde.plasma.systemtray", "org.kde.plasma.digitalclock",
-    "org.kde.plasma.showdesktop"]);
+    "org.kde.plasma.panelspacer", "org.kde.plasma.systemtray", "org.kde.plasma.digitalclock"]);
 const start = bar.list.find((w) => w.type === "org.kde.plasma.kickoff").cfg.General;
 check("Start: the Aevora mark, compact, favourites in a grid",
     [start.icon, start.compactMode, start.favoritesDisplay], ["aevora-launcher-symbolic", true, 0]);
@@ -42,5 +41,10 @@ check("pinned apps: Files, Browser, Terminal, Store, Task Manager, Settings", ta
 check("one row of task icons", tasks.maxStripes, 1);
 check("clock: time over the short date",
     bar.list.find((w) => w.type === "org.kde.plasma.digitalclock").cfg.Appearance.dateDisplayFormat, "BelowTime");
+const clock = bar.list.find((w) => w.type === "org.kde.plasma.digitalclock").cfg.Appearance;
+check("clock: UK dd/MM/yyyy date, 24-hour", [clock.dateFormat, clock.customDateFormat, clock.use24hFormat],
+    ["custom", "dd/MM/yyyy", 2]);
+check("no show-desktop widget", bar.list.some((w) => w.type === "org.kde.plasma.showdesktop"), false);
+check("task icons: least spacing, so the largest icons", tasks.iconSpacing, 0);
 console.log(`classic layout: ${fail ? fail + " failed" : "all passed"}`);
 process.exit(fail ? 1 : 0);

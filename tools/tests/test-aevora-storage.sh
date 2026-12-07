@@ -88,7 +88,13 @@ result "overview: total, used, free and percent are filled in" $?
 jq_py '{c["key"]: c["bytes"] for c in d["categories"]}["documents"] > 0 and {c["key"]: c["bytes"] for c in d["categories"]}["cache"] >= 25000 and {c["key"] for c in d["categories"]} >= {"documents","downloads","pictures","videos","music","desktop","cache","trash","flatpak-data","flatpak-apps","containers"}' <<< "${out}"
 result "overview: home categories with sizes (Documents, cache, Trash, Flatpak, containers...)" $?
 fast="$(storage overview --drives-only)"
-python3 -c 'import json,sys; a=json.loads(sys.argv[1]); b=json.loads(sys.argv[2]); sys.exit(0 if a["drives"] == b["drives"] and "categories" not in a else 1)' "${fast}" "${out}"
+# Used and free bytes move between the two runs on a live disk, so the drives are compared
+# by everything else (which drives, where, how big), not by their momentary fill.
+python3 -c 'import json,sys
+vol = {"used", "free", "percent", "used_bytes", "free_bytes", "available"}
+key = lambda d: [{k: v for k, v in x.items() if k not in vol} for x in d["drives"]]
+a = json.loads(sys.argv[1]); b = json.loads(sys.argv[2])
+sys.exit(0 if key(a) == key(b) and "categories" not in a else 1)' "${fast}" "${out}"
 result "overview --drives-only: the same drives, no home category scan" $?
 
 # --- largest: biggest file and folder, symlinks never followed, limit and time budget ---

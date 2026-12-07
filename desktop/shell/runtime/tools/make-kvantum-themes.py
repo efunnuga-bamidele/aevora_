@@ -84,6 +84,19 @@ def menu_highlight(p):
     return colour
 
 
+def is_dark(p):
+    return _luminance(p["background"]) < 0.5
+
+
+def selection(p):
+    """(fill, text) of a selected row: dark themes put white text on the deepened accent of their
+    menu highlight (R13), as KIO's Places panel draws a selected row's text in the normal (light)
+    text colour whenever the window is inactive; light themes keep the accent under onAccent."""
+    if is_dark(p):
+        return menu_highlight(p), MENU_TEXT_SELECTED
+    return p["accent"], p["onAccent"]
+
+
 def family_palette(mode, accent):
     """The Dawn or Dusk palette with every accent-tinted colour derived from accent."""
     p = dict(PALETTES[mode])
@@ -532,8 +545,9 @@ def build_svg(p, shape="aevora"):
     # Item views (sidebar rows, lists): hover, press and selected.
     # Rows sit ROW_GAP px inside their row, so neighbouring selected rows stay apart (R8-9).
     inset_box(s, "itemview-focused", rf, ROW_GAP, p["hover"])
-    inset_box(s, "itemview-pressed", rf, ROW_GAP, p["pressed"])
-    inset_box(s, "itemview-toggled", rf, ROW_GAP, p["accent"])
+    # Dark themes: a selected or pressed row is the deepened accent under white text.
+    inset_box(s, "itemview-pressed", rf, ROW_GAP, selection(p)[0] if is_dark(p) else p["pressed"])
+    inset_box(s, "itemview-toggled", rf, ROW_GAP, selection(p)[0])
     # Table headers.
     rounded_box(s, "header-normal", 2, None, [])
     rounded_box(s, "header-focused", 2, p["hover"], [])
@@ -704,6 +718,7 @@ SPLITTER_WIDTH = 2
 
 def _kvconfig(name, p, dark, sh=SHAPES["aevora"]):
     fg, on = p["foreground"], p["onAccent"]
+    sel, sel_text = selection(p)
     frame = lambda r: f"frame.top={r}\nframe.bottom={r}\nframe.left={r}\nframe.right={r}\n"
     expansion = f"frame.expansion={sh['expansion']}\n" if sh["expansion"] else ""
     row_frame = (f"frame.top={MENU_ROW_FRAME}\nframe.bottom={MENU_ROW_FRAME}\n"
@@ -753,14 +768,14 @@ light.color={p["surface"]}
 mid.light.color={p["subtle"]}
 dark.color={p["edge"]}
 mid.color={p["divider"]}
-highlight.color={p["accent"]}
-inactive.highlight.color={p["accent"]}
+highlight.color={sel}
+inactive.highlight.color={sel}
 text.color={fg}
 window.text.color={fg}
 button.text.color={fg}
 disabled.text.color={p["disabledText"]}
 tooltip.text.color={fg}
-highlight.text.color={on}
+highlight.text.color={sel_text}
 link.color={p["accent"]}
 link.visited.color={p["secondary"]}
 
@@ -938,8 +953,8 @@ text.margin.right=6
 min_width=0
 frame.element=itemview
 interior.element=itemview
-{frame(sh["field"])}text.toggle.color={on}
-
+{frame(sh["field"])}text.toggle.color={sel_text}
+{f"text.press.color={sel_text}{chr(10)}" if is_dark(p) else ""}
 [Splitter]
 inherits=PanelButtonCommand
 frame=false

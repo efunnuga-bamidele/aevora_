@@ -118,7 +118,7 @@ LOOK_THEMES = {"coast": ("AevoraCoast", "Aevora"), "sage": ("AevoraSage", "Aevor
                "ember": ("AevoraEmber", "AevoraDark"), "graphite": ("AevoraDark", "AevoraDark")}
 for look, (theme, base) in LOOK_THEMES.items():
     scheme = defaults(look, "[kdeglobals][General]", "ColorScheme")
-    accent = scheme_rgb(scheme, "Colors:Selection", "BackgroundNormal")
+    accent = scheme_rgb(scheme, "Colors:Selection", "DecorationHover")  # the accent; dark schemes select on a deeper shade
     got = defaults(look, "[kdeglobals][Icons]", "Theme")
     checked += 1
     if got != theme:

@@ -91,6 +91,24 @@ for look in dusk macdusk ember graphite; do
     result "${look}: ${scheme:-?} window text is light on its background (${fg:-?} on ${bg:-?})" "${st}"
 done
 
+# --- dark schemes select with white text on a fill it reads on (R13) -------------------------------
+# KIO's Places panel draws a selected row's text in the normal (light) text colour when the window
+# is inactive, so dark selection text on a light accent left one state or the other unreadable.
+scheme_key() {  # scheme_key FILE GROUP KEY -> r,g,b
+    awk -F= -v g="[$2]" -v k="$3" '$0 == g { in_g = 1; next } /^\[/ { in_g = 0 } in_g && $1 == k { print $2; exit }' "$1"
+}
+for colors in "${RUNTIME}"/color-schemes/*.colors; do
+    bg="$(scheme_key "${colors}" Colors:Window BackgroundNormal)"
+    awk -v l="$(luminance "${bg}")" 'BEGIN { exit !(l < 0.5) }' || continue
+    sel="$(scheme_key "${colors}" Colors:Selection BackgroundNormal)"
+    for key in ForegroundNormal ForegroundInactive; do
+        fg="$(scheme_key "${colors}" Colors:Selection "${key}")"
+        awk -v f="$(luminance "${fg}")" -v b="$(luminance "${sel}")" \
+            'BEGIN { exit !(f > b && (f + 0.05) / (b + 0.05) >= 4.5) }'
+        result "${colors##*/}: Selection ${key} ${fg} is light text at 4.5:1 on ${sel}" $?
+    done
+done
+
 # --- AevoraDark's recolourable icons fall back to a light colour ----------------------------------
 dark=()
 mapfile -t dark_themes < <(grep -lx 'Inherits=AevoraDark' "${RUNTIME}"/icons/*/index.theme | xargs -r -n1 dirname)

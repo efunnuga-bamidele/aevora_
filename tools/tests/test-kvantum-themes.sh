@@ -241,7 +241,8 @@ for theme in themes:
                  ("text.focus.color", "#FFFFFF"), ("text.toggle.color", "#FFFFFF"), ("text.press.color", "#FFFFFF")):
         want(item, k, v, "MenuItem")
     # Hover: an accent pill, 5 px in from the menu's sides, readable under white text.
-    accent = key(cfg, "highlight.color")
+    # The accent is link.color: dark themes' highlight.color is their deepened selection fill.
+    accent = key(cfg, "link.color")
     for state in ("toggled", "focused", "pressed"):
         for piece in ("", "-topleft", "-top", "-topright", "-left", "-right", "-bottomleft", "-bottom", "-bottomright"):
             if f"menuitem-{state}{piece}" not in els:
@@ -305,6 +306,20 @@ for theme in themes:
         failures.append(f"{theme}.svg progress fill {fill} is not the accent {accent}")
     if len(track) != 1 or not 1.2 <= contrast(next(iter(track)), window) <= 2.0:
         failures.append(f"{theme}.svg progress track {track} is not a subtle track on {window}")
+    # Selected rows in dark themes (R13): white text on a fill white reads on at 4.5:1. KIO's Places
+    # panel draws a selected row's text in the normal (light) text colour when the window is
+    # inactive, and Kvantum paints itemview-pressed under a selected row in a focused view, so
+    # dark text on the light accent, or light text on the pale pressed tint, was unreadable.
+    if lum(window) < 0.5:
+        for k in ("text.toggle.color", "text.press.color"):
+            want(section(cfg, "ItemView"), k, "#FFFFFF", "ItemView")
+        want(section(cfg, "GeneralColors"), "highlight.text.color", "#FFFFFF", "GeneralColors")
+        for eid in ("itemview-pressed", "itemview-toggled"):
+            fills = {e.get("fill") for e in shapes(eid)}
+            if len(fills) != 1 or contrast(next(iter(fills)), "#FFFFFF") < 4.5:
+                failures.append(f"{theme}.svg {eid} fill {fills} is under 4.5:1 with white selection text")
+        if contrast(key(cfg, "highlight.color"), "#FFFFFF") < 4.5:
+            failures.append(f"{theme}.kvconfig highlight.color {key(cfg, 'highlight.color')} is under 4.5:1 with white")
 for line in failures:
     print("FAIL", line)
 print(f"ok  R13 menu, padding and progress bar values across {len(themes)} themes" if not failures else "")

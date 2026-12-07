@@ -288,6 +288,10 @@ printf 'LANG=en_GB.UTF-8\n' > /etc/locale.conf
 # Claude Code – Aevora: Konsole on the Aevora source, continuing the last conversation.
 put_exec "${RUNTIME}/bin/aevora-claude-code" /usr/bin/aevora-claude-code
 put "${RUNTIME}/applications/aevora-claude-code.desktop" /usr/share/applications/aevora-claude-code.desktop
+# Claude Code itself (FIXES P3): Anthropic's stable native build, checked against its manifest's
+# SHA-256 before it is installed; /usr/bin/claude prefers a self-updating copy in the home folder.
+/ctx/fetch-claude-code.sh /usr/lib/aevora/claude-code
+put_exec "${RUNTIME}/bin/claude" /usr/bin/claude
 # GitHub Copilot: GitHub's Copilot CLI in Konsole, installed with Homebrew on first use if the
 # person agrees ("brew install copilot-cli", GitHub's route for Linux).
 put_exec "${RUNTIME}/bin/aevora-github-copilot" /usr/bin/aevora-github-copilot
@@ -956,6 +960,9 @@ put "${RUNTIME}/polkit/49-aevora-updates.rules" /usr/share/polkit-1/rules.d/49-a
 install_plasmoid org.aevora.files
 put_exec "${RUNTIME}/bin/aevora-files" /usr/bin/aevora-files
 put "${RUNTIME}/applications/org.aevora.files.desktop" /usr/share/applications/org.aevora.files.desktop
+# Aevora Storage backend: drives, biggest folders/files, safe cleanups and disk health as JSON
+# for the Storage tray plasmoid. Cleans only the user's cache/thumbnails/Trash; never as root.
+put_exec "${RUNTIME}/bin/aevora-storage" /usr/bin/aevora-storage
 # Aevora Snap Layouts (D10, D11): drag a window to the top middle to pick a layout, then fill
 # the rest from the open windows. A declarative KWin script, enabled in look/kwinrc.
 for f in metadata.json contents/ui/main.qml contents/ui/Picker.qml contents/ui/Assist.qml contents/code/layouts.js; do
@@ -1319,6 +1326,9 @@ for lnf in org.aevora.dawn.desktop org.aevora.dusk.desktop; do
     fi
 done
 test -x /usr/bin/aevora-files && test -s /usr/share/plasma/plasmoids/org.aevora.files/contents/ui/FilesView.qml
+test -x /usr/bin/aevora-storage
+head -n 1 /usr/bin/aevora-storage | grep -qx '#!/usr/bin/python3'
+python3 -c 'import ast, sys; ast.parse(open(sys.argv[1]).read())' /usr/bin/aevora-storage
 if ! command -v plasmawindowed >/dev/null || ! command -v gio >/dev/null; then
     echo "Aevora Files needs plasmawindowed and gio" >&2
     exit 1
@@ -1439,6 +1449,10 @@ grep -q '"applications:org.kde.plasma-systemmonitor.desktop"' /usr/share/plasma/
     || { echo "Task Manager not pinned in the dock" >&2; exit 1; }
 # Claude Code – Aevora.
 test -x /usr/bin/aevora-claude-code || { echo "Claude Code launcher missing" >&2; exit 1; }
+{ test -x /usr/lib/aevora/claude-code/claude && test -s /usr/lib/aevora/claude-code/VERSION && test -x /usr/bin/claude; } \
+    || { echo "Claude Code is not preinstalled" >&2; exit 1; }
+DISABLE_AUTOUPDATER=1 HOME=/tmp /usr/lib/aevora/claude-code/claude --version | grep -qF "$(cat /usr/lib/aevora/claude-code/VERSION)" \
+    || { echo "the preinstalled Claude Code does not run" >&2; exit 1; }
 command -v konsole >/dev/null || { echo "Konsole missing: the Claude Code launcher opens in it" >&2; exit 1; }
 assert_line /usr/share/applications/aevora-claude-code.desktop 'Exec=konsole -e bash -l /usr/bin/aevora-claude-code'
 # Claude Desktop and ChatGPT: helpers, their shared library, launchers in the AI menu, the
@@ -1543,6 +1557,7 @@ done
 test -s /usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/aevora-2026-12-topbar.js
 test -s /usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/aevora-2026-12-focus-outline.js
 test -s /usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/aevora-2026-12-tray.js
+grep -q 'showPercentage' /usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/aevora-2026-12-battery.js
 test -s /usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/aevora-2026-12-clock-24h.js
 grep -q '"use24hFormat": 2' /usr/share/plasma/look-and-feel/org.aevora.dawn.desktop/contents/layouts/org.kde.plasma.desktop-layout.js \
     || { echo "top bar clock not 24-hour in the layout (R7-10)" >&2; exit 1; }
@@ -1569,6 +1584,20 @@ fi
     && grep -q '"Id": "org.aevora.start"' /usr/share/plasma/plasmoids/org.aevora.start/metadata.json \
     && grep -q '"org.kde.plasma.launchermenu"' /usr/share/plasma/plasmoids/org.aevora.start/metadata.json; } \
     || { echo "Aevora Start missing or not a launcher menu" >&2; exit 1; }
+# Start's All apps browses by category (the AI menu first); Recommended lists recent apps and files.
+grep -q 'id: categoryList' /usr/share/plasma/plasmoids/org.aevora.start/contents/ui/main.qml \
+    || { echo "Aevora Start has no category list in All apps" >&2; exit 1; }
+grep -q 'Kicker.RecentUsageModel' /usr/share/plasma/plasmoids/org.aevora.start/contents/ui/main.qml \
+    || { echo "Aevora Start's Recommended has no recent-usage model" >&2; exit 1; }
+# Every AI app in the AI menu: Aevora's launchers by category, the AI bundle's Flatpaks by name.
+grep -qF '<Category>X-Aevora-AI</Category>' /etc/xdg/menus/applications-merged/aevora-ai.menu \
+    || { echo "the AI menu does not take the X-Aevora-AI category" >&2; exit 1; }
+assert_line /usr/share/applications/aevora-claude-code.desktop 'Categories=Development;X-Aevora-AI;'
+while IFS='|' read -r id _; do
+    [[ -z "${id}" || "${id}" == \#* ]] && continue
+    grep -qF "<Filename>${id}.desktop</Filename>" /etc/xdg/menus/applications-merged/aevora-ai.menu \
+        || { echo "${id} (AI bundle) is not in the AI menu" >&2; exit 1; }
+done < /usr/share/aevora/bundles/ai.list
 # Screenshots and system language.
 REGION_SECTION="$(sed -n '/^\[Desktop Action RectangularRegionScreenShot\]$/,/^\[/p' "${SPECTACLE}")"
 grep -qx 'X-KDE-Shortcuts=Meta+Shift+Print,Meta+Shift+S' <<< "${REGION_SECTION}" \

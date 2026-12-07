@@ -1,5 +1,8 @@
 <!DOCTYPE Menu PUBLIC "-//freedesktop//DTD Menu 1.0//EN"
  "http://www.freedesktop.org/standards/menu-spec/1.0/menu.dtd">
+<!-- The AI menu (KDE's application menus and Aevora Start's categories). Aevora's own AI
+     launchers carry Categories=X-Aevora-AI; the local AI apps the AI bundle installs from
+     Flathub (bundles/ai.list) carry only their own categories, so they are named here. -->
 <Menu>
   <Name>Applications</Name>
   <Menu>
@@ -7,6 +10,10 @@
     <Directory>aevora-ai.directory</Directory>
     <Include>
       <Category>X-Aevora-AI</Category>
+      <Filename>ai.jan.Jan.desktop</Filename>
+      <Filename>com.jeffser.Alpaca.desktop</Filename>
+      <Filename>net.mkiol.SpeechNote.desktop</Filename>
+      <Filename>org.upscayl.Upscayl.desktop</Filename>
     </Include>
   </Menu>
 </Menu>

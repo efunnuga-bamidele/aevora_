@@ -37,7 +37,17 @@ aevoraBar.addWidget("org.kde.milou");
 aevoraSet(aevoraBar.addWidget("org.kde.plasma.icontasks"), ["General"],
           {"launchers": AEVORA_LAUNCHERS, "iconSpacing": 0, "maxStripes": 1});
 aevoraBar.addWidget("org.kde.plasma.panelspacer");
-aevoraBar.addWidget("org.kde.plasma.systemtray");
+// The battery is always shown in the tray, with its charge as a number (Dele, 7 Dec).
+(function (tray) {
+    var inner = desktopById(tray.readConfig("SystrayContainmentId"));
+    if (!inner) return;
+    inner.currentConfigGroup = ["General"];
+    inner.writeConfig("shownItems", ["org.kde.plasma.battery"]);
+    var battery = inner.widgets("org.kde.plasma.battery")[0] || inner.addWidget("org.kde.plasma.battery");
+    if (!battery) return;
+    battery.currentConfigGroup = ["General"];
+    battery.writeConfig("showPercentage", true);
+})(aevoraBar.addWidget("org.kde.plasma.systemtray"));
 aevoraSet(aevoraBar.addWidget("org.kde.plasma.digitalclock"), ["Appearance"],
           {"dateFormat": "custom", "customDateFormat": "dd/MM/yyyy", "dateDisplayFormat": "BelowTime",
            "showDate": true, "use24hFormat": 2});

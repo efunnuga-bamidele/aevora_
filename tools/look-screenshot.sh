@@ -129,6 +129,10 @@ EOF_INNER
 chmod 0755 "${ROOT}/inner.sh"
 
 # Runs on the host: records its own pid (it becomes timeout, the root of the host-side tree).
+# plasma-apply-lookandfeel writes most of a look (icon theme, widget style, Plasma style, cursor,
+# window decoration) into $XDG_CONFIG_HOME/kdedefaults, which startplasma puts first in
+# XDG_CONFIG_DIRS; without it the session would read /etc/xdg's Dawn defaults instead (light icons
+# on Dusk's dark bar). Only the colour groups go straight into kdeglobals.
 cat > "${ROOT}/host.sh" <<'EOF_HOST'
 #!/bin/sh
 S=$1 LNF=$2 OUT=$3 OPEN=$4 DATA=$5 BUS=$6 RUN=$7
@@ -137,6 +141,7 @@ X=$S/session
 exec timeout -k 10 240 env -i PATH=/usr/bin:/bin LANG=C.UTF-8 DBUS_SESSION_BUS_ADDRESS="$BUS" \
     HOME="$X/home" XDG_CONFIG_HOME="$X/config" XDG_DATA_HOME="$X/data" XDG_CACHE_HOME="$X/cache" \
     XDG_STATE_HOME="$X/state" XDG_RUNTIME_DIR="$RUN" XDG_DATA_DIRS="$DATA" \
+    XDG_CONFIG_DIRS="$X/config/kdedefaults:/etc/xdg" \
     XDG_CURRENT_DESKTOP=KDE KDE_FULL_SESSION=true KDE_SESSION_VERSION=6 \
     kwin_wayland --virtual --width 1920 --height 1080 --no-lockscreen \
         --exit-with-session "$S/inner.sh $S $LNF $OUT $OPEN"

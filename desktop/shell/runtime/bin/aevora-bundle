@@ -7,7 +7,7 @@
 # Nothing is installed without the user choosing it. Apps run in their Flatpak sandbox.
 set -euo pipefail
 
-BUNDLES=/usr/share/aevora/bundles
+BUNDLES="${AEVORA_BUNDLES:-/usr/share/aevora/bundles}"
 declare -A DESC=()
 ORDER=()
 
@@ -33,6 +33,10 @@ install_one() {  # retries, because large Flathub downloads can time out on slow
     return 1
 }
 
+preinstall_running() {
+    [[ "$(systemctl show -p ActiveState --value flatpak-preinstall.service 2>/dev/null)" == activating ]]
+}
+
 install_apps() {
     local id failed=()
     for id in "$@"; do
@@ -45,9 +49,11 @@ install_apps() {
         flock 9
     fi
     # Let the first-boot installs (browser, app store) finish first; they share the same downloads.
-    if systemctl is-active --quiet flatpak-preinstall.service 2>/dev/null; then
+    # The service is a oneshot that stays "active (exited)" for good once it has run, so only
+    # "activating" means it is still installing; waiting on is-active never ended (every kit hung).
+    if preinstall_running; then
         echo "Waiting for the first-start app installation (browser and app store) to finish..."
-        while systemctl is-active --quiet flatpak-preinstall.service; do sleep 10; done
+        while preinstall_running; do sleep 10; done
     fi
     flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
     for id in "$@"; do

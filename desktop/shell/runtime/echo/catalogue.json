@@ -24,7 +24,13 @@
       "url": "https://huggingface.co/ggml-org/gemma-4-E4B-it-GGUF/resolve/8903cb408c7df39cde2ed15fac397e6d7be92951/gemma-4-E4B-it-Q4_0.gguf",
       "size": 4590807392,
       "sha256": "a555b900214b477d8880e7832e0b8925e139b0159640036b09fe472b6f2097f2",
-      "licence": "Apache-2.0"
+      "licence": "Apache-2.0",
+      "projector": {
+        "file": "mmproj-gemma-4-E4B-it-Q8_0.gguf",
+        "url": "https://huggingface.co/ggml-org/gemma-4-E4B-it-GGUF/resolve/8903cb408c7df39cde2ed15fac397e6d7be92951/mmproj-gemma-4-E4B-it-Q8_0.gguf",
+        "size": 559874848,
+        "sha256": "9257f21a0f5358204b4a612cff83fad2e56412f4f607f0049331ce60c0cf9d34"
+      }
     },
     {
       "id": "gemma4-e2b",
@@ -35,7 +41,13 @@
       "url": "https://huggingface.co/ggml-org/gemma-4-E2B-it-GGUF/resolve/2a8538c2e2d4687953a86c422c7c623cfd022880/gemma-4-E2B-it-Q4_0.gguf",
       "size": 2841481184,
       "sha256": "8e30dff3ac4c8434c49a7036fa15564bdbb6044e42bf04550bf1a096ad7e6a52",
-      "licence": "Apache-2.0"
+      "licence": "Apache-2.0",
+      "projector": {
+        "file": "mmproj-gemma-4-E2B-it-Q8_0.gguf",
+        "url": "https://huggingface.co/ggml-org/gemma-4-E2B-it-GGUF/resolve/2a8538c2e2d4687953a86c422c7c623cfd022880/mmproj-gemma-4-E2B-it-Q8_0.gguf",
+        "size": 557368096,
+        "sha256": "042cc2561806cd3b5cb5efb25cab76911e3100c43cc09d854904f921924b1429"
+      }
     },
     {
       "id": "ministral3-3b",

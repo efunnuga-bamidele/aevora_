@@ -36,6 +36,7 @@ def build_bridge():
     guardian = open_guardian()  # E11 Guardian: audit.db, guardian.json, tools
     bridge.attach_guardian(guardian, Toolbox(guardian))
     bridge.attach_voice(Voice(threads=physical_cores()))  # E16: push-to-talk, read aloud
+    bridge.attach_vision()  # E17: photos and the webcam
     return bridge
 
 

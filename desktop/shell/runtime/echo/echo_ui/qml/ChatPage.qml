@@ -11,6 +11,7 @@ Kirigami.Page {
     signal openMemory()  // memory (E12)
     signal openSettings()  // E14
     signal openGuardian()  // E11 Guardian
+    signal openDigest()  // digest (E22)
     title: "ECHO"
     padding: 0
 
@@ -42,6 +43,12 @@ Kirigami.Page {
             text: qsTr("Settings")
             icon.name: "configure"
             onTriggered: page.openSettings()
+        },
+        Kirigami.Action {  // digest (E22): only once the Settings switch is on
+            text: qsTr("Digest")
+            icon.name: "notifications"
+            visible: echo.digest.enabled
+            onTriggered: page.openDigest()
         },
         // --- E11 Guardian: the page, and Stop as the kill switch ---
         Kirigami.Action {

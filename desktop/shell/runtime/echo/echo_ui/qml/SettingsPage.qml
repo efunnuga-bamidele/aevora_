@@ -146,6 +146,25 @@ Kirigami.ScrollablePage {
             text: echo.briefing.available ? "" : echo.briefing.paused
         }
 
+        // Notification digest (E22): off by default; new notifications, in memory only.
+        Kirigami.Separator {
+            Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: qsTr("Notification digest")
+        }
+        QQC2.Switch {
+            Kirigami.FormData.label: qsTr("Digest:")
+            text: qsTr("Watch new notifications")
+            enabled: echo.digest.available
+            checked: echo.digest.enabled
+            onToggled: echo.setDigestEnabled(checked)
+        }
+        QQC2.Label {
+            Layout.maximumWidth: Kirigami.Units.gridUnit * 24
+            wrapMode: Text.Wrap
+            opacity: 0.75
+            text: qsTr("ECHO keeps notifications that arrive while it is open, in memory only, hides codes and passwords, and sorts them into Urgent, Reply needed and Noise. Nothing is saved or sent.")
+        }
+
         Kirigami.Separator {
             Kirigami.FormData.isSection: true
             Kirigami.FormData.label: qsTr("Shortcut")

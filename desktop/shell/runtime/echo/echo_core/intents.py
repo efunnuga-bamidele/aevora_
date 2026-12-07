@@ -134,3 +134,15 @@ def parse(text, now=None):
     if m and len(m.group(1).split()) <= 3:
         return Intent("open_app", {"name": m.group(1).strip()})
     return None
+
+
+# --- digest (E22): asks for the notification digest; not a tool, so parse() never returns it ---
+_DIGEST = re.compile(r"(?:what (?:did|have) i miss(?:ed)?|what'?s new|(?:summari[sz]e|sum up|show|"
+                     r"read)(?: me)? (?:my |the )?(?:recent )?notifications|(?:my |the )?notification "
+                     r"(?:digest|summary))(?: please)?", re.I)
+
+
+def digest_request(text):
+    """True when text asks for the notification digest ("what did I miss")."""
+    t = re.sub(r"\s+", " ", text.strip()).rstrip("?!. ")
+    return _DIGEST.fullmatch(t) is not None

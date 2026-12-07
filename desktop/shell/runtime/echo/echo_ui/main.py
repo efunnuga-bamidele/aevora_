@@ -58,6 +58,8 @@ def build_bridge():
         bridge.attach_briefing(briefing.Briefing(None, paused=str(e)))
     bridge.attach_voice(Voice(threads=physical_cores()))  # E16: push-to-talk, read aloud
     bridge.attach_vision()  # E17: photos and the webcam
+    from echo_core import notices  # digest (E22): opt-in, notifications in memory only
+    bridge.attach_digest(notices.Monitor(), notices.own_names())
     return bridge
 
 

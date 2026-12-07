@@ -280,7 +280,7 @@ Type=Scalable
 
 # Per-look tray themes (R13): Plasma 6.8 recolours ColorScheme-Text in tray icons but not
 # ColorScheme-Highlight, so a look's accent must be baked in. Each look whose colour-scheme accent
-# (Selection BackgroundNormal) reads as a colour of its own gets a small theme with only the status
+# (Selection DecorationHover) reads as a colour of its own gets a small theme with only the status
 # icons, its accent in place of the connected blue (Wi-Fi, Bluetooth) and the new-notification dot,
 # inheriting the base theme the look used before for everything else. Privacy cues (microphone,
 # camera) and battery colours stay as they are. Skipped, so keeping the default blue: an accent
@@ -341,7 +341,8 @@ def lab(h):
 
 def look_accent(look):
     """(accent, None) when the look's accent qualifies for the tray, else (None, reason)."""
-    accent = scheme_colour(look, "Colors:Selection", "BackgroundNormal")
+    # The accent itself: dark schemes select on a deepened shade of it (Selection BackgroundNormal).
+    accent = scheme_colour(look, "Colors:Selection", "DecorationHover")
     surface = scheme_colour(look, "Colors:Window", "BackgroundNormal")
     text = scheme_colour(look, "Colors:Window", "ForegroundNormal")
     (l1, a1, b1), (l2, a2, b2) = lab(accent), lab(text)

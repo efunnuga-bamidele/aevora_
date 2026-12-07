@@ -43,14 +43,14 @@ light.color=#252527
 mid.light.color=#303033
 dark.color=#A9A9AF
 mid.color=#39393D
-highlight.color=#A8B9AB
-inactive.highlight.color=#A8B9AB
+highlight.color=#6D786F
+inactive.highlight.color=#6D786F
 text.color=#F5F5F7
 window.text.color=#F5F5F7
 button.text.color=#F5F5F7
 disabled.text.color=#A1A1AA
 tooltip.text.color=#F5F5F7
-highlight.text.color=#141416
+highlight.text.color=#FFFFFF
 link.color=#A8B9AB
 link.visited.color=#B7B7BE
 
@@ -289,7 +289,8 @@ frame.top=8
 frame.bottom=8
 frame.left=8
 frame.right=8
-text.toggle.color=#141416
+text.toggle.color=#FFFFFF
+text.press.color=#FFFFFF
 
 [Splitter]
 inherits=PanelButtonCommand

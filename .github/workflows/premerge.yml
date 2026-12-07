@@ -107,6 +107,9 @@ jobs:
       - name: Welcome tour (real users only, not the setup wizard's session)
         run: bash tools/tests/test-aevora-welcome.sh
 
+      - name: Dark looks (whole look applied, light icons on Dusk and Mac Dusk, faithful look renders)
+        run: bash tools/tests/test-dark-contrast.sh
+
       - name: Everyday tools (Task Manager, Claude Code launcher, media players, phone link)
         run: bash tools/tests/test-everyday-tools.sh
 
@@ -195,6 +198,7 @@ jobs:
           desktop/shell/runtime/libexec/aevora-grub-theme tools/tests/test-grub-theme.sh
           desktop/shell/runtime/bin/aevora-bundle tools/tests/test-aevora-bundle.sh
           desktop/image/build_files/fetch-claude-code.sh desktop/shell/runtime/bin/claude tools/tests/test-claude-code.sh
+          tools/tests/test-dark-contrast.sh tools/look-screenshot.sh
 
   smoke-build:
     name: Unprivileged smoke build (no push)

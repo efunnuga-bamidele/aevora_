@@ -140,6 +140,8 @@ jobs:
 
       - name: Aevora Start (category browsing, every AI app in the AI menu, Recommended)
         run: bash tools/tests/test-start-menu.sh
+      - name: Aevora desktop widgets (Today, System, Ask ECHO; metadata, theme colours only, build.sh, one placement block)
+        run: bash tools/tests/test-widgets.sh
 
       - name: Theme and icon caches are refreshed once after each update
         run: bash tools/tests/test-aevora-theme-cache.sh
@@ -163,6 +165,7 @@ jobs:
           node tools/tests/test-classic-layout.js
           node tools/tests/test-plasma-update-clock-24h.js
           node tools/tests/test-tray-battery.js
+          node tools/tests/test-widgets.js
           bash tools/tests/test-aevora-dock.sh
 
       - name: Shell lint
@@ -198,7 +201,7 @@ jobs:
           desktop/shell/runtime/libexec/aevora-grub-theme tools/tests/test-grub-theme.sh
           desktop/shell/runtime/bin/aevora-bundle tools/tests/test-aevora-bundle.sh
           desktop/image/build_files/fetch-claude-code.sh desktop/shell/runtime/bin/claude tools/tests/test-claude-code.sh
-          tools/tests/test-dark-contrast.sh tools/look-screenshot.sh
+          tools/tests/test-dark-contrast.sh tools/look-screenshot.sh tools/tests/test-widgets.sh
 
   smoke-build:
     name: Unprivileged smoke build (no push)

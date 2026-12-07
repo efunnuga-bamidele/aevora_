@@ -28,7 +28,6 @@ PlasmoidItem {
         engine: "time"
         connectedSources: ["Local"].concat(root.zones)
         interval: 1000
-        intervalAlignment: P5Support.Types.AlignToSecond
         onDataChanged: root.now = new Date()
     }
 

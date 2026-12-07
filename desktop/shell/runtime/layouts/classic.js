@@ -88,7 +88,9 @@ function aevoraAddDesktopWidgets() {
             var type = AEVORA_WIDGETS[w][0], tall = AEVORA_WIDGETS[w][1];
             if (known && known.indexOf(type) < 0) continue;
             if (y + tall > height - bottom) continue;
-            desk.addWidget(type, x, y, AEVORA_WIDGET_WIDTH, tall);
+            // addWidget's x and y count from the desktop's available area (the screen less the
+            // panels' struts), not from the screen's corner: the stack starts a margin below the top bar.
+            desk.addWidget(type, x, y - top + AEVORA_WIDGET_MARGIN, AEVORA_WIDGET_WIDTH, tall);
             y += tall + AEVORA_WIDGET_GAP;
             added++;
         }

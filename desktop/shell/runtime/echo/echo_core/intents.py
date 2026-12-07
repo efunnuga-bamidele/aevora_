@@ -156,6 +156,11 @@ def parse(text, now=None):
                      r"(?: (?:on|from|with) (?:my|the) phone)?", t, re.I)
     if m and (who := _who(m.group(1), strict=True)) and len(who.split()) <= 3:
         return Intent("call", {"to": who})
+    # E21 screen help: KDE's portal asks the person each time (echo_core/screen.py)
+    if re.fullmatch(r"(?:(?:can you |please )?(?:what(?:'s| is) on my screen|help me with this "
+                    r"(?:window|screen|app)|explain (?:this|my) (?:screen|window))|look at my screen)",
+                    low):
+        return Intent("screen", {"question": t})
 
     m = re.fullmatch(r"(?:open|launch) (?:the )?(.+?)(?: app)?", t, re.I)
     if m and len(m.group(1).split()) <= 3:

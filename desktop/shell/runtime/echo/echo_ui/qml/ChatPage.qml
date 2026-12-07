@@ -33,6 +33,13 @@ Kirigami.Page {
             enabled: !echo.busy
             onTriggered: cameraLoader.active = true
         },
+        Kirigami.Action {  // E21: KDE asks to allow the screenshot every time
+            text: echo.screenHelp === "looking" ? qsTr("Waiting for the screenshot…") : qsTr("Look at my screen")
+            icon.name: "view-preview"
+            visible: echo.screenHelp !== "off"
+            enabled: echo.screenHelp === "ready" && !echo.busy
+            onTriggered: echo.askAboutScreen("")
+        },
         Kirigami.Action {  // memory (E12)
             text: qsTr("Memory")
             icon.name: "brain"

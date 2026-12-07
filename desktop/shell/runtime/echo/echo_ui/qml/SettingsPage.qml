@@ -9,6 +9,7 @@ Kirigami.ScrollablePage {
     title: qsTr("Settings")
     readonly property var installed: echo.models.filter(m => m.installed)
     readonly property var opts: echo.engineOptions
+    Component.onCompleted: echo.refreshPet()  // E24: the companion saves Hold and its choice too
 
     Kirigami.FormLayout {
         Kirigami.Separator {
@@ -144,6 +145,59 @@ Kirigami.ScrollablePage {
             visible: text !== ""
             opacity: 0.75
             text: echo.briefing.available ? "" : echo.briefing.paused
+        }
+
+        // Companion (E24): ECHO's companion on the desktop (aevora-echo-pet), off by default.
+        Kirigami.Separator {
+            Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: qsTr("Companion")
+        }
+        QQC2.Switch {
+            Kirigami.FormData.label: qsTr("Companion:")
+            text: qsTr("Show companion on the desktop")
+            enabled: echo.pet.available
+            checked: echo.pet.enabled
+            onToggled: echo.setPetEnabled(checked)
+        }
+        QQC2.Button {
+            visible: echo.pet.enabled && echo.pet.held
+            text: qsTr("Show it again")
+            icon.name: "view-visible"
+            onClicked: echo.showPet()
+        }
+        GridLayout {
+            Kirigami.FormData.label: qsTr("Choose:")
+            enabled: echo.pet.available
+            columns: 4
+            columnSpacing: Kirigami.Units.smallSpacing
+            rowSpacing: Kirigami.Units.smallSpacing
+            Repeater {
+                model: echo.pet.companions
+                QQC2.ToolButton {
+                    id: choice
+                    required property var modelData
+                    readonly property int cell: Kirigami.Units.gridUnit * 3
+                    checkable: true
+                    checked: modelData.name === echo.pet.companion
+                    onClicked: echo.choosePetCompanion(modelData.name)
+                    QQC2.ToolTip.text: modelData.label
+                    QQC2.ToolTip.visible: hovered
+                    Accessible.name: modelData.label
+                    contentItem: Image {
+                        // The front pose: the sheet is 4 x 2 poses, as the companion shows it.
+                        source: choice.modelData.url
+                        sourceSize: Qt.size(choice.cell * 4, choice.cell * 2)
+                        sourceClipRect: Qt.rect(0, 0, choice.cell, choice.cell)  // its size too
+                        smooth: true
+                    }
+                }
+            }
+        }
+        QQC2.Label {
+            Layout.maximumWidth: Kirigami.Units.gridUnit * 24
+            wrapMode: Text.Wrap
+            opacity: 0.75
+            text: qsTr("It stays above your windows and shows what ECHO is doing. Click it to open ECHO; say or type \"hold\" to hide it.")
         }
 
         Kirigami.Separator {

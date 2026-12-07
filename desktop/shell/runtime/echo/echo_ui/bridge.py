@@ -5,12 +5,13 @@ Python threads; results come back to the UI thread through queued Qt signals.
 """
 import os
 import platform
+import queue  # pet (E24): moods go out in order on one thread
 import threading
 import uuid  # E11 Guardian: review card ids
 
 from PySide6 import __version__ as PYSIDE_VERSION
-from PySide6.QtCore import (Property, QAbstractListModel, QByteArray, QModelIndex, QObject, Qt,
-                            QUrl, Signal, Slot, qVersion)
+from PySide6.QtCore import (Property, QAbstractListModel, QByteArray, QModelIndex, QObject, QProcess,
+                            Qt, QUrl, Signal, Slot, qVersion)
 from PySide6.QtGui import QGuiApplication
 
 from echo_core import attachments as att
@@ -18,6 +19,7 @@ from echo_core import download as dl
 from echo_core import backup as memory_backup  # memory (E12)
 from echo_core import memory as memory_core    # memory (E12)
 from echo_core import options, paths, prompt
+from echo_core import pet as pet_core  # pet (E24)
 from echo_core import voice as voice_core  # voice (E16)
 from echo_core.engine import physical_cores
 from echo_core.engine import EngineError
@@ -267,6 +269,8 @@ class EchoBridge(QObject):
         text = text.strip()
         pending = list(self._pending)
         if (not text and not pending) or self._busy:
+            return
+        if not pending and self._pet_hold_turn(text):  # pet (E24): "hold" hides the companion
             return
         # E11 Guardian: a tool request, not a question (files attached are for the model)
         if not pending and self._guardian_tool_turn(text):
@@ -1021,6 +1025,8 @@ class EchoBridge(QObject):
             self._set_status(error)
         elif voice_core.is_stop_command(text):
             self.stop()  # spoken "stop ECHO": the Stop button, not a message
+        elif text and self._pet_hold_turn(text):  # pet (E24): spoken "hold", not a message
+            return
         elif text:
             self.transcribed.emit(text)
         else:
@@ -1304,6 +1310,143 @@ class EchoBridge(QObject):
         return error
     # --- end briefing (E20) -------------------------------------------------------------
 
+    # --- pet (E24): the companion on the desktop (echo_core/pet.py, aevora-echo-pet) ---------
+    # ECHO's mood goes to the companion over pet.sock (state names only, never text), from one
+    # worker thread, in order, so a companion slow to answer never holds up the window. The kill
+    # switch (stop) leaves the companion alone: only "hold", Settings and quitting change it.
+    petChanged = Signal()
+    _petLaunch = Signal()  # from the worker: "show" found no companion running
+
+    _pet_path = None   # settings.json; None until attach_pet
+    _pet_saved = None  # pet_core.PetSettings, as last read or written
+    _pet_mood = None   # the last mood sent (None: send the next one, whatever it is)
+    _pet_queue = None
+
+    def attach_pet(self, settings_path, directory=None, autostart=None, push=pet_core.push, start=None):
+        """Turn on the companion's settings and mood mirroring (main.py does). autostart: the
+        login entry's path (None: the person's own); push and start are replaced in tests."""
+        self._pet_path, self._pet_dir, self._pet_autostart = settings_path, directory, autostart
+        self._pet_push, self._pet_start = push, start or self._pet_start_process
+        self._pet_saved = pet_core.load(settings_path, directory)
+        self._pet_names = pet_core.companions(directory)
+        self._petLaunch.connect(lambda: self._pet_start())
+        self.busyChanged.connect(self._pet_mood_changed)
+        self.voiceChanged.connect(self._pet_mood_changed)
+        self._piece.connect(self._pet_mood_changed)  # after extend_last: the answer has begun
+        self.petChanged.emit()
+
+    @Property("QVariantMap", notify=petChanged)
+    def pet(self):
+        if self._pet_saved is None:
+            return {"available": False, "enabled": False, "held": False, "companion": "", "companions": []}
+        directory = self._pet_dir or pet_core.companions_dir()
+        return {"available": True, "enabled": self._pet_saved.enabled, "held": self._pet_saved.held,
+                "companion": self._pet_saved.companion,
+                "companions": [{"name": n, "label": pet_core.label(n),
+                                "url": QUrl.fromLocalFile(str(directory / f"{n}.png")).toString()}
+                               for n in self._pet_names]}
+
+    def _pet_update(self, **changes):
+        """Save the changes; False (the reason in the status line) when they cannot be."""
+        try:
+            self._pet_saved = pet_core.update(self._pet_path, self._pet_dir, **changes)
+        except (OSError, ValueError) as e:
+            self._set_status(f"Cannot save the companion setting: {e}")
+            return False
+        finally:
+            self.petChanged.emit()
+        return True
+
+    def _pet_start_process(self):
+        command = pet_core.launch_command()
+        QProcess.startDetached(command[0], command[1:])
+
+    def _pet_send(self, state, launch_if_missing=False):
+        """Send STATE to the companion from the worker thread, after anything sent before."""
+        if self._pet_queue is None:
+            self._pet_queue = queue.Queue()
+            threading.Thread(target=self._pet_worker, daemon=True).start()
+        self._pet_queue.put((state, launch_if_missing))
+
+    def _pet_worker(self):
+        while True:
+            state, launch_if_missing = self._pet_queue.get()
+            try:
+                if not self._pet_push(state) and launch_if_missing:
+                    self._petLaunch.emit()  # started on the UI thread
+            finally:
+                self._pet_queue.task_done()
+
+    def _pet_current_mood(self):
+        if self._voice_state in ("listening", "transcribing"):
+            return "listening"
+        if self._busy:
+            return "speaking" if self._messages.last_text() else "thinking"
+        return "idle"
+
+    def _pet_mood_changed(self, *_):
+        if self._pet_saved is None or not self._pet_saved.enabled:
+            return
+        mood = self._pet_current_mood()
+        if mood != self._pet_mood:
+            self._pet_mood = mood
+            self._pet_send(mood)
+
+    def _pet_hold_turn(self, text):
+        """True when TEXT is "hold" (typed or spoken) and the companion is on: it hides."""
+        if self._pet_saved is None or not self._pet_saved.enabled or not pet_core.is_hold_command(text):
+            return False
+        self.holdPet()
+        if self._pet_saved.held:
+            self._set_status("Your companion is hidden. Show it again in Settings.")
+        return True
+
+    @Slot(bool)
+    def setPetEnabled(self, on):
+        if self._pet_saved is None:
+            return
+        if on:
+            if not self._pet_update(enabled=True, held=False):
+                return
+            try:
+                pet_core.write_autostart(self._pet_autostart)
+            except OSError as e:
+                self._set_status(f"The companion will not start at login: {e}")
+            self._pet_mood = None
+            self._pet_start()
+        else:
+            self._pet_update(enabled=False)
+            try:
+                pet_core.remove_autostart(self._pet_autostart)
+            except OSError as e:
+                self._set_status(f"Cannot take the companion out of login: {e}")
+            self._pet_send("quit")
+
+    @Slot(str)
+    def choosePetCompanion(self, name):
+        if self._pet_saved is not None and self._pet_update(companion=name) and self._pet_saved.enabled:
+            self._pet_send("refresh")
+
+    @Slot()
+    def showPet(self):
+        if self._pet_saved is not None and self._pet_saved.enabled:
+            self._pet_update(held=False)
+            self._pet_send("show", launch_if_missing=True)
+
+    @Slot()
+    def holdPet(self):
+        if self._pet_saved is not None and self._pet_saved.enabled:
+            self._pet_update(held=True)
+            self._pet_send("hold")  # even when it could not be saved: it hides for now
+
+    @Slot()
+    def refreshPet(self):
+        """Read the settings again (the companion saves Hold and its own choice there too)."""
+        if self._pet_saved is not None:
+            self._pet_saved = pet_core.load(self._pet_path, self._pet_dir)
+            self.petChanged.emit()
+    # --- end pet (E24) ------------------------------------------------------------------
+
     def shutdown(self):
         for cancel in self._cancel_by_id.values():
             cancel.set()
@@ -1320,3 +1463,5 @@ class EchoBridge(QObject):
         self.history.close()
         if self.memory is not None:  # memory (E12)
             self.memory.close()
+        if self._pet_saved is not None and self._pet_saved.enabled:  # pet (E24): ECHO is gone
+            self._pet_push("idle")

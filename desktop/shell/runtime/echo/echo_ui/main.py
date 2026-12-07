@@ -58,6 +58,7 @@ def build_bridge():
         bridge.attach_briefing(briefing.Briefing(None, paused=str(e)))
     bridge.attach_voice(Voice(threads=physical_cores()))  # E16: push-to-talk, read aloud
     bridge.attach_vision()  # E17: photos and the webcam
+    bridge.attach_pet(library.settings.path)  # E24: the companion's settings, ECHO's mood to it
     return bridge
 
 

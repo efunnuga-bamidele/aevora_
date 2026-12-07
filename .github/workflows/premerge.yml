@@ -70,6 +70,9 @@ jobs:
       - name: Updates helper
         run: bash tools/tests/test-aevora-update.sh
 
+      - name: Storage helper (drives, largest, cleanups, disk health)
+        run: bash tools/tests/test-aevora-storage.sh
+
       - name: ECHO is the native ECHO (launcher ids, avatar icon, companion art, one-time updates for the pin and the Android ECHO cleanup)
         run: bash tools/tests/test-echo-native-launcher.sh
 
@@ -167,6 +170,7 @@ jobs:
           tools/tests/test-run-exe.sh desktop/shell/runtime/bin/aevora-run-exe
           tools/tests/test-aevora-quick.sh tools/tests/test-aevora-home.sh tools/build-installer.sh tools/tests/test-snap-layouts.sh
           desktop/shell/runtime/bin/aevora-update tools/tests/test-aevora-update.sh tools/tests/test-boot-logo.sh
+          tools/tests/test-aevora-storage.sh
           desktop/shell/runtime/libexec/aevora-theme-cache
           tools/tests/test-aevora-theme-cache.sh
           desktop/shell/runtime/libexec/aevora-user-updates tools/tests/test-user-updates.sh

@@ -960,6 +960,9 @@ put "${RUNTIME}/polkit/49-aevora-updates.rules" /usr/share/polkit-1/rules.d/49-a
 install_plasmoid org.aevora.files
 put_exec "${RUNTIME}/bin/aevora-files" /usr/bin/aevora-files
 put "${RUNTIME}/applications/org.aevora.files.desktop" /usr/share/applications/org.aevora.files.desktop
+# Aevora Storage backend: drives, biggest folders/files, safe cleanups and disk health as JSON
+# for the Storage tray plasmoid. Cleans only the user's cache/thumbnails/Trash; never as root.
+put_exec "${RUNTIME}/bin/aevora-storage" /usr/bin/aevora-storage
 # Aevora Snap Layouts (D10, D11): drag a window to the top middle to pick a layout, then fill
 # the rest from the open windows. A declarative KWin script, enabled in look/kwinrc.
 for f in metadata.json contents/ui/main.qml contents/ui/Picker.qml contents/ui/Assist.qml contents/code/layouts.js; do
@@ -1323,6 +1326,9 @@ for lnf in org.aevora.dawn.desktop org.aevora.dusk.desktop; do
     fi
 done
 test -x /usr/bin/aevora-files && test -s /usr/share/plasma/plasmoids/org.aevora.files/contents/ui/FilesView.qml
+test -x /usr/bin/aevora-storage
+head -n 1 /usr/bin/aevora-storage | grep -qx '#!/usr/bin/python3'
+python3 -c 'import ast, sys; ast.parse(open(sys.argv[1]).read())' /usr/bin/aevora-storage
 if ! command -v plasmawindowed >/dev/null || ! command -v gio >/dev/null; then
     echo "Aevora Files needs plasmawindowed and gio" >&2
     exit 1

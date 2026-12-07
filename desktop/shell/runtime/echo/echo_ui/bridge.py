@@ -1244,6 +1244,36 @@ class EchoBridge(QObject):
         return None
     # --- end vision (E17) ----------------------------------------------------------------
 
+    # --- routines (E19): persistent reminders wrap the toolbox (echo_core/routines.py) ----
+    def attach_routines(self, routines):
+        """After attach_guardian: reminder intents go to routines, the rest to the toolbox."""
+        self._toolbox = routines
+    # --- end routines (E19) -------------------------------------------------------------
+
+    # --- briefing (E20): Settings switch, time and calendar (echo_core/briefing.py) -------
+    briefingChanged = Signal()
+    _briefing = None
+
+    def attach_briefing(self, briefing):
+        self._briefing = briefing
+        self.briefingChanged.emit()
+
+    @Property("QVariantMap", notify=briefingChanged)
+    def briefing(self):
+        if self._briefing is None:
+            return {"available": False, "paused": "", "enabled": False, "time": "08:00", "source": ""}
+        return self._briefing.state()
+
+    @Slot(bool, str, str, result=str)
+    def saveBriefing(self, enabled, at, source):
+        """source "": keep the saved calendar. Returns "" or what was wrong."""
+        if self._briefing is None:
+            return "The briefing is not available."
+        error = self._briefing.save(enabled, at, source)
+        self.briefingChanged.emit()
+        return error
+    # --- end briefing (E20) -------------------------------------------------------------
+
     def shutdown(self):
         for cancel in self._cancel_by_id.values():
             cancel.set()

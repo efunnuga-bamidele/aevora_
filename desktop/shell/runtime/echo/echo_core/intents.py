@@ -78,13 +78,34 @@ def parse(text, now=None):
         when = _when(now, m.group(5), m.group(2), m.group(3), m.group(4))
         if when:
             label = (m.group(1) or m.group(6) or "").strip()
-            return Intent("alarm", {"when": when, "label": label})
+            # E19: reminders are persistent user timers (routines.py); alarms stay transient
+            persistent = re.match(r"remind me|set (?:a )?reminder", low)
+            return Intent("reminder" if persistent else "alarm", {"when": when, "label": label})
 
-    if re.fullmatch(r"(?:cancel|stop|delete|clear) (?:my |all |all my |the )?(?:timers?|alarms?|"
-                    r"reminders?)", low):
+    # E19 routines: "every weekday at 8 remind me to …", "remind me every monday at 9 to …"
+    days = r"(?:every|each) (day|weekday|weekend|" + "|".join(WEEKDAYS) + r")"
+    m = re.fullmatch(days + " at " + _TIME + r",? remind me(?: to)? (.+)", t, re.I) \
+        or re.fullmatch(r"remind me(?: to)? (.+?) " + days + " at " + _TIME, t, re.I)
+    if m:
+        g = m.groups()
+        label, g = (g[4], g[:4]) if m.re.pattern.startswith("(?:every") else (g[0], g[1:])
+        hour, minute = int(g[1]), int(g[2] or 0)
+        meridiem = (g[3] or "").replace(".", "").lower()
+        hour = hour + 12 if meridiem == "pm" and hour < 12 else 0 if meridiem == "am" and hour == 12 else hour
+        return Intent("routine", {"days": g[0].lower(), "hour": hour, "minute": minute,
+                                  "label": label.strip()})
+    m = re.fullmatch(r"(?:cancel|delete|remove|stop) (?:my |the |all |all my )?reminders?"
+                     r"(?: (?:about|to|for|called) | )?(.*)", low)
+    if m:
+        return Intent("reminder_cancel", {"query": m.group(1).strip()})
+    if re.fullmatch(r"(?:list|show)(?: me)? (?:all )?(?:my )?reminders|what reminders "
+                    r"(?:do i have|are set)", low):
+        return Intent("reminder_list")
+
+    if re.fullmatch(r"(?:cancel|stop|delete|clear) (?:my |all |all my |the )?(?:timers?|alarms?)", low):
         return Intent("timer_cancel")
-    if re.fullmatch(r"(?:list|show)(?: me)? (?:my )?(?:timers|alarms|reminders)|what (?:timers|"
-                    r"alarms|reminders) (?:do i have|are set)", low):
+    if re.fullmatch(r"(?:list|show)(?: me)? (?:my )?(?:timers|alarms)|what (?:timers|"
+                    r"alarms) (?:do i have|are set)", low):
         return Intent("timer_list")
 
     m = re.fullmatch(r"(?:what(?:'s| is)|calculate|calc|compute|/calc|work out) (" + _ARITH + ")", t, re.I) \

@@ -1,0 +1,16 @@
+#!/usr/bin/python3 -I
+"""ECHO's timer helper: `--fire TOKEN` is what an aevora-echo-<token>.service runs (reminders,
+E19); `--briefing` is what aevora-echo-briefing.service runs (morning briefing, E20).
+Qt-free; opens sealed text with the wallet key (generic notification while locked)."""
+import sys
+
+sys.path.insert(0, "/usr/lib/aevora/echo")
+from echo_core import routines  # noqa: E402
+
+if len(sys.argv) == 3 and sys.argv[1] == "--fire":
+    sys.exit(routines.fire(sys.argv[2]))
+if sys.argv[1:] == ["--briefing"]:
+    from echo_core import briefing  # noqa: E402
+    sys.exit(briefing.run_briefing())
+print("usage: aevora-echo-daemon --fire TOKEN | --briefing", file=sys.stderr)
+sys.exit(2)

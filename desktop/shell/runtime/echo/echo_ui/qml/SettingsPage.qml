@@ -96,6 +96,56 @@ Kirigami.ScrollablePage {
             onClicked: Qt.openUrlExternally(echo.dataFolder)
         }
 
+        // Morning briefing (E20): today's events and reminders at a set time, off by default.
+        Kirigami.Separator {
+            Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: qsTr("Morning briefing")
+        }
+        QQC2.Switch {
+            id: briefingOn
+            Kirigami.FormData.label: qsTr("Briefing:")
+            text: qsTr("Every morning")
+            enabled: echo.briefing.available
+            checked: echo.briefing.enabled
+        }
+        QQC2.TextField {
+            id: briefingTime
+            Kirigami.FormData.label: qsTr("Time:")
+            enabled: echo.briefing.available
+            text: echo.briefing.time
+            inputMask: "99:99"
+        }
+        QQC2.TextField {
+            id: briefingSource
+            Kirigami.FormData.label: qsTr("Calendar:")
+            Layout.minimumWidth: Kirigami.Units.gridUnit * 18
+            enabled: echo.briefing.available
+            placeholderText: echo.briefing.source !== ""
+                ? qsTr("Saved (%1). Paste another to replace it.").arg(echo.briefing.source)
+                : qsTr("An https:// .ics address or a calendar file")
+        }
+        QQC2.Button {
+            text: qsTr("Apply")
+            icon.name: "dialog-ok-apply"
+            enabled: echo.briefing.available
+            onClicked: {
+                const error = echo.saveBriefing(briefingOn.checked, briefingTime.text, briefingSource.text)
+                if (error === "")
+                    briefingSource.text = ""
+                briefingNote.text = error !== "" ? error
+                    : briefingOn.checked ? qsTr("ECHO will brief you at %1.").arg(briefingTime.text)
+                                         : qsTr("The briefing is off.")
+            }
+        }
+        QQC2.Label {
+            id: briefingNote
+            Layout.maximumWidth: Kirigami.Units.gridUnit * 24
+            wrapMode: Text.Wrap
+            visible: text !== ""
+            opacity: 0.75
+            text: echo.briefing.available ? "" : echo.briefing.paused
+        }
+
         Kirigami.Separator {
             Kirigami.FormData.isSection: true
             Kirigami.FormData.label: qsTr("Shortcut")

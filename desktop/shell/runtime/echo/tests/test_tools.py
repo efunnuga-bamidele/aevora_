@@ -82,9 +82,14 @@ class ToolboxTest(unittest.TestCase):
         self.assertEqual(argv[-2:], ["Reminder", "call mum"])
         self.assertEqual(self.box.commands(self.box.plan_timer_list()),
                          [["systemctl", "--user", "list-timers", "--all", "--output=json",
-                           "aevora-echo-*.timer"]])
-        self.assertEqual(self.box.commands(self.box.plan_timer_cancel()),
-                         [["systemctl", "--user", "stop", "aevora-echo-*.timer"]])
+                           "aevora-echo-timer-*.timer", "aevora-echo-alarm-*.timer"]])
+        cancel = self.box.commands(self.box.plan_timer_cancel())
+        self.assertEqual(cancel, [["systemctl", "--user", "stop", "aevora-echo-timer-*.timer",
+                                   "aevora-echo-alarm-*.timer"]])
+        # cancelling timers never touches reminders or the briefing (E19, E20)
+        from fnmatch import fnmatch
+        for unit in ("aevora-echo-briefing.timer", "aevora-echo-0123456789abcdef.timer"):
+            self.assertFalse(any(fnmatch(unit, pat) for pat in cancel[0][3:]), unit)
         with self.assertRaises(ToolError):
             self.box.plan_alarm(datetime(2026, 12, 6, 7, 0))  # already passed
 
@@ -206,9 +211,9 @@ class IntentTest(unittest.TestCase):
             "set a timer for 1 minute": ("timer", {"seconds": 60}),
             "Set a timer for 1 hour and 30 minutes": ("timer", {"seconds": 5400}),
             "/timer 10 min": ("timer", {"seconds": 600}),
-            "remind me at 7am": ("alarm", {"when": datetime(2026, 12, 7, 7, 0), "label": ""}),
+            "remind me at 7am": ("reminder", {"when": datetime(2026, 12, 7, 7, 0), "label": ""}),
             "remind me to call mum at 6:15 pm": (
-                "alarm", {"when": datetime(2026, 12, 6, 18, 15), "label": "call mum"}),
+                "reminder", {"when": datetime(2026, 12, 6, 18, 15), "label": "call mum"}),
             "set an alarm for 7:30 tomorrow": (
                 "alarm", {"when": datetime(2026, 12, 7, 7, 30), "label": ""}),
             "what is 23*19": ("calc", {"expression": "23*19"}),

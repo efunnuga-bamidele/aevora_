@@ -1,0 +1,86 @@
+# Aevora GRUB theme (FIXES L9). Property names: GRUB 2.12 manual, "Theme file format".
+# The fonts are made by build.sh with grub2-mkfont and loaded by /boot/grub2/aevora-theme.cfg.
+# Layout is in percentages of the screen, so it holds at 1366x768, 1920x1080 and larger.
+title-text: ""
+desktop-image: "background.png"
+desktop-image-scale-method: "crop"
+desktop-image-h-align: "center"
+desktop-image-v-align: "center"
+desktop-color: "#1c2036"
+terminal-font: "Liberation Mono Regular 18"
+terminal-left: "8%"
+terminal-top: "10%"
+terminal-width: "84%"
+terminal-height: "80%"
+terminal-border: "0"
+
++ image {
+    left = 50%-48
+    top = 16%
+    width = 96
+    height = 96
+    file = "logo.png"
+}
+
++ label {
+    left = 0
+    top = 16%+108
+    width = 100%
+    height = 32
+    align = "center"
+    font = "Inter Medium Regular 24"
+    color = "#f4f1fa"
+    text = "Aevora"
+}
+
++ boot_menu {
+    left = 50%-340
+    top = 16%+168
+    width = 680
+    height = 40%
+    menu_pixmap_style = "menu_*.png"
+    item_font = "Inter Medium Regular 24"
+    item_color = "#c9cce0"
+    selected_item_color = "#ffffff"
+    selected_item_pixmap_style = "select_*.png"
+    item_height = 48
+    item_padding = 18
+    item_spacing = 8
+    item_icon_space = 0
+    scrollbar = false
+}
+
++ label {
+    id = "__timeout__"
+    left = 0
+    top = 100%-118
+    width = 100%
+    height = 24
+    align = "center"
+    font = "Inter Regular 18"
+    color = "#aeb3cc"
+    text = "Starting in %d s"
+}
+
++ progress_bar {
+    id = "__timeout__"
+    left = 50%-140
+    top = 100%-86
+    width = 280
+    height = 4
+    fg_color = "#f3c3a8"
+    bg_color = "#3a3f5c"
+    border_color = "#3a3f5c"
+    text = ""
+}
+
++ label {
+    left = 0
+    top = 100%-52
+    width = 100%
+    height = 22
+    align = "center"
+    font = "Inter Regular 16"
+    color = "#9aa0bd"
+    text = "↑↓ to choose · Enter to start · e to edit"
+}

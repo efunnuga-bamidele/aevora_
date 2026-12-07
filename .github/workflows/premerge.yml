@@ -95,6 +95,9 @@ jobs:
       - name: Boot splash (Aevora mark in Plymouth and the initramfs)
         run: bash tools/tests/test-boot-logo.sh
 
+      - name: Boot menu theme (GRUB theme names and files, install into /boot once, keeps custom.cfg, opt-out)
+        run: bash tools/tests/test-grub-theme.sh
+
       - name: First-run setup screen (Aevora background, H5)
         run: bash tools/tests/test-setup-screen.sh
 
@@ -173,6 +176,7 @@ jobs:
           tools/tests/test-looks.sh desktop/shell/runtime/libexec/aevora-looks-fallback
           tools/tests/test-cursors.sh tools/tests/test-dolphin-defaults.sh
           desktop/shell/runtime/bin/aevora-dock tools/tests/test-aevora-dock.sh
+          desktop/shell/runtime/libexec/aevora-grub-theme tools/tests/test-grub-theme.sh
 
   smoke-build:
     name: Unprivileged smoke build (no push)

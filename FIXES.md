@@ -43,6 +43,7 @@ the guard on its own, not inside Anaconda). One run in a VM, ISO built by bootc-
 | L6 | Dusk: tray icon contrast after a fresh login | check |
 | L7 | Wallpapers for Coast, Sage, Ember, Graphite | open (artwork) |
 | L8 | Home: footer icons sized and spaced as in the tablet design | check |
+| L9 | Boot menu (GRUB) in the Aevora look: Dusk wallpaper, mark, rounded glass highlight, Inter text, countdown and key hint; text menu if anything fails to load | done, not built: theme in `desktop/shell/artwork/grub/aevora/`, fonts made in `build.sh`, installed into `/boot/grub2` by `aevora-grub-theme.service` (opt out: `/etc/aevora/grub-theme.disabled`), covered by `test-grub-theme.sh`; not yet seen on a real boot |
 
 ## Desktop
 

@@ -34,6 +34,10 @@ files = {
         b'{"KPlugin": {"Authors": [{"Name": "Aevora project"}], "Id": "Aevora", '
         b'"License": "CC-BY-4.0", "Name": "Aevora Dawn and Dusk"}}',
 }
+files["grub/aevora/theme.txt"] = b'desktop-image: "background.png"\n'
+for n in ["background", "logo"] + [f"{b}_{p}" for b in ("select", "menu")
+                                   for p in ("nw", "n", "ne", "w", "c", "e", "sw", "s", "se")]:
+    files[f"grub/aevora/{n}.png"] = b""  # replaced by the committed PNG below
 for d in ("images", "images_dark"):
     for w, h in ((3840, 2160), (5120, 2880)):
         files[f"wallpapers/Aevora/contents/{d}/{w}x{h}.png"] = png(w, h)

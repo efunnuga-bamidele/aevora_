@@ -75,10 +75,12 @@ grep -qE "^[[:space:]]*XDG_CONFIG_DIRS=\"\\\$X/config/kdedefaults:/etc/xdg\"" "$
 result "look-screenshot: the nested session has ~/.config/kdedefaults first in XDG_CONFIG_DIRS" $?
 
 # --- the dark looks name dark icon themes and light-on-dark colours --------------------------------
-for look in dusk macdusk; do
+for look in dusk macdusk ember graphite; do
     scheme="$(defaults_key "${look}" '[kdeglobals][General]' ColorScheme)"
     icons="$(defaults_key "${look}" '[kdeglobals][Icons]' Theme)"
     case "${icons}" in AevoraDark|WhiteSur-dark) st=0 ;; *) st=1 ;; esac
+    # A per-look tray theme (make-icons.py LOOKS) counts when it inherits AevoraDark.
+    [[ ${st} -eq 0 ]] || ! grep -qx 'Inherits=AevoraDark' "${RUNTIME}/icons/${icons:-none}/index.theme" 2>/dev/null || st=0
     result "${look}: icon theme is a dark-surface theme (${icons:-none})" "${st}"
     colors="${RUNTIME}/color-schemes/${scheme}.colors"
     fg="$(awk -F= '/^\[Colors:Window\]/ { w = 1; next } /^\[/ { w = 0 } w && $1 == "ForegroundNormal" { print $2 }' "${colors}" 2>/dev/null)"
@@ -91,13 +93,14 @@ done
 
 # --- AevoraDark's recolourable icons fall back to a light colour ----------------------------------
 dark=()
+mapfile -t dark_themes < <(grep -lx 'Inherits=AevoraDark' "${RUNTIME}"/icons/*/index.theme | xargs -r -n1 dirname)
 while IFS= read -r svg; do
     fallback="$(grep -oE '\.ColorScheme-Text\{color:#[0-9a-fA-F]{6}' "${svg}" | head -n1 | grep -oE '#[0-9a-fA-F]{6}')"
     [[ -n "${fallback}" ]] || continue
     awk -v l="$(luminance "$(hex_rgb "${fallback}")")" 'BEGIN { exit !(l < 0.5) }' && dark+=("${svg#"${RUNTIME}/"}")
-done < <(find "${RUNTIME}/icons/AevoraDark" -name '*.svg')
+done < <(find "${RUNTIME}/icons/AevoraDark" "${dark_themes[@]}" -name '*.svg')
 [[ ${#dark[@]} -eq 0 ]]
-result "AevoraDark: every ColorScheme-Text fallback is light${dark[*]:+ (dark: ${dark[*]})}" $?
+result "AevoraDark and the themes inheriting it: every ColorScheme-Text fallback is light${dark[*]:+ (dark: ${dark[*]})}" $?
 
 # --- AevoraDark draws no black outline (lost on Dusk's dark surfaces) -----------------------------
 black="$(grep -rlE 'stroke="#(000|000000)"' "${RUNTIME}/icons/AevoraDark" | sed "s|${RUNTIME}/||" | head -n 3)"

@@ -1,0 +1,13 @@
+[Icon Theme]
+Name=AevoraSage
+Comment=Aevora tray icons in the Sage accent; everything else comes from Aevora
+Inherits=Aevora
+DisplayDepth=32
+Directories=scalable/status
+
+[scalable/status]
+Size=22
+MinSize=16
+MaxSize=256
+Context=Status
+Type=Scalable

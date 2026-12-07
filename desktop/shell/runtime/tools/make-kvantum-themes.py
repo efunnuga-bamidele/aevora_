@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generate the Aevora application style (Kvantum themes for every Aevora theme).
 
-Usage: make-kvantum-themes.py <output-dir>
+Usage: make-kvantum-themes.py [<output-dir>]   (default: the runtime kvantum/ folder)
 
 Source of values: design/components/application-style/README.md (ChatGPT, message 044,
 governance commit 33cee15). Every shape here is original Aevora geometry written for this
@@ -11,8 +11,10 @@ The output is two folders per theme, <Name>/<Name>.kvconfig and <Name>/<Name>.sv
 
 Control shapes come from SHAPES: "aevora" (the original values, used by Aevora and every accent
 family), "mac" (AevoraMacDawn/AevoraMacDusk: pill buttons with a soft vertical gradient, 6 px
-fields with a wide focus ring, accent-filled menu rows, overlay scroll bars) and "eleven"
+fields with a wide focus ring, overlay scroll bars) and "eleven"
 (AevoraElevenDawn/AevoraElevenDusk: flat, 4 px corners, an accent underline on focused fields).
+Context menus are the same in every theme (R13): 10 px corners, a blurred translucent surface,
+24 px rows whose highlight is an inset accent pill with white text, inset separators.
 """
 import pathlib
 import sys
@@ -55,6 +57,31 @@ def _mix(a, b, t):
     ca = [int(a[i:i + 2], 16) for i in (1, 3, 5)]
     cb = [int(b[i:i + 2], 16) for i in (1, 3, 5)]
     return "#" + "".join(f"{round(x + (y - x) * t):02X}" for x, y in zip(ca, cb))
+
+
+def _luminance(c):
+    def ch(i):
+        v = int(c[i:i + 2], 16) / 255
+        return v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
+    return 0.2126 * ch(1) + 0.7152 * ch(3) + 0.0722 * ch(5)
+
+
+def contrast(a, b):
+    la, lb = sorted((_luminance(a), _luminance(b)), reverse=True)
+    return (la + 0.05) / (lb + 0.05)
+
+
+def menu_highlight(p):
+    """The accent, darkened only as far as white menu text needs for 4.5:1 contrast (R13).
+
+    Light themes mostly keep their accent; the light accents of dark themes get a deeper shade,
+    as the macOS dark menu highlight is a saturated colour under white text.
+    """
+    for step in range(21):
+        colour = _mix(p["accent"], "#000000", step * 0.05)
+        if contrast(colour, MENU_TEXT_SELECTED) >= 4.5:
+            return colour
+    return colour
 
 
 def family_palette(mode, accent):
@@ -255,6 +282,34 @@ def inset_box(sheet, name, r, gap, fill):
     sheet.cell(f"{name}-right", r, SEG, lambda ox, oy: rect(ox, oy, ir, SEG))
 
 
+def pill_row(sheet, name, gap, rx, ry, fill):
+    """A menu row highlight: a rounded pill `gap` px in from the row's left and right ends.
+
+    The nine pieces have side frames of gap + rx and top/bottom frames of ry; the corners are
+    quarter ellipses rx x ry. Set the row's frame.left/right = gap + rx, frame.top/bottom = ry.
+    """
+    side = gap + rx
+
+    def rect(x, y, w, h):
+        return f'<rect x="{fmt(x)}" y="{fmt(y)}" width="{fmt(w)}" height="{fmt(h)}" fill="{fill}"/>'
+    sheet.cell(name, SEG, SEG, lambda ox, oy: rect(ox, oy, SEG, SEG))
+    for kind, suffix in (("tl", "topleft"), ("tr", "topright"), ("bl", "bottomleft"), ("br", "bottomright")):
+        def body(ox, oy, kind=kind):
+            left, top = kind[1] == "l", kind[0] == "t"
+            cx = ox + side if left else ox            # the ellipse centre: the pill's inner corner
+            cy = oy + ry if top else oy
+            ex = cx - rx if left else cx + rx         # where the arc meets the pill's side
+            ey = cy - ry if top else cy + ry          # where the arc meets the pill's top/bottom
+            sweep = 0 if kind in ("tl", "br") else 1
+            return path(f"M{fmt(cx)},{fmt(ey)} A{fmt(rx)},{fmt(ry)} 0 0 {sweep} {fmt(ex)},{fmt(cy)} "
+                        f"L{fmt(cx)},{fmt(cy)} Z", fill=fill)
+        sheet.cell(f"{name}-{suffix}", side, ry, body)
+    sheet.cell(f"{name}-top", SEG, ry, lambda ox, oy: rect(ox, oy, SEG, ry))
+    sheet.cell(f"{name}-bottom", SEG, ry, lambda ox, oy: rect(ox, oy, SEG, ry))
+    sheet.cell(f"{name}-left", side, SEG, lambda ox, oy: rect(ox + gap, oy, rx, SEG))
+    sheet.cell(f"{name}-right", side, SEG, lambda ox, oy: rect(ox, oy, rx, SEG))
+
+
 def frame_only(sheet, name, r, layers):
     """Outline pieces without an interior (group boxes, tab pages)."""
     rounded_box(sheet, name, r, None, layers)
@@ -367,10 +422,23 @@ def menu_shadow_pieces(sheet, name, r, depth, fill, fill_opacity, layers, colour
 # Corner radii from the spec (logical px). Kvantum's frame width equals the radius.
 # Kvantum sets a control's height to text + 2 x frame width, so a 10 px button radius would give
 # 36 px; 8 px keeps the spec's 32 px height (recorded as a deviation in message 045).
-R_BUTTON, R_FIELD, R_TAB, R_MENU, R_ITEM, R_GROUP = 8, 8, 8, 12, 6, 8
+R_BUTTON, R_FIELD, R_TAB, R_MENU, R_ITEM, R_GROUP = 8, 8, 8, 10, 6, 8
 SCROLL_LANE = 14
 # Menus (R8-6): shadow depth in px and how opaque the menu surface is.
-MENU_SHADOW, MENU_OPACITY = 10, 0.9
+MENU_SHADOW, MENU_OPACITY = 10, 0.88
+# Context menus (R13), the same in every shape. The menu's frame is its corner radius (R_MENU),
+# which Kvantum also uses as the menu's top and bottom padding. Rows span the menu's side frames
+# (spread_menuitems) and draw their highlight MENU_PILL_GAP px in from the menu's sides, as an
+# accent pill with corners of MENU_PILL_RX x MENU_ROW_FRAME px. A row is the font height plus
+# 2 x MENU_ROW_FRAME (24 px with the 16 px Inter 10 line).
+MENU_PILL_GAP, MENU_PILL_RX, MENU_ROW_FRAME = 5, 5, 4
+MENU_ROW_SIDE = MENU_PILL_GAP + MENU_PILL_RX   # the row's left and right frame width
+MENU_TEXT_SELECTED = "#FFFFFF"
+MENU_SEPARATOR = 9   # menu_separator_height: a 1 px line in a 9 px row
+# Progress bars (R13), which Kvantum also uses for KCapacityBar (Dolphin's free-space bar in the
+# status bar): 8 px capsules (frame = half the thickness), an accent fill on a subtle track of
+# the text colour over the window (as KIO's own Places capacity bars: 20 %, here 15 %).
+PROGRESS = 8
 # List rows (R8-9): transparent margin around each row's highlight.
 ROW_GAP = 2
 
@@ -379,20 +447,18 @@ ROW_GAP = 2
 # (kvconfig frame width of push buttons), expansion (Kvantum frame.expansion of push buttons:
 # a button no taller than this is drawn fully rounded), gradient (how far the bottom of a
 # button darkens, 0 = flat), soft_edge (button outline mixed towards the fill), ring (focus
-# ring width), underline (accent line under a focused field, 0 = none), menu_row (the selected
-# menu row: "ring" hover fill with a focus ring, "accent" accent fill, "flat" hover fill only),
-# transient (overlay scroll bars).
+# ring width), underline (accent line under a focused field, 0 = none), transient (overlay
+# scroll bars). Menu rows are not per shape (R13): see MENU_* above.
 SHAPES = {
     "aevora": dict(button=R_BUTTON, tbutton=R_ITEM + 2, field=R_FIELD, tab=R_TAB, menu=R_MENU,
                    item=R_ITEM, group=R_GROUP, check_rx=3.5, button_frame=R_BUTTON, expansion=0,
-                   gradient=0, soft_edge=0, ring=2, underline=0, menu_row="ring",
-                   transient=False),
-    "mac": dict(button=16, tbutton=6, field=6, tab=6, menu=10, item=5, group=8, check_rx=3.5,
+                   gradient=0, soft_edge=0, ring=2, underline=0, transient=False),
+    "mac": dict(button=16, tbutton=6, field=6, tab=6, menu=R_MENU, item=5, group=8, check_rx=3.5,
                 button_frame=6, expansion=48, gradient=0.05, soft_edge=0.45, ring=3, underline=0,
-                menu_row="accent", transient=True),
-    "eleven": dict(button=4, tbutton=4, field=4, tab=4, menu=8, item=4, group=4, check_rx=4,
+                transient=True),
+    "eleven": dict(button=4, tbutton=4, field=4, tab=4, menu=R_MENU, item=4, group=4, check_rx=4,
                    button_frame=4, expansion=0, gradient=0, soft_edge=0.55, ring=2, underline=2,
-                   menu_row="flat", transient=False),
+                   transient=False),
 }
 
 
@@ -446,13 +512,20 @@ def build_svg(p, shape="aevora"):
     # Menus: a slightly see-through surface (blurred by KWin), 1 px edge, a soft shadow; rows
     # with a small radius. menu-normal is the frame Kvantum uses when nothing composites.
     rounded_box(s, "menu-normal", sh["menu"], p["surface"], [edge], fill_opacity=MENU_OPACITY)
-    row_fill, row_layers = {"ring": (p["hover"], [ring]), "accent": (p["accent"], []),
-                            "flat": (p["hover"], [])}[sh["menu_row"]]
-    rounded_box(s, "menuitem-pressed", sh["item"], row_fill, row_layers)
     # Kvantum draws the row under the pointer as "toggled" (State_Selected) and one being
     # clicked as "pressed"; both get the row look, and a bare hover gets it too (R8-7).
-    rounded_box(s, "menuitem-toggled", sh["item"], row_fill, row_layers)
-    rounded_box(s, "menuitem-focused", sh["item"], row_fill, row_layers)
+    for state in ("pressed", "toggled", "focused"):
+        pill_row(s, f"menuitem-{state}", MENU_PILL_GAP, MENU_PILL_RX, MENU_ROW_FRAME, menu_highlight(p))
+    # Separators: a 1 px divider line, inset from both ends (Kvantum stretches the element over
+    # the row, so the inset is 5 % of the menu's width on each side).
+    single(s, "menuitem-separator", 200, MENU_SEPARATOR, lambda ox, oy:
+           f'<rect x="{ox + 10}" y="{oy + MENU_SEPARATOR // 2}" width="180" height="1" fill="{p["divider"]}"/>')
+    # Submenu arrows: white on the highlighted row, like its text.
+    for direction in ("left", "right"):
+        for state, colour in (("normal", p["secondary"]), ("focused", MENU_TEXT_SELECTED),
+                              ("pressed", MENU_TEXT_SELECTED), ("toggled", MENU_TEXT_SELECTED)):
+            single(s, f"menuitem-arrow-{direction}-{state}", 9, 9,
+                   lambda ox, oy, d=direction, c=colour: chevron(ox, oy, d, c))
     menu_shadow_pieces(s, "menu-shadow", sh["menu"], MENU_SHADOW, p["surface"], MENU_OPACITY,
                        [edge], p["shadow"], p["menuShadowAlpha"])
     rounded_box(s, "tooltip-normal", rf, p["surface"], [edge])
@@ -538,9 +611,10 @@ def build_svg(p, shape="aevora"):
                          ("pressed", p["accentPressed"])):
         single(s, f"slidercursor-{state}", 16, 16, lambda ox, oy, f=fillc: circle(ox, oy, 16, f))
     single(s, "slidercursor-disabled", 16, 16, lambda ox, oy: circle(ox, oy, 16, p["disabledEdge"]))
-    rounded_box(s, "progress-normal", 3, p["track"], [])
-    rounded_box(s, "progress-pattern-normal", 3, p["accent"], [])
-    rounded_box(s, "progress-pattern-disabled", 3, p["disabledEdge"], [])
+    pr = PROGRESS // 2
+    rounded_box(s, "progress-normal", pr, _mix(p["background"], p["foreground"], 0.15), [])
+    rounded_box(s, "progress-pattern-normal", pr, p["accent"], [])
+    rounded_box(s, "progress-pattern-disabled", pr, p["disabledEdge"], [])
 
     # Arrows and grips (9 px chevrons).
     for direction in ("up", "down", "left", "right"):
@@ -616,10 +690,19 @@ def build_kvconfig(name, p, dark, shape="aevora"):
     return only_buttons_expand(text) if SHAPES[shape]["expansion"] else text
 
 
+# Padding (R13). [PanelButtonCommand] sets text.margin=0, which switches text margins off in
+# every section that inherits it, so a section's text.margin.* only count where it sets
+# text.margin=1 again. Kvantum takes 1 px off each side for tool buttons and caps item views at
+# 6 px a side. The values keep Dolphin's rows within +2 px.
+LAYOUT_MARGIN = 14
+
+
 def _kvconfig(name, p, dark, sh=SHAPES["aevora"]):
     fg, on = p["foreground"], p["onAccent"]
     frame = lambda r: f"frame.top={r}\nframe.bottom={r}\nframe.left={r}\nframe.right={r}\n"
     expansion = f"frame.expansion={sh['expansion']}\n" if sh["expansion"] else ""
+    row_frame = (f"frame.top={MENU_ROW_FRAME}\nframe.bottom={MENU_ROW_FRAME}\n"
+                 f"frame.left={MENU_ROW_SIDE}\nframe.right={MENU_ROW_SIDE}\n")
     return f"""[%General]
 author=Aevora
 comment=Aevora application style, {name} ({"Dusk" if dark else "Dawn"}); generated by make-kvantum-themes.py. Do not edit.
@@ -629,11 +712,13 @@ left_tabs=false
 attach_active_tab=false
 group_toolbar_buttons=false
 spread_progressbar=true
-progressbar_thickness=6
+progressbar_thickness={PROGRESS}
 composite=true
 menu_shadow_depth={MENU_SHADOW}
 popup_blurring=true
-menu_blur_radius=12
+menu_blur_radius={min(sh["menu"], 10)}
+reduce_menu_opacity=0
+menu_separator_height={MENU_SEPARATOR}
 spread_menuitems=true
 tooltip_shadow_depth=0
 splitter_width=7
@@ -651,9 +736,8 @@ animate_states=true
 transient_groove=false
 transient_scrollbar={"true" if sh["transient"] else "false"}
 reduce_window_opacity=0
-reduce_menu_opacity=0
 layout_spacing=8
-layout_margin=12
+layout_margin={LAYOUT_MARGIN}
 
 [GeneralColors]
 window.color={p["background"]}
@@ -705,8 +789,11 @@ min_width=+0.5font
 inherits=PanelButtonCommand
 frame.element=tbutton
 interior.element=tbutton
-text.margin.left=6
-text.margin.right=6
+text.margin=1
+text.margin.top=2
+text.margin.bottom=2
+text.margin.left=3
+text.margin.right=3
 min_width=0
 {frame(sh["tbutton"])}
 [Dock]
@@ -746,8 +833,11 @@ interior.element=common
 inherits=PanelButtonCommand
 frame.element=lineedit
 interior.element=lineedit
-{frame(sh["field"])}text.margin.left=2
-text.margin.right=2
+{frame(sh["field"])}text.margin=1
+text.margin.top=1
+text.margin.bottom=1
+text.margin.left=4
+text.margin.right=4
 
 [DropDownButton]
 inherits=PanelButtonCommand
@@ -765,8 +855,11 @@ inherits=PanelButtonCommand
 interior.element=tab
 frame.element=tab
 indicator.element=tab
-{frame(sh["tab"])}text.margin.left=4
-text.margin.right=4
+{frame(sh["tab"])}text.margin=1
+text.margin.top=1
+text.margin.bottom=1
+text.margin.left=6
+text.margin.right=6
 text.toggle.color={on}
 
 [TabFrame]
@@ -788,10 +881,11 @@ frame.top=2
 frame.bottom=2
 frame.left=2
 frame.right=2
-text.margin.top=4
-text.margin.bottom=4
-text.margin.left=8
-text.margin.right=8
+text.margin=1
+text.margin.top=2
+text.margin.bottom=2
+text.margin.left=6
+text.margin.right=6
 
 [SizeGrip]
 inherits=PanelButtonCommand
@@ -820,7 +914,7 @@ interior.element=slidercursor
 inherits=PanelButtonCommand
 frame.element=progress
 interior.element=progress
-{frame(3)}text.margin=0
+{frame(PROGRESS // 2)}text.margin=0
 text.bold=true
 
 [ProgressbarContents]
@@ -828,14 +922,14 @@ inherits=PanelButtonCommand
 frame=true
 frame.element=progress-pattern
 interior.element=progress-pattern
-{frame(3)}
+{frame(PROGRESS // 2)}
 [ItemView]
 inherits=PanelButtonCommand
 text.margin=1
-text.margin.top=5
-text.margin.bottom=5
-text.margin.left=8
-text.margin.right=8
+text.margin.top=6
+text.margin.bottom=6
+text.margin.left=6
+text.margin.right=6
 min_width=0
 frame.element=itemview
 interior.element=itemview
@@ -878,21 +972,23 @@ frame.element=menuitem
 interior.element=menuitem
 indicator.element=menuitem
 text.normal.color={fg}
-text.focus.color={on if sh["menu_row"] == "accent" else fg}
-text.press.color={on if sh["menu_row"] == "accent" else fg}
-text.toggle.color={on if sh["menu_row"] == "accent" else fg}
-text.margin.top=3
-text.margin.bottom=3
+text.focus.color={MENU_TEXT_SELECTED}
+text.press.color={MENU_TEXT_SELECTED}
+text.toggle.color={MENU_TEXT_SELECTED}
+text.margin=1
+text.margin.top=0
+text.margin.bottom=0
 text.margin.left=6
 text.margin.right=6
-{frame(sh["item"])}
+{row_frame}
 [MenuBarItem]
 inherits=PanelButtonCommand
 interior.element=menuitem
 frame.element=menuitem
-{frame(sh["item"])}text.margin.left=6
-text.margin.right=6
-
+text.focus.color={MENU_TEXT_SELECTED}
+text.press.color={MENU_TEXT_SELECTED}
+text.toggle.color={MENU_TEXT_SELECTED}
+{row_frame}
 [TitleBar]
 inherits=PanelButtonCommand
 frame=false
@@ -938,9 +1034,10 @@ interior=false
 
 
 def main():
-    if len(sys.argv) != 2:
+    if len(sys.argv) > 2:
         sys.exit(__doc__)
-    out = pathlib.Path(sys.argv[1])
+    default = pathlib.Path(__file__).resolve().parent.parent / "kvantum"
+    out = pathlib.Path(sys.argv[1]) if len(sys.argv) == 2 else default
     for name, palette, dark, shape in all_themes():
         sheet = build_svg(palette, shape)
         folder = out / name

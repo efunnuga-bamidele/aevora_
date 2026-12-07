@@ -1,4 +1,5 @@
 """Attachment text extraction, size caps, refusals, and the DATA blocks in the prompt."""
+import base64
 import os
 import shutil
 import tempfile
@@ -58,8 +59,8 @@ class ExtractTest(unittest.TestCase):
         with self.assertRaisesRegex(att.AttachmentError, "larger than 200 KB"):
             att.extract(self.write("big.txt", "x" * (att.TEXT_LIMIT + 1)))
 
-    def test_images_audio_and_binaries_are_refused(self):
-        for name in ("photo.jpg", "scan.png", "clip.mp3", "talk.wav"):
+    def test_audio_other_pictures_and_binaries_are_refused(self):
+        for name in ("clip.mp3", "talk.wav", "anim.gif"):
             with self.assertRaisesRegex(att.AttachmentError, "later ECHO update"):
                 att.extract(self.write(name, b"\x89PNG"))
         with self.assertRaisesRegex(att.AttachmentError, "not a text file"):
@@ -90,6 +91,47 @@ class ExtractTest(unittest.TestCase):
         self.assertIn("Boiler service on Tuesday", got.text)
         with self.assertRaisesRegex(att.AttachmentError, "no readable text"):
             att.extract(self.write("blank.pdf", tiny_pdf("")))
+
+
+class PictureTest(unittest.TestCase):  # E17
+    PNG = b"\x89PNG\r\n\x1a\n" + b"\0" * 32
+    JPEG = b"\xff\xd8\xff\xe0" + b"\0" * 32
+    WEBP = b"RIFF\0\0\0\0WEBPVP8 " + b"\0" * 32
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = Path(tmp.name)
+
+    def test_png_jpeg_and_webp_are_pictures_by_their_bytes(self):
+        for name, data, mime in (("a.png", self.PNG, "image/png"), ("b.JPG", self.JPEG, "image/jpeg"),
+                                 ("c.jpeg", self.JPEG, "image/jpeg"), ("d.webp", self.WEBP, "image/webp")):
+            (self.dir / name).write_bytes(data)
+            self.assertEqual(att.extract(self.dir / name), att.Picture(name, mime, data))
+        (self.dir / "fake.png").write_bytes(b"#!/bin/sh\n")
+        with self.assertRaisesRegex(att.AttachmentError, "not a PNG, JPEG or WebP"):
+            att.extract(self.dir / "fake.png")
+
+    def test_size_limit(self):
+        ok = self.JPEG + b"\0" * (att.PICTURE_LIMIT - len(self.JPEG))
+        (self.dir / "ok.jpg").write_bytes(ok)
+        self.assertEqual(len(att.extract(self.dir / "ok.jpg").data), att.PICTURE_LIMIT)
+        (self.dir / "big.jpg").write_bytes(ok + b"\0")
+        with self.assertRaisesRegex(att.AttachmentError, "larger than 8 MB"):
+            att.extract(self.dir / "big.jpg")
+        with self.assertRaisesRegex(att.AttachmentError, "larger than 8 MB"):
+            att.picture("camera.jpg", ok + b"\0")
+
+    def test_picture_goes_to_the_model_as_a_data_uri_and_old_ones_leave_a_note(self):
+        msgs = [Message(1, "user", "what is this?", 0), Message(2, "assistant", "a cat", 0),
+                Message(3, "user", "and this?", 0)]
+        pic = att.Picture("p.png", "image/png", self.PNG)
+        out = build_messages(msgs, {1: [Attachment("old.jpg", "")], 3: [pic, Attachment("n.md", "note")]})
+        self.assertEqual(out[1]["content"], "[photos shown earlier, not kept: old.jpg]\n\nwhat is this?")
+        text, image = out[3]["content"]
+        self.assertEqual(text, {"type": "text", "text": '<<DATA source="n.md">>\nnote\n<<END DATA>>\n\nand this?'})
+        self.assertEqual(image, {"type": "image_url", "image_url": {
+            "url": "data:image/png;base64," + base64.b64encode(self.PNG).decode()}})
 
 
 class PromptTest(unittest.TestCase):

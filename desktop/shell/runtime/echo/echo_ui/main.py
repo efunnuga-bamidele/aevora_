@@ -34,6 +34,7 @@ def build_bridge():
     bridge.attach_memory(stores.memory, stores.paused)
     guardian = open_guardian()  # E11 Guardian: audit.db, guardian.json, tools
     bridge.attach_guardian(guardian, Toolbox(guardian))
+    bridge.attach_vision()  # E17: photos and the webcam
     return bridge
 
 

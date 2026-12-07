@@ -3,6 +3,7 @@
 Long work (starting the engine, streaming an answer, downloads, the speed check) runs on
 Python threads; results come back to the UI thread through queued Qt signals.
 """
+import os
 import platform
 import threading
 import uuid  # E11 Guardian: review card ids
@@ -274,7 +275,11 @@ class EchoBridge(QObject):
             self._set_status("Download a model first: open Models.")
             return
         self._ensure_chat(text or pending[0].name)
-        self.history.add_message(self._current, "user", text, attachments=[(a.name, a.text) for a in pending])
+        if self._vision_blocks_send(pending):  # E17: photos need the picture add-on first
+            return
+        message_id = self.history.add_message(  # E17: a photo keeps only its name
+            self._current, "user", text, attachments=[(a.name, getattr(a, "text", "")) for a in pending])
+        self._vision_keep(message_id, pending)
         self._pending = []
         self.pendingAttachmentsChanged.emit()
         self._messages.append("user", text, attachments=[a.name for a in pending])
@@ -292,8 +297,9 @@ class EchoBridge(QObject):
         """Send the open chat (its last message is the person's) and stream the answer in."""
         opts = options.load(self.library.settings)
         stored = self.history.messages(self._current)
+        found = self._vision_attachments(self.history.attachments(self._current))  # E17
         context = prompt.build_messages(
-            stored, self.history.attachments(self._current),
+            stored, found,
             self.history.project_instructions(self._current), turns=HISTORY_TURNS,
             budget=opts.context * 2,  # about half the context (4 characters a token)
             memory=self._memory_prompt(stored[-1].text))  # memory (E12): relevant notes, cited
@@ -303,12 +309,14 @@ class EchoBridge(QObject):
         self._set_busy(True)
         self._set_status("" if self.engine.running else "Waking ECHO up…")
         path = self.library.path(model_id)
-        threading.Thread(target=self._answer, args=(path, context, opts.temperature), daemon=True).start()
+        mmproj = self._vision_mmproj(model_id, found)  # E17
+        threading.Thread(target=self._answer, args=(path, context, opts.temperature, mmproj),
+                         daemon=True).start()
 
-    def _answer(self, path, context, temperature=None):
+    def _answer(self, path, context, temperature=None, mmproj=None):
         error = ""
         try:
-            self.engine.start(path)
+            self.engine.start(path, mmproj) if mmproj else self.engine.start(path)
             self._loaded.emit()
             for piece in self.engine.stream_chat(context, temperature=temperature):
                 self._piece.emit(piece)
@@ -422,7 +430,8 @@ class EchoBridge(QObject):
     # --- attachments (E13) -------------------------------------------------------------
     @Property("QVariantList", notify=pendingAttachmentsChanged)
     def pendingAttachments(self):
-        return [{"name": a.name, "truncated": a.truncated} for a in self._pending]
+        return [{"name": a.name, "truncated": getattr(a, "truncated", False),
+                 "picture": isinstance(a, att.Picture)} for a in self._pending]  # E17
 
     @Slot(str)
     def attach(self, url):
@@ -433,6 +442,9 @@ class EchoBridge(QObject):
         def work():
             try:
                 got = att.extract(path)
+                if isinstance(got, att.Picture):  # E17
+                    self._vision_picture(got)
+                    return
                 self._attached.emit(got.name, got.text, "", got.truncated)
             except (att.AttachmentError, OSError) as e:
                 self._attached.emit("", "", str(e), False)
@@ -865,6 +877,186 @@ class EchoBridge(QObject):
             self._set_status(str(e))
         self.guardianChanged.emit()
     # --- end E11 -----------------------------------------------------------------------
+
+    # --- vision (E17): photos and the webcam through the model's picture add-on -------------
+    visionChanged = Signal()
+    _pictured = Signal(object, str)  # att.Picture or None, error
+    _addon_done = Signal(str)        # error ("" when installed)
+    PICTURE_SIDE = 1024              # long side, in pixels, a photo is scaled down to
+
+    _vision = False
+    _vision_offer = ""
+    _vision_downloading = False
+    _vision_cancel = None
+    _camera = False
+
+    def attach_vision(self, camera=None):
+        """Turn on photos (main.py does; without it photos are refused as before)."""
+        if camera is None:
+            try:
+                import PySide6.QtMultimedia  # noqa: F401  the webcam button needs it
+                camera = True
+            except ImportError:
+                camera = False
+        self._vision, self._camera = True, camera
+        self._kept_pictures = {}  # message id -> [att.Picture], this session only, never saved
+        self._pictured.connect(self._on_pictured)
+        self._addon_done.connect(self._on_addon_done)
+        self.visionChanged.emit()
+
+    @Property(bool, notify=visionChanged)
+    def visionAvailable(self):
+        return self._vision
+
+    @Property(bool, notify=visionChanged)
+    def cameraAvailable(self):
+        return self._camera
+
+    @Property(str, notify=visionChanged)
+    def visionOffer(self):
+        """ "ECHO needs the picture add-on, 0.6 GB — download?" while it is missing ("" otherwise)."""
+        return self._vision_offer
+
+    @Property(bool, notify=visionChanged)
+    def visionDownloading(self):
+        return self._vision_downloading
+
+    @Property(str, constant=True)
+    def cameraShotPath(self):
+        """Where the camera saves a shot: the private runtime folder (memory, not disk)."""
+        return str(paths.runtime_dir() / "camera-shot.jpg")
+
+    def _vision_picture(self, picture):
+        """Worker thread: refuse without vision, else scale to PICTURE_SIDE and hand over."""
+        if not self._vision:
+            self._attached.emit("", "", f"{picture.name}: photos come in a later ECHO update. "
+                                        f"{att.READS}", False)
+            return
+        try:
+            self._pictured.emit(self._scaled(picture), "")
+        except att.AttachmentError as e:
+            self._pictured.emit(None, str(e))
+
+    def _scaled(self, picture):
+        from PySide6.QtCore import QBuffer, QIODevice
+        from PySide6.QtGui import QImage
+        image = QImage.fromData(picture.data)
+        if image.isNull():
+            raise att.AttachmentError(f"{picture.name} cannot be opened as a photo.")
+        if max(image.width(), image.height()) <= self.PICTURE_SIDE:
+            return picture
+        image = image.scaled(self.PICTURE_SIDE, self.PICTURE_SIDE, Qt.KeepAspectRatio,
+                             Qt.SmoothTransformation)
+        buffer = QBuffer()
+        buffer.open(QIODevice.WriteOnly)
+        fmt = "PNG" if picture.mime == "image/png" else "JPEG"
+        image.save(buffer, fmt, 90)
+        return att.picture(picture.name, bytes(buffer.data()))
+
+    def _on_pictured(self, picture, error):
+        if error:
+            self._set_status(error)
+            return
+        self._pending.append(picture)
+        self.pendingAttachmentsChanged.emit()
+        self._set_status("")
+        self._vision_check_addon()
+
+    def _vision_check_addon(self):
+        model_id = self.library.active_id()
+        if model_id is None or self.library.projector_installed(model_id):
+            self._vision_offer = ""
+        else:
+            projector = self.library.catalogue.get(model_id).projector
+            self._vision_offer = (
+                "This model cannot look at photos: choose Gemma 4 in Models." if projector is None
+                else f"ECHO needs the picture add-on, {size_text(projector.size)} — download?")
+        self.visionChanged.emit()
+
+    @Slot(str)
+    def attachCameraShot(self, file_name):
+        """The webcam's shot: read, deleted at once, then the same path as a chosen photo."""
+        path = QUrl(file_name).toLocalFile() if file_name.startswith("file:") else file_name
+
+        def work():
+            try:
+                with open(path, "rb") as f:
+                    data = f.read(att.PICTURE_LIMIT + 1)
+                self._vision_picture(att.picture("Camera photo.jpg", data))
+            except (att.AttachmentError, OSError) as e:
+                self._pictured.emit(None, str(e))
+            finally:
+                try:
+                    os.unlink(path)
+                except OSError:
+                    pass
+
+        threading.Thread(target=work, daemon=True).start()
+
+    @Slot()
+    def downloadPictureAddon(self):
+        model_id = self.library.active_id()
+        if model_id is None or self._vision_downloading:
+            return
+        self._vision_downloading = True
+        self._vision_cancel = threading.Event()
+        self.visionChanged.emit()
+
+        def work():
+            error = ""
+            try:
+                self.library.download_projector(
+                    model_id, cancelled=self._vision_cancel.is_set,
+                    progress=lambda d, t: self._progress.emit(f"{model_id}:mmproj", d, t))
+            except dl.DownloadCancelled:
+                error = "paused"
+            except (dl.DownloadError, ValueError) as e:
+                error = str(e)
+            except OSError as e:
+                error = f"cannot save the picture add-on: {e.strerror or e}"
+            self._addon_done.emit(error)
+
+        threading.Thread(target=work, daemon=True).start()
+
+    @Slot()
+    def cancelPictureAddon(self):
+        if self._vision_cancel is not None:
+            self._vision_cancel.set()
+
+    def _on_addon_done(self, error):
+        self._vision_downloading = False
+        self._set_status("" if error in ("", "paused") else error)
+        self._vision_check_addon()
+
+    def _vision_blocks_send(self, pending):
+        if not any(isinstance(a, att.Picture) for a in pending):
+            return False
+        model_id = self.library.active_id()
+        if model_id is not None and self.library.projector_installed(model_id):
+            return False
+        self._vision_check_addon()
+        self._set_status("Download the picture add-on first, or remove the photo.")
+        return True
+
+    def _vision_keep(self, message_id, pending):
+        pictures = [a for a in pending if isinstance(a, att.Picture)]
+        if pictures:
+            self._kept_pictures[message_id] = pictures
+
+    def _vision_attachments(self, found):
+        """Stored attachments with this session's photos put back in place of their empty rows."""
+        for message_id, pictures in getattr(self, "_kept_pictures", {}).items():
+            if message_id in found:
+                rest = [a for a in found[message_id] if a.text]
+                found[message_id] = pictures + rest
+        return found
+
+    def _vision_mmproj(self, model_id, found):
+        """The add-on path when the chat sent has photos (the engine restarts with it), else None."""
+        if any(isinstance(a, att.Picture) for rows in found.values() for a in rows):
+            return self.library.projector_path(model_id)
+        return None
+    # --- end vision (E17) ----------------------------------------------------------------
 
     def shutdown(self):
         for cancel in self._cancel_by_id.values():

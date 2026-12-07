@@ -1,7 +1,8 @@
 """Files attached to a question: plain text, Markdown, source code and PDF text (INVENTORY section 3).
 
-The text goes into the prompt as a DATA block with the file name (echo_core.prompt). Photos,
-audio and video wait for the vision engine (ARCHITECTURE section 13, phase 2) and are refused.
+The text goes into the prompt as a DATA block with the file name (echo_core.prompt). Photos
+(PNG, JPEG, WebP up to 8 MB, E17) come back as a Picture, sent to the model as an image; audio
+and video are still refused (ARCHITECTURE section 13, phase 2).
 """
 import mimetypes
 import subprocess
@@ -13,7 +14,10 @@ PDF_LIMIT = 5_000_000   # bytes of a PDF file (the Android app's limit)
 PDF_TIMEOUT = 20.0      # seconds for pdftotext
 PDFTOTEXT = "pdftotext"
 
-READS = "ECHO reads text, Markdown, source code and PDF files."
+PICTURE_LIMIT = 8_000_000  # bytes of a photo (E17)
+READS = "ECHO reads text, Markdown, source code and PDF files, and PNG, JPEG and WebP photos."
+# E17: photo types by their first bytes (the name alone is not trusted).
+PICTURE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}
 
 
 class AttachmentError(Exception):
@@ -27,6 +31,39 @@ class Extracted:
     truncated: bool = False
 
 
+@dataclass(frozen=True)
+class Picture:
+    """A photo for the vision model (E17): its bytes stay in memory and are never saved."""
+    name: str
+    mime: str
+    data: bytes
+
+
+def picture_mime(data):
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if data.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    return ""
+
+
+def picture(name, data):
+    """Check a photo's size and type (also for camera shots and scaled copies)."""
+    if len(data) > PICTURE_LIMIT:
+        _picture_too_big(name)
+    mime = picture_mime(data)
+    if not mime:
+        raise AttachmentError(f"{name} is not a PNG, JPEG or WebP photo.")
+    return Picture(name, mime, data)
+
+
+def _picture_too_big(name):
+    raise AttachmentError(f"{name} is larger than {_limit_text(PICTURE_LIMIT)}; "
+                          f"ECHO looks at photos up to {_limit_text(PICTURE_LIMIT)}.")
+
+
 def _limit_text(size):
     return f"{size // 1000} KB" if size < 1_000_000 else f"{size // 1_000_000} MB"
 
@@ -38,9 +75,14 @@ def extract(path, pdftotext=PDFTOTEXT, timeout=PDF_TIMEOUT):
     if not path.is_file():
         raise AttachmentError(f"{name}: no such file.")
     mime = mimetypes.guess_type(name)[0] or ""
-    if mime.split("/")[0] in ("image", "audio", "video"):
-        raise AttachmentError(f"{name}: photos, audio and video come in a later ECHO update. {READS}")
     size = path.stat().st_size
+    if path.suffix.lower() in PICTURE_TYPES:  # E17
+        if size > PICTURE_LIMIT:
+            _picture_too_big(name)  # refused before reading it
+        return picture(name, path.read_bytes())
+    if mime.split("/")[0] in ("image", "audio", "video"):
+        raise AttachmentError(f"{name}: audio, video and this kind of picture come in a later "
+                              f"ECHO update. {READS}")
     if path.suffix.lower() == ".pdf" or mime == "application/pdf":
         if size > PDF_LIMIT:
             raise AttachmentError(f"{name} is larger than {_limit_text(PDF_LIMIT)}; "

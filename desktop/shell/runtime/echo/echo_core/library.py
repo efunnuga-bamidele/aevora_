@@ -97,6 +97,24 @@ class ModelLibrary:
         return dl.download(self.catalogue.get(model_id), self.models_dir, self.staging_dir,
                            progress=progress, cancelled=cancelled, **kwargs)
 
+    # --- E17: the picture add-on (multimodal projector) ------------------------------------
+    def projector_path(self, model_id):
+        """Where model_id's picture add-on lives, or None if the model has none."""
+        projector = self.catalogue.get(model_id).projector
+        return None if projector is None else self.models_dir / projector.file
+
+    def projector_installed(self, model_id):
+        p, projector = self.projector_path(model_id), self.catalogue.get(model_id).projector
+        return p is not None and p.is_file() and p.stat().st_size == projector.size
+
+    def download_projector(self, model_id, progress=None, cancelled=None, **kwargs):
+        """Fetch model_id's add-on with the same size and SHA-256 checks as a model."""
+        projector = self.catalogue.get(model_id).projector
+        if projector is None:
+            raise ValueError(f"{model_id} cannot look at pictures")
+        return dl.download(projector, self.models_dir, self.staging_dir,
+                           progress=progress, cancelled=cancelled, **kwargs)
+
     def entries(self):
         active = self.active_id()
         return [{"id": e.id, "name": e.name, "role": e.role, "description": e.description,

@@ -51,7 +51,7 @@ result "rules stay inside /run/plasma-setup (no system-wide Aurora wallpaper)" $
 
 test -s "${ROOT}/desktop/shell/artwork/wallpapers/Aevora/contents/images_dark/3840x2160.png" \
     && grep -qx 'for wp in Aevora AevoraCoast AevoraSage AevoraEmber AevoraGraphite; do' "${BUILD}" \
-    && grep -qF 'W="/usr/share/wallpapers/${wp}"' "${BUILD}" \
+    && grep -qF "W=\"/usr/share/wallpapers/\${wp}\"" "${BUILD}" \
     && grep -qF "put \"\${ART}/wallpapers/\${wp}/contents/images_dark/\${size}.png\" \"\${W}/contents/images_dark/\${size}.png\"" "${BUILD}" \
     && grep -qE '^ +for size in .*3840x2160' "${BUILD}"
 result "the link target is installed by build.sh" $?

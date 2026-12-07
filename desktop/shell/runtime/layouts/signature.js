@@ -105,6 +105,15 @@ function aevoraTidyTray(tray) {
     inner.currentConfigGroup = ["General"];
     inner.writeConfig("shownItems", AEVORA_TRAY_SHOWN);
     inner.writeConfig("hiddenItems", AEVORA_TRAY_HIDDEN);
+    aevoraBatteryPercent(inner);
+}
+// The battery is always in the tray and shows its charge as a number (Dele, 7 Dec). The tray
+// reuses a battery widget already in its containment, so it is added here with the setting.
+function aevoraBatteryPercent(inner) {
+    var battery = inner.widgets("org.kde.plasma.battery")[0] || inner.addWidget("org.kde.plasma.battery");
+    if (!battery) return;
+    battery.currentConfigGroup = ["General"];
+    battery.writeConfig("showPercentage", true);
 }
 aevoraTidyTray(aevoraTop.addWidget("org.kde.plasma.systemtray"));
 aevoraTop.addWidget("org.aevora.controlcentre");

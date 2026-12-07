@@ -150,6 +150,7 @@ jobs:
           node tools/tests/test-signature-layout.js
           node tools/tests/test-classic-layout.js
           node tools/tests/test-plasma-update-clock-24h.js
+          node tools/tests/test-tray-battery.js
           bash tools/tests/test-aevora-dock.sh
 
       - name: Shell lint

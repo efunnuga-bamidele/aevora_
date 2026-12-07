@@ -16,11 +16,12 @@ function widget(type) {
     const cfg = {};
     const g = (w) => (cfg[(w.currentConfigGroup || []).join("/")] ||= {});
     return { type, cfg, currentConfigGroup: [],
+        readConfig(k, d) { const c = g(this); return k in c ? c[k] : d; },
         writeConfig(k, v) { g(this)[k] = v; }, reloadConfig() {} };
 }
 const made = [];
 function Panel() { const p = { list: [], addWidget(t) { const w = widget(t); this.list.push(w); return w; } }; made.push(p); return p; }
-vm.runInNewContext(src, { Panel, panels: () => made.slice(), gridUnit: 18, print() {} });
+vm.runInNewContext(src, { Panel, panels: () => made.slice(), desktopById: () => null, gridUnit: 18, print() {} });
 
 check("one panel", made.length, 1);
 const bar = made[0];

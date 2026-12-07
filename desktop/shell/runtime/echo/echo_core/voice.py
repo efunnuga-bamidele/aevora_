@@ -3,8 +3,10 @@
 Recording is PipeWire's pw-record (16 kHz mono WAV in the private runtime directory, 0600, at
 most 30 s), the transcript comes from whisper.cpp's whisper-cli (built into the image, CPU only,
 offline) and is deleted with the recording. Reading aloud is speech-dispatcher's spd-say. Every
-program runs from an argv list, never through a shell, and with a time limit.
+program runs from an argv list, never through a shell, and with a time limit. pw-record and
+whisper-cli end with ECHO: abort() on quit, and the kernel's parent-death signal if ECHO dies.
 """
+import ctypes
 import os
 import re
 import shutil
@@ -19,10 +21,23 @@ RECORD_BIN = "pw-record"
 WHISPER_BIN = "/usr/libexec/aevora/echo-whisper-cli"
 SAY_BIN = "spd-say"
 MAX_SECONDS = 30
+RATE = 16000
 TRANSCRIBE_TIMEOUT = 120
 SPEAK_LIMIT = 20000  # characters read aloud from one answer
 STOP_PHRASES = frozenset({"stop", "stop echo"})
 _NOISE = re.compile(r"\[[^\]]*\]|\([^)]*\)")  # whisper's [BLANK_AUDIO], (music) and the like
+STOPPED = "Listening was stopped."
+_PR_SET_PDEATHSIG = 1
+try:  # resolved here: the child, between fork and exec, only makes the call
+    _prctl = ctypes.CDLL(None, use_errno=True).prctl
+except (OSError, AttributeError):  # not Linux
+    _prctl = None
+
+
+def _die_with_echo():
+    """preexec_fn: SIGTERM the program when ECHO (the thread that started it) dies (Linux)."""
+    if _prctl is not None:
+        _prctl(_PR_SET_PDEATHSIG, signal.SIGTERM)
 
 
 class VoiceError(Exception):
@@ -57,6 +72,9 @@ class Voice:
         self.directory = directory
         self._say = None
         self._lock = threading.Lock()
+        # The listening under way, for abort(): its stop event, recording and programs.
+        self._aborted = False
+        self._stop = self._wav = self._recorder = self._whisper = None
 
     def available(self):
         """What is missing for push-to-talk ("" when nothing is)."""
@@ -81,46 +99,96 @@ class Voice:
         The recording is deleted whatever happens.
         """
         wav = self._new_wav()
+        with self._lock:
+            self._aborted, self._stop, self._wav = False, stop_event, wav
         try:
             self._record(wav, stop_event)
             if wav.stat().st_size <= 44:  # a WAV header and no sound
                 return ""
             return self.transcribe(wav, model)
         finally:
+            with self._lock:
+                self._stop = self._wav = None
             wav.unlink(missing_ok=True)
 
     def _record(self, wav, stop_event):
-        argv = [self.record_bin, "--rate", "16000", "--channels", "1", "--format", "s16", str(wav)]
-        try:
-            proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                    stderr=subprocess.PIPE, start_new_session=True)
-        except OSError as e:
-            raise VoiceError(f"cannot record: {e}") from e
-        stop_event.wait(self.max_seconds)
-        if proc.poll() is None:
-            proc.send_signal(signal.SIGINT)  # pw-record finishes the WAV header on SIGINT
+        # --sample-count: pw-record stops by itself at the limit, even if ECHO cannot stop it.
+        argv = [self.record_bin, "--rate", str(RATE), "--channels", "1", "--format", "s16",
+                "--sample-count", str(int(RATE * self.max_seconds)), str(wav)]
+        with self._lock:
+            if self._aborted:
+                raise VoiceError(STOPPED)
             try:
-                proc.wait(3)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-                proc.wait()
-        elif proc.returncode != 0:
-            raise VoiceError(f"recording failed: {proc.stderr.read(500).decode('utf-8', 'replace').strip()}")
-        proc.stderr.close()
+                proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                        stderr=subprocess.PIPE, start_new_session=True,
+                                        preexec_fn=_die_with_echo)
+            except OSError as e:
+                raise VoiceError(f"cannot record: {e}") from e
+            self._recorder = proc
+        try:
+            stop_event.wait(self.max_seconds)
+            if proc.poll() is None:
+                proc.send_signal(signal.SIGINT)  # pw-record finishes the WAV header on SIGINT
+                try:
+                    proc.wait(3)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait()
+            elif proc.returncode != 0 and not self._aborted:
+                raise VoiceError(f"recording failed: {proc.stderr.read(500).decode('utf-8', 'replace').strip()}")
+        finally:
+            proc.stderr.close()
+            with self._lock:
+                self._recorder = None
+        if self._aborted:
+            raise VoiceError(STOPPED)
 
     def transcribe(self, wav, model):
         argv = [self.whisper_bin, "-m", str(model), "-f", str(wav), "-l", "auto", "-t", str(self.threads),
                 "-nt", "-np"]
+        with self._lock:
+            if self._aborted:
+                raise VoiceError(STOPPED)
+            try:
+                proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                        stderr=subprocess.PIPE, preexec_fn=_die_with_echo)
+            except OSError as e:
+                raise VoiceError(f"cannot run speech to text: {e}") from e
+            self._whisper = proc
         try:
-            done = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True,
-                                  timeout=TRANSCRIBE_TIMEOUT)
+            out, _ = proc.communicate(timeout=TRANSCRIBE_TIMEOUT)
         except subprocess.TimeoutExpired as e:
+            proc.kill()
+            proc.communicate()
             raise VoiceError("speech to text took too long") from e
-        except OSError as e:
-            raise VoiceError(f"cannot run speech to text: {e}") from e
-        if done.returncode != 0:
-            raise VoiceError(f"speech to text failed (exit code {done.returncode})")
-        return clean_transcript(done.stdout.decode("utf-8", "replace"))
+        finally:
+            with self._lock:
+                self._whisper = None
+        if self._aborted:
+            raise VoiceError(STOPPED)
+        if proc.returncode != 0:
+            raise VoiceError(f"speech to text failed (exit code {proc.returncode})")
+        return clean_transcript(out.decode("utf-8", "replace"))
+
+    def abort(self):
+        """Quit or Stop: end the recording and the transcription now and delete the recording."""
+        with self._lock:
+            self._aborted = True
+            stop, recorder, whisper, wav = self._stop, self._recorder, self._whisper, self._wav
+        if stop is not None:
+            stop.set()
+        if recorder is not None and recorder.poll() is None:
+            recorder.send_signal(signal.SIGINT)
+            try:
+                recorder.wait(1)
+            except subprocess.TimeoutExpired:
+                recorder.kill()
+                recorder.wait()
+        if whisper is not None and whisper.poll() is None:
+            whisper.kill()
+            whisper.wait()
+        if wav is not None:
+            wav.unlink(missing_ok=True)
 
     # --- read aloud --------------------------------------------------------------------
     @property

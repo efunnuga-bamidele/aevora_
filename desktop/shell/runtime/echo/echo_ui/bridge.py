@@ -1047,6 +1047,7 @@ class EchoBridge(QObject):
             self._voice_discard = True
             self._voice_stop.set()
             self._set_voice_state("")
+            self._voice.abort()  # a transcription under way ends now, not up to 120 s later
         self._voice.stop_speaking()
     # --- end voice (E16) ---------------------------------------------------------------
 
@@ -1055,6 +1056,7 @@ class EchoBridge(QObject):
     _pictured = Signal(object, str)  # att.Picture or None, error
     _addon_done = Signal(str)        # error ("" when installed)
     PICTURE_SIDE = 1024              # long side, in pixels, a photo is scaled down to
+    KEPT_PICTURES = 8                # photos kept in memory for the chat's later turns
 
     _vision = False
     _vision_offer = ""
@@ -1071,7 +1073,8 @@ class EchoBridge(QObject):
                 camera = True
             except ImportError:
                 camera = False
-        self._vision, self._camera = True, camera
+        # The camera saves its shot in memory only: no XDG_RUNTIME_DIR, no camera.
+        self._vision, self._camera = True, camera and paths.session_runtime_dir() is not None
         self._kept_pictures = {}  # message id -> [att.Picture], this session only, never saved
         self._pictured.connect(self._on_pictured)
         self._addon_done.connect(self._on_addon_done)
@@ -1108,7 +1111,19 @@ class EchoBridge(QObject):
     @Property(str, constant=True)
     def cameraShotPath(self):
         """Where the camera saves a shot: the private runtime folder (memory, not disk)."""
-        return str(paths.runtime_dir() / "camera-shot.jpg")
+        directory = paths.session_runtime_dir()
+        if not self._camera or directory is None:
+            return ""
+        directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+        os.chmod(directory, 0o700)
+        return str(directory / "camera-shot.jpg")
+
+    @Slot()
+    def cameraClosed(self):
+        """The camera panel closed: a shot it saved and nobody attached is deleted."""
+        directory = paths.session_runtime_dir()
+        if directory is not None:
+            (directory / "camera-shot.jpg").unlink(missing_ok=True)
 
     def _vision_picture(self, picture):
         """Worker thread: refuse without vision, else scale to PICTURE_SIDE and hand over."""
@@ -1159,21 +1174,26 @@ class EchoBridge(QObject):
 
     @Slot(str)
     def attachCameraShot(self, file_name):
-        """The webcam's shot: read, deleted at once, then the same path as a chosen photo."""
+        """The webcam's shot: read and deleted at once (before the panel closes), then the same
+        path as a chosen photo."""
         path = QUrl(file_name).toLocalFile() if file_name.startswith("file:") else file_name
+        try:
+            with open(path, "rb") as f:
+                data = f.read(att.PICTURE_LIMIT + 1)
+        except OSError as e:
+            self._set_status(f"cannot read the camera photo: {e.strerror or e}")
+            return
+        finally:
+            try:
+                os.unlink(path)
+            except OSError:
+                pass
 
         def work():
             try:
-                with open(path, "rb") as f:
-                    data = f.read(att.PICTURE_LIMIT + 1)
                 self._vision_picture(att.picture("Camera photo.jpg", data))
-            except (att.AttachmentError, OSError) as e:
+            except att.AttachmentError as e:
                 self._pictured.emit(None, str(e))
-            finally:
-                try:
-                    os.unlink(path)
-                except OSError:
-                    pass
 
         threading.Thread(target=work, daemon=True).start()
 
@@ -1226,8 +1246,14 @@ class EchoBridge(QObject):
 
     def _vision_keep(self, message_id, pending):
         pictures = [a for a in pending if isinstance(a, att.Picture)]
-        if pictures:
-            self._kept_pictures[message_id] = pictures
+        if not pictures:
+            return
+        self._kept_pictures[message_id] = pictures
+        # At most KEPT_PICTURES in memory: the oldest messages' go (the chat then notes them as
+        # not kept); the message just sent keeps all of its own.
+        while (len(self._kept_pictures) > 1
+               and sum(map(len, self._kept_pictures.values())) > self.KEPT_PICTURES):
+            del self._kept_pictures[next(iter(self._kept_pictures))]
 
     def _vision_attachments(self, found):
         """Stored attachments with this session's photos put back in place of their empty rows."""
@@ -1282,7 +1308,10 @@ class EchoBridge(QObject):
                 self._voice_stop.set()
             if self._voice_download is not None:
                 self._voice_download.set()
+            self._voice.abort()  # the mic and a transcription stop now, the recording is deleted
             self._voice.stop_speaking()
+        if self._vision_cancel is not None:  # vision (E17): the picture add-on download
+            self._vision_cancel.set()
         self.engine.stop()
         self.history.close()
         if self.memory is not None:  # memory (E12)

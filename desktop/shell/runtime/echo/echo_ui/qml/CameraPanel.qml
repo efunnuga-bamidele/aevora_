@@ -9,7 +9,9 @@ import org.kde.kirigami as Kirigami
 Rectangle {
     id: panel
     signal closed()
+    property string error: ""
     color: Kirigami.Theme.backgroundColor
+    onClosed: echo.cameraClosed()  // a shot nobody attached is deleted
 
     CaptureSession {
         camera: Camera { active: true }
@@ -18,6 +20,9 @@ Rectangle {
             onImageSaved: (id, fileName) => {
                 echo.attachCameraShot(fileName)
                 panel.closed()
+            }
+            onErrorOccurred: (id, error, errorString) => {
+                panel.error = errorString || qsTr("The photo could not be taken.")
             }
         }
         videoOutput: preview
@@ -48,14 +53,25 @@ Rectangle {
             Layout.fillHeight: true
         }
 
+        QQC2.Label {
+            Layout.fillWidth: true
+            visible: panel.error !== ""
+            text: panel.error
+            color: Kirigami.Theme.negativeTextColor
+            wrapMode: Text.Wrap
+        }
+
         RowLayout {
             Layout.alignment: Qt.AlignHCenter
             spacing: Kirigami.Units.largeSpacing
             QQC2.Button {
                 text: qsTr("Take photo")
                 icon.name: "camera-photo"
-                enabled: cap.readyForCapture
-                onClicked: cap.captureToFile(echo.cameraShotPath)
+                enabled: cap.readyForCapture && echo.cameraShotPath !== ""
+                onClicked: {
+                    panel.error = ""
+                    cap.captureToFile(echo.cameraShotPath)
+                }
             }
             QQC2.Button {
                 text: qsTr("Close")

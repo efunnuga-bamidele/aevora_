@@ -1,6 +1,7 @@
 """Voice (E16): pw-record, whisper-cli and spd-say replaced by fake programs on PATH."""
 import json
 import os
+import signal
 import stat
 import sys
 import tempfile
@@ -16,7 +17,7 @@ FAKE_RECORD = """
 import json, os, signal, sys, time
 log = os.environ["FAKE_LOG"]
 with open(log, "a") as f:
-    f.write(json.dumps({"bin": "pw-record", "argv": sys.argv[1:]}) + "\\n")
+    f.write(json.dumps({"bin": "pw-record", "argv": sys.argv[1:], "pid": os.getpid()}) + "\\n")
 out = sys.argv[-1]
 def done(*_):
     with open(out, "ab") as w:
@@ -35,6 +36,12 @@ with open(os.environ["FAKE_LOG"], "a") as f:
 print(os.environ.get("FAKE_TRANSCRIPT", ""))
 sys.exit(int(os.environ.get("FAKE_EXIT", "0")))
 """
+FAKE_SLOW_WHISPER = """
+import json, os, sys, time
+with open(os.environ["FAKE_LOG"], "a") as f:
+    f.write(json.dumps({"bin": "whisper-cli", "argv": sys.argv[1:], "pid": os.getpid()}) + "\\n")
+time.sleep(60)
+"""
 FAKE_SAY = """
 import json, os, sys, time
 with open(os.environ["FAKE_LOG"], "a") as f:
@@ -42,6 +49,31 @@ with open(os.environ["FAKE_LOG"], "a") as f:
 if "-w" in sys.argv:
     time.sleep(30)
 """
+
+
+def alive(pid):
+    """Running (a zombie waiting for its parent counts as gone)."""
+    try:
+        with open(f"/proc/{pid}/stat") as f:
+            return f.read().rsplit(")", 1)[1].split()[0] != "Z"
+    except FileNotFoundError:
+        return False
+
+
+def gone_within(pid, seconds):
+    deadline = time.monotonic() + seconds
+    while alive(pid):
+        if time.monotonic() > deadline:
+            return False
+        time.sleep(0.02)
+    return True
+
+
+def kill_if_alive(pid):
+    try:
+        os.kill(pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
 
 
 def write_fake(directory, name, body):
@@ -129,6 +161,59 @@ class ListenTest(FakeVoiceTest):
         self.assertIn("pw-record", voice.Voice(record_bin="aevora-no-such-recorder",
                                                 whisper_bin=str(self.whisper)).available())
         self.assertIn("echo-whisper-cli", voice.Voice(whisper_bin=str(self.tmp / "nope")).available())
+
+
+class AbortTest(FakeVoiceTest):
+    """Quit or Stop: the mic and a transcription stop at once and the recording is deleted."""
+
+    def listen_in_background(self, stop):
+        result = {}
+
+        def work():
+            try:
+                result["text"] = self.voice.listen(self.model, stop)
+            except voice.VoiceError as e:
+                result["error"] = str(e)
+
+        thread = threading.Thread(target=work, daemon=True)
+        thread.start()
+        return thread, result
+
+    def wait_for(self, name):
+        deadline = time.monotonic() + 5
+        while not self.calls(name) and time.monotonic() < deadline:
+            time.sleep(0.02)
+        pid = self.calls(name)[0]["pid"]
+        self.addCleanup(kill_if_alive, pid)
+        return pid
+
+    def test_abort_while_listening_stops_the_recorder_and_deletes_the_recording(self):
+        thread, result = self.listen_in_background(threading.Event())  # never set
+        pid = self.wait_for("pw-record")
+        argv = self.calls("pw-record")[0]["argv"]  # pw-record's own 30 s limit, too
+        self.assertEqual(argv[argv.index("--sample-count") + 1], str(16000 * 30))
+        self.voice.abort()
+        self.assertTrue(gone_within(pid, 2))
+        self.assertEqual(list(self.runtime.glob("voice-*.wav")), [])
+        thread.join(5)
+        self.assertEqual(result, {"error": voice.STOPPED})
+        self.assertEqual(self.calls("whisper-cli"), [])  # nothing transcribed
+
+    def test_abort_during_transcription_kills_whisper_and_deletes_the_recording(self):
+        self.voice.whisper_bin = str(write_fake(self.bin, "slow-whisper", FAKE_SLOW_WHISPER))
+        stop = threading.Event()
+        thread, result = self.listen_in_background(stop)
+        self.wait_for("pw-record")
+        time.sleep(0.2)
+        stop.set()
+        pid = self.wait_for("whisper-cli")
+        started = time.monotonic()
+        self.voice.abort()
+        self.assertTrue(gone_within(pid, 2))
+        self.assertEqual(list(self.runtime.glob("voice-*.wav")), [])
+        thread.join(5)
+        self.assertLess(time.monotonic() - started, 5)
+        self.assertEqual(result, {"error": voice.STOPPED})
 
 
 class SpeakTest(FakeVoiceTest):

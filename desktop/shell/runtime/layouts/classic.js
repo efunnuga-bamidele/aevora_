@@ -29,10 +29,9 @@ aevoraBar.floating = false;
 aevoraBar.lengthMode = "fill";
 try { aevoraBar.opacity = "translucent"; } catch (e) { /* keep adaptive */ }
 aevoraBar.addWidget("org.kde.plasma.panelspacer");
-// Start: Kickoff with the Aevora mark (no Windows logo), compact, favourites as a grid.
-aevoraSet(aevoraBar.addWidget("org.kde.plasma.kickoff"), ["General"],
-          {"icon": "aevora-launcher-symbolic", "favoritesDisplay": 0, "applicationsDisplay": 1,
-           "compactMode": true, "showActionButtonCaptions": false});
+// Start: Aevora Start (plasmoids/org.aevora.start) with the Aevora mark (no Windows logo): a
+// centred menu of pinned apps, All apps, search and the power menu.
+aevoraSet(aevoraBar.addWidget("org.aevora.start"), ["General"], {"icon": "aevora-launcher-symbolic"});
 // Search: Plasma's Search widget (KRunner's results in a pop-up), right of Start.
 aevoraBar.addWidget("org.kde.milou");
 aevoraSet(aevoraBar.addWidget("org.kde.plasma.icontasks"), ["General"],

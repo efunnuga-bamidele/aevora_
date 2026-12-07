@@ -56,22 +56,24 @@ Item {
         resting.restart()
     }
     function strollOn() {
-        const to = pet.stroll(px, width, screenWidth)
+        const to = pet.stroll(px, py, width, height, screenWidth, screenHeight)
         if (!placed || to.ms === undefined || to.ms <= 0) {
             rest()
             return
         }
-        facing = to.x < px ? -1 : 1
-        stroll.to = to.x
-        stroll.duration = to.ms
+        if (to.x !== px)  // a straight up or down keeps the way it was facing
+            facing = to.x < px ? -1 : 1
+        strollX.to = to.x
+        strollY.to = to.y
+        strollX.duration = to.ms
+        strollY.duration = to.ms
         stroll.restart()
     }
     Timer { id: resting; onTriggered: avatar.strollOn() }
-    NumberAnimation {
+    ParallelAnimation {  // across and up or down together, so it walks straight to the spot
         id: stroll
-        target: avatar
-        property: "px"
-        easing.type: Easing.Linear
+        NumberAnimation { id: strollX; target: avatar; property: "px"; easing.type: Easing.Linear }
+        NumberAnimation { id: strollY; target: avatar; property: "py"; easing.type: Easing.Linear }
         onStopped: { avatar.step = 0; avatar.rest() }
     }
     readonly property bool mayWalk: pet.mayWalk

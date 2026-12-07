@@ -152,20 +152,29 @@ def clamp(position, size, screen):
     return min(max(float(position), 0.0), _span(size, screen))
 
 
-def stroll(x, width, screen_width, rng=random):
-    """Where to stroll next along its line, and how many seconds that takes: (x, seconds); None
-    when the screen leaves no room for a stroll worth taking."""
-    x = clamp(x, width, screen_width)
-    low, high = EDGE, _span(width, screen_width) - EDGE
-    if high < low:  # a narrow screen: the margin from the edges does not fit
-        low, high = 0.0, _span(width, screen_width)
-    choices = [(a, b) for a, b in ((low, min(high, x - MIN_STROLL)), (max(low, x + MIN_STROLL), high))
-               if b >= a]
-    if not choices:
-        return None
-    a, b = rng.choices(choices, weights=[b - a + 1 for a, b in choices])[0]
-    target = clamp(rng.uniform(a, b), width, screen_width)
-    return target, abs(target - x) / WALK_SPEED
+def _reach(size, screen):
+    """The (low, high) a stroll's target may take along one axis: EDGE pixels clear of the screen's
+    edges, or the whole span when the margin does not fit."""
+    low, high = EDGE, _span(size, screen) - EDGE
+    return (low, high) if high >= low else (0.0, _span(size, screen))
+
+
+STROLL_TRIES = 8  # draws for a target far enough away before giving up this time
+
+
+def stroll(x, y, width, height, screen_width, screen_height, rng=random):
+    """Where to wander next, anywhere on the screen, and how many seconds the walk takes:
+    (target_x, target_y, seconds); None when no target at least MIN_STROLL away turns up (a screen
+    with no room, or STROLL_TRIES unlucky draws). X, Y are its left and top edge."""
+    x, y = clamp(x, width, screen_width), clamp(y, height, screen_height)
+    (x_low, x_high), (y_low, y_high) = _reach(width, screen_width), _reach(height, screen_height)
+    for _ in range(STROLL_TRIES):
+        target_x = clamp(rng.uniform(x_low, x_high), width, screen_width)
+        target_y = clamp(rng.uniform(y_low, y_high), height, screen_height)
+        distance = math.hypot(target_x - x, target_y - y)
+        if distance >= MIN_STROLL:
+            return target_x, target_y, distance / WALK_SPEED
+    return None
 
 
 def to_fraction(position, size, screen):

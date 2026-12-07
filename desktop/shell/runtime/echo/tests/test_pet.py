@@ -1,5 +1,6 @@
 """ECHO's companion (E24), the Qt-free parts: state messages, activity, companions, settings,
 autostart, "hold"."""
+import math
 import os
 import random
 import tempfile
@@ -167,22 +168,38 @@ class SettingsTest(unittest.TestCase):
 class MotionTest(unittest.TestCase):
     W, H = 120, 128  # the avatar at 100 %
 
-    def test_strolls_stay_on_the_screen_and_clear_of_its_edges(self):
+    def test_strolls_stay_on_the_screen_and_clear_of_its_edges_on_both_axes(self):
         rng = random.Random(7)
-        for screen in (1920, 1280, 800, 400):
-            for x in (-500, 0, 300, screen - self.W, screen + 900):
-                for _ in range(200):
-                    target, seconds = pet.stroll(x, self.W, screen, rng)
-                    self.assertGreaterEqual(target, pet.EDGE, (screen, x))
-                    self.assertLessEqual(target + self.W, screen - pet.EDGE, (screen, x))
-                    start = pet.clamp(x, self.W, screen)
-                    self.assertGreaterEqual(abs(target - start), pet.MIN_STROLL)
-                    self.assertAlmostEqual(seconds, abs(target - start) / pet.WALK_SPEED)
-                    self.assertTrue(0.6 <= pet.WALK_SPEED / 100 <= 1.2)  # 60 to 120 px/s
+        for screen_w, screen_h in ((1920, 1080), (1280, 720), (800, 600), (400, 400)):
+            for x in (-500, 0, 300, screen_w - self.W, screen_w + 900):
+                for y in (-500, 0, 200, screen_h - self.H, screen_h + 900):
+                    for _ in range(50):
+                        step = pet.stroll(x, y, self.W, self.H, screen_w, screen_h, rng)
+                        if step is None:
+                            continue
+                        target_x, target_y, seconds = step
+                        where = (screen_w, screen_h, x, y)
+                        self.assertGreaterEqual(target_x, pet.EDGE, where)
+                        self.assertLessEqual(target_x + self.W, screen_w - pet.EDGE, where)
+                        self.assertGreaterEqual(target_y, pet.EDGE, where)
+                        self.assertLessEqual(target_y + self.H, screen_h - pet.EDGE, where)
+                        distance = math.hypot(target_x - pet.clamp(x, self.W, screen_w),
+                                              target_y - pet.clamp(y, self.H, screen_h))
+                        self.assertGreaterEqual(distance, pet.MIN_STROLL, where)
+                        self.assertAlmostEqual(seconds, distance / pet.WALK_SPEED)
+        self.assertTrue(0.6 <= pet.WALK_SPEED / 100 <= 1.2)  # 60 to 120 px/s
 
-    def test_a_screen_too_narrow_for_a_stroll_gives_none(self):
-        for screen in (self.W, self.W + 50, 0):
-            self.assertIsNone(pet.stroll(0, self.W, screen, random.Random(1)), screen)
+    def test_a_stroll_wanders_up_and_down_as_well_as_across(self):
+        rng = random.Random(3)
+        steps = [pet.stroll(900, 400, self.W, self.H, 1920, 1080, rng) for _ in range(40)]
+        self.assertNotIn(None, steps)
+        self.assertGreater(len({round(step[1]) for step in steps}), 10)
+        self.assertGreater(len({round(step[0]) for step in steps}), 10)
+
+    def test_a_screen_too_small_for_a_stroll_gives_none(self):
+        for screen_w, screen_h in ((self.W, self.H), (self.W + 50, self.H + 20), (0, 0)):
+            self.assertIsNone(pet.stroll(0, 0, self.W, self.H, screen_w, screen_h, random.Random(1)),
+                              (screen_w, screen_h))
 
     def test_it_only_walks_when_idle_with_walking_on_and_nobody_holding_it(self):
         self.assertTrue(pet.may_walk(True, "idle"))

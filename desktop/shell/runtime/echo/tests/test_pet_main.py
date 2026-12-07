@@ -70,19 +70,20 @@ class PetProcessTest(unittest.TestCase):
             self.assertEqual(self.pet.activity, "idle")
 
     def test_it_strolls_only_while_idle_shown_and_left_alone(self):
-        stroll = self.pet.stroll(1000, 120, 1920)
+        stroll = self.pet.stroll(1000, 500, 120, 128, 1920, 1080)
         self.assertTrue(core.EDGE <= stroll["x"] <= 1920 - 120 - core.EDGE and stroll["ms"] > 0)
+        self.assertTrue(core.EDGE <= stroll["y"] <= 1080 - 128 - core.EDGE)
         for still in (lambda: self.pet.setMenuOpen(True), lambda: self.pet.setDragging(True),
                       lambda: self.pet._on_state("thinking")):
             still()
-            self.assertEqual(self.pet.stroll(1000, 120, 1920), {})
+            self.assertEqual(self.pet.stroll(1000, 500, 120, 128, 1920, 1080), {})
             self.pet.setMenuOpen(False)
             self.pet.setDragging(False)
             self.pet._on_state("idle")
             self.assertTrue(self.pet.mayWalk)
         core.update(self.path, ART, enabled=True, walk=False)
         self.pet._on_state("refresh")  # ECHO's Settings: stay put
-        self.assertEqual(self.pet.stroll(1000, 120, 1920), {})
+        self.assertEqual(self.pet.stroll(1000, 500, 120, 128, 1920, 1080), {})
 
     def test_a_dropped_spot_is_saved_and_where_it_starts_next_time(self):
         self.assertEqual(self.pet.home(120, 128, 1920, 1080), {"x": 1920 - 120 - 24, "y": 1080 - 128 - 24})

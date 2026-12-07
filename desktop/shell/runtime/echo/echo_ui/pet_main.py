@@ -173,13 +173,13 @@ class Pet(QObject):
     def pauseMs(self):
         return round(core.pause(self._rng) * 1000)
 
-    @Slot(float, float, float, result="QVariantMap")
-    def stroll(self, x, width, screen_width):
-        """{"x": where to, "ms": how long}, or {} to stay put this time."""
+    @Slot(float, float, float, float, float, float, result="QVariantMap")
+    def stroll(self, x, y, width, height, screen_width, screen_height):
+        """{"x", "y": where to, "ms": how long}, or {} to stay put this time."""
         if not self.mayWalk:
             return {}
-        step = core.stroll(x, width, screen_width, self._rng)
-        return {} if step is None else {"x": step[0], "ms": round(step[1] * 1000)}
+        step = core.stroll(x, y, width, height, screen_width, screen_height, self._rng)
+        return {} if step is None else {"x": step[0], "y": step[1], "ms": round(step[2] * 1000)}
 
     @Slot(float, float, float, float, result="QVariantMap")
     def home(self, width, height, screen_width, screen_height):

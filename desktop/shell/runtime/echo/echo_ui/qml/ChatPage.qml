@@ -93,6 +93,7 @@ Kirigami.Page {
             Layout.preferredWidth: Kirigami.Units.gridUnit * 14
             Layout.fillHeight: true
             clip: true
+            QQC2.ScrollBar.vertical: QQC2.ScrollBar { policy: QQC2.ScrollBar.AsNeeded }
             model: echo.conversations
             // --- projects (E13): which chats are shown; new chats start in that project ---
             header: RowLayout {
@@ -212,6 +213,8 @@ Kirigami.Page {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 clip: true
+                // at the view's right edge, beside the centred column, shown when the chat is longer
+                QQC2.ScrollBar.vertical: QQC2.ScrollBar { policy: QQC2.ScrollBar.AsNeeded }
                 spacing: Kirigami.Units.largeSpacing
                 topMargin: Kirigami.Units.largeSpacing * 2
                 bottomMargin: Kirigami.Units.largeSpacing * 2

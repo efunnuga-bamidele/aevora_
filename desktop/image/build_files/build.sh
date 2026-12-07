@@ -1559,7 +1559,7 @@ for deco in WhiteSur WhiteSur-dark Fluent-round Fluent-round-dark; do
 done
 grep -qx 'X-KDE-PluginInfo-Name=WhiteSur-dark' /usr/share/aurorae/themes/WhiteSur-dark/metadata.desktop \
     || { echo "WhiteSur-dark window style misnamed" >&2; exit 1; }
-grep -q 'org.aevora.home\|kickoff' /usr/share/plasma/look-and-feel/org.aevora.eleven.desktop/contents/layouts/org.kde.plasma.desktop-layout.js \
+grep -q 'org.aevora.start' /usr/share/plasma/look-and-feel/org.aevora.eleven.desktop/contents/layouts/org.kde.plasma.desktop-layout.js \
     || { echo "Aevora Eleven has no taskbar layout" >&2; exit 1; }
 ELEVEN_LAYOUT=/usr/share/plasma/look-and-feel/org.aevora.eleven.desktop/contents/layouts/org.kde.plasma.desktop-layout.js
 if ! grep -q 'addWidget("org.aevora.start")' "${ELEVEN_LAYOUT}" || grep -q 'addWidget("org.kde.plasma.kickoff")' "${ELEVEN_LAYOUT}"; then

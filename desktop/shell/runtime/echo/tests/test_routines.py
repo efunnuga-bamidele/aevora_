@@ -117,6 +117,11 @@ class RoutinesTest(unittest.TestCase):
         self.assertEqual(self.unit_files(), [])
         self.assertEqual(self.store.all()[0]["text"], SECRET)  # for "list my reminders"
 
+    def test_kind_of_a_missing_store_creates_nothing(self):
+        missing = self.tmp / "routines.db"
+        self.assertIsNone(routines.kind_of(missing, "0123abcd"))
+        self.assertFalse(missing.exists())
+
     def test_locked_wallet_refuses_to_plan(self):
         box = routines.Routines(self.guardian, self.box.inner, None, paused="locked")
         from echo_core.tools import ToolError

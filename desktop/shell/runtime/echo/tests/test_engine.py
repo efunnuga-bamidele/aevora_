@@ -126,6 +126,22 @@ class EngineTest(unittest.TestCase):
         self.assertIs(engine._proc, first)
         self.assertTrue(engine.running)
 
+    def test_a_question_asked_right_after_stop_is_not_killed_by_its_restart(self):
+        os.environ["FAKE_LLAMA_MODE"] = "hang"  # the stopped answer keeps the server busy
+        engine = Engine(server_bin=FAKE, threads=2, health_timeout=10, stop_grace=0.5, free_after=1.0)
+        self.addCleanup(engine.stop)
+        engine.start("/models/m.gguf")
+        first = engine._proc
+        threading.Timer(0.5, engine.cancel).start()
+        list(engine.stream_chat([{"role": "user", "content": "long"}]))
+        engine.start("/models/m.gguf")  # the person sends again before the 1 s check: no-op
+        started = time.monotonic()
+        again = list(engine.stream_chat([{"role": "user", "content": "again"}], max_tokens=10))
+        self.assertGreater(time.monotonic() - started, 1.0)  # it ran past the check
+        self.assertEqual(again, ["word "] * 10)  # the whole new answer
+        self.assertIs(engine._proc, first)  # no restart
+        self.assertTrue(engine.running)
+
     # --- E17: the picture add-on is passed to llama-server ---------------------------------
     def test_mmproj_is_passed_and_changing_it_restarts(self):
         self.engine.start("/models/m.gguf")

@@ -65,6 +65,7 @@ class Engine:
         self._lock = threading.RLock()
         self._conn = None
         self._cancelled = threading.Event()
+        self._generation = 0  # E18: counts answers, so a Stop's late restart spares the next one
 
     # --- lifecycle ---------------------------------------------------------------------
     @property
@@ -178,8 +179,10 @@ class Engine:
 
     def stream_chat(self, messages, max_tokens=None, temperature=None):
         """Yield the answer's text pieces as they arrive. Ends quietly after cancel()."""
-        if not self.running:
-            raise EngineError("the engine is not running")
+        with self._lock:  # never between a Stop's busy check and its restart
+            if not self.running:
+                raise EngineError("the engine is not running")
+            self._generation += 1
         body = {"messages": messages, "stream": True}
         if max_tokens is not None:
             body["max_tokens"] = max_tokens
@@ -226,12 +229,15 @@ class Engine:
                 except OSError:
                     pass
             # E18: Stop frees the engine within 3 s: a server still generating then is restarted.
-            threading.Thread(target=self._free_after_cancel, args=(self._proc,), daemon=True).start()
+            # A newer answer started meanwhile keeps the server: its own work makes /slots busy.
+            threading.Thread(target=self._free_after_cancel, args=(self._proc, self._generation),
+                             daemon=True).start()
 
-    def _free_after_cancel(self, proc):
+    def _free_after_cancel(self, proc, generation):
         time.sleep(self.free_after)
         with self._lock:
-            if proc is None or self._proc is not proc or not self.running or not self._busy():
+            if proc is None or self._proc is not proc or not self.running \
+                    or self._generation != generation or not self._busy():
                 return
             model, mmproj = self.model_path, self.mmproj_path
             self.stop()

@@ -275,9 +275,9 @@ class EchoBridge(QObject):
         if model_id is None:
             self._set_status("Download a model first: open Models.")
             return
-        self._ensure_chat(text or pending[0].name)
         if self._vision_blocks_send(pending):  # E17: photos need the picture add-on first
             return
+        self._ensure_chat(text or pending[0].name)
         message_id = self.history.add_message(  # E17: a photo keeps only its name
             self._current, "user", text, attachments=[(a.name, getattr(a, "text", "")) for a in pending])
         self._vision_keep(message_id, pending)

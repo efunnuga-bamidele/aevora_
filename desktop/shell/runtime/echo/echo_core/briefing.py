@@ -12,6 +12,7 @@ sealed chat titled "Morning briefing".
 """
 import http.client
 import re
+import time
 import urllib.error
 import urllib.request
 from datetime import datetime
@@ -120,12 +121,20 @@ class _HttpsOnly(urllib.request.HTTPRedirectHandler):
 
 
 def read_source(source):
-    """The calendar's text: an https:// address (15 s) or a local file."""
+    """The calendar's text: an https:// address (15 s in all) or a local file."""
     if source.lower().startswith("https://"):
+        deadline = time.monotonic() + TIMEOUT  # the socket timeout alone is per read
         opener = urllib.request.build_opener(_HttpsOnly)
         with opener.open(urllib.request.Request(source, headers={"User-Agent": "ECHO"}),
                          timeout=TIMEOUT) as response:
-            data = response.read(MAX_BYTES + 1)
+            data = b""
+            while len(data) <= MAX_BYTES:
+                if time.monotonic() > deadline:
+                    raise TimeoutError("the calendar took too long")
+                chunk = response.read1(64 * 1024)
+                if not chunk:
+                    break
+                data += chunk
     elif "://" in source:
         raise ValueError("not an https:// address")
     else:
@@ -232,7 +241,7 @@ def run_briefing(provider=None, run=routines._run, data_dir=None, fetch=read_sou
     else:
         try:
             events = ics.today_events(fetch(saved["source"]), day, now.tzinfo)
-        except (OSError, ValueError, http.client.HTTPException):
+        except (OSError, ValueError, OverflowError, http.client.HTTPException):
             note = "I could not read your calendar this morning."  # no URL: it carries a token
     text, summary = compose(day, events, todays_reminders(rows, day), note)
     stores = vault.open_stores(data_dir, keyring.StaticKeyProvider(master))

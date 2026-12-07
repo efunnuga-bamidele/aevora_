@@ -27,6 +27,7 @@ _DURATION = re.compile(_AMOUNT + r"\s*" + _UNIT + r"\b", re.I)
 _TIME = r"(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)?"
 _DAY = r"(today|tonight|tomorrow|on\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday))"
 _ARITH = r"[\d\s.,+\-*/×÷x^%()]+"
+_NOT_NAMES = {"me", "it", "him", "her", "them", "us", "you", "this", "that", "someone", "somebody"}
 WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
 
 
@@ -59,6 +60,17 @@ def _when(now, day, hour, minute, meridiem):
         ahead = (WEEKDAYS.index(day.split()[-1]) - now.weekday()) % 7 or 7
         return base + timedelta(days=ahead)
     return base if base > now or day in ("today", "tonight") else base + timedelta(days=1)
+
+
+def _who(who, strict):
+    """A phone number, or a name of up to four words (capitalised when strict), else None."""
+    who = who.strip()
+    if re.fullmatch(r"\+?\d[\d ()-]*\d", who):
+        return who
+    words = who.split()
+    if not 1 <= len(words) <= 4 or words[0].lower() in _NOT_NAMES or not words[0][0].isalpha():
+        return None
+    return None if strict and not words[0][0].isupper() else who
 
 
 def parse(text, now=None):
@@ -129,6 +141,21 @@ def parse(text, now=None):
         when = _when(now, m.group(2), m.group(3), m.group(4), m.group(5))
         if when:
             return Intent("calendar", {"title": m.group(1).strip(), "start": when})
+
+    # E23 phone (phone.py): the text is exactly what was said; a card shows it before sending.
+    # Without "saying"/"that", only a capitalised name or a number counts ("text Mum I'm late"),
+    # so "text summarisation is …" stays a question for the model.
+    m = re.fullmatch(r"(?:please )?(?:send )?(?:an? )?(?:text message|text|sms|message)(?: to)? (.+?)"
+                     r"(?: saying| that says| to say| that|:) (.+)", t, re.I)
+    if m and (who := _who(m.group(1), strict=False)):
+        return Intent("sms", {"to": who, "text": m.group(2).strip()})
+    m = re.fullmatch(r"(?:text|sms) (\+?\d[\d ()-]*\d|\S+) (.+)", t, re.I)
+    if m and (who := _who(m.group(1), strict=True)):
+        return Intent("sms", {"to": who, "text": m.group(2).strip()})
+    m = re.fullmatch(r"(?:please )?(?:call|ring|phone|dial)(?: up)? (.+?)"
+                     r"(?: (?:on|from|with) (?:my|the) phone)?", t, re.I)
+    if m and (who := _who(m.group(1), strict=True)) and len(who.split()) <= 3:
+        return Intent("call", {"to": who})
 
     m = re.fullmatch(r"(?:open|launch) (?:the )?(.+?)(?: app)?", t, re.I)
     if m and len(m.group(1).split()) <= 3:

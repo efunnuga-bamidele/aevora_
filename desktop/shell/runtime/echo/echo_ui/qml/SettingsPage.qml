@@ -146,6 +146,29 @@ Kirigami.ScrollablePage {
             text: echo.briefing.available ? "" : echo.briefing.paused
         }
 
+        // Phone (E23): the KDE Connect phone that texts and dialling use; read-only here.
+        Kirigami.Separator {
+            Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: qsTr("Phone")
+        }
+        RowLayout {
+            Kirigami.FormData.label: qsTr("Phone:")
+            QQC2.Label {
+                Layout.maximumWidth: Kirigami.Units.gridUnit * 20
+                wrapMode: Text.Wrap
+                text: echo.phoneStatus !== "" ? echo.phoneStatus : qsTr("Checking KDE Connect…")
+            }
+            QQC2.ToolButton {
+                icon.name: "view-refresh"
+                text: qsTr("Check again")
+                display: QQC2.AbstractButton.IconOnly
+                onClicked: echo.refreshPhone()
+                QQC2.ToolTip.text: text
+                QQC2.ToolTip.visible: hovered
+            }
+            Component.onCompleted: echo.refreshPhone()
+        }
+
         Kirigami.Separator {
             Kirigami.FormData.isSection: true
             Kirigami.FormData.label: qsTr("Shortcut")

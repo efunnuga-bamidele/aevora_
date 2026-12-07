@@ -762,6 +762,8 @@ while IFS= read -r -d '' f; do
 done < <(find "${RUNTIME}/echo/echo_core" "${RUNTIME}/echo/echo_ui" -type f \( -name '*.py' -o -name '*.qml' \) -print0)
 put "${RUNTIME}/echo/catalogue.json" /usr/share/aevora/echo/catalogue.json
 put_exec "${RUNTIME}/bin/aevora-echo-native" /usr/bin/aevora-echo-native
+# E24: ECHO's companion on the desktop (layer-shell avatar; off until switched on in Settings).
+put_exec "${RUNTIME}/bin/aevora-echo-pet" /usr/bin/aevora-echo-pet
 # E19: the helper an ECHO reminder's user timer runs (`--fire TOKEN`, text sealed in routines.db).
 put_exec "${RUNTIME}/libexec/aevora-echo-daemon" /usr/libexec/aevora/aevora-echo-daemon
 # Release seven: the native ECHO is "the" ECHO, under the id the dock and Home already pin
@@ -776,12 +778,16 @@ while IFS= read -r -d '' f; do
     put "${f}" "/usr/share/aevora/echo/companions/${f##*/}"
 done < <(find "${RUNTIME}/echo/companions" -maxdepth 1 -type f -name '*.png' -print0)
 python3 -I -m compileall -q /usr/lib/aevora/echo
-for qml in Main ChatPage MessageBubble LibraryPage FirstRunPage MemoryPage SettingsPage GuardianPage ReviewCard CameraPanel; do
+for qml in Main ChatPage MessageBubble LibraryPage FirstRunPage MemoryPage SettingsPage GuardianPage ReviewCard CameraPanel \
+           PetAvatar PetLayer PetFloating; do
     test -s "/usr/lib/aevora/echo/echo_ui/qml/${qml}.qml" || { echo "ECHO window file ${qml}.qml missing" >&2; exit 1; }
 done
 for module in org/kde/kirigami org/kde/desktop; do
     test -d "/usr/lib64/qt6/qml/${module}" || { echo "QML module ${module} missing: the ECHO window needs it" >&2; exit 1; }
 done
+test -d /usr/lib64/qt6/qml/org/kde/layershell \
+    || { echo "QML module org/kde/layershell missing: the ECHO companion (E24) needs it" >&2; exit 1; }
+test -x /usr/bin/aevora-echo-pet || { echo "the ECHO companion (aevora-echo-pet) is missing" >&2; exit 1; }
 python3 -I -c 'import sys; sys.path.insert(0, "/usr/lib/aevora/echo")
 import PySide6.QtQml, PySide6.QtQuickControls2, PySide6.QtWidgets, echo_ui.bridge, secretstorage
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM

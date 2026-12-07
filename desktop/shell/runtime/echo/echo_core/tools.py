@@ -1,5 +1,5 @@
 """ECHO's Phase 1 tools (INVENTORY section 7): calculator, timer, alarm, open app, email draft,
-calendar draft, map hand-off.
+calendar draft, map hand-off; texts and dialling through KDE Connect (E23, phone.py).
 
 Each planner returns a guardian.ToolPlan (tool, args, summary, category); Toolbox.execute runs a
 plan only after Guardian redeems a grant for exactly that tool and those arguments. Commands are
@@ -212,8 +212,12 @@ def find_app(name, dirs):
 # --- the toolbox ---------------------------------------------------------------------------
 class Toolbox:
     def __init__(self, guardian, run=_run, now=datetime.now, dirs=None, drafts_dir=None,
-                 which=shutil.which, token=lambda: secrets.token_hex(4)):
+                 which=shutil.which, token=lambda: secrets.token_hex(4), phone=None):
         self.guardian = guardian
+        if phone is None:  # E23: texts and dialling through KDE Connect
+            from .phone import Phone
+            phone = Phone()
+        self.phone = phone
         self.run = run
         self.now = now
         self.dirs = dirs if dirs is not None else app_dirs()
@@ -296,6 +300,12 @@ class Toolbox:
                         f"Search OpenStreetMap for “{query}” in your browser (the search goes "
                         "to openstreetmap.org)", Category.WEB, audit="map.search")
 
+    def plan_sms(self, to, text):  # E23
+        return self.phone.plan_sms(to, text)
+
+    def plan_call(self, to):  # E23
+        return self.phone.plan_call(to)
+
     def plan(self, intent):
         """intents.Intent -> ToolPlan."""
         return getattr(self, f"plan_{intent.tool}")(**intent.params)
@@ -336,6 +346,8 @@ class Toolbox:
             return [["xdg-open", str(self._ics_path(a))]]
         if plan.tool == "map.search":
             return [["xdg-open", "https://www.openstreetmap.org/search?query=" + quote(a["query"], safe="")]]
+        if plan.tool.startswith("phone."):  # E23
+            return [self.phone.command(plan)]
         return []
 
     def _ics_path(self, a):
@@ -367,6 +379,8 @@ class Toolbox:
         a = plan.args
         if plan.tool == "calc.evaluate":
             return ToolResult(True, f"{a['expression']} = {format_number(calculate(a['expression']))}")
+        if plan.tool.startswith("phone."):  # E23: after the grant was redeemed in execute()
+            return ToolResult(*self.phone.execute(plan))
         if plan.tool == "app.open" and is_sensitive_app(plan.target_app, plan.target_name):
             raise ToolError("Guardian keeps that app off-limits.")  # even with a grant
         if plan.tool == "calendar.draft":

@@ -58,6 +58,20 @@ def build_bridge():
         bridge.attach_briefing(briefing.Briefing(None, paused=str(e)))
     bridge.attach_voice(Voice(threads=physical_cores()))  # E16: push-to-talk, read aloud
     bridge.attach_vision()  # E17: photos and the webcam
+    bridge.attach_phone(toolbox.phone)  # E23: the KDE Connect phone line in Settings
+    bridge.attach_screen()  # E21: "Look at my screen", through KDE's screenshot portal
+    from echo_core import notices  # digest (E22): opt-in, notifications in memory only
+    bridge.attach_digest(notices.Monitor(), notices.own_names())
+    bridge.attach_pet(library.settings.path)  # E24: the companion's settings, ECHO's mood to it
+    # --- cloud (E25): off by default; keys in the wallet, spend sealed with its key
+    from echo_core import cloud
+    try:
+        ledger, paused = cloud.SpendLedger(paths.data_dir() / "cloud-spend.sealed",
+                                           keys.load(wallet)), ""
+    except keys.LockedError as e:
+        ledger, paused = None, str(e)
+    bridge.attach_cloud(cloud.Cloud(library.settings, cloud.SecretServiceKeyStore(), ledger,
+                                    guardian, paused=paused))
     return bridge
 
 

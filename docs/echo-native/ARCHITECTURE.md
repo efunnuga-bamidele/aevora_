@@ -286,6 +286,10 @@ screen questions about one approved window via AT-SPI labels or the portal scree
 Acceptance: avatar stays above windows without stealing clicks outside itself; hides on
 "Hold"; a screen question requires KDE's portal consent each time; System Settings and password
 managers are refused.
+Status (Dec 2026): the companion is a separate layer-shell process `aevora-echo-pet` (E24, off by
+default; moods over a private socket, state names only; "hold" hides it; the kill switch leaves it
+alone). Screen help (E21) goes through the portal every time and checks KWin's list of showing windows
+before and after the shot; it refuses when that list cannot be read.
 
 ### Phase 5 — Notification digest, cloud, phone hand-offs
 
@@ -294,6 +298,11 @@ hidden), Urgent / Reply needed / Noise digest with reply drafts; cloud providers
 routing suggestion and spending cap; SMS/dial drafts through KDE Connect.
 Acceptance: a test notification is classified correctly and an OTP-looking one is hidden;
 monthly cap blocks a request once reached; no notification text is written to disk.
+Status (Dec 2026): the digest (E22) watches new notifications through `busctl monitor`, in memory
+only; digest answers are shown but never saved. Phone hand-offs (E23) go through `kdeconnect-cli` after
+a review card. Cloud providers (E25) are off by default, behind `NetGate`, with keys in the wallet, a
+reviewed question per request and a sealed monthly spend; downloads and the briefing do not use
+`NetGate` yet.
 
 ### Later (AI PC)
 

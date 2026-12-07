@@ -5,12 +5,14 @@ Python threads; results come back to the UI thread through queued Qt signals.
 """
 import os
 import platform
+import queue  # pet (E24): moods go out in order on one thread
 import threading
+import time
 import uuid  # E11 Guardian: review card ids
 
 from PySide6 import __version__ as PYSIDE_VERSION
-from PySide6.QtCore import (Property, QAbstractListModel, QByteArray, QModelIndex, QObject, Qt,
-                            QUrl, Signal, Slot, qVersion)
+from PySide6.QtCore import (Property, QAbstractListModel, QByteArray, QModelIndex, QObject, QProcess,
+                            Qt, QUrl, Signal, Slot, qVersion)
 from PySide6.QtGui import QGuiApplication
 
 from echo_core import attachments as att
@@ -18,6 +20,7 @@ from echo_core import download as dl
 from echo_core import backup as memory_backup  # memory (E12)
 from echo_core import memory as memory_core    # memory (E12)
 from echo_core import options, paths, prompt
+from echo_core import pet as pet_core  # pet (E24)
 from echo_core import voice as voice_core  # voice (E16)
 from echo_core.engine import physical_cores
 from echo_core.engine import EngineError
@@ -233,6 +236,7 @@ class EchoBridge(QObject):
         if self._busy:
             return
         self._current = -1
+        self._digest_question = None  # digest (E22)
         self._messages.reset([])
         self.currentConversationChanged.emit()
 
@@ -241,6 +245,7 @@ class EchoBridge(QObject):
         if self._busy:
             return
         self._current = conversation_id
+        self._digest_question = None  # digest (E22)
         names = {i: [a.name for a in found] for i, found in self.history.attachments(conversation_id).items()}
         self._messages.reset([(m.role, m.text, names.get(m.id, ()))
                               for m in self.history.messages(conversation_id)])
@@ -268,6 +273,13 @@ class EchoBridge(QObject):
         pending = list(self._pending)
         if (not text and not pending) or self._busy:
             return
+        if not pending and self._screen_turn(text):  # E21: "what's on my screen"
+            return
+        if not pending and self._pet_hold_turn(text):  # pet (E24): "hold" hides the companion
+            return
+        if not pending and self._digest_turn(text):  # digest (E22): "what did I miss"
+            return
+        self._digest_question = None  # digest (E22): a normal turn ends the transient one
         # E11 Guardian: a tool request, not a question (files attached are for the model)
         if not pending and self._guardian_tool_turn(text):
             return
@@ -330,7 +342,8 @@ class EchoBridge(QObject):
             self._messages.extend_last("\n\n" + self._sources)
         self._sources = ""
         self._messages.finish_last()
-        self.history.update_message(self._assistant_id, self._messages.last_text())
+        if self._assistant_id is not None:  # digest (E22): its answer is never saved
+            self.history.update_message(self._assistant_id, self._messages.last_text())
         self._set_busy(False)
         self._set_status(error)
         if not error:
@@ -341,12 +354,23 @@ class EchoBridge(QObject):
         self.engine.cancel()
         self.guardianStop()  # E11 Guardian: Stop and Esc are the kill switch
         self.voiceStop()  # E16: stop listening and reading aloud
+        self.screenStop()  # E21: a screenshot request still waiting is withdrawn
 
     # --- conversation niceties (E13): regenerate, rename, pin, copy -------------------------
     @Slot()
     def regenerate(self):
         """Answer the last question again, in place of the last answer."""
-        if self._busy or self._current < 0:
+        if self._busy:
+            return
+        if self._digest_question is not None:  # digest (E22): in memory only, answered again
+            model_id = self.library.active_id()
+            if model_id is None and self._digest_needs_model():
+                self._set_status("Download a model first: open Models.")
+                return
+            self._messages.remove_last()
+            self._digest_reply(model_id)
+            return
+        if self._current < 0:
             return
         stored = self.history.messages(self._current)
         if not stored or stored[-1].role != "assistant":
@@ -359,7 +383,7 @@ class EchoBridge(QObject):
         self.history.delete_message(stored[-1].id)
         self._messages.remove_last()
         if tool is not None:
-            self._guardian_act(*tool)  # judged again: a fresh grant or a new review card
+            self._guardian_start(tool)  # judged again: a fresh grant or a new review card
         else:
             self._start_answer(model_id)
 
@@ -732,6 +756,8 @@ class EchoBridge(QObject):
     # --- E11 Guardian and tools (docs/echo-native/ARCHITECTURE.md section 9) -------------
     guardianChanged = Signal()
     _toolDone = Signal(str, int, bool, str)  # card id ("" = no card), chat id, ok, text
+    _planned = Signal(object, str, int)  # plan (None if it cannot be done), error, chat id
+    _SLOW_PLANS = ("sms", "call")  # phone (E23): kdeconnect-cli can take up to 10 s
 
     _guardian = None
     _toolbox = None
@@ -741,39 +767,58 @@ class EchoBridge(QObject):
         self._guardian, self._toolbox = guardian, toolbox
         self._cards = {}  # card id -> (plan, verdict, chat id)
         self._toolDone.connect(self._on_tool_done)
+        self._planned.connect(self._on_planned)
         self.guardianChanged.emit()
 
-    def _guardian_plan(self, text):
-        """(plan, error) when text is a tool request (plan None if it cannot be done), else None."""
+    def _guardian_intent(self, text):
+        """The tool intent text asks for, else None (no Guardian, or a question for the model)."""
         if self._guardian is None:
             return None
         from echo_core import intents
+        return intents.parse(text)
+
+    def _guardian_plan(self, intent):
+        """(plan, error): plan None if it cannot be done."""
         from echo_core.tools import ToolError
-        intent = intents.parse(text)
-        if intent is None:
-            return None
         try:
             return self._toolbox.plan(intent), ""
         except ToolError as e:
             return None, str(e)
 
+    def _guardian_start(self, intent):
+        """Plan and judge intent; a phone plan asks kdeconnect-cli, so it is made off the UI thread
+        and judged when it comes back."""
+        if intent.tool not in self._SLOW_PLANS:
+            self._guardian_act(*self._guardian_plan(intent))
+            return
+        chat = self._current
+        threading.Thread(target=lambda: self._planned.emit(*self._guardian_plan(intent), chat),
+                         daemon=True).start()
+
+    def _on_planned(self, plan, error, chat):
+        if chat != self._current:  # the person opened another chat meanwhile: no card there
+            self._tool_reply("Not done: this chat was left before the phone answered. Ask again.",
+                             chat)
+            return
+        self._guardian_act(plan, error)
+
     def _guardian_tool_turn(self, text):
-        found = self._guardian_plan(text)
-        if found is None:
+        intent = self._guardian_intent(text)
+        if intent is None:
             return False
         self._ensure_chat(text)
         self.history.add_message(self._current, "user", text)
         self._messages.append("user", text)
         self.conversationsChanged.emit()
-        self._guardian_act(*found)
+        self._guardian_start(intent)
         return True
 
     def _regenerate_tool(self, stored):
-        """(plan, error) when the last question was a tool request answered by a tool, else None."""
+        """The intent when the last question was a tool request answered by a tool, else None."""
         question = next((m for m in reversed(stored) if m.role == "user"), None)
         if question is None or self.history.attachments(self._current).get(question.id):
             return None  # files attached: that question went to the model
-        return self._guardian_plan(question.text)
+        return self._guardian_intent(question.text)
 
     def _guardian_act(self, plan, error):
         """Guardian judges the plan afresh: blocked, allowed with a new grant, or a review card."""
@@ -801,6 +846,8 @@ class EchoBridge(QObject):
 
     def _run_tool(self, card_id, chat, plan, grant):
         from echo_core.guardian import GrantRefused
+        if plan.tool == "cloud.ask":  # cloud (E25): an approved question for a provider
+            return self._cloud_run(card_id, chat, plan, grant)
 
         def work():
             try:
@@ -1021,6 +1068,8 @@ class EchoBridge(QObject):
             self._set_status(error)
         elif voice_core.is_stop_command(text):
             self.stop()  # spoken "stop ECHO": the Stop button, not a message
+        elif text and self._pet_hold_turn(text):  # pet (E24): spoken "hold", not a message
+            return
         elif text:
             self.transcribed.emit(text)
         else:
@@ -1304,6 +1353,528 @@ class EchoBridge(QObject):
         return error
     # --- end briefing (E20) -------------------------------------------------------------
 
+    # --- phone (E23): Settings shows the KDE Connect phone (echo_core/phone.py) -------------
+    phoneChanged = Signal()
+    _phoneStatus = Signal(str)  # from the refresh thread
+    _phone = None
+    _phone_status = ""
+
+    def attach_phone(self, phone):
+        """Texts and dialling run as Guardian tools (Toolbox); this is only the Settings line."""
+        self._phone = phone
+        self._phoneStatus.connect(self._on_phone_status)
+
+    def _on_phone_status(self, text):
+        self._phone_status = text
+        self.phoneChanged.emit()
+
+    @Property(str, notify=phoneChanged)
+    def phoneStatus(self):
+        return self._phone_status
+
+    @Slot()
+    def refreshPhone(self):
+        """Ask kdeconnect-cli which phone is connected, off the UI thread (up to 10 s)."""
+        if self._phone is None:
+            return
+        threading.Thread(target=lambda: self._phoneStatus.emit(self._phone.status()),
+                         daemon=True).start()
+    # --- end phone (E23) ----------------------------------------------------------------
+    # --- screen (E21): a question about one window, through KDE's screenshot portal ---------
+    screenHelpChanged = Signal()
+    _screened = Signal(object, str, object)  # att.Picture/att.Extracted (None on error), error,
+    #                                          and the request it answers: (cancel, conversation)
+    _screen = None
+    _screen_cancel = None
+    _screen_question = ""
+
+    def attach_screen(self, capture=None, window_text=None):
+        """Turn on "Look at my screen" (main.py does). capture and window_text: echo_core.screen's,
+        replaced in tests."""
+        from echo_core import screen
+        self._screen = (capture or screen.capture, window_text or screen.window_text)
+        self._screened.connect(self._on_screened)
+        self.screenHelpChanged.emit()
+
+    @Property(str, notify=screenHelpChanged)
+    def screenHelp(self):
+        """ "off" (not available), "ready", or "looking" while KDE's dialog is open."""
+        if self._screen is None:
+            return "off"
+        return "looking" if self._screen_cancel is not None else "ready"
+
+    def _screen_turn(self, text):
+        from echo_core import intents
+        intent = intents.parse(text)
+        if intent is None or intent.tool != "screen":
+            return False
+        if self._screen is None:
+            self._set_status("Screen help is not available here.")
+        else:
+            self.askAboutScreen(text)
+        return True
+
+    @Slot(str)
+    def askAboutScreen(self, question):
+        """KDE asks the person to allow a screenshot (every time); the picture then goes with
+        question (or with the next one when question is empty), like a photo."""
+        if self._screen is None:
+            return
+        if self._screen_cancel is not None:
+            self._set_status("Already waiting for your screenshot permission.")
+            return
+        model_id = self.library.active_id()
+        see = (self._vision and model_id is not None
+               and self.library.projector_installed(model_id))
+        self._screen_question = question.strip()
+        self._screen_cancel = cancel = threading.Event()
+        request = (cancel, self._current)
+        self.screenHelpChanged.emit()
+        self._set_status("Waiting for you to allow the screenshot…")
+        capture, window_text = self._screen
+
+        def work():
+            from echo_core import screen
+            got, error = None, "Screen help did not work."
+            try:
+                shot = capture(cancelled=cancel.is_set)
+                if see:
+                    picture = self._scaled(att.Picture("Screen.png", att.picture_mime(shot.data)
+                                                       or "image/png", shot.data))
+                    got = att.picture("Screen.png", picture.data)
+                elif shot.window is None:  # not exactly one window AT-SPI reads: no text
+                    error = "ECHO needs the picture add-on to look at this screen."
+                elif text := window_text(shot.window):
+                    got = att.Extracted(f"Screen text: {shot.window.title or shot.window.app}",
+                                        text)
+                else:
+                    error = "ECHO needs the picture add-on to look at this screen."
+            except (screen.ScreenError, att.AttachmentError) as e:
+                error = str(e)
+            except Exception:  # noqa: BLE001  never leave screen help stuck on "looking"
+                pass
+            finally:
+                self._screened.emit(got, "" if got is not None else error, request)
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _on_screened(self, got, error, request):
+        self._screen_cancel = None
+        self.screenHelpChanged.emit()
+        question, self._screen_question = self._screen_question, ""
+        cancel, conversation = request
+        if got is not None and cancel.is_set():  # Stop after KDE's dialog: nothing goes
+            self._set_status("Screen help cancelled: the screenshot was not used.")
+            return
+        if got is not None and conversation != self._current:  # New chat or another chat
+            self._set_status("The screenshot was not used: the chat changed while it was taken.")
+            return
+        if got is None:
+            self._set_status(error)
+            if self._vision:
+                self._vision_check_addon()  # offers the picture add-on when it is missing
+            return
+        self._pending.append(got)
+        self.pendingAttachmentsChanged.emit()
+        self._set_status("")
+        if question and self._busy:
+            self.askRequested.emit(question)  # kept in the composer, with the picture
+        elif question:
+            self.send(question)
+
+    @Slot()
+    def screenStop(self):
+        if self._screen_cancel is not None:
+            self._screen_cancel.set()
+    # --- end screen (E21) ---------------------------------------------------------------
+    # --- digest (E22): opt-in notification digest, in memory only (echo_core/notices.py) ----
+    digestChanged = Signal()
+    _noticesChanged = Signal()  # from the watcher's thread
+    _notices = None
+    _digest_names = ()
+    _digest_question = None  # the digest question shown now (never saved); regenerate asks again
+
+    def attach_digest(self, monitor, names=()):
+        """monitor: notices.Monitor; it starts here when the Settings switch is on."""
+        self._notices, self._digest_names = monitor, tuple(names)
+        monitor.on_change = self._noticesChanged.emit
+        self._noticesChanged.connect(self.digestChanged)
+        if self.library.settings.get("notification_digest") is True:
+            monitor.start()
+        self.digestChanged.emit()
+
+    @Property("QVariantMap", notify=digestChanged)
+    def digest(self):
+        import time
+        from echo_core import notices
+        counts, items = dict.fromkeys(notices.CLASSES, 0), []
+        found = [] if self._notices is None else self._notices.notices()
+        for n in reversed(found):  # newest first
+            kind = notices.rule_classify(n, self._digest_names)
+            counts[kind] += 1
+            items.append({"app": n.app, "summary": n.summary, "body": "" if n.hidden else n.body,
+                          "class": kind, "hidden": n.hidden,
+                          "time": time.strftime("%H:%M", time.localtime(n.time))})
+        return {"available": self._notices is not None,
+                "enabled": self.library is not None and self.library.settings.get("notification_digest") is True,
+                "running": self._notices is not None and self._notices.running,
+                "error": "" if self._notices is None else self._notices.error,
+                "counts": counts, "items": items}
+
+    @Slot(bool)
+    def setDigestEnabled(self, on):
+        """The Settings switch: saved as a boolean only; off stops watching and forgets all."""
+        if self._notices is None:
+            return
+        self.library.settings.set(notification_digest=bool(on))
+        if on:
+            self._notices.start()
+        else:
+            self._notices.stop()
+        self.digestChanged.emit()
+
+    @Slot()
+    def clearNotices(self):
+        if self._notices is not None:
+            self._notices.clear()
+
+    @Slot()
+    def summariseNotices(self):
+        """The Digest page's button: a new chat that asks for the digest."""
+        if self._busy:
+            return
+        self.newChat()
+        self.send("Summarise my notifications")
+
+    def _digest_turn(self, text):
+        """True when text asked for the digest and was answered here (send())."""
+        from echo_core import intents
+        if self._notices is None or not intents.digest_request(text):
+            return False
+        model_id = self.library.active_id()
+        if model_id is None and self._digest_needs_model():
+            self._set_status("Download a model first: open Models.")
+            return True
+        self._digest_question = text  # shown in the chat, never written to the history: the
+        self._messages.append("user", text)  # answer holds notification text
+        self._digest_reply(model_id)
+        return True
+
+    def _digest_needs_model(self):
+        return self._notices.running and any(not n.hidden for n in self._notices.notices())
+
+    def _digest_reply(self, model_id):
+        """The answer: a note without the model, or the model's digest of the visible notices.
+        Neither the question nor the answer is saved: the notices never reach the history."""
+        from echo_core import notices
+        found = self._notices.notices()
+        if not self._notices.running:
+            self._messages.append("assistant", "The notification digest is off. Turn it on in Settings › "
+                                  "Notification digest; ECHO then keeps new notifications in memory only.")
+        elif not self._digest_needs_model():
+            hidden = len(found)
+            self._messages.append("assistant", "Nothing new since ECHO started watching." if not hidden else
+                                  f"Only {hidden} notification(s) with a code or password, hidden.")
+        else:
+            opts = options.load(self.library.settings)
+            context = notices.digest_messages(found, self._digest_names)
+            self._sources = ""
+            self._assistant_id = None
+            self._messages.append("assistant", "", pending=True)
+            self._set_busy(True)
+            self._set_status("" if self.engine.running else "Waking ECHO up…")
+            threading.Thread(target=self._answer, daemon=True,
+                             args=(self.library.path(model_id), context, opts.temperature)).start()
+    # --- end digest (E22) ---------------------------------------------------------------
+    # --- pet (E24): the companion on the desktop (echo_core/pet.py, aevora-echo-pet) ---------
+    # ECHO's mood goes to the companion over pet.sock (state names only, never text), from one
+    # worker thread, in order, so a companion slow to answer never holds up the window. The kill
+    # switch (stop) leaves the companion alone: only "hold", Settings and quitting change it.
+    petChanged = Signal()
+    _petLaunch = Signal()  # from the worker: "show" found no companion running
+
+    _pet_path = None   # settings.json; None until attach_pet
+    _pet_saved = None  # pet_core.PetSettings, as last read or written
+    _pet_mood = None   # the last mood sent (None: send the next one, whatever it is)
+    _pet_queue = None
+
+    def attach_pet(self, settings_path, directory=None, autostart=None, push=pet_core.push, start=None):
+        """Turn on the companion's settings and mood mirroring (main.py does). autostart: the
+        login entry's path (None: the person's own); push and start are replaced in tests."""
+        self._pet_path, self._pet_dir, self._pet_autostart = settings_path, directory, autostart
+        self._pet_push, self._pet_start = push, start or self._pet_start_process
+        self._pet_saved = pet_core.load(settings_path, directory)
+        self._pet_names = pet_core.companions(directory)
+        self._petLaunch.connect(self._pet_relaunch)
+        self.busyChanged.connect(self._pet_mood_changed)
+        self.voiceChanged.connect(self._pet_mood_changed)
+        self._piece.connect(self._pet_mood_changed)  # after extend_last: the answer has begun
+        self.petChanged.emit()
+
+    @Property("QVariantMap", notify=petChanged)
+    def pet(self):
+        if self._pet_saved is None:
+            return {"available": False, "enabled": False, "held": False, "companion": "", "companions": []}
+        directory = self._pet_dir or pet_core.companions_dir()
+        return {"available": True, "enabled": self._pet_saved.enabled, "held": self._pet_saved.held,
+                "companion": self._pet_saved.companion,
+                "companions": [{"name": n, "label": pet_core.label(n),
+                                "url": QUrl.fromLocalFile(str(directory / f"{n}.png")).toString()}
+                               for n in self._pet_names]}
+
+    def _pet_update(self, **changes):
+        """Save the changes; False (the reason in the status line) when they cannot be."""
+        try:
+            self._pet_saved = pet_core.update(self._pet_path, self._pet_dir, **changes)
+        except (OSError, ValueError) as e:
+            self._set_status(f"Cannot save the companion setting: {e}")
+            return False
+        finally:
+            self.petChanged.emit()
+        return True
+
+    def _pet_start_process(self):
+        command = pet_core.launch_command()
+        QProcess.startDetached(command[0], command[1:])
+
+    def _pet_relaunch(self):
+        """"show" found no companion: start one, and tell it the mood once it is up."""
+        self._pet_mood = None
+        self._pet_start()
+        self._pet_send("show", retry=True)  # a held one that was in fact running shows too
+        self._pet_mood_changed()
+
+    def _pet_send(self, state, launch_if_missing=False, retry=False):
+        """Send STATE to the companion from the worker thread, after anything sent before.
+        RETRY: it was only just started, so keep trying for a few seconds until it listens."""
+        if self._pet_queue is None:
+            self._pet_queue = queue.Queue()
+            threading.Thread(target=self._pet_worker, daemon=True).start()
+        self._pet_queue.put((state, launch_if_missing, retry))
+
+    _pet_closing = False
+    _PET_RETRIES, _PET_RETRY_PAUSE = 10, 0.3
+
+    def _pet_worker(self):
+        while True:
+            state, launch_if_missing, retry = self._pet_queue.get()
+            try:
+                sent = self._pet_push(state)
+                for _ in range(self._PET_RETRIES if retry else 0):
+                    if sent or self._pet_closing or not self._pet_saved.enabled:
+                        break
+                    time.sleep(self._PET_RETRY_PAUSE)
+                    sent = self._pet_push(state)
+                if not sent and launch_if_missing:
+                    self._petLaunch.emit()  # started on the UI thread
+            finally:
+                self._pet_queue.task_done()
+
+    def _pet_drain(self, seconds):
+        """Wait for what is queued to go out, for at most SECONDS."""
+        deadline = time.monotonic() + seconds
+        while self._pet_queue.unfinished_tasks and time.monotonic() < deadline:
+            time.sleep(0.01)
+
+    def _pet_current_mood(self):
+        if self._voice_state in ("listening", "transcribing"):
+            return "listening"
+        if self._busy:
+            return "speaking" if self._messages.last_text() else "thinking"
+        return "idle"
+
+    def _pet_mood_changed(self, *_):
+        if self._pet_saved is None or not self._pet_saved.enabled:
+            return
+        mood = self._pet_current_mood()
+        if mood != self._pet_mood:
+            self._pet_mood = mood
+            self._pet_send(mood)
+
+    def _pet_hold_turn(self, text):
+        """True when TEXT is "hold" (typed or spoken) and the companion is on: it hides."""
+        if self._pet_saved is None or not self._pet_saved.enabled or not pet_core.is_hold_command(text):
+            return False
+        self.holdPet()
+        if self._pet_saved.held:
+            self._set_status("Your companion is hidden. Show it again in Settings.")
+        return True
+
+    @Slot(bool)
+    def setPetEnabled(self, on):
+        if self._pet_saved is None:
+            return
+        if on:
+            if not self._pet_update(enabled=True, held=False):
+                return
+            try:
+                pet_core.write_autostart(self._pet_autostart)
+            except OSError as e:
+                self._set_status(f"The companion will not start at login: {e}")
+            self._pet_mood = None
+            self._pet_start()
+            self._pet_send("show", retry=True)  # one already running (held) shows again
+        else:
+            self._pet_update(enabled=False)
+            try:
+                pet_core.remove_autostart(self._pet_autostart)
+            except OSError as e:
+                self._set_status(f"Cannot take the companion out of login: {e}")
+            self._pet_send("quit")
+
+    @Slot(str)
+    def choosePetCompanion(self, name):
+        if self._pet_saved is not None and self._pet_update(companion=name) and self._pet_saved.enabled:
+            self._pet_send("refresh")
+
+    @Slot()
+    def showPet(self):
+        if self._pet_saved is not None and self._pet_saved.enabled:
+            self._pet_update(held=False)
+            self._pet_send("show", launch_if_missing=True)
+
+    @Slot()
+    def holdPet(self):
+        if self._pet_saved is not None and self._pet_saved.enabled:
+            self._pet_update(held=True)
+            self._pet_send("hold")  # even when it could not be saved: it hides for now
+
+    @Slot()
+    def refreshPet(self):
+        """Read the settings again (the companion saves Hold and its own choice there too)."""
+        if self._pet_saved is not None:
+            self._pet_saved = pet_core.load(self._pet_path, self._pet_dir)
+            self.petChanged.emit()
+    # --- end pet (E24) ------------------------------------------------------------------
+
+    # --- cloud (E25): providers, the review card, Settings (echo_core/cloud.py) -----------
+    cloudChanged = Signal()
+    _cloudDone = Signal(str, int, bool, str)  # card id, chat id, ok, text
+    _cloud = None
+
+    def attach_cloud(self, cloud):
+        """After attach_guardian: cards and grants are Guardian's."""
+        self._cloud = cloud
+        self._cloudDone.connect(self._on_cloud_done)
+        self.cloudChanged.emit()
+
+    @Property("QVariantMap", notify=cloudChanged)
+    def cloud(self):
+        if self._cloud is None:
+            return {"available": False, "paused": "", "cap": 0, "spent": 0, "ready": [],
+                    "providers": []}
+        return self._cloud.state()
+
+    def _cloud_setting(self, change):
+        from echo_core.keys import LockedError
+        try:
+            change()
+        except ValueError as e:
+            return str(e)
+        except LockedError as e:
+            return f"The wallet refused, nothing was saved: {e}"
+        finally:
+            self.cloudChanged.emit()
+        return ""
+
+    @Slot(str, bool, result=str)
+    def setCloudEnabled(self, provider_id, on):
+        return self._cloud_setting(lambda: self._cloud.set_enabled(provider_id, on))
+
+    @Slot(str, str, result=str)
+    def setCloudModel(self, provider_id, model):
+        return self._cloud_setting(lambda: self._cloud.set_model(provider_id, model))
+
+    @Slot(str, str, result=str)
+    def saveCloudKey(self, provider_id, key):
+        return self._cloud_setting(lambda: self._cloud.save_key(provider_id, key))
+
+    @Slot(str, result=str)
+    def forgetCloudKey(self, provider_id):
+        return self._cloud_setting(lambda: self._cloud.forget_key(provider_id))
+
+    @Slot(float, result=str)
+    def setCloudCap(self, usd):
+        return self._cloud_setting(lambda: self._cloud.set_cap(usd))
+
+    @Slot(str, bool, result=str)
+    def cloudSuggestion(self, text, busy):
+        """The provider name for "Ask <provider> instead?", or "": an offer, never a send."""
+        from echo_core import cloud as cloud_core
+        if self._cloud is None or self._guardian is None:
+            return ""
+        ready = self._cloud.ready()
+        absent = self.library.active_id() is None
+        if not ready or not cloud_core.worth_suggesting(text, busy, absent):
+            return ""
+        return cloud_core.BY_ID[ready[0]].name
+
+    @Slot(str, result=str)
+    def askCloud(self, text):
+        """A review card for sending text to the first ready provider; "" or what was wrong."""
+        from echo_core import cloud as cloud_core
+        from echo_core.guardian import Decision
+        text = text.strip()
+        if self._cloud is None or self._guardian is None or not self._cloud.ready():
+            return "Turn on a cloud provider and save its key in Settings first."
+        provider_id = self._cloud.ready()[0]
+        try:
+            plan = self._cloud.plan(provider_id, text)
+        except cloud_core.CloudRefused as e:
+            return str(e)
+        verdict = self._guardian.evaluate(plan)
+        self.guardianChanged.emit()
+        if verdict.decision is Decision.BLOCK:
+            return f"Guardian blocked this: {verdict.reason}"
+        self._ensure_chat(text)
+        self.history.add_message(self._current, "user", text)
+        self._messages.append("user", text)
+        self.conversationsChanged.emit()
+        card_id = uuid.uuid4().hex
+        self._cards[card_id] = (plan, verdict, self._current)  # Approve/Reject as any card
+        most = cloud_core.estimate(provider_id, text)
+        self._messages.append_card({
+            "id": card_id, "summary": plan.summary, "tier": plan.tier, "tool": plan.tool,
+            "state": "pending", "result": "",
+            "cloud": {"provider": cloud_core.BY_ID[provider_id].name, "model": plan.args["model"],
+                      "text": text, "estimate": f"${most:.4f}"}})
+        return ""
+
+    def _cloud_run(self, card_id, chat, plan, grant):
+        from echo_core import cloud as cloud_core
+        from echo_core.guardian import GrantRefused
+        name = cloud_core.BY_ID[plan.args["provider"]].name
+
+        def work():
+            try:
+                answer, usd = self._cloud.execute(plan, grant)
+                self._cloudDone.emit(card_id, chat, True, f"{answer.text}\n\n— answered by {name} "
+                                     f"({plan.args['model']}), about ${usd:.4f}")
+            except GrantRefused as e:
+                self._cloudDone.emit(card_id, chat, False, f"Guardian refused: {e}")
+            except cloud_core.CloudRefused as e:
+                self._cloudDone.emit(card_id, chat, False, f"Not sent to {name}: {e}")
+            except cloud_core.CloudError as e:
+                self._cloudDone.emit(card_id, chat, False, f"{name} did not answer: {e}")
+            except Exception:  # never the exception's text: it could hold part of the key
+                self._cloudDone.emit(card_id, chat, False, f"Something went wrong on this computer "
+                                     f"while asking {name}. Check this month's spending in "
+                                     "Settings before asking again.")
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _on_cloud_done(self, card_id, chat, ok, text):
+        self._messages.update_card(card_id, state="done" if ok else "failed",
+                                   result="Sent." if ok else text)
+        self.history.add_message(chat, "assistant", text)
+        if ok and chat == self._current:  # a refusal is already on the card
+            self._messages.append("assistant", text)
+        self.conversationsChanged.emit()
+        self.guardianChanged.emit()
+        self.cloudChanged.emit()  # this month's spend
+    # --- end cloud (E25) ----------------------------------------------------------------
+
+
     def shutdown(self):
         for cancel in self._cancel_by_id.values():
             cancel.set()
@@ -1316,7 +1887,15 @@ class EchoBridge(QObject):
             self._voice.stop_speaking()
         if self._vision_cancel is not None:  # vision (E17): the picture add-on download
             self._vision_cancel.set()
+        if self._screen_cancel is not None:  # screen (E21): withdraw a waiting request
+            self._screen_cancel.set()
+        if self._notices is not None:  # digest (E22): stop watching, forget every notice
+            self._notices.stop()
         self.engine.stop()
         self.history.close()
         if self.memory is not None:  # memory (E12)
             self.memory.close()
+        if self._pet_saved is not None and self._pet_saved.enabled:  # pet (E24): ECHO is gone
+            self._pet_closing = True  # no more retries; older moods go out, then "idle"
+            self._pet_send("idle")
+            self._pet_drain(1.0)

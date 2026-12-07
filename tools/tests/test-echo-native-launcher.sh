@@ -51,6 +51,11 @@ result "build.sh installs ECHO, not the Android ECHO, and checks ECHO starts the
   && builds "put \"\${RUNTIME}/kconf_update/aevora-echo-android-cleanup.py\" /usr/share/kconf_update/aevora-echo-android-cleanup.py" \
   && builds 'for f in aevora-echo-native-launcher aevora-echo-android-cleanup; do'; }
 result "build.sh installs the icon sizes, the companion art and the one-time ECHO updates, and asserts the updates" $?
+# E24: the companion on the desktop is its own program, and the image build checks what it needs.
+{ builds "put_exec \"\${RUNTIME}/bin/aevora-echo-pet\" /usr/bin/aevora-echo-pet" \
+  && [[ -x "${RT}/bin/aevora-echo-pet" ]] && head -1 "${RT}/bin/aevora-echo-pet" | grep -qxF '#!/usr/bin/python3 -I' \
+  && builds 'test -d /usr/lib64/qt6/qml/org/kde/layershell' && builds 'PetAvatar PetLayer PetFloating'; }
+result "build.sh installs aevora-echo-pet (executable) and checks layer-shell and the companion's QML" $?
 
 # Icon: every hicolor size, square PNG of that size (read from the PNG header, no Pillow needed).
 ok=0

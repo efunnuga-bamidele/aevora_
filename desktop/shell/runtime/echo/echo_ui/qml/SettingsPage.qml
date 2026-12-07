@@ -9,6 +9,7 @@ Kirigami.ScrollablePage {
     title: qsTr("Settings")
     readonly property var installed: echo.models.filter(m => m.installed)
     readonly property var opts: echo.engineOptions
+    Component.onCompleted: echo.refreshPet()  // E24: the companion saves Hold and its choice too
 
     Kirigami.FormLayout {
         Kirigami.Separator {
@@ -144,6 +145,182 @@ Kirigami.ScrollablePage {
             visible: text !== ""
             opacity: 0.75
             text: echo.briefing.available ? "" : echo.briefing.paused
+        }
+
+        // Phone (E23): the KDE Connect phone that texts and dialling use; read-only here.
+        Kirigami.Separator {
+            Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: qsTr("Phone")
+        }
+        RowLayout {
+            Kirigami.FormData.label: qsTr("Phone:")
+            QQC2.Label {
+                Layout.maximumWidth: Kirigami.Units.gridUnit * 20
+                wrapMode: Text.Wrap
+                text: echo.phoneStatus !== "" ? echo.phoneStatus : qsTr("Checking KDE Connect…")
+            }
+            QQC2.ToolButton {
+                icon.name: "view-refresh"
+                text: qsTr("Check again")
+                display: QQC2.AbstractButton.IconOnly
+                onClicked: echo.refreshPhone()
+                QQC2.ToolTip.text: text
+                QQC2.ToolTip.visible: hovered
+            }
+            Component.onCompleted: echo.refreshPhone()
+        }
+        // Notification digest (E22): off by default; new notifications, in memory only.
+        Kirigami.Separator {
+            Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: qsTr("Notification digest")
+        }
+        QQC2.Switch {
+            Kirigami.FormData.label: qsTr("Digest:")
+            text: qsTr("Watch new notifications")
+            enabled: echo.digest.available
+            checked: echo.digest.enabled
+            onToggled: echo.setDigestEnabled(checked)
+        }
+        QQC2.Label {
+            Layout.maximumWidth: Kirigami.Units.gridUnit * 24
+            wrapMode: Text.Wrap
+            opacity: 0.75
+            text: qsTr("ECHO keeps notifications that arrive while it is open, in memory only, hides codes and passwords, and sorts them into Urgent, Reply needed and Noise. A digest is shown in the chat but not kept in your chat history. Nothing is saved or sent.")
+        }
+
+        // Companion (E24): ECHO's companion on the desktop (aevora-echo-pet), off by default.
+        Kirigami.Separator {
+            Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: qsTr("Companion")
+        }
+        QQC2.Switch {
+            Kirigami.FormData.label: qsTr("Companion:")
+            text: qsTr("Show companion on the desktop")
+            enabled: echo.pet.available
+            checked: echo.pet.enabled
+            onToggled: {
+                echo.setPetEnabled(checked)
+                checked = Qt.binding(() => echo.pet.enabled)  // a failed save leaves it as it was
+            }
+        }
+        QQC2.Button {
+            visible: echo.pet.enabled && echo.pet.held
+            text: qsTr("Show it again")
+            icon.name: "view-visible"
+            onClicked: echo.showPet()
+        }
+        GridLayout {
+            Kirigami.FormData.label: qsTr("Choose:")
+            enabled: echo.pet.available
+            columns: 4
+            columnSpacing: Kirigami.Units.smallSpacing
+            rowSpacing: Kirigami.Units.smallSpacing
+            Repeater {
+                model: echo.pet.companions
+                QQC2.ToolButton {
+                    id: choice
+                    required property var modelData
+                    readonly property int cell: Kirigami.Units.gridUnit * 3
+                    checkable: true
+                    checked: modelData.name === echo.pet.companion
+                    onClicked: {
+                        echo.choosePetCompanion(modelData.name)
+                        checked = Qt.binding(() => modelData.name === echo.pet.companion)
+                    }
+                    QQC2.ToolTip.text: modelData.label
+                    QQC2.ToolTip.visible: hovered
+                    Accessible.name: modelData.label
+                    contentItem: Image {
+                        // The front pose: the sheet is 4 x 2 poses, as the companion shows it.
+                        source: choice.modelData.url
+                        sourceSize: Qt.size(choice.cell * 4, choice.cell * 2)
+                        sourceClipRect: Qt.rect(0, 0, choice.cell, choice.cell)  // its size too
+                        smooth: true
+                    }
+                }
+            }
+        }
+        QQC2.Label {
+            Layout.maximumWidth: Kirigami.Units.gridUnit * 24
+            wrapMode: Text.Wrap
+            opacity: 0.75
+            text: qsTr("It stays above your windows and shows what ECHO is doing. Click it to open ECHO; say or type \"hold\" to hide it.")
+        }
+
+        // Cloud providers (E25): off by default; your own key, kept in the wallet; each question reviewed.
+        Kirigami.Separator {
+            Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: qsTr("Cloud providers")
+        }
+        QQC2.Label {
+            Layout.maximumWidth: Kirigami.Units.gridUnit * 24
+            wrapMode: Text.Wrap
+            opacity: 0.75
+            text: echo.cloud.available
+                ? qsTr("Off unless you turn one on. You review every question before it leaves; at most 1,600 characters, never your chats or memory. Prices are estimates: check your provider's pricing.")
+                : qsTr("Cloud providers are paused: %1").arg(echo.cloud.paused)
+        }
+        QQC2.SpinBox {
+            id: cloudCap
+            Kirigami.FormData.label: qsTr("Monthly cap (USD):")
+            enabled: echo.cloud.available
+            from: 0; to: 1000
+            value: Math.round(echo.cloud.cap || 0)
+            onValueModified: cloudNote.text = echo.setCloudCap(value)
+        }
+        QQC2.Label {
+            Kirigami.FormData.label: qsTr("This month:")
+            text: qsTr("$%1 of $%2").arg(Number(echo.cloud.spent || 0).toFixed(4)).arg(Number(echo.cloud.cap || 0).toFixed(2))
+        }
+        Repeater {
+            model: echo.cloud.providers
+            delegate: ColumnLayout {
+                required property var modelData
+                Kirigami.FormData.label: modelData.name + ":"
+                enabled: echo.cloud.available
+                QQC2.Switch {
+                    text: qsTr("Use %1").arg(modelData.name)
+                    checked: modelData.enabled
+                    onToggled: cloudNote.text = echo.setCloudEnabled(modelData.id, checked)
+                }
+                QQC2.TextField {
+                    Layout.minimumWidth: Kirigami.Units.gridUnit * 14
+                    text: modelData.model
+                    placeholderText: modelData.defaultModel
+                    QQC2.ToolTip.text: qsTr("Providers rename models: change it here when they do.")
+                    QQC2.ToolTip.visible: hovered
+                    onEditingFinished: if (text !== modelData.model) cloudNote.text = echo.setCloudModel(modelData.id, text)
+                }
+                RowLayout {
+                    QQC2.TextField {
+                        id: keyField
+                        Layout.minimumWidth: Kirigami.Units.gridUnit * 14
+                        echoMode: TextInput.Password  // write-only: the saved key is never shown
+                        placeholderText: modelData.key !== "" ? qsTr("Key saved %1").arg(modelData.key)
+                                                              : qsTr("Paste your API key")
+                    }
+                    QQC2.Button {
+                        text: qsTr("Save key")
+                        enabled: keyField.text !== ""
+                        onClicked: {
+                            cloudNote.text = echo.saveCloudKey(modelData.id, keyField.text)
+                            keyField.text = ""
+                        }
+                    }
+                    QQC2.Button {
+                        text: qsTr("Forget key")
+                        visible: modelData.key !== ""
+                        onClicked: cloudNote.text = echo.forgetCloudKey(modelData.id)
+                    }
+                }
+            }
+        }
+        QQC2.Label {
+            id: cloudNote
+            Layout.maximumWidth: Kirigami.Units.gridUnit * 24
+            wrapMode: Text.Wrap
+            visible: text !== ""
+            opacity: 0.75
         }
 
         Kirigami.Separator {

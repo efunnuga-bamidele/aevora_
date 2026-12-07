@@ -333,6 +333,34 @@ Kirigami.Page {
                                      : qsTr("Writing down what you said…")
             }
 
+            // --- cloud (E25): "Ask <provider> instead?" is only an offer; the card is the review ---
+            Kirigami.InlineMessage {
+                id: cloudOffer
+                readonly property string provider: echo.cloud.ready.length > 0
+                    ? echo.cloudSuggestion(composer.text, echo.busy) : ""
+                Layout.fillWidth: true
+                Layout.leftMargin: Kirigami.Units.largeSpacing * 2
+                Layout.rightMargin: Kirigami.Units.largeSpacing * 2
+                visible: provider !== "" || cloudNote.text !== ""
+                type: cloudNote.text !== "" ? Kirigami.MessageType.Warning : Kirigami.MessageType.Information
+                text: cloudNote.text !== "" ? cloudNote.text : qsTr("Ask %1 instead? You will see exactly what leaves before it is sent.").arg(provider)
+                actions: [
+                    Kirigami.Action {
+                        text: qsTr("Review")
+                        icon.name: "cloud-upload"
+                        visible: cloudOffer.provider !== "" && cloudNote.text === ""
+                        onTriggered: page.askCloud()
+                    },
+                    Kirigami.Action {
+                        text: qsTr("Dismiss")
+                        icon.name: "dialog-close"
+                        visible: cloudNote.text !== ""
+                        onTriggered: cloudNote.text = ""
+                    }
+                ]
+                QtObject { id: cloudNote; property string text: "" }
+            }
+
             // Composer
             RowLayout {
                 Layout.fillWidth: true
@@ -379,6 +407,14 @@ Kirigami.Page {
                         if (echo.listening) echo.stopListening()
                         else if (page.voiceReady()) echo.startListening()
                     }
+                }
+                QQC2.ToolButton {  // cloud (E25): review a question for a provider; never sends by itself
+                    visible: echo.cloud.ready.length > 0
+                    enabled: composer.text.trim() !== ""
+                    icon.name: "cloud-upload"
+                    QQC2.ToolTip.text: qsTr("Ask cloud: review this question before it goes to your cloud provider")
+                    QQC2.ToolTip.visible: hovered
+                    onClicked: page.askCloud()
                 }
                 QQC2.Button {
                     icon.name: echo.busy ? "media-playback-stop" : "document-send"
@@ -509,6 +545,12 @@ Kirigami.Page {
         subtitle: qsTr("Its chats stay, outside any project. Its instructions are deleted.")
         standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
         onAccepted: echo.deleteProject(echo.currentProject)
+    }
+
+    function askCloud() {  // cloud (E25): a review card in the chat, or why not
+        const error = echo.askCloud(composer.text)
+        cloudNote.text = error
+        if (error === "") composer.clear()
     }
 
     function submit() {

@@ -812,6 +812,8 @@ class EchoBridge(QObject):
 
     def _run_tool(self, card_id, chat, plan, grant):
         from echo_core.guardian import GrantRefused
+        if plan.tool == "cloud.ask":  # cloud (E25): an approved question for a provider
+            return self._cloud_run(card_id, chat, plan, grant)
 
         def work():
             try:
@@ -1681,6 +1683,130 @@ class EchoBridge(QObject):
             self._pet_saved = pet_core.load(self._pet_path, self._pet_dir)
             self.petChanged.emit()
     # --- end pet (E24) ------------------------------------------------------------------
+
+    # --- cloud (E25): providers, the review card, Settings (echo_core/cloud.py) -----------
+    cloudChanged = Signal()
+    _cloudDone = Signal(str, int, bool, str)  # card id, chat id, ok, text
+    _cloud = None
+
+    def attach_cloud(self, cloud):
+        """After attach_guardian: cards and grants are Guardian's."""
+        self._cloud = cloud
+        self._cloudDone.connect(self._on_cloud_done)
+        self.cloudChanged.emit()
+
+    @Property("QVariantMap", notify=cloudChanged)
+    def cloud(self):
+        if self._cloud is None:
+            return {"available": False, "paused": "", "cap": 0, "spent": 0, "ready": [],
+                    "providers": []}
+        return self._cloud.state()
+
+    def _cloud_setting(self, change):
+        from echo_core.keys import LockedError
+        try:
+            change()
+        except ValueError as e:
+            return str(e)
+        except LockedError as e:
+            return f"The wallet refused, nothing was saved: {e}"
+        finally:
+            self.cloudChanged.emit()
+        return ""
+
+    @Slot(str, bool, result=str)
+    def setCloudEnabled(self, provider_id, on):
+        return self._cloud_setting(lambda: self._cloud.set_enabled(provider_id, on))
+
+    @Slot(str, str, result=str)
+    def setCloudModel(self, provider_id, model):
+        return self._cloud_setting(lambda: self._cloud.set_model(provider_id, model))
+
+    @Slot(str, str, result=str)
+    def saveCloudKey(self, provider_id, key):
+        return self._cloud_setting(lambda: self._cloud.save_key(provider_id, key))
+
+    @Slot(str, result=str)
+    def forgetCloudKey(self, provider_id):
+        return self._cloud_setting(lambda: self._cloud.forget_key(provider_id))
+
+    @Slot(float, result=str)
+    def setCloudCap(self, usd):
+        return self._cloud_setting(lambda: self._cloud.set_cap(usd))
+
+    @Slot(str, bool, result=str)
+    def cloudSuggestion(self, text, busy):
+        """The provider name for "Ask <provider> instead?", or "": an offer, never a send."""
+        from echo_core import cloud as cloud_core
+        if self._cloud is None or self._guardian is None:
+            return ""
+        ready = self._cloud.ready()
+        absent = self.library.active_id() is None
+        if not ready or not cloud_core.worth_suggesting(text, busy, absent):
+            return ""
+        return cloud_core.BY_ID[ready[0]].name
+
+    @Slot(str, result=str)
+    def askCloud(self, text):
+        """A review card for sending text to the first ready provider; "" or what was wrong."""
+        from echo_core import cloud as cloud_core
+        from echo_core.guardian import Decision
+        text = text.strip()
+        if self._cloud is None or self._guardian is None or not self._cloud.ready():
+            return "Turn on a cloud provider and save its key in Settings first."
+        provider_id = self._cloud.ready()[0]
+        try:
+            plan = self._cloud.plan(provider_id, text)
+        except cloud_core.CloudRefused as e:
+            return str(e)
+        verdict = self._guardian.evaluate(plan)
+        self.guardianChanged.emit()
+        if verdict.decision is Decision.BLOCK:
+            return f"Guardian blocked this: {verdict.reason}"
+        self._ensure_chat(text)
+        self.history.add_message(self._current, "user", text)
+        self._messages.append("user", text)
+        self.conversationsChanged.emit()
+        card_id = uuid.uuid4().hex
+        self._cards[card_id] = (plan, verdict, self._current)  # Approve/Reject as any card
+        most = cloud_core.estimate(provider_id, text)
+        self._messages.append_card({
+            "id": card_id, "summary": plan.summary, "tier": plan.tier, "tool": plan.tool,
+            "state": "pending", "result": "",
+            "cloud": {"provider": cloud_core.BY_ID[provider_id].name, "model": plan.args["model"],
+                      "text": text, "estimate": f"${most:.4f}"}})
+        return ""
+
+    def _cloud_run(self, card_id, chat, plan, grant):
+        from echo_core import cloud as cloud_core
+        from echo_core.guardian import GrantRefused
+        name = cloud_core.BY_ID[plan.args["provider"]].name
+
+        def work():
+            try:
+                answer, usd = self._cloud.execute(plan, grant)
+                self._cloudDone.emit(card_id, chat, True, f"{answer.text}\n\n— answered by {name} "
+                                     f"({plan.args['model']}), about ${usd:.4f}")
+            except GrantRefused as e:
+                self._cloudDone.emit(card_id, chat, False, f"Guardian refused: {e}")
+            except cloud_core.CloudRefused as e:
+                self._cloudDone.emit(card_id, chat, False, f"Not sent to {name}: {e}")
+            except cloud_core.CloudError as e:
+                self._cloudDone.emit(card_id, chat, False, f"{name} did not answer: {e}")
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _on_cloud_done(self, card_id, chat, ok, text):
+        self._messages.update_card(card_id, state="done" if ok else "failed",
+                                   result="Sent." if ok else text)
+        self.history.add_message(chat, "assistant", text)
+        if ok and chat == self._current:  # a refusal is already on the card
+            self._messages.append("assistant", text)
+        self.conversationsChanged.emit()
+        self.guardianChanged.emit()
+        self.cloudChanged.emit()  # this month's spend
+    # --- end cloud (E25) ----------------------------------------------------------------
+
 
     def shutdown(self):
         for cancel in self._cancel_by_id.values():

@@ -14,7 +14,8 @@ Item {
         id: frame
         x: Kirigami.Units.largeSpacing * 2
         width: Math.min(review.width - Kirigami.Units.largeSpacing * 4, Kirigami.Units.gridUnit * 30)
-        banner.title: qsTr("Review before ECHO acts")
+        banner.title: review.card.cloud ? qsTr("Review before this leaves your computer")
+                                        : qsTr("Review before ECHO acts")
         banner.titleIcon: "security-medium"
         contentItem: ColumnLayout {
             spacing: Kirigami.Units.smallSpacing
@@ -22,6 +23,24 @@ Item {
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
                 text: review.card.summary || ""
+            }
+            // cloud (E25): provider, model, the exact text that leaves, the most it can cost
+            Kirigami.FormLayout {
+                Layout.fillWidth: true
+                visible: !!review.card.cloud
+                QQC2.Label { Kirigami.FormData.label: qsTr("Provider:"); text: review.card.cloud ? review.card.cloud.provider : "" }
+                QQC2.Label { Kirigami.FormData.label: qsTr("Model:"); text: review.card.cloud ? review.card.cloud.model : "" }
+                QQC2.Label { Kirigami.FormData.label: qsTr("Up to:"); text: review.card.cloud ? qsTr("%1 (an estimate)").arg(review.card.cloud.estimate) : "" }
+            }
+            QQC2.TextArea {
+                Layout.fillWidth: true
+                visible: !!review.card.cloud
+                readOnly: true
+                wrapMode: TextEdit.Wrap
+                textFormat: TextEdit.PlainText
+                text: review.card.cloud ? review.card.cloud.text : ""
+                QQC2.ToolTip.text: qsTr("Exactly this text is sent, nothing else: no chat history, no memory.")
+                QQC2.ToolTip.visible: hovered
             }
             QQC2.Label {
                 Layout.fillWidth: true
@@ -35,7 +54,7 @@ Item {
         }
         actions: [
             Kirigami.Action {
-                text: qsTr("Approve")
+                text: review.card.cloud ? qsTr("Send to %1").arg(review.card.cloud.provider) : qsTr("Approve")
                 icon.name: "dialog-ok-apply"
                 visible: review.card.state === "pending"
                 onTriggered: echo.approveAction(review.card.id)

@@ -40,6 +40,9 @@ jobs:
       - name: Application style (Kvantum themes match the generator, complete, Dawn/Dusk parity)
         run: bash tools/tests/test-kvantum-themes.sh
 
+      - name: Workflow files (no plain names or run lines with a colon-space)
+        run: bash tools/tests/test-workflows.sh
+
       - name: Plasma theme and workspace widget
         run: bash tools/tests/test-plasma-theme.sh
 
@@ -75,7 +78,7 @@ jobs:
 
       - name: Storage helper (drives, largest, cleanups, disk health)
         run: bash tools/tests/test-aevora-storage.sh
-      - name: Storage tray (Aevora Storage plasmoid: tray entry, confirmed cleanups only, theme colours, build wiring)
+      - name: Storage tray (Aevora Storage plasmoid; tray entry, confirmed cleanups only, theme colours, build wiring)
         run: bash tools/tests/test-storage-plasmoid.sh
       - name: Aevora Files (file operations, opening at a folder, build wiring)
         run: bash tools/tests/test-aevora-files.sh
@@ -207,6 +210,7 @@ jobs:
           desktop/shell/runtime/bin/aevora-dock tools/tests/test-aevora-dock.sh
           desktop/shell/runtime/libexec/aevora-grub-theme tools/tests/test-grub-theme.sh
           desktop/shell/runtime/bin/aevora-bundle tools/tests/test-aevora-bundle.sh
+          tools/tests/test-workflows.sh
           desktop/image/build_files/fetch-claude-code.sh desktop/shell/runtime/bin/claude tools/tests/test-claude-code.sh
           tools/tests/test-dark-contrast.sh tools/look-screenshot.sh tools/tests/test-widgets.sh
 

@@ -1348,7 +1348,8 @@ class EchoBridge(QObject):
     # --- end phone (E23) ----------------------------------------------------------------
     # --- screen (E21): a question about one window, through KDE's screenshot portal ---------
     screenHelpChanged = Signal()
-    _screened = Signal(object, str)  # att.Picture or att.Extracted (None on error), error
+    _screened = Signal(object, str, object)  # att.Picture/att.Extracted (None on error), error,
+    #                                          and the request it answers: (cancel, conversation)
     _screen = None
     _screen_cancel = None
     _screen_question = ""
@@ -1383,42 +1384,57 @@ class EchoBridge(QObject):
     def askAboutScreen(self, question):
         """KDE asks the person to allow a screenshot (every time); the picture then goes with
         question (or with the next one when question is empty), like a photo."""
-        if self._screen is None or self._screen_cancel is not None:
+        if self._screen is None:
+            return
+        if self._screen_cancel is not None:
+            self._set_status("Already waiting for your screenshot permission.")
             return
         model_id = self.library.active_id()
         see = (self._vision and model_id is not None
                and self.library.projector_installed(model_id))
         self._screen_question = question.strip()
         self._screen_cancel = cancel = threading.Event()
+        request = (cancel, self._current)
         self.screenHelpChanged.emit()
         self._set_status("Waiting for you to allow the screenshot…")
         capture, window_text = self._screen
 
         def work():
             from echo_core import screen
+            got, error = None, "Screen help did not work."
             try:
                 shot = capture(cancelled=cancel.is_set)
                 if see:
                     picture = self._scaled(att.Picture("Screen.png", att.picture_mime(shot.data)
                                                        or "image/png", shot.data))
-                    self._screened.emit(att.picture("Screen.png", picture.data), "")
-                    return
-                text = window_text(shot.window)
-                if not text:
-                    self._screened.emit(None, "ECHO needs the picture add-on to look at this "
-                                              "screen.")
-                    return
-                title = shot.window.title or shot.window.app
-                self._screened.emit(att.Extracted(f"Screen text: {title}", text), "")
+                    got = att.picture("Screen.png", picture.data)
+                elif shot.window is None:  # not exactly one window AT-SPI reads: no text
+                    error = "ECHO needs the picture add-on to look at this screen."
+                elif text := window_text(shot.window):
+                    got = att.Extracted(f"Screen text: {shot.window.title or shot.window.app}",
+                                        text)
+                else:
+                    error = "ECHO needs the picture add-on to look at this screen."
             except (screen.ScreenError, att.AttachmentError) as e:
-                self._screened.emit(None, str(e))
+                error = str(e)
+            except Exception:  # noqa: BLE001  never leave screen help stuck on "looking"
+                pass
+            finally:
+                self._screened.emit(got, "" if got is not None else error, request)
 
         threading.Thread(target=work, daemon=True).start()
 
-    def _on_screened(self, got, error):
+    def _on_screened(self, got, error, request):
         self._screen_cancel = None
         self.screenHelpChanged.emit()
         question, self._screen_question = self._screen_question, ""
+        cancel, conversation = request
+        if got is not None and cancel.is_set():  # Stop after KDE's dialog: nothing goes
+            self._set_status("Screen help cancelled: the screenshot was not used.")
+            return
+        if got is not None and conversation != self._current:  # New chat or another chat
+            self._set_status("The screenshot was not used: the chat changed while it was taken.")
+            return
         if got is None:
             self._set_status(error)
             if self._vision:

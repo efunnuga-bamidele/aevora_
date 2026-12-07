@@ -32,7 +32,8 @@ function makePanel(location, widgets) {
 function run(old) {
     const all = old.slice();
     function Panel() { const p = makePanel(undefined, []); p.isNew = true; all.push(p); return p; }
-    const ctx = { Panel, panels: () => all.slice(), desktopById: () => null, gridUnit: 18, print() {} };
+    const ctx = { Panel, panels: () => all.slice(), desktopById: () => null, gridUnit: 18, print() {},
+        desktopsForActivity: () => [], currentActivity: () => "a" };  // desktops: test-widgets.js
     vm.runInNewContext(src, ctx);
     const made = all.filter((p) => p.isNew);
     const dockPanel = made.find((p) => p.location === "bottom" && p.widgets("org.aevora.dock").length > 0);

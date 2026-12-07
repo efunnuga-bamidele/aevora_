@@ -19,8 +19,11 @@ function widget(type) {
         writeConfig(k, v) { g(this)[k] = v; }, reloadConfig() {} };
 }
 const made = [];
-function Panel() { const p = { list: [], addWidget(t) { const w = widget(t); this.list.push(w); return w; } }; made.push(p); return p; }
-vm.runInNewContext(src, { Panel, panels: () => made.slice(), gridUnit: 18, print() {} });
+function Panel() { const p = { list: [], addWidget(t) { const w = widget(t); this.list.push(w); return w; },
+    widgets(t) { return this.list.filter((w) => !t || w.type === t); } }; made.push(p); return p; }
+// Desktops (the Aevora desktop widgets) are covered by test-widgets.js.
+vm.runInNewContext(src, { Panel, panels: () => made.slice(), gridUnit: 18, print() {},
+    desktopsForActivity: () => [], currentActivity: () => "a" });
 
 check("one panel", made.length, 1);
 const bar = made[0];

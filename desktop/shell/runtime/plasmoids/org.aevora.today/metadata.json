@@ -1,0 +1,18 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Aevora project"
+            }
+        ],
+        "Category": "Date and Time",
+        "Description": "The time and date, this month and clocks for other cities",
+        "Icon": "view-calendar-day",
+        "Id": "org.aevora.today",
+        "License": "GPL-2.0-or-later",
+        "Name": "Today",
+        "Version": "0.1"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

@@ -187,6 +187,14 @@ class PhoneTest(unittest.TestCase):
                 self.box.execute(other, grant)
         self.assertEqual(self.sends(), [])
 
+    def test_an_international_number_that_passes_luhn_is_not_a_card(self):
+        # 2348031234561 passes the Luhn check; it is a Nigerian mobile, not a card
+        for said in ("text +2348031234561 on my way", "call +2348031234561"):
+            plan = self.box.plan(intents.parse(said))
+            self.assertIs(self.guardian.evaluate(plan).decision, Decision.ASK_FIRST, said)
+        card = self.box.plan(intents.parse("text Mum 4111 1111 1111 1111"))
+        self.assertIs(self.guardian.evaluate(card).decision, Decision.BLOCK)
+
     def test_grant_is_single_use(self):
         plan = self.box.plan(intents.parse("text Mum on my way"))
         grant = self.approve(plan)

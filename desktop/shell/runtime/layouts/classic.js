@@ -42,7 +42,7 @@ aevoraBar.addWidget("org.kde.plasma.panelspacer");
     var inner = desktopById(tray.readConfig("SystrayContainmentId"));
     if (!inner) return;
     inner.currentConfigGroup = ["General"];
-    inner.writeConfig("shownItems", ["org.kde.plasma.battery"]);
+    inner.writeConfig("shownItems", ["org.kde.plasma.battery", "org.aevora.storage"]);
     var battery = inner.widgets("org.kde.plasma.battery")[0] || inner.addWidget("org.kde.plasma.battery");
     if (!battery) return;
     battery.currentConfigGroup = ["General"];

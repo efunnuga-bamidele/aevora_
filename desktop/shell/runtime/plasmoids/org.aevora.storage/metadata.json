@@ -12,7 +12,8 @@
         "Id": "org.aevora.storage",
         "License": "GPL-2.0-or-later",
         "Name": "Aevora Storage",
-        "Version": "0.1"
+        "Version": "0.1",
+        "EnabledByDefault": true
     },
     "X-Plasma-API-Minimum-Version": "6.0",
     "X-Plasma-NotificationArea": "true",

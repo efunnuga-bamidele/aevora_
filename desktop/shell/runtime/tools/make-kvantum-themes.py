@@ -695,6 +695,11 @@ def build_kvconfig(name, p, dark, shape="aevora"):
 # text.margin=1 again. Kvantum takes 1 px off each side for tool buttons and caps item views at
 # 6 px a side. The values keep Dolphin's rows within +2 px.
 LAYOUT_MARGIN = 14
+# Dolphin's floating status bar sizes itself to its text plus one average character, then gives
+# 2 + 2 * PM_SplitterWidth of it to each side margin (twice on the left), so a wide splitter
+# squeezes the text ("1 ...er" at 7 px). 2 px keeps the text whole with a 9-10 pt font and still
+# leaves a visible grip between Dolphin's Places panel and its view.
+SPLITTER_WIDTH = 2
 
 
 def _kvconfig(name, p, dark, sh=SHAPES["aevora"]):
@@ -721,7 +726,7 @@ reduce_menu_opacity=0
 menu_separator_height={MENU_SEPARATOR}
 spread_menuitems=true
 tooltip_shadow_depth=0
-splitter_width=7
+splitter_width={SPLITTER_WIDTH}
 scroll_width={SCROLL_LANE}
 scroll_min_extent=28
 scroll_arrows=false

@@ -274,6 +274,11 @@ for theme in themes:
     # modest values (item views at Kvantum's 6 px cap, so Dolphin rows grow by 2 px only).
     want(general, "layout_margin", "14", "%General")
     want(general, "layout_spacing", "8", "%General")
+    # Dolphin's floating status bar is its text + one average character (about 6 px at 9 pt)
+    # wide, less 2 + 2 * splitter_width on the left: wider splitters cut "1 folder" to "1 ...er".
+    if not 2 + 2 * int(key(general, "splitter_width") or 99) <= 6:
+        failures.append(f"{theme}.kvconfig splitter_width {key(general, 'splitter_width')} squeezes "
+                        "Dolphin's floating status bar text (needs 2 + 2 * width <= 6)")
     for sec, (top, side) in {"LineEdit": ("1", "4"), "ItemView": ("6", "6"), "Tab": ("1", "6"),
                              "HeaderSection": ("2", "6"), "PanelButtonTool": ("2", "3")}.items():
         text = section(cfg, sec)

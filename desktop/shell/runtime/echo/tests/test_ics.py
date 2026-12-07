@@ -167,6 +167,18 @@ class IcsTest(unittest.TestCase):
         self.assertNotIn("Dentist", [e.summary for e in ics.today_events(text, TODAY, BERLIN)])
         self.assertIn("Team standup", [e.summary for e in ics.today_events(text, TODAY, BERLIN)])
 
+    def test_dates_past_9999_or_before_year_1_skip_only_that_event(self):
+        bad = ("BEGIN:VEVENT\r\nUID:end\r\nDTSTART;VALUE=DATE:99991231\r\nSUMMARY:End\r\nEND:VEVENT\r\n"
+               "BEGIN:VEVENT\r\nUID:wide\r\nDTSTART:20261207T120000Z\r\n"
+               "RRULE:FREQ=WEEKLY;INTERVAL=999999999999\r\nSUMMARY:Wide\r\nEND:VEVENT\r\n"
+               "BEGIN:VEVENT\r\nUID:old\r\nDTSTART;VALUE=DATE:00010101\r\n"
+               "DTEND;VALUE=DATE:99991231\r\nRRULE:FREQ=DAILY\r\nSUMMARY:Old\r\nEND:VEVENT\r\n")
+        text = SAMPLE.replace("END:VCALENDAR", bad + "END:VCALENDAR")
+        summaries = [e.summary for e in ics.today_events(text, TODAY, BERLIN)]
+        self.assertIn("Dentist", summaries)
+        self.assertIn("Team standup", summaries)
+        self.assertNotIn("Old", summaries)
+
 
 if __name__ == "__main__":
     unittest.main()

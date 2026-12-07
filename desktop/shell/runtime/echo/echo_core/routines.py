@@ -100,8 +100,12 @@ class RoutineStore:
 
 
 def kind_of(path, token):
-    """kind of a reminder without the key (the column is plain), or None."""
-    db = sqlite3.connect(str(path))
+    """kind of a reminder without the key (the column is plain), or None. Read-only: a missing
+    routines.db stays missing."""
+    try:
+        db = sqlite3.connect(f"{Path(path).absolute().as_uri()}?mode=ro", uri=True)
+    except sqlite3.Error:
+        return None
     try:
         row = db.execute("SELECT kind FROM reminders WHERE token = ?", (token,)).fetchone()
     except sqlite3.Error:

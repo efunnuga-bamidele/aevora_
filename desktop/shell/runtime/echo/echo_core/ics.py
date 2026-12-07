@@ -4,13 +4,15 @@ Small on purpose: folded lines, VEVENT's DTSTART/DTEND/SUMMARY/LOCATION, all-day
 through zoneinfo, UTC "Z" and floating times (taken in the given zone), RRULE FREQ=DAILY/WEEKLY
 with BYDAY, INTERVAL, UNTIL and COUNT, EXDATE, moved occurrences (RECURRENCE-ID) and cancelled
 events. Anything else (DURATION, MONTHLY/YEARLY rules, RDATE, VTODO …) is ignored: such an event
-shows only at its DTSTART. An event that does not parse is skipped, never the whole calendar.
+shows only at its DTSTART. An event that does not parse, or whose dates run past year 1 or 9999,
+is skipped, never the whole calendar; a rule is followed for at most MAX_STEPS days.
 """
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 WEEKDAYS = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"]
+MAX_STEPS = 10_000  # days walked per recurring event (COUNT from 1970 would walk ~20 000)
 
 
 @dataclass(frozen=True)
@@ -113,7 +115,9 @@ def _starts(start, rule, first_day, last_day, tz):
     # COUNT needs every occurrence from the first; without it, start near the window.
     day = first if count is not None else max(first, first_day - timedelta(days=7 * interval))
     found, seen = [], 0
-    while day <= last_day:
+    for _ in range(MAX_STEPS):
+        if day > last_day:
+            break
         if freq == "DAILY":
             hit = (day - first).days % interval == 0 and (not byday or day.weekday() in byday)
         else:
@@ -181,32 +185,42 @@ def today_events(text, day, tz):
     for ev in masters:
         if ev.get("STATUS", "").upper() == "CANCELLED":
             continue
-        start = ev["DTSTART"]
-        all_day = not isinstance(start, datetime)
-        end = ev.get("DTEND") or (start + timedelta(days=1) if all_day else start)
-        if isinstance(end, datetime) != isinstance(start, datetime):  # mixed: ignore DTEND
-            end = start + timedelta(days=1) if all_day else start
-        length = end - start
-        span = max(length.days, 1) if all_day else 0
         try:
-            if "RRULE" in ev:
-                back = timedelta(days=span) if all_day else length
-                starts = _starts(start, ev["RRULE"], day - back - timedelta(days=1), day, tz)
-            else:
-                starts = [start]
-        except (ValueError, IndexError):
-            starts = [start]
-        for s in starts:
-            if "RRULE" in ev and ((ev.get("UID"), s) in moved or s in ev["EXDATE"]
-                                  or _day(s) in ev["EXDATE"]):
-                continue
-            e = s + length
-            if all_day:
-                if s <= day < s + timedelta(days=span):
-                    found.append(Event(ev.get("SUMMARY", ""), s, s + timedelta(days=span), True,
-                                       ev.get("LOCATION", "")))
-            elif s < day_end and (e > day_start or s >= day_start):
-                found.append(Event(ev.get("SUMMARY", ""), s.astimezone(tz), e.astimezone(tz), False,
-                                   ev.get("LOCATION", "")))
+            found += _occurrences(ev, day, day_start, day_end, moved, tz)
+        except (ValueError, IndexError, OverflowError):  # e.g. 99991231 + 1 day: skip the event
+            continue
     return sorted(found, key=lambda x: (not x.all_day, x.start if not x.all_day else day_start,
                                         x.summary))
+
+
+def _occurrences(ev, day, day_start, day_end, moved, tz):
+    """The Events of one parsed VEVENT that touch day."""
+    found = []
+    start = ev["DTSTART"]
+    all_day = not isinstance(start, datetime)
+    end = ev.get("DTEND") or (start + timedelta(days=1) if all_day else start)
+    if isinstance(end, datetime) != isinstance(start, datetime):  # mixed: ignore DTEND
+        end = start + timedelta(days=1) if all_day else start
+    length = end - start
+    span = max(length.days, 1) if all_day else 0
+    try:
+        if "RRULE" in ev:
+            back = timedelta(days=span) if all_day else length
+            starts = _starts(start, ev["RRULE"], day - back - timedelta(days=1), day, tz)
+        else:
+            starts = [start]
+    except (ValueError, IndexError):
+        starts = [start]
+    for s in starts:
+        if "RRULE" in ev and ((ev.get("UID"), s) in moved or s in ev["EXDATE"]
+                              or _day(s) in ev["EXDATE"]):
+            continue
+        e = s + length
+        if all_day:
+            if s <= day < s + timedelta(days=span):
+                found.append(Event(ev.get("SUMMARY", ""), s, s + timedelta(days=span), True,
+                                   ev.get("LOCATION", "")))
+        elif s < day_end and (e > day_start or s >= day_start):
+            found.append(Event(ev.get("SUMMARY", ""), s.astimezone(tz), e.astimezone(tz), False,
+                               ev.get("LOCATION", "")))
+    return found

@@ -212,6 +212,7 @@ class BridgeProjectsTest(unittest.TestCase):
         self.bridge.send("What colour is the wall?")
         self.assertIn("picture add-on first", self.bridge.status)
         self.assertEqual(self.engine.asked, [])
+        self.assertEqual(self.history.conversations(), [])  # no empty chat left behind
         addon.write_bytes(b"x")
         self.bridge.send("What colour is the wall?")
         self.wait(lambda: not self.bridge.busy)

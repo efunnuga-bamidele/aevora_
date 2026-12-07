@@ -3,6 +3,7 @@
 and a notification with "--" before the text, and a locked wallet fetches nothing."""
 import os
 import tempfile
+import time
 import unittest
 import unittest.mock
 from datetime import datetime
@@ -131,6 +132,54 @@ class BriefingTest(unittest.TestCase):
         self.assertEqual(notes, ["notify-send --app-name=ECHO --icon=org.aevora.echo -- "
                                  "Morning briefing " + briefing.LOCKED_TEXT])
         self.assertFalse((self.data / "chats.db").exists())
+
+    def test_a_bad_calendar_date_never_stops_the_briefing(self):
+        bad = CALENDAR.replace("END:VCALENDAR", """BEGIN:VEVENT
+DTSTART;VALUE=DATE:99991231
+SUMMARY:End of time
+END:VEVENT
+BEGIN:VEVENT
+DTSTART:20261207T120000Z
+RRULE:FREQ=WEEKLY;INTERVAL=999999999999
+SUMMARY:Wide
+END:VEVENT
+BEGIN:VEVENT
+DTSTART:19700101T070000Z
+RRULE:FREQ=DAILY;COUNT=100000
+SUMMARY:Since 1970
+END:VEVENT
+END:VCALENDAR""")
+        briefing.Briefing(self.store).save(True, "08:00", str(self.source))
+        started = time.monotonic()
+        self.assertEqual(briefing.run_briefing(StaticKeyProvider(KEY), data_dir=self.data, now=NOW,
+                                               fetch=lambda s: bad), 0)
+        self.assertLess(time.monotonic() - started, 1.0)
+        [note] = [c for c in self.calls() if c.startswith("notify-send")]
+        self.assertIn("Quokka planning", note)
+
+    def test_an_overflow_in_the_reader_is_a_calendar_note(self):
+        briefing.Briefing(self.store).save(True, "08:00", str(self.source))
+        with unittest.mock.patch.object(briefing.ics, "today_events", side_effect=OverflowError):
+            briefing.run_briefing(StaticKeyProvider(KEY), data_dir=self.data, now=NOW)
+        [note] = [c for c in self.calls() if c.startswith("notify-send")]
+        self.assertIn("I could not read your calendar this morning.", note)
+
+    def test_a_trickling_address_stops_after_15_s_in_all(self):
+        class Trickle:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def read1(self, n):
+                return b"B"
+        opener = unittest.mock.Mock(open=lambda *a, **k: Trickle())
+        clock = iter(range(0, 1000, 2))  # two seconds pass per read
+        with unittest.mock.patch.object(briefing.urllib.request, "build_opener", return_value=opener), \
+                unittest.mock.patch.object(briefing.time, "monotonic", lambda: next(clock)):
+            with self.assertRaises(TimeoutError):
+                briefing.read_source("https://calendar.example.org/basic.ics")
 
     def test_switched_off_does_nothing(self):
         briefing.Briefing(self.store).save(False, "08:00", str(self.source))

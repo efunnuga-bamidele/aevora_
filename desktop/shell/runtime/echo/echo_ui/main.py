@@ -21,6 +21,15 @@ from echo_ui.bridge import EchoBridge
 QML = Path(__file__).resolve().parent / "qml" / "Main.qml"
 
 
+def unlock(provider):
+    """Ask the wallet once (one KWallet prompt) for everything sealed: a provider holding the
+    master key, or one that is locked with the same reason, so chats and reminders agree."""
+    try:
+        return keys.StaticKeyProvider(provider.master_key())
+    except keys.LockedError as e:
+        return keys.LockedKeyProvider(str(e))
+
+
 def build_bridge():
     cat = catalogue.load(os.environ.get("AEVORA_ECHO_CATALOGUE", catalogue.CATALOGUE_PATH))
     library = ModelLibrary(cat, paths.models_dir(), paths.cache_dir() / "downloads",
@@ -30,7 +39,8 @@ def build_bridge():
     engine = Engine(context=opts.context, threads=opts.threads or None,
                     log_path=paths.state_dir() / "engine.log")
     # Sealed chats and memory (E10, E12): a locked wallet pauses saving, never plain text.
-    stores = vault.open_stores(paths.data_dir(), keys.SecretServiceKeyProvider())
+    wallet = unlock(keys.SecretServiceKeyProvider())
+    stores = vault.open_stores(paths.data_dir(), wallet)
     bridge = EchoBridge(library, engine, stores.history)
     bridge.attach_memory(stores.memory, stores.paused)
     guardian = open_guardian()  # E11 Guardian: audit.db, guardian.json, tools
@@ -40,7 +50,7 @@ def build_bridge():
     from echo_core import briefing, routines
     try:
         store = routines.RoutineStore(paths.data_dir() / "routines.db",
-                                      keys.load(keys.SecretServiceKeyProvider()))
+                                      keys.load(wallet))
         bridge.attach_routines(routines.Routines(guardian, toolbox, store))
         bridge.attach_briefing(briefing.Briefing(store))  # briefing (E20): same routines.db
     except (keys.LockedError, RuntimeError) as e:

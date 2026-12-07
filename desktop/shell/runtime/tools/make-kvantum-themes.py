@@ -435,6 +435,10 @@ MENU_PILL_GAP, MENU_PILL_RX, MENU_ROW_FRAME = 5, 5, 4
 MENU_ROW_SIDE = MENU_PILL_GAP + MENU_PILL_RX   # the row's left and right frame width
 MENU_TEXT_SELECTED = "#FFFFFF"
 MENU_SEPARATOR = 9   # menu_separator_height: a 1 px line in a 9 px row
+# Progress bars (R13), which Kvantum also uses for KCapacityBar (Dolphin's free-space bar in the
+# status bar): 8 px capsules (frame = half the thickness), an accent fill on a subtle track of
+# the text colour over the window (as KIO's own Places capacity bars: 20 %, here 15 %).
+PROGRESS = 8
 # List rows (R8-9): transparent margin around each row's highlight.
 ROW_GAP = 2
 
@@ -607,9 +611,10 @@ def build_svg(p, shape="aevora"):
                          ("pressed", p["accentPressed"])):
         single(s, f"slidercursor-{state}", 16, 16, lambda ox, oy, f=fillc: circle(ox, oy, 16, f))
     single(s, "slidercursor-disabled", 16, 16, lambda ox, oy: circle(ox, oy, 16, p["disabledEdge"]))
-    rounded_box(s, "progress-normal", 3, p["track"], [])
-    rounded_box(s, "progress-pattern-normal", 3, p["accent"], [])
-    rounded_box(s, "progress-pattern-disabled", 3, p["disabledEdge"], [])
+    pr = PROGRESS // 2
+    rounded_box(s, "progress-normal", pr, _mix(p["background"], p["foreground"], 0.15), [])
+    rounded_box(s, "progress-pattern-normal", pr, p["accent"], [])
+    rounded_box(s, "progress-pattern-disabled", pr, p["disabledEdge"], [])
 
     # Arrows and grips (9 px chevrons).
     for direction in ("up", "down", "left", "right"):
@@ -707,7 +712,7 @@ left_tabs=false
 attach_active_tab=false
 group_toolbar_buttons=false
 spread_progressbar=true
-progressbar_thickness=6
+progressbar_thickness={PROGRESS}
 composite=true
 menu_shadow_depth={MENU_SHADOW}
 popup_blurring=true
@@ -909,7 +914,7 @@ interior.element=slidercursor
 inherits=PanelButtonCommand
 frame.element=progress
 interior.element=progress
-{frame(3)}text.margin=0
+{frame(PROGRESS // 2)}text.margin=0
 text.bold=true
 
 [ProgressbarContents]
@@ -917,7 +922,7 @@ inherits=PanelButtonCommand
 frame=true
 frame.element=progress-pattern
 interior.element=progress-pattern
-{frame(3)}
+{frame(PROGRESS // 2)}
 [ItemView]
 inherits=PanelButtonCommand
 text.margin=1

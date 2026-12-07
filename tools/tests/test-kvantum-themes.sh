@@ -5,7 +5,7 @@
 #  3. Every element the kvconfig points at exists, in all nine pieces where it is a frame.
 #  4. Every theme defines the same elements (Aevora, the accent families, Mac and Eleven).
 #  5. <Theme>Dark aliases resolve (as build.sh makes them).
-#  6. R13: macOS-like context menus and roomier text margins in every theme.
+#  6. R13: macOS-like context menus, roomier text margins and 8 px capsule progress bars.
 # Usage: bash tools/tests/test-kvantum-themes.sh
 set -uo pipefail
 
@@ -281,9 +281,28 @@ for theme in themes:
                      ("text.margin.left", side), ("text.margin.right", side)):
             want(text, k, v, sec)
     want(section(cfg, "PanelButtonCommand"), "text.margin", "0", "PanelButtonCommand")
+    # Progress bars (and KCapacityBar): 8 px capsules, an accent fill on a visible but subtle track.
+    want(general, "progressbar_thickness", "8", "%General")
+    for sec in ("Progressbar", "ProgressbarContents"):
+        for side in ("top", "bottom", "left", "right"):
+            want(section(cfg, sec), f"frame.{side}", "4", sec)
+    for eid in ("progress-normal", "progress-pattern-normal"):
+        for piece in ("-topleft", "-top", "-topright", "-left", "-right", "-bottomleft", "-bottom", "-bottomright"):
+            if eid + piece not in els:
+                failures.append(f"{theme}.svg missing {eid}{piece}")
+        g = els.get(eid + "-topleft")
+        if g is None or float(g[0].get("width")) != 4 or "A4,4" not in "".join(e.get("d", "") for e in g):
+            failures.append(f"{theme}.svg {eid}-topleft is not a 4 px round corner")
+    track = {e.get("fill") for e in shapes("progress-normal")}
+    fill = {e.get("fill") for e in shapes("progress-pattern-normal")}
+    window = key(cfg, "window.color")
+    if fill != {accent}:
+        failures.append(f"{theme}.svg progress fill {fill} is not the accent {accent}")
+    if len(track) != 1 or not 1.2 <= contrast(next(iter(track)), window) <= 2.0:
+        failures.append(f"{theme}.svg progress track {track} is not a subtle track on {window}")
 for line in failures:
     print("FAIL", line)
-print(f"ok  R13 menu and padding values across {len(themes)} themes" if not failures else "")
+print(f"ok  R13 menu, padding and progress bar values across {len(themes)} themes" if not failures else "")
 sys.exit(1 if failures else 0)
 PY
 exit "${status}"

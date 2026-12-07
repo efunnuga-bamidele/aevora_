@@ -198,7 +198,10 @@ Kirigami.ScrollablePage {
             text: qsTr("Show companion on the desktop")
             enabled: echo.pet.available
             checked: echo.pet.enabled
-            onToggled: echo.setPetEnabled(checked)
+            onToggled: {
+                echo.setPetEnabled(checked)
+                checked = Qt.binding(() => echo.pet.enabled)  // a failed save leaves it as it was
+            }
         }
         QQC2.Button {
             visible: echo.pet.enabled && echo.pet.held
@@ -220,7 +223,10 @@ Kirigami.ScrollablePage {
                     readonly property int cell: Kirigami.Units.gridUnit * 3
                     checkable: true
                     checked: modelData.name === echo.pet.companion
-                    onClicked: echo.choosePetCompanion(modelData.name)
+                    onClicked: {
+                        echo.choosePetCompanion(modelData.name)
+                        checked = Qt.binding(() => modelData.name === echo.pet.companion)
+                    }
                     QQC2.ToolTip.text: modelData.label
                     QQC2.ToolTip.visible: hovered
                     Accessible.name: modelData.label

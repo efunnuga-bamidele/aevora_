@@ -295,7 +295,7 @@ class MonitorTest(unittest.TestCase):
         bridge.setDigestEnabled(False)
         self.assertEqual(bridge.digest["items"], [])
         self.assertIs(json.loads((self.home / "settings.json").read_text())["notification_digest"], False)
-        self.assertEqual(self.files(), ["settings.json"])
+        self.assertEqual(self.files(), ["settings.json", "settings.json.lock"])  # the lock is empty
 
 
     @unittest.skipIf(QCoreApplication is None, "PySide6 not installed")

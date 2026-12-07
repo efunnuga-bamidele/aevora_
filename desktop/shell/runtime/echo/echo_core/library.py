@@ -1,6 +1,9 @@
 """Model library: which catalogue models are on disk, which one is active, the speed check."""
+import contextlib
+import fcntl
 import json
 import os
+import tempfile
 import time
 
 from . import download as dl
@@ -24,16 +27,26 @@ class Settings:
 
     def set(self, **values):
         # E24: the companion (aevora-echo-pet) writes its own key in the same file, so start
-        # from what is on disk, not from what this process read at start.
-        try:
-            self._data = json.loads(self.path.read_text(encoding="utf-8"))
-        except (FileNotFoundError, ValueError):
-            pass
-        self._data.update(values)
+        # from what is on disk, not from what this process read at start. The read, the change
+        # and the replace happen under a lock on settings.json.lock (both processes, and any
+        # thread, take it), and each write goes through its own temporary file.
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.path.with_name(self.path.name + ".tmp")
-        tmp.write_text(json.dumps(self._data, indent=2, sort_keys=True), encoding="utf-8")
-        os.replace(tmp, self.path)
+        with open(self.path.with_name(self.path.name + ".lock"), "a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            try:
+                self._data = json.loads(self.path.read_text(encoding="utf-8"))
+            except (FileNotFoundError, ValueError):
+                pass
+            self._data.update(values)
+            fd, tmp = tempfile.mkstemp(dir=self.path.parent, prefix=self.path.name + ".", suffix=".tmp")
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8") as f:
+                    f.write(json.dumps(self._data, indent=2, sort_keys=True))
+                os.replace(tmp, self.path)
+            except BaseException:
+                with contextlib.suppress(OSError):
+                    os.unlink(tmp)
+                raise
 
 
 def measure_tokens_per_second(engine, model_path, clock=time.monotonic):

@@ -83,9 +83,18 @@ class Pet(QObject):
             return
         else:  # hold, show, refresh: ECHO wrote settings.json first
             self._settings = core.load(self.settings_path, self.directory)
+            if not self._settings.enabled:  # switched off (a "quit" may have been lost): go
+                QApplication.quit()
+                return
             if state == "hold" and not self._settings.held:  # a hold that could not be saved
                 self._settings = core.PetSettings(self._settings.enabled, self._settings.companion, True)
         self._refresh_activity(force=True)
+
+    def recheck_enabled(self):
+        """Once the listener is bound: a "quit" sent before that was refused, so read again."""
+        self._settings = core.load(self.settings_path, self.directory)
+        if not self._settings.enabled:
+            QApplication.quit()
 
     def _refresh_activity(self, force=False):
         now = self._activity.current(self.clock())
@@ -97,7 +106,9 @@ class Pet(QObject):
     @Slot()
     def tap(self):
         """Open ECHO (a second start brings the open window forward, handoff.py)."""
-        self._activity.apply("idle", self.clock())  # wakes it
+        now = self.clock()
+        if self._activity.current(now) == "sleeping":  # wakes it; any other mood stays
+            self._activity.apply("idle", now)
         self._refresh_activity()
         if self._show:
             QProcess.startDetached(native_command(), [])
@@ -169,6 +180,7 @@ def main(argv=None):
         return self_test(pet)
     listener = core.listen(pet.received)
     app.aboutToQuit.connect(listener.close)
+    QTimer.singleShot(0, pet.recheck_enabled)  # runs once the event loop is going
     engine = QQmlApplicationEngine()
     engine.rootContext().setContextProperty("pet", pet)
     name = WINDOWS["wayland" if app.platformName() == "wayland" else "other"]

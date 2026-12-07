@@ -89,7 +89,7 @@ class BridgePetTest(unittest.TestCase):
         self.wait()
         self.assertFalse(self.saved()["enabled"])
         self.assertFalse(self.autostart.exists())
-        self.assertEqual(self.sent, ["quit"])
+        self.assertEqual(self.sent, ["show", "quit"])
 
     def test_choosing_a_companion_is_saved_and_the_running_one_told(self):
         self.bridge.setPetEnabled(True)
@@ -97,7 +97,7 @@ class BridgePetTest(unittest.TestCase):
         self.wait()
         self.assertEqual(self.saved()["companion"], "ember")
         self.assertEqual(self.bridge.pet["companion"], "ember")
-        self.assertEqual(self.sent, ["refresh"])
+        self.assertEqual(self.sent, ["show", "refresh"])
         self.bridge.choosePetCompanion("nobody")
         self.assertEqual(self.saved()["companion"], "ember")
 
@@ -105,7 +105,7 @@ class BridgePetTest(unittest.TestCase):
         self.bridge.setPetEnabled(True)
         self.bridge.send("Hold the pet.")
         self.wait()
-        self.assertEqual(self.sent, ["hold"])
+        self.assertEqual(self.sent, ["show", "hold"])
         self.assertTrue(self.saved()["held"])
         self.assertTrue(self.bridge.pet["held"])
         self.assertEqual(self.history.conversations(), [])
@@ -151,9 +151,49 @@ class BridgePetTest(unittest.TestCase):
         QCoreApplication.processEvents()
         self.bridge._set_busy(False)
         self.wait()
-        self.assertEqual(self.sent, ["listening", "idle", "thinking", "speaking", "idle"])
+        self.assertEqual(self.sent, ["show", "listening", "idle", "thinking", "speaking", "idle"])
         self.bridge.shutdown()
         self.assertEqual(self.sent[-1], "idle")
+
+    def test_switching_on_shows_a_companion_that_was_already_running_even_if_it_binds_late(self):
+        self.bridge._PET_RETRY_PAUSE = 0.01
+        answers = iter([False, False, True])  # not listening yet, twice
+        self.push = lambda state: (self.sent.append(state), next(answers, True))[1]
+        self.bridge._pet_push = self.push
+        self.bridge.setPetEnabled(True)
+        self.wait()
+        self.assertEqual(self.sent, ["show", "show", "show"])
+        self.assertEqual(self.started, [True])
+
+    def test_a_relaunched_companion_is_told_the_mood_again(self):
+        self.bridge._PET_RETRY_PAUSE = 0.01
+        self.bridge.setPetEnabled(True)
+        self.bridge._set_voice_state("listening")
+        self.wait()
+        self.sent.clear()
+        self.running = False
+        self.bridge._pet_start = lambda: setattr(self, "running", True)  # it starts, then listens
+        self.bridge.showPet()
+        self.wait()  # "show" failed: the UI thread starts it
+        self.wait()
+        self.assertEqual(self.sent[-2:], ["show", "listening"])
+
+    def test_quitting_ecos_last_word_is_idle_after_older_moods_without_a_long_wait(self):
+        import time
+        self.bridge.setPetEnabled(True)
+        self.wait()
+        self.sent.clear()
+        self.bridge._pet_push = lambda state: (time.sleep(0.05), self.sent.append(state))[1] or True
+        self.bridge._messages.append("assistant", "", pending=True)
+        self.bridge._set_busy(True)  # thinking
+        self.bridge._piece.emit("Hel")
+        QCoreApplication.processEvents()  # speaking
+        started = time.monotonic()
+        self.bridge.shutdown()
+        self.assertLess(time.monotonic() - started, 1.5)
+        self.wait()  # whatever was still queued has gone out by now
+        self.assertEqual(self.sent[-1], "idle")
+        self.assertEqual(self.sent.count("idle"), 1)
 
     def test_the_kill_switch_leaves_the_companion_alone(self):
         self.bridge.setPetEnabled(True)

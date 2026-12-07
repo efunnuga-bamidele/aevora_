@@ -95,6 +95,28 @@ class SettingsTest(unittest.TestCase):
         Settings(self.path).set(pet={"enabled": "yes", "companion": "nobody", "held": 1})
         self.assertEqual(pet.load(self.path, ART), pet.PetSettings(False, "dele-aevora", False))
 
+    def test_two_writers_on_different_keys_lose_nothing_and_never_raise(self):
+        errors = []
+
+        def writer(key):
+            settings = Settings(self.path)
+            try:
+                for i in range(200):
+                    settings.set(**{key: i})
+            except Exception as e:  # noqa: BLE001 - the point is that nothing escapes
+                errors.append(e)
+
+        threads = [threading.Thread(target=writer, args=(k,)) for k in ("a", "b")]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        self.assertEqual(errors, [])
+        final = Settings(self.path)
+        self.assertEqual((final.get("a"), final.get("b")), (199, 199))
+        self.assertEqual(sorted(p.name for p in self.path.parent.iterdir()),
+                         ["settings.json", "settings.json.lock"])  # no temporary files left
+
     def test_echo_and_the_companion_do_not_overwrite_each_others_settings(self):
         echo = Settings(self.path)  # ECHO's copy, read at start
         echo.set(voice={"read_aloud": True})

@@ -962,7 +962,8 @@ done
 systemctl --global enable aevora-update-notify.timer
 put "${RUNTIME}/polkit/49-aevora-updates.rules" /usr/share/polkit-1/rules.d/49-aevora-updates.rules
 # Aevora Files (preview, reference 04): a QML view run in its own window by plasmawindowed,
-# and the helper that does its file operations (paths passed as arguments, never via a shell).
+# and the helper that opens it at a folder and does its file operations (paths passed as
+# arguments, never via a shell).
 install_plasmoid org.aevora.files
 put_exec "${RUNTIME}/bin/aevora-files" /usr/bin/aevora-files
 put "${RUNTIME}/applications/org.aevora.files.desktop" /usr/share/applications/org.aevora.files.desktop
@@ -1349,6 +1350,12 @@ for lnf in org.aevora.dawn.desktop org.aevora.dusk.desktop; do
     fi
 done
 test -x /usr/bin/aevora-files && test -s /usr/share/plasma/plasmoids/org.aevora.files/contents/ui/FilesView.qml
+# Aevora Files opens the folder it is given: the entry runs `aevora-files open %u`, which hands the
+# folder to the plasmoid as plasmawindowed arguments (FIXES D6).
+assert_line /usr/share/applications/org.aevora.files.desktop 'Exec=aevora-files open %u'
+{ grep -q '^def open_args' /usr/bin/aevora-files \
+    && grep -q 'onExternalData:' /usr/share/plasma/plasmoids/org.aevora.files/contents/ui/main.qml; } \
+    || { echo "Aevora Files cannot be opened at a folder" >&2; exit 1; }
 test -x /usr/bin/aevora-storage
 head -n 1 /usr/bin/aevora-storage | grep -qx '#!/usr/bin/python3'
 python3 -c 'import ast, sys; ast.parse(open(sys.argv[1]).read())' /usr/bin/aevora-storage

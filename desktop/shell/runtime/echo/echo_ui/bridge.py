@@ -271,6 +271,8 @@ class EchoBridge(QObject):
         if not pending and self._screen_turn(text):  # E21: "what's on my screen"
             return
         # E11 Guardian: a tool request, not a question (files attached are for the model)
+        if not pending and self._digest_turn(text):  # digest (E22): "what did I miss"
+            return
         if not pending and self._guardian_tool_turn(text):
             return
         model_id = self.library.active_id()
@@ -363,6 +365,8 @@ class EchoBridge(QObject):
         self._messages.remove_last()
         if tool is not None:
             self._guardian_act(*tool)  # judged again: a fresh grant or a new review card
+        elif self._digest_again(stored):  # digest (E22): from the notices, not the history
+            pass
         else:
             self._start_answer(model_id)
 
@@ -1425,6 +1429,116 @@ class EchoBridge(QObject):
         if self._screen_cancel is not None:
             self._screen_cancel.set()
     # --- end screen (E21) ---------------------------------------------------------------
+    # --- digest (E22): opt-in notification digest, in memory only (echo_core/notices.py) ----
+    digestChanged = Signal()
+    _noticesChanged = Signal()  # from the watcher's thread
+    _notices = None
+    _digest_names = ()
+
+    def attach_digest(self, monitor, names=()):
+        """monitor: notices.Monitor; it starts here when the Settings switch is on."""
+        self._notices, self._digest_names = monitor, tuple(names)
+        monitor.on_change = self._noticesChanged.emit
+        self._noticesChanged.connect(self.digestChanged)
+        if self.library.settings.get("notification_digest") is True:
+            monitor.start()
+        self.digestChanged.emit()
+
+    @Property("QVariantMap", notify=digestChanged)
+    def digest(self):
+        import time
+        from echo_core import notices
+        counts, items = dict.fromkeys(notices.CLASSES, 0), []
+        found = [] if self._notices is None else self._notices.notices()
+        for n in reversed(found):  # newest first
+            kind = notices.rule_classify(n, self._digest_names)
+            counts[kind] += 1
+            items.append({"app": n.app, "summary": n.summary, "body": "" if n.hidden else n.body,
+                          "class": kind, "hidden": n.hidden,
+                          "time": time.strftime("%H:%M", time.localtime(n.time))})
+        return {"available": self._notices is not None,
+                "enabled": self.library is not None and self.library.settings.get("notification_digest") is True,
+                "running": self._notices is not None and self._notices.running,
+                "error": "" if self._notices is None else self._notices.error,
+                "counts": counts, "items": items}
+
+    @Slot(bool)
+    def setDigestEnabled(self, on):
+        """The Settings switch: saved as a boolean only; off stops watching and forgets all."""
+        if self._notices is None:
+            return
+        self.library.settings.set(notification_digest=bool(on))
+        if on:
+            self._notices.start()
+        else:
+            self._notices.stop()
+        self.digestChanged.emit()
+
+    @Slot()
+    def clearNotices(self):
+        if self._notices is not None:
+            self._notices.clear()
+
+    @Slot()
+    def summariseNotices(self):
+        """The Digest page's button: a new chat that asks for the digest."""
+        if self._busy:
+            return
+        self.newChat()
+        self.send("Summarise my notifications")
+
+    def _digest_turn(self, text):
+        """True when text asked for the digest and was answered here (send())."""
+        from echo_core import intents
+        if self._notices is None or not intents.digest_request(text):
+            return False
+        model_id = self.library.active_id()
+        if model_id is None and self._digest_needs_model():
+            self._set_status("Download a model first: open Models.")
+            return True
+        self._ensure_chat(text)
+        self.history.add_message(self._current, "user", text)
+        self._messages.append("user", text)
+        self.conversationsChanged.emit()
+        self._digest_reply(model_id)
+        return True
+
+    def _digest_again(self, stored):
+        """regenerate(): True when the last question asked for the digest (answered again)."""
+        from echo_core import intents
+        question = next((m for m in reversed(stored) if m.role == "user"), None)
+        if self._notices is None or question is None or not intents.digest_request(question.text):
+            return False
+        self._digest_reply(self.library.active_id())
+        return True
+
+    def _digest_needs_model(self):
+        return self._notices.running and any(not n.hidden for n in self._notices.notices())
+
+    def _digest_reply(self, model_id):
+        """The answer: a note without the model, or the model's digest of the visible notices.
+        Only the answer is kept, in the (sealed) chat; the notices never reach the history."""
+        from echo_core import notices
+        found = self._notices.notices()
+        if not self._notices.running:
+            self._tool_reply("The notification digest is off. Turn it on in Settings › Notification "
+                             "digest; ECHO then keeps new notifications in memory only.")
+        elif not self._digest_needs_model():
+            hidden = len(found)
+            self._tool_reply("Nothing new since ECHO started watching." if not hidden else
+                             f"Only {hidden} notification(s) with a code or password, hidden.")
+        else:
+            opts = options.load(self.library.settings)
+            context = notices.digest_messages(found, self._digest_names)
+            self._sources = ""
+            self._assistant_id = self.history.add_message(self._current, "assistant", "")
+            self.conversationsChanged.emit()
+            self._messages.append("assistant", "", pending=True)
+            self._set_busy(True)
+            self._set_status("" if self.engine.running else "Waking ECHO up…")
+            threading.Thread(target=self._answer, daemon=True,
+                             args=(self.library.path(model_id), context, opts.temperature)).start()
+    # --- end digest (E22) ---------------------------------------------------------------
 
     def shutdown(self):
         for cancel in self._cancel_by_id.values():
@@ -1440,6 +1554,8 @@ class EchoBridge(QObject):
             self._vision_cancel.set()
         if self._screen_cancel is not None:  # screen (E21): withdraw a waiting request
             self._screen_cancel.set()
+        if self._notices is not None:  # digest (E22): stop watching, forget every notice
+            self._notices.stop()
         self.engine.stop()
         self.history.close()
         if self.memory is not None:  # memory (E12)

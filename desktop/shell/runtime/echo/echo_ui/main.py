@@ -60,6 +60,8 @@ def build_bridge():
     bridge.attach_vision()  # E17: photos and the webcam
     bridge.attach_phone(toolbox.phone)  # E23: the KDE Connect phone line in Settings
     bridge.attach_screen()  # E21: "Look at my screen", through KDE's screenshot portal
+    from echo_core import notices  # digest (E22): opt-in, notifications in memory only
+    bridge.attach_digest(notices.Monitor(), notices.own_names())
     return bridge
 
 

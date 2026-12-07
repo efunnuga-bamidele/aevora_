@@ -15,6 +15,7 @@ Kirigami.ApplicationWindow {
         onOpenMemory: root.pageStack.layers.push(memoryPage)  // memory (E12)
         onOpenSettings: root.pageStack.layers.push(settingsPage)  // E14
         onOpenGuardian: root.pageStack.layers.push(guardianPage)  // E11
+        onOpenDigest: root.pageStack.layers.push(digestPage)  // digest (E22)
     }
 
     // --- memory (E12): the Memory page and the locked-wallet banner ---------------------
@@ -44,6 +45,13 @@ Kirigami.ApplicationWindow {
     Component {
         id: libraryPage
         LibraryPage {}
+    }
+
+    Component {  // digest (E22): Summarise answers in the chat, so go back to it
+        id: digestPage
+        DigestPage {
+            onSummarised: root.pageStack.layers.pop()
+        }
     }
 
     Component {  // E14

@@ -107,6 +107,10 @@ wait_name() {  # $1 bus name: up to 60 s
 /usr/libexec/kactivitymanagerd >"$S/kactivitymanagerd.log" 2>&1 &
 KAMD_PID=$!
 wait_name org.kde.ActivityManager
+# The System widget (org.aevora.sysmon) reads its sensors from ksystemstats.
+ksystemstats >"$S/ksystemstats.log" 2>&1 &
+KSS_PID=$!
+wait_name org.kde.ksystemstats1
 QT_FORCE_STDERR_LOGGING=1 plasmashell --no-respawn >"$S/plasmashell.log" 2>&1 &
 SHELL_PID=$!
 wait_name org.kde.plasmashell
@@ -122,8 +126,8 @@ if [ "$OPEN" = 1 ]; then
 fi
 spectacle -b -n -f -o "$OUT" >&2 || log "spectacle failed"
 snapshot
-kill "$SHELL_PID" "$KAMD_PID" 2>/dev/null
-wait "$SHELL_PID" "$KAMD_PID" 2>/dev/null
+kill "$SHELL_PID" "$KAMD_PID" "$KSS_PID" 2>/dev/null
+wait "$SHELL_PID" "$KAMD_PID" "$KSS_PID" 2>/dev/null
 exit 0
 EOF_INNER
 chmod 0755 "${ROOT}/inner.sh"

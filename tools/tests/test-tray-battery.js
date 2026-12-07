@@ -33,12 +33,14 @@ function runLayout(file) {
         const p = { list: [], addWidget(t) {
             const w = widget(t);
             if (t === "org.kde.plasma.systemtray") { inners.push(inner()); w.cfg[""] = { SystrayContainmentId: inners.length }; }
-            this.list.push(w); return w; } };
+            this.list.push(w); return w; },
+            widgets(t) { return this.list.filter((w) => !t || w.type === t); } };
         made.push(p); return p;
     }
     const src = fs.readFileSync(path.join(RT, file), "utf8");
     vm.runInNewContext(src, { Panel, panels: () => made.slice(), desktopById: (id) => inners[id - 1] || null,
-                              gridUnit: 18, print() {}, screenGeometry: () => ({ width: 1920, height: 1080 }) });
+                              gridUnit: 18, print() {}, screenGeometry: () => ({ width: 1920, height: 1080 }),
+                              desktopsForActivity: () => [], currentActivity: () => "a" });  // desktops: test-widgets.js
     return inners;
 }
 const pct = (c) => { const b = c.widgets("org.kde.plasma.battery")[0]; return b ? b.cfg.General.showPercentage : undefined; };

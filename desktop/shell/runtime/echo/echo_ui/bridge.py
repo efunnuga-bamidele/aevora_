@@ -7,6 +7,7 @@ import os
 import platform
 import queue  # pet (E24): moods go out in order on one thread
 import threading
+import time
 import uuid  # E11 Guardian: review card ids
 
 from PySide6 import __version__ as PYSIDE_VERSION
@@ -274,9 +275,9 @@ class EchoBridge(QObject):
             return
         if not pending and self._pet_hold_turn(text):  # pet (E24): "hold" hides the companion
             return
-        # E11 Guardian: a tool request, not a question (files attached are for the model)
         if not pending and self._digest_turn(text):  # digest (E22): "what did I miss"
             return
+        # E11 Guardian: a tool request, not a question (files attached are for the model)
         if not pending and self._guardian_tool_turn(text):
             return
         model_id = self.library.active_id()
@@ -1566,7 +1567,7 @@ class EchoBridge(QObject):
         self._pet_push, self._pet_start = push, start or self._pet_start_process
         self._pet_saved = pet_core.load(settings_path, directory)
         self._pet_names = pet_core.companions(directory)
-        self._petLaunch.connect(lambda: self._pet_start())
+        self._petLaunch.connect(self._pet_relaunch)
         self.busyChanged.connect(self._pet_mood_changed)
         self.voiceChanged.connect(self._pet_mood_changed)
         self._piece.connect(self._pet_mood_changed)  # after extend_last: the answer has begun
@@ -1598,21 +1599,44 @@ class EchoBridge(QObject):
         command = pet_core.launch_command()
         QProcess.startDetached(command[0], command[1:])
 
-    def _pet_send(self, state, launch_if_missing=False):
-        """Send STATE to the companion from the worker thread, after anything sent before."""
+    def _pet_relaunch(self):
+        """"show" found no companion: start one, and tell it the mood once it is up."""
+        self._pet_mood = None
+        self._pet_start()
+        self._pet_send("show", retry=True)  # a held one that was in fact running shows too
+        self._pet_mood_changed()
+
+    def _pet_send(self, state, launch_if_missing=False, retry=False):
+        """Send STATE to the companion from the worker thread, after anything sent before.
+        RETRY: it was only just started, so keep trying for a few seconds until it listens."""
         if self._pet_queue is None:
             self._pet_queue = queue.Queue()
             threading.Thread(target=self._pet_worker, daemon=True).start()
-        self._pet_queue.put((state, launch_if_missing))
+        self._pet_queue.put((state, launch_if_missing, retry))
+
+    _pet_closing = False
+    _PET_RETRIES, _PET_RETRY_PAUSE = 10, 0.3
 
     def _pet_worker(self):
         while True:
-            state, launch_if_missing = self._pet_queue.get()
+            state, launch_if_missing, retry = self._pet_queue.get()
             try:
-                if not self._pet_push(state) and launch_if_missing:
+                sent = self._pet_push(state)
+                for _ in range(self._PET_RETRIES if retry else 0):
+                    if sent or self._pet_closing or not self._pet_saved.enabled:
+                        break
+                    time.sleep(self._PET_RETRY_PAUSE)
+                    sent = self._pet_push(state)
+                if not sent and launch_if_missing:
                     self._petLaunch.emit()  # started on the UI thread
             finally:
                 self._pet_queue.task_done()
+
+    def _pet_drain(self, seconds):
+        """Wait for what is queued to go out, for at most SECONDS."""
+        deadline = time.monotonic() + seconds
+        while self._pet_queue.unfinished_tasks and time.monotonic() < deadline:
+            time.sleep(0.01)
 
     def _pet_current_mood(self):
         if self._voice_state in ("listening", "transcribing"):
@@ -1651,6 +1675,7 @@ class EchoBridge(QObject):
                 self._set_status(f"The companion will not start at login: {e}")
             self._pet_mood = None
             self._pet_start()
+            self._pet_send("show", retry=True)  # one already running (held) shows again
         else:
             self._pet_update(enabled=False)
             try:
@@ -1829,4 +1854,6 @@ class EchoBridge(QObject):
         if self.memory is not None:  # memory (E12)
             self.memory.close()
         if self._pet_saved is not None and self._pet_saved.enabled:  # pet (E24): ECHO is gone
-            self._pet_push("idle")
+            self._pet_closing = True  # no more retries; older moods go out, then "idle"
+            self._pet_send("idle")
+            self._pet_drain(1.0)

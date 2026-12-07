@@ -58,6 +58,26 @@ MANIFEST = {
     "wallpapers/Aevora/contents/images/5120x2880.png": ("png", (5120, 2880)),
     "wallpapers/Aevora/contents/images_dark/3840x2160.png": ("png", (3840, 2160)),
     "wallpapers/Aevora/contents/images_dark/5120x2880.png": ("png", (5120, 2880)),
+    "wallpapers/AevoraCoast/metadata.json": ("meta", None),
+    "wallpapers/AevoraCoast/contents/images/3840x2160.png": ("png", (3840, 2160)),
+    "wallpapers/AevoraCoast/contents/images/5120x2880.png": ("png", (5120, 2880)),
+    "wallpapers/AevoraCoast/contents/images_dark/3840x2160.png": ("png", (3840, 2160)),
+    "wallpapers/AevoraCoast/contents/images_dark/5120x2880.png": ("png", (5120, 2880)),
+    "wallpapers/AevoraSage/metadata.json": ("meta", None),
+    "wallpapers/AevoraSage/contents/images/3840x2160.png": ("png", (3840, 2160)),
+    "wallpapers/AevoraSage/contents/images/5120x2880.png": ("png", (5120, 2880)),
+    "wallpapers/AevoraSage/contents/images_dark/3840x2160.png": ("png", (3840, 2160)),
+    "wallpapers/AevoraSage/contents/images_dark/5120x2880.png": ("png", (5120, 2880)),
+    "wallpapers/AevoraEmber/metadata.json": ("meta", None),
+    "wallpapers/AevoraEmber/contents/images/3840x2160.png": ("png", (3840, 2160)),
+    "wallpapers/AevoraEmber/contents/images/5120x2880.png": ("png", (5120, 2880)),
+    "wallpapers/AevoraEmber/contents/images_dark/3840x2160.png": ("png", (3840, 2160)),
+    "wallpapers/AevoraEmber/contents/images_dark/5120x2880.png": ("png", (5120, 2880)),
+    "wallpapers/AevoraGraphite/metadata.json": ("meta", None),
+    "wallpapers/AevoraGraphite/contents/images/3840x2160.png": ("png", (3840, 2160)),
+    "wallpapers/AevoraGraphite/contents/images/5120x2880.png": ("png", (5120, 2880)),
+    "wallpapers/AevoraGraphite/contents/images_dark/3840x2160.png": ("png", (3840, 2160)),
+    "wallpapers/AevoraGraphite/contents/images_dark/5120x2880.png": ("png", (5120, 2880)),
 }
 MAX_BYTES = 64 * 1024 * 1024
 # 041 (Codex): the PNG checks below bound the container format, not the image decoder.
@@ -90,6 +110,22 @@ PNG_SHA256 = {
     "wallpapers/Aevora/contents/images/5120x2880.png": "00b89b402025604a236cd5507ccfb8f7fdf65ac4ecbd33c40a589601f1d13068",
     "wallpapers/Aevora/contents/images_dark/3840x2160.png": "caaed6b3efadb18deacbbeb9ad744960ab468233beec58815b733ac9d2007f15",
     "wallpapers/Aevora/contents/images_dark/5120x2880.png": "9425181914440fa603eeb35674bc1f1fc94719c5d87106d6c1062f8023777ff9",
+    "wallpapers/AevoraCoast/contents/images/3840x2160.png": "2992acbfbda74b9e8b1fce84a0b9f28188971576bb49e4f9d2233927f02a5401",
+    "wallpapers/AevoraCoast/contents/images/5120x2880.png": "08d7492f6bdc065e2cd96f1d9c50b4acfca4553fc910fde2ff57d91c3fcda6c9",
+    "wallpapers/AevoraCoast/contents/images_dark/3840x2160.png": "9b760b6eecf1ca490d6f61eb3afe3d098f2821741da74d653815f93ad8d54b7e",
+    "wallpapers/AevoraCoast/contents/images_dark/5120x2880.png": "9464bc47b666f693443c684173c9da21f97681a033a887b043a3057cf922e7ff",
+    "wallpapers/AevoraSage/contents/images/3840x2160.png": "b5e4da89f2496543d38c86dc603b553120e0e3e9c4f2cca274854ad7db0a43c8",
+    "wallpapers/AevoraSage/contents/images/5120x2880.png": "259012ae8a4a7872a9ba1038de85024e7e69bbee93059022f3630095da49ffa2",
+    "wallpapers/AevoraSage/contents/images_dark/3840x2160.png": "ca8482530619ad7776118988912303692368ab2ecaec9f6a2a0c9767711bbc19",
+    "wallpapers/AevoraSage/contents/images_dark/5120x2880.png": "9e21d1fcc2fa752f7dfbce1360c3de43f54447f1fd7a3132515eb7d8aa1643d7",
+    "wallpapers/AevoraEmber/contents/images/3840x2160.png": "b64c3207850844a9888e535caecacdd1ef9187ec842f30c2fe528135a261a0df",
+    "wallpapers/AevoraEmber/contents/images/5120x2880.png": "7eb479c50f757bf75ce838f431bba755fb24283abdb327b01750b49edd2bd35e",
+    "wallpapers/AevoraEmber/contents/images_dark/3840x2160.png": "70d21ae26ba974563ff6300e58f04e2f7983cba2ccf275e5a9e26bc8ea90129a",
+    "wallpapers/AevoraEmber/contents/images_dark/5120x2880.png": "a0d119321cfa31ba90e125ce699feec315a1c8735cc8a608c2e315e4ae485515",
+    "wallpapers/AevoraGraphite/contents/images/3840x2160.png": "bd80cad862660268496edccb5449da31d36987083f13bd6bd7c072e0ea9b3248",
+    "wallpapers/AevoraGraphite/contents/images/5120x2880.png": "0d4b96379bbb7ce2ce7f0deb66e14891b61bf89efd0174a3991a804c9a719996",
+    "wallpapers/AevoraGraphite/contents/images_dark/3840x2160.png": "1c84e7fafc7ec923b1c81a5d93c2687f40745d1fbf7d37a79ce5fb30fd0b779f",
+    "wallpapers/AevoraGraphite/contents/images_dark/5120x2880.png": "8b71a8b93b0e4a881fa020f6c3ef055253d59686f989e64317aaf9fd600e195f",
 }
 
 
@@ -249,8 +285,9 @@ def check_meta(rel, data):
     k = meta["KPlugin"]
     if not isinstance(k, dict) or set(k) != {"Authors", "Id", "License", "Name"}:
         raise Reject(f"{rel}: KPlugin keys must be Authors, Id, License, Name")
-    if k["Id"] != "Aevora" or k["License"] != "CC-BY-4.0":
-        raise Reject(f"{rel}: Id must be Aevora and License CC-BY-4.0")
+    # L7: each wallpaper package's Id is its folder's name (Aevora, AevoraCoast, ...).
+    if k["Id"] != rel.split("/")[1] or k["License"] != "CC-BY-4.0":
+        raise Reject(f"{rel}: Id must be the folder's name and License CC-BY-4.0")
     if not isinstance(k["Name"], str) or not SAFE_STRING.fullmatch(k["Name"]):
         raise Reject(f"{rel}: Name must be a short plain string")
     authors = k["Authors"]

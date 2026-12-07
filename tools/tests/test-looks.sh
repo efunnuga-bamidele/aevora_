@@ -56,6 +56,15 @@ mac aevora-mac AevoraMacCursors kvantum AevoraDawn
 macdusk aevora-mac AevoraMacCursors kvantum AevoraDusk
 eleven aevora-eleven AevoraElevenCursors kvantum AevoraDawn
 MAP
+# L7: Coast, Sage, Ember and Graphite each show their own recoloured wallpaper, installed by build.sh.
+wp=0
+for look in coast sage ember graphite; do
+    name="Aevora${look^}"
+    has "${LNF}/org.aevora.${look}.desktop/contents/defaults" "Image=${name}" || wp=1
+    [[ -s "${REPO}/desktop/shell/artwork/wallpapers/${name}/contents/images_dark/3840x2160.png" ]] || wp=1
+done
+grep -qx 'for wp in Aevora AevoraCoast AevoraSage AevoraEmber AevoraGraphite; do' "${BUILD}" || wp=1
+result "Coast, Sage, Ember and Graphite looks use their own wallpaper, and build.sh installs it" "${wp}"
 { grep -qx 'cursorTheme=AevoraCursors' "${RUNTIME}/look/kcminputrc" && grep -q 'for cfg in kwinrc breezerc klaunchrc kcminputrc' "${BUILD}" \
     && grep -q "assert_line \"\${f}\" 'cursorTheme=AevoraCursors'" "${BUILD}"; }
 result "new users start with the AevoraCursors pointer (image default, merged and asserted)" $?
@@ -100,6 +109,9 @@ make_root() {
     for a in AevoraDawn AevoraDusk WhiteSur WhiteSur-dark Fluent-round Fluent-round-dark Plastik-svg; do mk "${S}/aurorae/themes/${a}/decoration.svg"; done
     for k in Aevora AevoraDark AevoraMacDawn KvArc KvGnome; do mk "${S}/Kvantum/${k}/${k}.kvconfig"; done
     mk "${S}/wallpapers/Aevora/metadata.json" '{}\n'; mk "${S}/wallpapers/Aevora/contents/images/3840x2160.png"
+    for wp in AevoraCoast AevoraSage AevoraEmber AevoraGraphite; do
+        mk "${S}/wallpapers/${wp}/metadata.json" '{}\n'; mk "${S}/wallpapers/${wp}/contents/images/3840x2160.png"
+    done
     ln -s Aevora "${S}/wallpapers/Default"
     mk "${S}/wallpapers/Next/metadata.json" '{}\n'; mk "${S}/wallpapers/F43/metadata.json" '{}\n'
     mk "${S}/wallpapers/aurora-wallpaper-1.png"

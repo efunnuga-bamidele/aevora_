@@ -38,9 +38,15 @@ files["grub/aevora/theme.txt"] = b'desktop-image: "background.png"\n'
 for n in ["background", "logo"] + [f"{b}_{p}" for b in ("select", "menu")
                                    for p in ("nw", "n", "ne", "w", "c", "e", "sw", "s", "se")]:
     files[f"grub/aevora/{n}.png"] = b""  # replaced by the committed PNG below
-for d in ("images", "images_dark"):
-    for w, h in ((3840, 2160), (5120, 2880)):
-        files[f"wallpapers/Aevora/contents/{d}/{w}x{h}.png"] = png(w, h)
+for t, name in (("Coast", "Aevora Coast"), ("Sage", "Aevora Sage"), ("Ember", "Aevora Ember"),
+                ("Graphite", "Aevora Graphite")):
+    files[f"wallpapers/Aevora{t}/metadata.json"] = (
+        '{"KPlugin": {"Authors": [{"Name": "Aevora project"}], "Id": "Aevora%s", '
+        '"License": "CC-BY-4.0", "Name": "%s"}}' % (t, name)).encode()
+for wp in ("Aevora", "AevoraCoast", "AevoraSage", "AevoraEmber", "AevoraGraphite"):
+    for d in ("images", "images_dark"):
+        for w, h in ((3840, 2160), (5120, 2880)):
+            files[f"wallpapers/{wp}/contents/{d}/{w}x{h}.png"] = png(w, h)
 # The reviewed PNGs are pinned by hash, so the valid tree uses the committed PNGs.
 real = sys.argv[2]
 for rel in list(files):
@@ -122,6 +128,7 @@ case_ png-not-png reject 'echo "<svg/>" > logos/aevora-logo-256.png'
 case_ png-text-chunk reject "python3 -c \"
 import struct,zlib;p='logos/aevora-logo-256.png';d=open(p,'rb').read();b=b'Comment\x00hi';c=struct.pack('>I',len(b))+b'tEXt'+b+struct.pack('>I',zlib.crc32(b'tEXt'+b)&0xFFFFFFFF);open(p,'wb').write(d[:33]+c+d[33:])\""
 case_ meta-extra-key reject "sed -i 's#\"Name\": \"Aevora Dawn and Dusk\"#\"Name\": \"Aevora Dawn and Dusk\", \"X-Exec\": \"sh\"#' wallpapers/Aevora/metadata.json"
+case_ meta-id-not-folder reject "sed -i 's#\"Id\": \"AevoraSage\"#\"Id\": \"Aevora\"#' wallpapers/AevoraSage/metadata.json"
 case_ meta-wrong-licence reject "sed -i 's#CC-BY-4.0#MIT#' wallpapers/Aevora/metadata.json"
 case_ meta-not-json reject 'echo "{" > wallpapers/Aevora/metadata.json'
 case_ text-control-chars reject "printf '\\x1b[31m' >> LICENSE.md"

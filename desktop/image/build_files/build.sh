@@ -121,13 +121,16 @@ for about in /etc/xdg/kcm-about-distrorc "${PROFILE}/kcm-about-distrorc"; do
 done
 
 # --- Step C (first part): wallpapers and colour schemes -------------------------
-W=/usr/share/wallpapers/Aevora
-put "${ART}/wallpapers/Aevora/metadata.json" "${W}/metadata.json"
-# D28: carry the wallpaper credit and licence with the installed package.
-put "${ART}/LICENSE.md" "${W}/LICENSE.md"
-for size in 3840x2160 5120x2880; do
-    put "${ART}/wallpapers/Aevora/contents/images/${size}.png" "${W}/contents/images/${size}.png"
-    put "${ART}/wallpapers/Aevora/contents/images_dark/${size}.png" "${W}/contents/images_dark/${size}.png"
+# L7: Coast, Sage, Ember and Graphite have their own recoloured Aevora wallpaper.
+for wp in Aevora AevoraCoast AevoraSage AevoraEmber AevoraGraphite; do
+    W="/usr/share/wallpapers/${wp}"
+    put "${ART}/wallpapers/${wp}/metadata.json" "${W}/metadata.json"
+    # D28: carry the wallpaper credit and licence with the installed package.
+    put "${ART}/LICENSE.md" "${W}/LICENSE.md"
+    for size in 3840x2160 5120x2880; do
+        put "${ART}/wallpapers/${wp}/contents/images/${size}.png" "${W}/contents/images/${size}.png"
+        put "${ART}/wallpapers/${wp}/contents/images_dark/${size}.png" "${W}/contents/images_dark/${size}.png"
+    done
 done
 put "${RUNTIME}/color-schemes/AevoraDawn.colors" /usr/share/color-schemes/AevoraDawn.colors
 put "${RUNTIME}/color-schemes/AevoraDusk.colors" /usr/share/color-schemes/AevoraDusk.colors

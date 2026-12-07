@@ -1,7 +1,7 @@
 // Aevora Classic layout (D27; references desktop-layout-references-v1, images 01-03), also the
 // Aevora Eleven look's layout: a full-width, translucent bottom taskbar about 48 px tall with one
 // centred group (Start, a search field, then the pinned and open apps) and, at the right, the
-// status area, a two-line clock (time over the date) and the show-desktop sliver. Nothing at the
+// status area and a two-line clock (time over the date). Nothing at the
 // left. Used by `aevora-layout classic` and the Eleven Global Theme.
 var AEVORA_LAUNCHERS = [
     "preferred://filemanager",
@@ -36,9 +36,9 @@ aevoraSet(aevoraBar.addWidget("org.kde.plasma.kickoff"), ["General"],
 // Search: Plasma's Search widget (KRunner's results in a pop-up), right of Start.
 aevoraBar.addWidget("org.kde.milou");
 aevoraSet(aevoraBar.addWidget("org.kde.plasma.icontasks"), ["General"],
-          {"launchers": AEVORA_LAUNCHERS, "iconSpacing": 1, "maxStripes": 1});
+          {"launchers": AEVORA_LAUNCHERS, "iconSpacing": 0, "maxStripes": 1});
 aevoraBar.addWidget("org.kde.plasma.panelspacer");
 aevoraBar.addWidget("org.kde.plasma.systemtray");
 aevoraSet(aevoraBar.addWidget("org.kde.plasma.digitalclock"), ["Appearance"],
-          {"dateFormat": "shortDate", "dateDisplayFormat": "BelowTime", "showDate": true});
-aevoraBar.addWidget("org.kde.plasma.showdesktop");
+          {"dateFormat": "custom", "customDateFormat": "dd/MM/yyyy", "dateDisplayFormat": "BelowTime",
+           "showDate": true, "use24hFormat": 2});

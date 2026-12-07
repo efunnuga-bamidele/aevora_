@@ -395,6 +395,11 @@ ELEVEN_TASK_STATES = {
     "hover":     ("ColorScheme-Text", 0.08, "ColorScheme-Text", 0.55, 6),
     "focus":     ("ColorScheme-Text", 0.06, "ColorScheme-Highlight", 1.0, 16),
     "attention": ("ColorScheme-NeutralText", 0.16, "ColorScheme-NeutralText", 1.0, 6),
+    # Hovering a state keeps its pill and adds the hover tile (hover's 0.08 text tile, or the
+    # state's own amber one), so the focused app stays wide under the cursor.
+    "minimized-hover": ("ColorScheme-Text", 0.08, "ColorScheme-Text", 0.30, 6),
+    "focus-hover":     ("ColorScheme-Text", 0.12, "ColorScheme-Highlight", 1.0, 16),
+    "attention-hover": ("ColorScheme-NeutralText", 0.24, "ColorScheme-NeutralText", 1.0, 6),
 }
 
 

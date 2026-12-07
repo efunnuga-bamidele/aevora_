@@ -35,3 +35,10 @@ def runtime_dir():
     value = os.environ.get("XDG_RUNTIME_DIR", "")
     base = Path(value) if os.path.isabs(value) else cache_dir()
     return base / "aevora-echo"
+
+
+def session_runtime_dir():
+    """$XDG_RUNTIME_DIR/aevora-echo (memory, gone at logout), or None without a valid
+    XDG_RUNTIME_DIR: unlike runtime_dir() it never falls back to the disk."""
+    value = os.environ.get("XDG_RUNTIME_DIR", "")
+    return Path(value) / "aevora-echo" if os.path.isabs(value) else None

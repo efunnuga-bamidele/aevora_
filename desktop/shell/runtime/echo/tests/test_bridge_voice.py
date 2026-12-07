@@ -26,7 +26,7 @@ class FakeEngine:
 
 class FakeVoice:
     def __init__(self):
-        self.said, self.stopped = [], 0
+        self.said, self.stopped, self.aborted = [], 0, 0
 
     def available(self):
         return ""
@@ -36,6 +36,9 @@ class FakeVoice:
 
     def stop_speaking(self):
         self.stopped += 1
+
+    def abort(self):
+        self.aborted += 1
 
 
 @unittest.skipIf(QCoreApplication is None, "PySide6 not installed")
@@ -81,6 +84,14 @@ class BridgeVoiceTest(unittest.TestCase):
         self.assertTrue(self.bridge._voice_stop.is_set())
         self.bridge._on_heard("half a sentence", "")
         self.assertEqual(self.composer, [])
+
+    def test_stop_during_transcription_ends_it_now(self):
+        import threading
+        self.bridge._voice_stop = threading.Event()
+        self.bridge._voice_state = "transcribing"
+        self.bridge.voiceStop()
+        self.assertEqual(self.voice.aborted, 1)  # whisper-cli is killed, not left to run 120 s
+        self.assertEqual(self.bridge.voiceState, "")
 
     def test_read_answers_aloud_is_a_saved_setting(self):
         self.assertFalse(self.bridge.readAnswersAloud)

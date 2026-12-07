@@ -17,6 +17,7 @@ Item {
     property var source
     property string label
     property bool running: false       // has windows: dot below
+    property int windowCount: 1        // open windows: one dot each, up to three
     property bool starting: false      // starting up: faded dot
     property bool launching: false     // bounce until the window appears (faded dot with reduced motion)
     property bool attention: false     // demands attention: bounce a few times
@@ -88,18 +89,25 @@ Item {
         opacity: pointer.pressed && !icon.dragging ? 0.7 : 1
     }
 
-    Rectangle {
-        id: dot
+    // One dot per open window, up to three (dock.js dotCount), so an app with several windows shows it.
+    Row {
+        id: dots
         visible: icon.running || icon.starting || icon.launching
-        width: 5
-        height: 5
-        radius: 2.5
+        spacing: 3
         x: (icon.width - width) / 2
         y: icon.height - icon.opts.padBottom / 2 - height / 2
-        color: Kirigami.Theme.textColor
         // Faded while the app starts; no pulse, so it is also the reduced-motion launch sign.
         opacity: icon.running ? 0.85 : 0.4
         Behavior on opacity { NumberAnimation { duration: Kirigami.Units.shortDuration } }
+        Repeater {
+            model: icon.running ? Dock.dotCount(icon.windowCount) : 1
+            Rectangle {
+                width: 5
+                height: 5
+                radius: 2.5
+                color: Kirigami.Theme.textColor
+            }
+        }
     }
 
     // macOS shows the app's name above the icon under the pointer. Plasma's tooltip window sits

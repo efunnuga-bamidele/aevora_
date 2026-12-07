@@ -102,6 +102,7 @@ make_root() {
     icon Breeze_Light; mk "${S}/icons/Breeze_Light/cursors/left_ptr"
     icon Adwaita AdwaitaLegacy,hicolor; icon AdwaitaLegacy; mk "${S}/icons/Adwaita/cursors/left_ptr"
     icon oxygen hicolor; icon Fedora-legacy hicolor; icon Aevora breeze,hicolor; icon AevoraDark breeze-dark,hicolor
+    icon AevoraCoast Aevora; icon AevoraSage Aevora; icon AevoraEmber AevoraDark  # per-look tray themes
     for c in AevoraCursors AevoraCursorsDark AevoraMacCursors AevoraElevenCursors; do icon "${c}"; mk "${S}/icons/${c}/cursors/left_ptr"; done
     icon Aevora-cursors breeze_cursors; mk "${S}/icons/Aevora-cursors/cursors/left_ptr"
     icon WhiteSur hicolor,breeze; icon WhiteSur-dark WhiteSur,hicolor; icon Fluent hicolor; icon Colloid Fedora-legacy,hicolor
@@ -144,7 +145,7 @@ kept plasma/look-and-feel/org.aevora.mac.desktop/metadata.json plasma/look-and-f
      plasma/look-and-feel/org.aevora.dawn.desktop/metadata.json plasma/look-and-feel/org.kde.breeze.desktop/metadata.json \
      plasma/desktoptheme/aevora plasma/desktoptheme/default color-schemes/AevoraDawn.colors color-schemes/AevoraDusk.colors \
      icons/hicolor icons/breeze icons/breeze-dark icons/breeze_cursors/cursors icons/Adwaita icons/default \
-     icons/Aevora icons/AevoraDark icons/WhiteSur icons/WhiteSur-dark icons/Fluent icons/Colloid icons/Papirus \
+     icons/Aevora icons/AevoraDark icons/AevoraCoast icons/AevoraSage icons/AevoraEmber icons/WhiteSur icons/WhiteSur-dark icons/Fluent icons/Colloid icons/Papirus \
      aurorae/themes/AevoraDawn aurorae/themes/WhiteSur-dark aurorae/themes/Fluent-round Kvantum/Aevora Kvantum/AevoraDark \
      wallpapers/Aevora/contents/images/3840x2160.png backgrounds/aevora-extra
 result "Aevora's looks, the curated looks and Plasma's fallbacks stay (org.aevora.*, Breeze Global Theme, default style, Breeze icons)" $?

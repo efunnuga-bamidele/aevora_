@@ -1,9 +1,13 @@
 #!/usr/bin/env bash
 # Render an Aevora Plasma look in a disposable nested KDE session and save a 1920x1080 shot.
 #
-#   tools/look-screenshot.sh <look-id> <out.png> [--open-start]
+#   tools/look-screenshot.sh <look-id> <out.png> [--open-start] [--open-app <command>]
 #
 # <look-id> is the part of org.aevora.<look-id>.desktop (dawn, eleven, mac, ...).
+# --open-app starts <command> (dolphin, systemsettings, konsole, ...) in the session once the shell is
+# up and waits for its main window before the shot. There is no right click / context menu option:
+# nothing available in the nested session can synthesise input (no ydotool/kdotool; uinput would
+# reach the live session).
 # The look's runtime pieces are taken from this checkout, laid out as /usr/share would be under
 # .scratch/look-root/share, and put first in XDG_DATA_DIRS. The session has its own private bus
 # (a dbus-daemon with a bus config that only listens on a socket in the session's own
@@ -16,15 +20,27 @@
 set -euo pipefail
 
 die() { echo "look-screenshot: $*" >&2; exit 1; }
-[[ $# -ge 2 && $# -le 3 ]] || die "usage: $0 <look-id> <out.png> [--open-start]"
+[[ $# -ge 2 ]] || die "usage: $0 <look-id> <out.png> [--open-start] [--open-app <command>]"
 LOOK=$1
 OUT=$2
+shift 2
 OPEN_START=0
-if [[ $# -eq 3 ]]; then
-    [[ $3 == --open-start ]] || die "unknown option: $3"
-    OPEN_START=1
-fi
+OPEN_APP=
+while [[ $# -gt 0 ]]; do
+    case $1 in
+        --open-start) OPEN_START=1 ;;
+        --open-app)
+            [[ $# -ge 2 ]] || die "--open-app needs a command"
+            OPEN_APP=$2
+            shift ;;
+        *) die "unknown option: $1" ;;
+    esac
+    shift
+done
 [[ ${LOOK} =~ ^[a-z0-9]+$ ]] || die "look id must be lower-case letters and digits: ${LOOK}"
+# The command is run by the session's sh, split on spaces: plain words only, nothing the shell expands.
+[[ -z ${OPEN_APP} || ${OPEN_APP} =~ ^[A-Za-z0-9][A-Za-z0-9._/=:\ -]*$ ]] \
+    || die "--open-app takes a command of plain words: ${OPEN_APP}"
 
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 RUNTIME=${REPO}/desktop/shell/runtime
@@ -38,7 +54,8 @@ ROOT=${REPO}/.scratch/look-root
 SHARE=${ROOT}/share
 SESSION=${ROOT}/session
 # Only this script's own scratch tree under the gitignored .scratch is replaced.
-rm -rf "${SHARE}" "${SESSION}" "${ROOT}/inner.sh" "${ROOT}/host.sh" "${ROOT}/bus.conf" "${ROOT}/pids.top" "${ROOT}/pids.tree"
+rm -rf "${SHARE}" "${SESSION}" "${ROOT}/inner.sh" "${ROOT}/host.sh" "${ROOT}/bus.conf" "${ROOT}/pids.top" \
+    "${ROOT}/pids.tree" "${ROOT}/app.cmd"
 
 # --- the look's runtime pieces, where build.sh puts them under /usr/share ----------------------
 mkdir -p "${SHARE}/plasma/look-and-feel" "${SHARE}/plasma/desktoptheme" "${SHARE}/plasma/plasmoids" \
@@ -71,6 +88,30 @@ done
 
 # --- a fresh, private session environment -----------------------------------------------------
 mkdir -p "${SESSION}/home" "${SESSION}/config" "${SESSION}/data" "${SESSION}/cache" "${SESSION}/state"
+# The Kvantum themes, as build.sh installs them in /usr/share/Kvantum (with its <Theme>Dark
+# aliases). Kvantum looks for themes only in $XDG_CONFIG_HOME/Kvantum, ~/.themes and a built-in
+# /usr/share, never in XDG_DATA_DIRS, so they go in the session's own config: otherwise Qt apps
+# would draw the host's installed themes. The theme the look picks is written into
+# kvantum.kvconfig by aevora-quick sync-style in the session, as aevora-style-sync does.
+KV=${SESSION}/config/Kvantum
+mkdir -p "${KV}"
+cp "${RUNTIME}/kvantum/kvantum.kvconfig" "${KV}/kvantum.kvconfig"
+for kv_dir in "${RUNTIME}"/kvantum/*/; do
+    theme=$(basename "${kv_dir}")
+    mkdir -p "${KV}/${theme}"
+    cp "${kv_dir}/${theme}.kvconfig" "${kv_dir}/${theme}.svg" "${KV}/${theme}/"
+done
+for kv_dir in "${RUNTIME}"/kvantum/*/; do
+    theme=$(basename "${kv_dir}")
+    [[ ${theme} == *Dark || -d ${KV}/${theme}Dark ]] && continue
+    target=${theme}
+    [[ ${theme} == *Dawn ]] && target=${theme%Dawn}Dusk
+    mkdir -p "${KV}/${theme}Dark"
+    for ext in kvconfig svg; do
+        ln -s "../${target}/${target}.${ext}" "${KV}/${theme}Dark/${theme}Dark.${ext}"
+    done
+done
+printf '%s\n' "${OPEN_APP}" > "${ROOT}/app.cmd"
 # The runtime directory holds the bus and Wayland sockets, whose paths must stay under 108 bytes,
 # so it is a fresh 0700 directory in /tmp (shared with the host), removed again on exit.
 RUNTIME_DIR=$(mktemp -d /tmp/aevora-look-XXXXXX)
@@ -79,8 +120,10 @@ trap 'rm -rf "${RUNTIME_DIR}"' EXIT
 # Runs inside the nested KWin, on its private bus: apply the look, start the shell, take the shot.
 cat > "${ROOT}/inner.sh" <<'EOF_INNER'
 #!/bin/sh
-# $1 scratch root, $2 look package, $3 output file, $4 open the launcher (1/0)
-S=$1 LNF=$2 OUT=$3 OPEN=$4
+# $1 scratch root, $2 look package, $3 output file, $4 open the launcher (1/0),
+# $5 aevora-quick of this checkout; $S/app.cmd the app to open (empty: none)
+S=$1 LNF=$2 OUT=$3 OPEN=$4 QUICK=$5
+APP=$(cat "$S/app.cmd")
 log() { echo "[look-screenshot] $*" >&2; }
 snapshot() {  # every descendant of the recorded session root: "pid comm" lines
     ps -eo pid=,ppid=,comm= | awk -v root="$(cat "$S/pids.top")" '
@@ -96,6 +139,8 @@ snapshot() {  # every descendant of the recorded session root: "pid comm" lines
 }
 log "bus $DBUS_SESSION_BUS_ADDRESS, wayland $WAYLAND_DISPLAY"
 plasma-apply-lookandfeel -a "$LNF" >&2 || log "plasma-apply-lookandfeel failed"
+bash "$QUICK" sync-style >&2 || log "aevora-quick sync-style failed"
+log "kvantum $(grep '^theme=' "$XDG_CONFIG_HOME/Kvantum/kvantum.kvconfig")"
 wait_name() {  # $1 bus name: up to 60 s
     i=0
     until qdbus-qt6 "$1" / >/dev/null 2>&1; do
@@ -119,6 +164,28 @@ kill -0 "$SHELL_PID" 2>/dev/null || log "plasmashell exited"
 log "shell: $(qdbus-qt6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript \
     'print(desktops().length + " desktops, " + panels().length + " panels")' 2>&1)"
 snapshot
+APP_PID=
+if [ -n "$APP" ]; then
+    # shellcheck disable=SC2086  # app.cmd holds plain words (checked), split on purpose
+    $APP >"$S/app.log" 2>&1 &
+    APP_PID=$!
+    snapshot
+    # Its window: a KDE app puts each main window on the bus as /<app>/<Class>_<n> once it exists.
+    svc='' win='' i=0
+    while [ -z "$win" ] && [ "$i" -lt 60 ]; do
+        for name in $(qdbus-qt6 2>/dev/null | sed "s/^ *//" | grep '^org\.kde\.'); do
+            [ "$(qdbus-qt6 org.freedesktop.DBus / org.freedesktop.DBus.GetConnectionUnixProcessID "$name" 2>/dev/null)" \
+                = "$APP_PID" ] || continue
+            svc=$name
+            win=$(qdbus-qt6 "$name" 2>/dev/null | sed "s/^ *//" | grep -E '^/[^/]+/[^/]+_[0-9]+$' | head -n 1)
+            break
+        done
+        i=$((i + 1)); [ -n "$win" ] || sleep 1
+    done
+    if [ -n "$win" ]; then log "app window $svc $win"; else log "no window from $APP (pid $APP_PID)"; fi
+    sleep 6   # mapped, laid out and painted
+    snapshot
+fi
 if [ "$OPEN" = 1 ]; then
     qdbus-qt6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.activateLauncherMenu >&2 \
         || log "activateLauncherMenu failed"
@@ -126,8 +193,10 @@ if [ "$OPEN" = 1 ]; then
 fi
 spectacle -b -n -f -o "$OUT" >&2 || log "spectacle failed"
 snapshot
-kill "$SHELL_PID" "$KAMD_PID" "$KSS_PID" 2>/dev/null
-wait "$SHELL_PID" "$KAMD_PID" "$KSS_PID" 2>/dev/null
+# shellcheck disable=SC2086  # APP_PID is empty without --open-app
+kill $APP_PID "$SHELL_PID" "$KAMD_PID" "$KSS_PID" 2>/dev/null
+# shellcheck disable=SC2086
+wait $APP_PID "$SHELL_PID" "$KAMD_PID" "$KSS_PID" 2>/dev/null
 exit 0
 EOF_INNER
 chmod 0755 "${ROOT}/inner.sh"
@@ -139,16 +208,16 @@ chmod 0755 "${ROOT}/inner.sh"
 # on Dusk's dark bar). Only the colour groups go straight into kdeglobals.
 cat > "${ROOT}/host.sh" <<'EOF_HOST'
 #!/bin/sh
-S=$1 LNF=$2 OUT=$3 OPEN=$4 DATA=$5 BUS=$6 RUN=$7
+S=$1 LNF=$2 OUT=$3 OPEN=$4 DATA=$5 BUS=$6 RUN=$7 QUICK=$8
 echo $$ > "$S/pids.top"
 X=$S/session
-exec timeout -k 10 240 env -i PATH=/usr/bin:/bin LANG=C.UTF-8 DBUS_SESSION_BUS_ADDRESS="$BUS" \
+exec timeout -k 10 300 env -i PATH=/usr/bin:/bin LANG=C.UTF-8 DBUS_SESSION_BUS_ADDRESS="$BUS" \
     HOME="$X/home" XDG_CONFIG_HOME="$X/config" XDG_DATA_HOME="$X/data" XDG_CACHE_HOME="$X/cache" \
     XDG_STATE_HOME="$X/state" XDG_RUNTIME_DIR="$RUN" XDG_DATA_DIRS="$DATA" \
     XDG_CONFIG_DIRS="$X/config/kdedefaults:/etc/xdg" \
     XDG_CURRENT_DESKTOP=KDE KDE_FULL_SESSION=true KDE_SESSION_VERSION=6 \
     kwin_wayland --virtual --width 1920 --height 1080 --no-lockscreen \
-        --exit-with-session "$S/inner.sh $S $LNF $OUT $OPEN"
+        --exit-with-session "$S/inner.sh $S $LNF $OUT $OPEN $QUICK"
 EOF_HOST
 chmod 0755 "${ROOT}/host.sh"
 
@@ -183,7 +252,8 @@ status=0
 # not the parent of the host command: distrobox-host-exec itself needs the caller's own bus.
 env -i PATH=/usr/bin:/bin dbus-daemon --config-file="${ROOT}/bus.conf" --fork
 "${HOST[@]}" /bin/sh "${ROOT}/host.sh" "${ROOT}" "${LNF}" "${OUT}" "${OPEN_START}" \
-    "${SHARE}:/usr/local/share:/usr/share" "unix:path=${BUS_SOCKET}" "${RUNTIME_DIR}" > "${ROOT}/session.log" 2>&1 || status=$?
+    "${SHARE}:/usr/local/share:/usr/share" "unix:path=${BUS_SOCKET}" "${RUNTIME_DIR}" \
+    "${RUNTIME}/bin/aevora-quick" > "${ROOT}/session.log" 2>&1 || status=$?
 # Stop the private bus daemon by its recorded pid (if the pid still names dbus-daemon).
 bus_pid=$(cat "${SESSION}/bus.pid")
 [[ $(cat "/proc/${bus_pid}/comm" 2>/dev/null) == dbus-daemon ]] && kill "${bus_pid}"

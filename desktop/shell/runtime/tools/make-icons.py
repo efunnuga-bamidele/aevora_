@@ -88,12 +88,18 @@ def letter_tile(hue, letters):
                      f'font-size="{size}" font-weight="700" fill="#ffffff">{letters}</text>')
 
 
+# A page's hairline edge: a dark line sets the white page off a light surface (Dawn); on Dusk's
+# dark surfaces a black line is lost, so AevoraDark draws it light, like the tiles' edges.
+PAGE_EDGE = 'stroke="#000000" stroke-opacity="0.08"'
+PAGE_EDGE_DARK = 'stroke="#ffffff" stroke-opacity="0.35"'
+
+
 def page(hue, label=None, glyph_svg=""):
     """File-type icon: a white page with a folded corner and a coloured band with a label."""
     defs = SHADOW + grad("g", hue)
     body = ('<g filter="url(#sh)"><path fill="#ffffff" d="M14 6h24l14 14v34a4 4 0 0 1-4 4H14a4 4 0 0 1-4-4V10a4 4 0 0 1 4-4z"/></g>'
             '<path fill="#e3e6ee" d="M38 6v10a4 4 0 0 0 4 4h10z"/>'
-            '<path fill="none" stroke="#000000" stroke-opacity="0.08" d="M14 6.5h23.8l13.7 13.7V54a3.5 3.5 0 0 1-3.5 3.5H14a3.5 3.5 0 0 1-3.5-3.5V10A3.5 3.5 0 0 1 14 6.5z"/>')
+            f'<path fill="none" {PAGE_EDGE} d="M14 6.5h23.8l13.7 13.7V54a3.5 3.5 0 0 1-3.5 3.5H14a3.5 3.5 0 0 1-3.5-3.5V10A3.5 3.5 0 0 1 14 6.5z"/>')
     if label:
         size = 10 if len(label) <= 3 else 8
         body += (f'<rect x="10" y="38" width="42" height="14" rx="3" fill="url(#g)"/>'
@@ -286,7 +292,10 @@ def main():
         root = os.path.join(sys.argv[1], name)
         write(os.path.join(root, "index.theme"), INDEX.format(name=name, parent=parent, parent_label=label))
         for rel, make in sorted(ICONS.items()):
-            write(os.path.join(root, "scalable", rel), make())
+            text = make()
+            if name == "AevoraDark":
+                text = text.replace(PAGE_EDGE, PAGE_EDGE_DARK)
+            write(os.path.join(root, "scalable", rel), text)
         # Tray icons are monochrome; Plasma recolours them, and this is only their colour
         # before it does: dark on Dawn, light on Dusk (as Breeze and Breeze Dark). State
         # accents are fixed colours: Dusk takes the dark-appearance values.

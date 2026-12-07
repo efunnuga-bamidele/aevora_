@@ -235,6 +235,7 @@ class EchoBridge(QObject):
         if self._busy:
             return
         self._current = -1
+        self._digest_question = None  # digest (E22)
         self._messages.reset([])
         self.currentConversationChanged.emit()
 
@@ -243,6 +244,7 @@ class EchoBridge(QObject):
         if self._busy:
             return
         self._current = conversation_id
+        self._digest_question = None  # digest (E22)
         names = {i: [a.name for a in found] for i, found in self.history.attachments(conversation_id).items()}
         self._messages.reset([(m.role, m.text, names.get(m.id, ()))
                               for m in self.history.messages(conversation_id)])
@@ -277,6 +279,7 @@ class EchoBridge(QObject):
         # E11 Guardian: a tool request, not a question (files attached are for the model)
         if not pending and self._digest_turn(text):  # digest (E22): "what did I miss"
             return
+        self._digest_question = None  # digest (E22): a normal turn ends the transient one
         if not pending and self._guardian_tool_turn(text):
             return
         model_id = self.library.active_id()
@@ -338,7 +341,8 @@ class EchoBridge(QObject):
             self._messages.extend_last("\n\n" + self._sources)
         self._sources = ""
         self._messages.finish_last()
-        self.history.update_message(self._assistant_id, self._messages.last_text())
+        if self._assistant_id is not None:  # digest (E22): its answer is never saved
+            self.history.update_message(self._assistant_id, self._messages.last_text())
         self._set_busy(False)
         self._set_status(error)
         if not error:
@@ -355,7 +359,17 @@ class EchoBridge(QObject):
     @Slot()
     def regenerate(self):
         """Answer the last question again, in place of the last answer."""
-        if self._busy or self._current < 0:
+        if self._busy:
+            return
+        if self._digest_question is not None:  # digest (E22): in memory only, answered again
+            model_id = self.library.active_id()
+            if model_id is None and self._digest_needs_model():
+                self._set_status("Download a model first: open Models.")
+                return
+            self._messages.remove_last()
+            self._digest_reply(model_id)
+            return
+        if self._current < 0:
             return
         stored = self.history.messages(self._current)
         if not stored or stored[-1].role != "assistant":
@@ -369,8 +383,6 @@ class EchoBridge(QObject):
         self._messages.remove_last()
         if tool is not None:
             self._guardian_act(*tool)  # judged again: a fresh grant or a new review card
-        elif self._digest_again(stored):  # digest (E22): from the notices, not the history
-            pass
         else:
             self._start_answer(model_id)
 
@@ -1442,6 +1454,7 @@ class EchoBridge(QObject):
     _noticesChanged = Signal()  # from the watcher's thread
     _notices = None
     _digest_names = ()
+    _digest_question = None  # the digest question shown now (never saved); regenerate asks again
 
     def attach_digest(self, monitor, names=()):
         """monitor: notices.Monitor; it starts here when the Settings switch is on."""
@@ -1504,20 +1517,9 @@ class EchoBridge(QObject):
         if model_id is None and self._digest_needs_model():
             self._set_status("Download a model first: open Models.")
             return True
-        self._ensure_chat(text)
-        self.history.add_message(self._current, "user", text)
-        self._messages.append("user", text)
-        self.conversationsChanged.emit()
+        self._digest_question = text  # shown in the chat, never written to the history: the
+        self._messages.append("user", text)  # answer holds notification text
         self._digest_reply(model_id)
-        return True
-
-    def _digest_again(self, stored):
-        """regenerate(): True when the last question asked for the digest (answered again)."""
-        from echo_core import intents
-        question = next((m for m in reversed(stored) if m.role == "user"), None)
-        if self._notices is None or question is None or not intents.digest_request(question.text):
-            return False
-        self._digest_reply(self.library.active_id())
         return True
 
     def _digest_needs_model(self):
@@ -1525,22 +1527,21 @@ class EchoBridge(QObject):
 
     def _digest_reply(self, model_id):
         """The answer: a note without the model, or the model's digest of the visible notices.
-        Only the answer is kept, in the (sealed) chat; the notices never reach the history."""
+        Neither the question nor the answer is saved: the notices never reach the history."""
         from echo_core import notices
         found = self._notices.notices()
         if not self._notices.running:
-            self._tool_reply("The notification digest is off. Turn it on in Settings › Notification "
-                             "digest; ECHO then keeps new notifications in memory only.")
+            self._messages.append("assistant", "The notification digest is off. Turn it on in Settings › "
+                                  "Notification digest; ECHO then keeps new notifications in memory only.")
         elif not self._digest_needs_model():
             hidden = len(found)
-            self._tool_reply("Nothing new since ECHO started watching." if not hidden else
-                             f"Only {hidden} notification(s) with a code or password, hidden.")
+            self._messages.append("assistant", "Nothing new since ECHO started watching." if not hidden else
+                                  f"Only {hidden} notification(s) with a code or password, hidden.")
         else:
             opts = options.load(self.library.settings)
             context = notices.digest_messages(found, self._digest_names)
             self._sources = ""
-            self._assistant_id = self.history.add_message(self._current, "assistant", "")
-            self.conversationsChanged.emit()
+            self._assistant_id = None
             self._messages.append("assistant", "", pending=True)
             self._set_busy(True)
             self._set_status("" if self.engine.running else "Waking ECHO up…")

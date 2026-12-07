@@ -1,6 +1,8 @@
 """Notification digest (E22): hiding codes, sorting, the ring, the watcher, nothing on disk."""
 import json
 import os
+import signal
+import subprocess
 import sys
 import tempfile
 import time
@@ -51,6 +53,9 @@ class HideSecretsTest(unittest.TestCase):
         ("Your temporary password is Xk2#pq9!", "Xk2#pq9!"),
         ("Magic link https://example.com/login?token=abcDEF123&x=1", "abcDEF123"),
         ("api key: sk-live-4f9a8b7c6d5e4f3a2b1c0d", "sk-live-4f9a8b7c6d5e4f3a2b1c0d"),
+        ("Steam Guard code: F7K2Q", "F7K2Q"),
+        ("Your code: AB12CD", "AB12CD"),
+        ("K9X4M2 is your verification code", "K9X4M2"),
     ]
 
     def test_codes_and_passwords_are_replaced(self):
@@ -65,9 +70,20 @@ class HideSecretsTest(unittest.TestCase):
     def test_ordinary_numbers_stay(self):
         for text in ["Meeting at 3pm in room 204", "PR #12345 needs a code review",
                      "Call me at 3 about the 2026 budget", "Battery at 9%", "OTP 55 12 is wrong",
-                     "Order 12 of 40 shipped"]:
+                     "Order 12 of 40 shipped", "Your code review is ready", "Build ABCDEF passed",
+                     "PR #12345 needs a code review"]:
             with self.subTest(text=text):
                 self.assertEqual(hide_secrets(text), text)
+
+    def test_masking_comes_before_the_length_cap(self):
+        # The cut used to fall inside a code and leave "482" of "482913" unmasked.
+        body = "x " * 495 + "code:  482913 and more"
+        self.assertEqual(body.index("482913"), 997)
+        n = make_notice("Messages", "Bank", body, 0)
+        self.assertTrue(n.hidden)
+        self.assertNotIn("482", n.body)
+        self.assertLessEqual(len(n.body), notices.MAX_BODY)
+        self.assertLessEqual(len(make_notice("A", "y" * 5000, "", 0).summary), notices.MAX_SUMMARY)
 
     def test_a_notice_with_a_code_is_hidden(self):
         n = notice("Messages", "Google", "G-123456 is your Google verification code")
@@ -179,6 +195,40 @@ class MonitorTest(unittest.TestCase):
         self.assertFalse(monitor.running)
         self.assertEqual(self.files(), [])
 
+    def test_the_watcher_dies_with_its_parent(self):
+        stand_in = self.home / "busctl"
+        stand_in.write_text("#!/bin/sh\necho $$ > \"$1\"\nexec sleep 60\n")
+        stand_in.chmod(0o755)
+        pidfile = self.home / "busctl.pid"
+        code = ("import sys, time\n"
+                "from echo_core import notices\n"
+                f"m = notices.Monitor(command=[{str(stand_in)!r}, {str(pidfile)!r}])\n"
+                "m.start()\nprint('up', flush=True)\ntime.sleep(60)\n")
+        root = Path(__file__).resolve().parent.parent
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        child = subprocess.Popen([sys.executable, "-c", code], cwd=root, env=env,
+                                 stdout=subprocess.PIPE, text=True)
+        self.addCleanup(child.stdout.close)
+        self.addCleanup(child.wait)
+        self.addCleanup(child.kill)
+        self.assertEqual(child.stdout.readline().strip(), "up")
+        self.assertTrue(self.wait_for(lambda: pidfile.exists() and pidfile.read_text().strip()))
+        pid = int(pidfile.read_text())
+        os.kill(pid, 0)  # the stand-in is alive
+        self.addCleanup(lambda: self.alive(pid) and os.kill(pid, signal.SIGKILL))
+        child.kill()  # ECHO is killed outright: no chance to clean up
+        child.wait()
+        self.assertTrue(self.wait_for(lambda: not self.alive(pid), seconds=2),
+                        "the watcher outlived ECHO")
+
+    @staticmethod
+    def alive(pid):
+        try:
+            with open(f"/proc/{pid}/stat") as f:
+                return f.read().rsplit(")", 1)[1].split()[0] != "Z"
+        except OSError:
+            return False
+
     def test_a_missing_watcher_is_said_not_raised(self):
         monitor = notices.Monitor(command=[str(self.home / "no-busctl")])
         self.assertIn("Cannot watch notifications", monitor.start())
@@ -188,9 +238,12 @@ class MonitorTest(unittest.TestCase):
     def test_bridge_switch_digest_and_prompt_and_only_settings_on_disk(self):
         from echo_ui.bridge import EchoBridge
         QCoreApplication.instance() or QCoreApplication([])
-        engine = FakeEngine()
+        engine = EchoingEngine()  # answers with its prompt: the answer holds the notice text
         library = FakeLibrary(Settings(self.home / "settings.json"))
-        history = HistoryStore(":memory:")
+        db_dir = tempfile.TemporaryDirectory()  # a real file, apart from self.home (settings only)
+        self.addCleanup(db_dir.cleanup)
+        db = Path(db_dir.name) / "chats.db"
+        history = HistoryStore(db)
         self.addCleanup(history.close)
         bridge = EchoBridge(library=library, engine=engine, history=history)
         monitor = notices.Monitor(command=[sys.executable, "-c", FAKE_BUSCTL, *CAPTURED])
@@ -199,8 +252,9 @@ class MonitorTest(unittest.TestCase):
         self.assertFalse(monitor.running)  # off by default
 
         bridge.send("what did I miss")  # off: says so, without the model
-        self.assertIn("digest is off", history.messages(bridge.currentConversation)[-1].text)
+        self.assertIn("digest is off", bridge._messages.last_text())
         self.assertEqual(engine.contexts, [])
+        self.assertEqual(history.conversations(), [])  # not even the note is kept
 
         bridge.setDigestEnabled(True)
         self.assertIs(library.settings.get("notification_digest"), True)
@@ -219,9 +273,24 @@ class MonitorTest(unittest.TestCase):
         self.assertIn("Are you coming tonight?", prompt)
         self.assertNotIn("482913", prompt)
         self.assertNotIn("Your code is", prompt)
+        self.assertIn("Are you coming tonight?", bridge._messages.last_text())  # shown in the chat
+        self.assertEqual(history.conversations(), [])  # but no digest turn is saved at all
+        history.db.commit()
+        self.assertNotIn(b"Are you coming", db.read_bytes())
+        self.assertNotIn(b"what did I miss", db.read_bytes().lower())
+
+        bridge.regenerate()  # again, from the notices in memory
+        self.assertTrue(self.wait_for(lambda: not bridge.busy))
+        self.assertEqual(len(engine.contexts), 2)
+        self.assertIn("Are you coming tonight?", json.dumps(engine.contexts[-1]))
+        self.assertEqual(history.conversations(), [])
+
+        bridge.send("hello")  # an ordinary turn is kept, and the digest is not part of it
+        self.assertTrue(self.wait_for(lambda: not bridge.busy))
         kept = " ".join(m.text for c in history.conversations() for m in history.messages(c.id))
-        self.assertIn("Urgent: nothing.", kept)  # only the answer is kept, in the chat
+        self.assertIn("hello", kept)
         self.assertNotIn("Are you coming tonight?", kept)
+        self.assertNotIn("Are you coming tonight?", json.dumps(engine.contexts[-1]))
 
         bridge.setDigestEnabled(False)
         self.assertEqual(bridge.digest["items"], [])
@@ -229,12 +298,32 @@ class MonitorTest(unittest.TestCase):
         self.assertEqual(self.files(), ["settings.json"])
 
 
+    @unittest.skipIf(QCoreApplication is None, "PySide6 not installed")
+    def test_regenerating_a_digest_that_needs_no_model_does_not_ask_for_one(self):
+        from echo_ui.bridge import EchoBridge
+        QCoreApplication.instance() or QCoreApplication([])
+        library = FakeLibrary(Settings(self.home / "settings.json"))
+        library.model = None  # no model downloaded
+        history = HistoryStore(":memory:")
+        self.addCleanup(history.close)
+        bridge = EchoBridge(library=library, engine=FakeEngine(), history=history)
+        bridge.attach_digest(notices.Monitor(command=[sys.executable, "-c", "pass"]))
+        self.addCleanup(bridge.shutdown)
+        bridge.send("what did I miss")  # off: a note, no model needed
+        self.assertIn("digest is off", bridge._messages.last_text())
+        bridge.regenerate()
+        self.assertNotIn("Download a model", bridge.status)
+        self.assertIn("digest is off", bridge._messages.last_text())
+
+
 class FakeLibrary:
+    model = "fake"
+
     def __init__(self, settings):
         self.settings = settings
 
     def active_id(self):
-        return "fake"
+        return self.model
 
     def path(self, model_id):
         return Path("/nonexistent/fake.gguf")
@@ -258,6 +347,12 @@ class FakeEngine:
 
     def stop(self):
         pass
+
+
+class EchoingEngine(FakeEngine):
+    def stream_chat(self, context, temperature=None, **kwargs):
+        self.contexts.append(context)
+        yield "Digest of: " + json.dumps(context)
 
 
 if __name__ == "__main__":

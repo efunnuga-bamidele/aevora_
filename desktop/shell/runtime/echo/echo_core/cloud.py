@@ -12,7 +12,10 @@ TLS verified, 60 s). Keys live in the Secret Service, never in settings.json or 
 the month's spend is sealed with the wallet key in cloud-spend.sealed.
 """
 import json
+import os
+import threading
 import time
+import uuid
 from dataclasses import dataclass
 
 from . import keys as keyring
@@ -66,6 +69,7 @@ class Answer:
     text: str
     input_tokens: int
     output_tokens: int
+    metered: bool = True  # False: the answer did not say how many tokens it used
 
 
 # --- the three APIs ---------------------------------------------------------------------
@@ -96,6 +100,10 @@ def _int(value):
     return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else 0
 
 
+def _metered(usage, *names):
+    return isinstance(usage, dict) and all(_int(usage.get(n)) is usage.get(n) for n in names)
+
+
 def parse_response(provider_id, data):
     """The answer text and token counts from a provider's JSON; CloudError if it has none."""
     try:
@@ -103,23 +111,26 @@ def parse_response(provider_id, data):
             text = data["choices"][0]["message"]["content"] or ""
             usage = data.get("usage") or {}
             tokens = _int(usage.get("prompt_tokens")), _int(usage.get("completion_tokens"))
+            metered = _metered(usage, "prompt_tokens", "completion_tokens")
         elif provider_id == "gemini":
             parts = data["candidates"][0]["content"].get("parts") or []
             text = "".join(p.get("text", "") for p in parts if not p.get("thought"))
             usage = data.get("usageMetadata") or {}
             tokens = (_int(usage.get("promptTokenCount")),  # thinking is billed as output
                       _int(usage.get("candidatesTokenCount")) + _int(usage.get("thoughtsTokenCount")))
+            metered = _metered(usage, "promptTokenCount", "candidatesTokenCount")
         elif provider_id == "anthropic":
             text = "".join(b.get("text", "") for b in data["content"] if b.get("type") == "text")
             usage = data.get("usage") or {}
             tokens = _int(usage.get("input_tokens")), _int(usage.get("output_tokens"))
+            metered = _metered(usage, "input_tokens", "output_tokens")
         else:
             raise CloudError(f"no provider called {provider_id!r}")
     except (KeyError, IndexError, TypeError, AttributeError) as e:
         raise CloudError("the provider's answer was not in the expected shape") from e
     if not isinstance(text, str) or not text.strip():
         raise CloudError("the provider sent an empty answer")
-    return Answer(text, *tokens)
+    return Answer(text, *tokens, metered=metered)
 
 
 # --- money --------------------------------------------------------------------------------
@@ -142,6 +153,10 @@ class SpendLedger:
 
     def __init__(self, path, keys, clock=time.time):
         self.path, self._key, self.clock = path, keys.seal_key, clock
+        # One lock over the cap check, the hold and the record: two questions approved at once
+        # cannot both pass the cap, and no spend is lost to a second read-modify-write.
+        self._lock = threading.RLock()
+        self._held = 0.0  # the worst cases of questions on their way, counted against the cap
 
     def _read(self):
         try:
@@ -160,13 +175,29 @@ class SpendLedger:
         return saved["usd"] if saved["month"] == month_of(self.clock()) else 0.0
 
     def add(self, usd):
-        total = self.total() + max(0.0, usd)
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.path.with_name(self.path.name + ".tmp")
-        tmp.write_bytes(seal(self._key, json.dumps(
-            {"month": month_of(self.clock()), "usd": total}).encode(), SPEND_AAD))
-        tmp.replace(self.path)
-        return total
+        with self._lock:
+            total = self.total() + max(0.0, usd)
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self.path.with_name(f"{self.path.name}.{os.getpid()}.{uuid.uuid4().hex}.tmp")
+            try:
+                tmp.write_bytes(seal(self._key, json.dumps(
+                    {"month": month_of(self.clock()), "usd": total}).encode(), SPEND_AAD))
+                tmp.replace(self.path)
+            finally:
+                tmp.unlink(missing_ok=True)
+            return total
+
+    def hold(self, most, cap):
+        """Count most against the cap until settle(): CloudRefused if it could pass it."""
+        with self._lock:
+            check_cap(self.total() + self._held, cap, most)
+            self._held += most
+
+    def settle(self, most, usd):
+        """Release a hold and record what was spent (0 when nothing was billed)."""
+        with self._lock:
+            self._held = max(0.0, self._held - most)
+            return self.add(usd) if usd > 0 else self.total()
 
 
 # --- keys in the wallet -------------------------------------------------------------------
@@ -211,8 +242,12 @@ class SecretServiceKeyStore:
         return {"application": keyring.APPLICATION, "purpose": KEY_PURPOSE, "provider": provider_id}
 
     def get(self, provider_id):
-        for item in self._collection().search_items(self._attributes(provider_id)):
-            return bytes(item.get_secret()).decode("utf-8", "replace")
+        collection = self._collection()
+        try:
+            for item in collection.search_items(self._attributes(provider_id)):
+                return bytes(item.get_secret()).decode("utf-8", "replace")
+        except Exception as e:  # secretstorage and D-Bus errors: the wallet cannot be used
+            raise keyring.LockedError(f"The wallet did not answer ({type(e).__name__}).") from None
         return ""
 
     def set(self, provider_id, key):
@@ -321,9 +356,13 @@ class Cloud:
             try:
                 key = self.keystore.get(provider_id)
             except keyring.LockedError:
-                return ""
+                key = ""  # remembered too: no Secret Service call on every redraw
             self._key_hint[provider_id] = last4(key) if key else ""
         return self._key_hint[provider_id]
+
+    def refresh(self):
+        """Ask the wallet again next time (Settings opened; the wallet may be unlocked now)."""
+        self._key_hint.clear()
 
     def ready(self):
         """Providers that are on and have a key: the ones "Ask cloud" can offer."""
@@ -373,11 +412,13 @@ class Cloud:
         if not 8 <= len(key) <= 512 or any(c.isspace() for c in key) or not key.isprintable():
             raise ValueError("That does not look like an API key.")
         self.keystore.set(provider_id, key)  # LockedError: the wallet refused, nothing saved
+        self.refresh()  # the wallet answered: other providers' keys may be readable now
         self._key_hint[provider_id] = last4(key)
 
     def forget_key(self, provider_id):
         self._known(provider_id)
         self.keystore.delete(provider_id)
+        self.refresh()
         self._key_hint[provider_id] = ""
 
     # --- asking ---------------------------------------------------------------------------
@@ -414,35 +455,49 @@ class Cloud:
         self.guardian.redeem(grant, plan.tool, plan.args)
         a = plan.args
         try:
-            self._check(a["provider"], a["model"], a["text"])  # again: the month may have moved
+            most = self._check(a["provider"], a["model"], a["text"])  # the month may have moved
             key = self.keystore.get(a["provider"])
             if not key:
                 raise CloudRefused(f"No {BY_ID[a['provider']].name} key is saved.")
             url, headers, body = build_request(a["provider"], a["model"], key, a["text"])
-            try:
-                status, data = self.gate.request("POST", url, headers, body)
-            except (NetRefused, NetError) as e:
-                raise CloudError(str(e)) from None
-            if status != 200:
-                raise CloudError(_status_text(status))
-            try:
-                answer = parse_response(a["provider"], json.loads(data))
-            except ValueError as e:
-                raise CloudError("the provider's answer was not JSON") from e
+            self.ledger.hold(most, self.cap())  # with every other question on its way
         except keyring.LockedError as e:
             self.guardian.record_outcome(plan, False, "")
             raise CloudRefused(f"The wallet is locked: {e}") from None
         except CloudError:
             self.guardian.record_outcome(plan, False, "")
             raise
-        usd = cost(a["provider"], answer.input_tokens, answer.output_tokens)
-        self.ledger.add(usd)
+        usd, answer = 0.0, None
+        try:
+            try:
+                status, data = self.gate.request("POST", url, headers, body)
+            except (NetRefused, NetError) as e:
+                raise CloudError(str(e)) from None
+            if status != 200:
+                raise CloudError(_status_text(status))
+            usd = most  # a 200 is billed: the worst case until the answer counts its tokens
+            try:
+                answer = parse_response(a["provider"], json.loads(data))
+            except (ValueError, RecursionError):
+                raise CloudError("the provider's answer was not JSON") from None
+            usd = cost(a["provider"], answer.input_tokens, answer.output_tokens)
+            if not answer.metered:
+                usd = max(usd, most)
+        except CloudError:
+            self.guardian.record_outcome(plan, False, "")
+            raise
+        finally:
+            self.ledger.settle(most, usd)
+            if usd:
+                counted = (f"{answer.input_tokens} in, {answer.output_tokens} out"
+                           if answer is not None and answer.metered
+                           else "usage not reported, counted at the most it could cost")
+                self.guardian.audit.record("spent", TOOL, Category.SHARE.name,
+                                           Category.SHARE.tier, self.guardian.preset,
+                                           reason="usage from the answer",
+                                           summary=f"cloud {a['provider']} {a['model']} "
+                                                   f"{counted}, ${usd:.4f}")
         self.guardian.record_outcome(plan, True, "")
-        self.guardian.audit.record("spent", TOOL, Category.SHARE.name, Category.SHARE.tier,
-                                   self.guardian.preset, reason="usage from the answer",
-                                   summary=f"cloud {a['provider']} {a['model']} "
-                                           f"{answer.input_tokens} in, {answer.output_tokens} out, "
-                                           f"${usd:.4f}")
         return answer, usd
 
 

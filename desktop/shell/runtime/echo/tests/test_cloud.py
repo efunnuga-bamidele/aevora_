@@ -5,7 +5,9 @@ here is made up.
 """
 import json
 import tempfile
+import threading
 import unittest
+import unittest.mock
 from pathlib import Path
 
 from echo_core import cloud, netgate
@@ -31,11 +33,14 @@ ANSWERS = {
 class FakeTransport:
     def __init__(self, status=200, body=None):
         self.calls, self.status, self.body = [], status, body
+        self.raw = None  # bytes sent back as they are (an answer that is not JSON)
 
     def __call__(self, method, url, headers, body, timeout):
         self.calls.append({"method": method, "url": url, "headers": headers,
                            "body": json.loads(body), "timeout": timeout})
         provider = next(p.id for p in cloud.PROVIDERS if p.host in url)
+        if self.raw is not None:
+            return self.status, self.raw
         return self.status, json.dumps(self.body or ANSWERS[provider]).encode()
 
 
@@ -249,6 +254,98 @@ class SafetyTest(CloudTest):
         self.assertTrue(cloud.worth_suggesting("Hi", local_busy=True))
         self.assertTrue(cloud.worth_suggesting("x" * 700))
         self.assertFalse(cloud.worth_suggesting("What time is it?"))
+
+
+class BillingTest(CloudTest):
+    """Review r11: a 200 is billed even when the answer is unusable; the cap holds under races."""
+
+    def test_answer_without_usage_counts_the_worst_case(self):
+        self.turn_on()
+        self.transport.body = {"choices": [{"message": {"content": "Paris."}}]}  # no "usage"
+        answer, usd = self.ask("openai", "Hi")
+        self.assertEqual(answer.text, "Paris.")
+        self.assertAlmostEqual(usd, cloud.estimate("openai", "Hi"))
+        self.assertAlmostEqual(self.ledger.total(), usd)
+
+    def test_unusable_200_is_still_counted_and_the_person_gets_a_cloud_error(self):
+        self.turn_on()
+        most = cloud.estimate("openai", "Hi")
+        for n, raw in enumerate((b"<html>not json", b'{"choices": []}',
+                                 b'{"choices": [{"message": {"content": ""}}]}', b"[" * 100000), 1):
+            self.transport.raw = raw
+            with self.assertRaises(cloud.CloudError, msg=raw[:20]):
+                self.ask("openai", "Hi")
+            self.assertAlmostEqual(self.ledger.total(), n * most, msg=raw[:20])
+
+    def test_two_approvals_at_once_cannot_both_pass_the_cap(self):
+        self.turn_on()
+        most = cloud.estimate("openai", "Question A")
+        self.cloud.set_cap(round(most * 1.5, 2))  # room for one question, not two
+        both_in = threading.Event()
+        entered = []
+        transport = self.transport
+
+        def slow(method, url, headers, body, timeout):
+            entered.append(url)
+            if len(entered) == 2:
+                both_in.set()
+            both_in.wait(2)  # without the hold, the second request arrives while this one waits
+            return transport(method, url, headers, body, timeout)
+        self.cloud.gate.transport = slow
+        approved = [self.approved("openai", "Question A"), self.approved("openai", "Question B")]
+        results = []
+
+        def ask(plan, grant):
+            try:
+                results.append(self.cloud.execute(plan, grant)[1])
+            except cloud.CloudRefused as e:
+                results.append(e)
+        threads = [threading.Thread(target=ask, args=pair) for pair in approved]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(10)
+        self.assertEqual(len(transport.calls), 1)
+        spent = [r for r in results if isinstance(r, float)]
+        self.assertEqual(len(spent), 1)
+        self.assertAlmostEqual(self.ledger.total(), sum(spent))
+
+    def test_a_locked_wallet_is_asked_once_until_refresh(self):
+        from echo_core.keys import LockedError
+        asked = []
+
+        class Locked(cloud.MemoryKeyStore):
+            def get(self, provider_id):
+                asked.append(provider_id)
+                raise LockedError("The wallet is locked.")
+        self.cloud.keystore = Locked()
+        for _ in range(3):
+            self.assertEqual(self.cloud.state()["providers"][0]["key"], "")
+        self.assertEqual(asked.count("openai"), 1)
+        self.cloud.refresh()
+        self.cloud.state()
+        self.assertEqual(asked.count("openai"), 2)
+
+    def test_a_wallet_error_while_reading_the_secret_is_a_locked_wallet(self):
+        import sys
+        import types
+        from echo_core.keys import LockedError
+
+        class Item:
+            def get_secret(self):
+                raise RuntimeError("org.freedesktop.Secret.Error.IsLocked")
+
+        class Collection:
+            def is_locked(self):
+                return False
+
+            def search_items(self, attributes):
+                return [Item()]
+        fake = types.SimpleNamespace(dbus_init=lambda: None,
+                                     get_default_collection=lambda bus: Collection())
+        with unittest.mock.patch.dict(sys.modules, {"secretstorage": fake}):
+            with self.assertRaises(LockedError):
+                cloud.SecretServiceKeyStore().get("openai")
 
 
 class NetGateTest(unittest.TestCase):

@@ -190,11 +190,11 @@ class Phone:
         if not unique:
             raise PhoneError(f"I could not find “{name}” in the contacts {device.name} shares "
                              "through KDE Connect.")
-        if len({c.name for c in unique.values()}) > 1:
-            names = sorted({c.name for c in unique.values()})
-            listed = ", ".join(f"“{n}”" for n in names[:5])
-            raise PhoneError(f"Which {name} do you mean: {listed}? Say the full name, for example "
-                             f"“text {names[0]} saying …”.")
+        if len({c.number for c in unique.values()}) > 1:  # two "Mum"s with two numbers too
+            listed = ", ".join(f"“{c.name}” (number ending {c.number[-3:]})"
+                               for c in sorted(unique.values(), key=lambda c: (c.name, c.number))[:5])
+            raise PhoneError(f"Which {name} do you mean: {listed}? Say the full name or the number, "
+                             f"for example “text {min(c.name for c in unique.values())} saying …”.")
         return next(iter(unique.values()))
 
     def recipient(self, device, who):

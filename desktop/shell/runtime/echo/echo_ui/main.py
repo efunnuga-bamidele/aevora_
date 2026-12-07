@@ -36,13 +36,15 @@ def build_bridge():
     toolbox = Toolbox(guardian)
     bridge.attach_guardian(guardian, toolbox)
     # --- routines (E19): sealed routines.db; a locked wallet refuses reminders, never plain
-    from echo_core import routines
+    from echo_core import briefing, routines
     try:
         store = routines.RoutineStore(paths.data_dir() / "routines.db",
                                       keys.load(keys.SecretServiceKeyProvider()))
         bridge.attach_routines(routines.Routines(guardian, toolbox, store))
+        bridge.attach_briefing(briefing.Briefing(store))  # briefing (E20): same routines.db
     except (keys.LockedError, RuntimeError) as e:
         bridge.attach_routines(routines.Routines(guardian, toolbox, None, paused=str(e)))
+        bridge.attach_briefing(briefing.Briefing(None, paused=str(e)))
     return bridge
 
 

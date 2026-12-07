@@ -50,6 +50,12 @@ class RoutineStore:
             self.db.execute("CREATE TABLE IF NOT EXISTS reminders (token TEXT PRIMARY KEY, "
                             "kind TEXT NOT NULL, calendar TEXT NOT NULL, about TEXT NOT NULL, "
                             "text BLOB NOT NULL, created REAL NOT NULL, fired REAL)")
+            # --- briefing (E20): one row; the calendar source is sealed (a private .ics URL
+            # carries a token), the switch and the time are plain like the reminders' calendar.
+            self.db.execute("CREATE TABLE IF NOT EXISTS briefing (id INTEGER PRIMARY KEY "
+                            "CHECK (id = 1), enabled INTEGER NOT NULL, at TEXT NOT NULL, "
+                            "source BLOB)")
+        self.source_sealer = Sealer(keys.seal_key, b"aevora.echo/briefing")
 
     def add(self, token, kind, calendar, about, text):
         with self.db:
@@ -72,6 +78,22 @@ class RoutineStore:
     def remove(self, token):
         with self.db:
             self.db.execute("DELETE FROM reminders WHERE token = ?", (token,))
+
+    # --- briefing (E20) ----------------------------------------------------------------
+    def briefing(self):
+        """{"enabled", "at" ("HH:MM"), "source" ("" when none)}; off at 08:00 until set."""
+        row = self.db.execute("SELECT enabled, at, source FROM briefing WHERE id = 1").fetchone()
+        if row is None:
+            return {"enabled": False, "at": "08:00", "source": ""}
+        return {"enabled": bool(row[0]), "at": row[1],
+                "source": self.source_sealer.open_text(row[2]) if row[2] is not None else ""}
+
+    def set_briefing(self, enabled, at, source):
+        with self.db:
+            self.db.execute("INSERT OR REPLACE INTO briefing VALUES (1, ?, ?, ?)",
+                            (int(bool(enabled)), at,
+                             self.source_sealer.seal_text(source) if source else None))
+    # --- end briefing (E20) ------------------------------------------------------------
 
     def close(self):
         self.db.close()

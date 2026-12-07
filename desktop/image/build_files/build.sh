@@ -758,7 +758,10 @@ assert {m.licence for m in c.models} == {"Apache-2.0"}, "a non-Apache-2.0 model 
     || { echo "ECHO native does not import, or its catalogue is wrong" >&2; exit 1; }
 test -x /usr/libexec/aevora/aevora-echo-daemon || { echo "ECHO reminder helper missing" >&2; exit 1; }
 python3 -I -c 'import sys; sys.path.insert(0, "/usr/lib/aevora/echo")
-from echo_core import routines' || { echo "ECHO reminder helper does not import" >&2; exit 1; }
+from echo_core import routines, briefing, ics' || { echo "ECHO reminder helper does not import" >&2; exit 1; }
+# E20: the morning briefing (imported above with its .ics reader) runs as the helper's `--briefing`.
+grep -qF -- '--briefing' /usr/libexec/aevora/aevora-echo-daemon \
+    || { echo "the ECHO helper has no --briefing" >&2; exit 1; }
 grep -qxF 'Exec=aevora-echo-native' /usr/share/applications/org.aevora.echo.desktop \
     || { echo "the ECHO launcher (org.aevora.echo.desktop) does not start aevora-echo-native" >&2; exit 1; }
 for size in 16 22 24 32 48 64 128 256 512; do

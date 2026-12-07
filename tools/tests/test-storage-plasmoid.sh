@@ -24,8 +24,8 @@ sys.exit(0 if ok else 1)
 PY
 result "metadata: id org.aevora.storage, a system tray entry in the Hardware category" $?
 
-grep -q 'drive-harddisk-symbolic' "${PLASMOID}/contents/ui/main.qml" && grep -q 'toolTipSubText:.*systemDrive' "${PLASMOID}/contents/ui/main.qml"
-result "tray: drive-harddisk symbolic icon and a tooltip with the system drive's free space" $?
+grep -q 'aevora-storage-symbolic' "${PLASMOID}/contents/ui/main.qml" && grep -q 'toolTipSubText:.*systemDrive' "${PLASMOID}/contents/ui/main.qml"
+result "tray: Aevora's symbolic drive icon and a tooltip with the system drive's free space" $?
 grep -q 'd.percent > 90' "${PLASMOID}/contents/ui/main.qml" && grep -q 'neutralTextColor : Kirigami.Theme.textColor' "${PLASMOID}/contents/ui/main.qml"
 result "tray: the icon takes the warning colour when a drive is over 90% full" $?
 

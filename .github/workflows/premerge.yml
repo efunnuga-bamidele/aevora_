@@ -126,6 +126,9 @@ jobs:
       - name: Pinned apps exist (dock layouts and Home favourites)
         run: bash tools/tests/test-pinned-apps.sh
 
+      - name: Aevora Start (category browsing, every AI app in the AI menu, Recommended)
+        run: bash tools/tests/test-start-menu.sh
+
       - name: Theme and icon caches are refreshed once after each update
         run: bash tools/tests/test-aevora-theme-cache.sh
       - name: Once-per-person updates run at login (KDE skips image files with mtime 0)
@@ -170,7 +173,7 @@ jobs:
           tools/tests/test-aevora-browser.sh desktop/shell/runtime/bin/aevora-open-web
           desktop/shell/runtime/libexec/aevora-browser-launcher
           desktop/installer/aevora-disk-guard tools/installer-config.sh tools/tests/test-installer-guard.sh tools/vm-test-installer-guard.sh
-          tools/tests/test-aevora-agent.sh tools/tests/test-pinned-apps.sh
+          tools/tests/test-aevora-agent.sh tools/tests/test-pinned-apps.sh tools/tests/test-start-menu.sh
           desktop/shell/runtime/lib/aevora/distrobox-app.sh desktop/shell/runtime/bin/aevora-chatgpt-desktop tools/tests/test-chatgpt-desktop.sh
           tools/tests/test-ai-web-apps.sh desktop/shell/runtime/bin/aevora-web-app desktop/shell/runtime/bin/aevora-github-copilot
           desktop/shell/runtime/bin/aevora-vscode tools/tests/test-vscode-copilot.sh

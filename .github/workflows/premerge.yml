@@ -145,6 +145,7 @@ jobs:
           node tools/tests/test-dock-apply.js
           node tools/tests/test-dock-reorder.js
           node tools/tests/test-signature-layout.js
+          node tools/tests/test-classic-layout.js
           node tools/tests/test-plasma-update-clock-24h.js
           bash tools/tests/test-aevora-dock.sh
 

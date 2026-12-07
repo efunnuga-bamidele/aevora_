@@ -32,7 +32,7 @@ transient_groove=false
 transient_scrollbar=true
 reduce_window_opacity=0
 layout_spacing=8
-layout_margin=12
+layout_margin=14
 
 [GeneralColors]
 window.color=#171719
@@ -90,8 +90,11 @@ inherits=PanelButtonCommand
 frame.expansion=0
 frame.element=tbutton
 interior.element=tbutton
-text.margin.left=6
-text.margin.right=6
+text.margin=1
+text.margin.top=2
+text.margin.bottom=2
+text.margin.left=3
+text.margin.right=3
 min_width=0
 frame.top=6
 frame.bottom=6
@@ -161,8 +164,11 @@ frame.top=6
 frame.bottom=6
 frame.left=6
 frame.right=6
-text.margin.left=2
-text.margin.right=2
+text.margin=1
+text.margin.top=1
+text.margin.bottom=1
+text.margin.left=4
+text.margin.right=4
 
 [DropDownButton]
 inherits=PanelButtonCommand
@@ -186,8 +192,11 @@ frame.top=6
 frame.bottom=6
 frame.left=6
 frame.right=6
-text.margin.left=4
-text.margin.right=4
+text.margin=1
+text.margin.top=1
+text.margin.bottom=1
+text.margin.left=6
+text.margin.right=6
 text.toggle.color=#141416
 
 [TabFrame]
@@ -219,10 +228,11 @@ frame.top=2
 frame.bottom=2
 frame.left=2
 frame.right=2
-text.margin.top=4
-text.margin.bottom=4
-text.margin.left=8
-text.margin.right=8
+text.margin=1
+text.margin.top=2
+text.margin.bottom=2
+text.margin.left=6
+text.margin.right=6
 
 [SizeGrip]
 inherits=PanelButtonCommand
@@ -289,10 +299,10 @@ inherits=PanelButtonCommand
 frame.expansion=0
 focusFrame=false
 text.margin=1
-text.margin.top=5
-text.margin.bottom=5
-text.margin.left=8
-text.margin.right=8
+text.margin.top=6
+text.margin.bottom=6
+text.margin.left=6
+text.margin.right=6
 min_width=0
 frame.element=itemview
 interior.element=itemview

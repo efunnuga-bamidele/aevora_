@@ -5,7 +5,7 @@
 #  3. Every element the kvconfig points at exists, in all nine pieces where it is a frame.
 #  4. Every theme defines the same elements (Aevora, the accent families, Mac and Eleven).
 #  5. <Theme>Dark aliases resolve (as build.sh makes them).
-#  6. R13: macOS-like context menus in every theme.
+#  6. R13: macOS-like context menus and roomier text margins in every theme.
 # Usage: bash tools/tests/test-kvantum-themes.sh
 set -uo pipefail
 
@@ -270,9 +270,20 @@ for theme in themes:
                 failures.append(f"{theme}.svg missing menuitem-arrow-{d}-{state}")
         if not any(e.get("stroke") == "#FFFFFF" for e in shapes(f"menuitem-arrow-{d}-toggled")):
             failures.append(f"{theme}.svg menuitem-arrow-{d}-toggled is not white")
+    # Padding: text margins switched on (text.margin=1) where controls were cramped, at
+    # modest values (item views at Kvantum's 6 px cap, so Dolphin rows grow by 2 px only).
+    want(general, "layout_margin", "14", "%General")
+    want(general, "layout_spacing", "8", "%General")
+    for sec, (top, side) in {"LineEdit": ("1", "4"), "ItemView": ("6", "6"), "Tab": ("1", "6"),
+                             "HeaderSection": ("2", "6"), "PanelButtonTool": ("2", "3")}.items():
+        text = section(cfg, sec)
+        for k, v in (("text.margin", "1"), ("text.margin.top", top), ("text.margin.bottom", top),
+                     ("text.margin.left", side), ("text.margin.right", side)):
+            want(text, k, v, sec)
+    want(section(cfg, "PanelButtonCommand"), "text.margin", "0", "PanelButtonCommand")
 for line in failures:
     print("FAIL", line)
-print(f"ok  R13 menu values across {len(themes)} themes" if not failures else "")
+print(f"ok  R13 menu and padding values across {len(themes)} themes" if not failures else "")
 sys.exit(1 if failures else 0)
 PY
 exit "${status}"

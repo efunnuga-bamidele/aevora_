@@ -685,6 +685,13 @@ def build_kvconfig(name, p, dark, shape="aevora"):
     return only_buttons_expand(text) if SHAPES[shape]["expansion"] else text
 
 
+# Padding (R13). [PanelButtonCommand] sets text.margin=0, which switches text margins off in
+# every section that inherits it, so a section's text.margin.* only count where it sets
+# text.margin=1 again. Kvantum takes 1 px off each side for tool buttons and caps item views at
+# 6 px a side. The values keep Dolphin's rows within +2 px.
+LAYOUT_MARGIN = 14
+
+
 def _kvconfig(name, p, dark, sh=SHAPES["aevora"]):
     fg, on = p["foreground"], p["onAccent"]
     frame = lambda r: f"frame.top={r}\nframe.bottom={r}\nframe.left={r}\nframe.right={r}\n"
@@ -725,7 +732,7 @@ transient_groove=false
 transient_scrollbar={"true" if sh["transient"] else "false"}
 reduce_window_opacity=0
 layout_spacing=8
-layout_margin=12
+layout_margin={LAYOUT_MARGIN}
 
 [GeneralColors]
 window.color={p["background"]}
@@ -777,8 +784,11 @@ min_width=+0.5font
 inherits=PanelButtonCommand
 frame.element=tbutton
 interior.element=tbutton
-text.margin.left=6
-text.margin.right=6
+text.margin=1
+text.margin.top=2
+text.margin.bottom=2
+text.margin.left=3
+text.margin.right=3
 min_width=0
 {frame(sh["tbutton"])}
 [Dock]
@@ -818,8 +828,11 @@ interior.element=common
 inherits=PanelButtonCommand
 frame.element=lineedit
 interior.element=lineedit
-{frame(sh["field"])}text.margin.left=2
-text.margin.right=2
+{frame(sh["field"])}text.margin=1
+text.margin.top=1
+text.margin.bottom=1
+text.margin.left=4
+text.margin.right=4
 
 [DropDownButton]
 inherits=PanelButtonCommand
@@ -837,8 +850,11 @@ inherits=PanelButtonCommand
 interior.element=tab
 frame.element=tab
 indicator.element=tab
-{frame(sh["tab"])}text.margin.left=4
-text.margin.right=4
+{frame(sh["tab"])}text.margin=1
+text.margin.top=1
+text.margin.bottom=1
+text.margin.left=6
+text.margin.right=6
 text.toggle.color={on}
 
 [TabFrame]
@@ -860,10 +876,11 @@ frame.top=2
 frame.bottom=2
 frame.left=2
 frame.right=2
-text.margin.top=4
-text.margin.bottom=4
-text.margin.left=8
-text.margin.right=8
+text.margin=1
+text.margin.top=2
+text.margin.bottom=2
+text.margin.left=6
+text.margin.right=6
 
 [SizeGrip]
 inherits=PanelButtonCommand
@@ -904,10 +921,10 @@ interior.element=progress-pattern
 [ItemView]
 inherits=PanelButtonCommand
 text.margin=1
-text.margin.top=5
-text.margin.bottom=5
-text.margin.left=8
-text.margin.right=8
+text.margin.top=6
+text.margin.bottom=6
+text.margin.left=6
+text.margin.right=6
 min_width=0
 frame.element=itemview
 interior.element=itemview

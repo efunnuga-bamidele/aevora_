@@ -1,0 +1,11 @@
+#!/usr/bin/bash
+# Claude Code, preinstalled with Aevora (FIXES P3). A copy the person installed themselves
+# (~/.local/bin/claude, which keeps itself up to date) is used when there is one; otherwise the
+# image's copy runs. The image's copy is read-only and is updated with Aevora, so it does not
+# try to update itself; `claude install` moves to the self-updating copy in the home folder.
+user_copy="${HOME}/.local/bin/claude"
+if [[ -x "${user_copy}" && "$(readlink -f "${user_copy}")" != "$(readlink -f "$0")" ]]; then
+    exec "${user_copy}" "$@"
+fi
+export DISABLE_AUTOUPDATER=1
+exec "${AEVORA_CLAUDE_CODE_DIR:-/usr/lib/aevora/claude-code}/claude" "$@"

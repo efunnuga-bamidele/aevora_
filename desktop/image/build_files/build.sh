@@ -288,6 +288,10 @@ printf 'LANG=en_GB.UTF-8\n' > /etc/locale.conf
 # Claude Code – Aevora: Konsole on the Aevora source, continuing the last conversation.
 put_exec "${RUNTIME}/bin/aevora-claude-code" /usr/bin/aevora-claude-code
 put "${RUNTIME}/applications/aevora-claude-code.desktop" /usr/share/applications/aevora-claude-code.desktop
+# Claude Code itself (FIXES P3): Anthropic's stable native build, checked against its manifest's
+# SHA-256 before it is installed; /usr/bin/claude prefers a self-updating copy in the home folder.
+/ctx/fetch-claude-code.sh /usr/lib/aevora/claude-code
+put_exec "${RUNTIME}/bin/claude" /usr/bin/claude
 # GitHub Copilot: GitHub's Copilot CLI in Konsole, installed with Homebrew on first use if the
 # person agrees ("brew install copilot-cli", GitHub's route for Linux).
 put_exec "${RUNTIME}/bin/aevora-github-copilot" /usr/bin/aevora-github-copilot
@@ -1439,6 +1443,10 @@ grep -q '"applications:org.kde.plasma-systemmonitor.desktop"' /usr/share/plasma/
     || { echo "Task Manager not pinned in the dock" >&2; exit 1; }
 # Claude Code – Aevora.
 test -x /usr/bin/aevora-claude-code || { echo "Claude Code launcher missing" >&2; exit 1; }
+{ test -x /usr/lib/aevora/claude-code/claude && test -s /usr/lib/aevora/claude-code/VERSION && test -x /usr/bin/claude; } \
+    || { echo "Claude Code is not preinstalled" >&2; exit 1; }
+DISABLE_AUTOUPDATER=1 HOME=/tmp /usr/lib/aevora/claude-code/claude --version | grep -qF "$(cat /usr/lib/aevora/claude-code/VERSION)" \
+    || { echo "the preinstalled Claude Code does not run" >&2; exit 1; }
 command -v konsole >/dev/null || { echo "Konsole missing: the Claude Code launcher opens in it" >&2; exit 1; }
 assert_line /usr/share/applications/aevora-claude-code.desktop 'Exec=konsole -e bash -l /usr/bin/aevora-claude-code'
 # Claude Desktop and ChatGPT: helpers, their shared library, launchers in the AI menu, the

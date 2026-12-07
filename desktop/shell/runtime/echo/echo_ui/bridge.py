@@ -552,6 +552,9 @@ class EchoBridge(QObject):
         self.firstRunChanged.emit()
 
     def _on_progress(self, model_id, done, total):
+        if model_id.endswith(":mmproj"):  # the picture add-on (E17), not a catalogue model
+            self._vision_progress_update(done, total)
+            return
         previous = self._progress_by_id.get(model_id, (0, total))[0]
         self._progress_by_id[model_id] = (done, total)
         if done - previous >= total / 500 or done == total:  # at most ~500 updates per file
@@ -888,6 +891,7 @@ class EchoBridge(QObject):
     _vision_offer = ""
     _vision_downloading = False
     _vision_cancel = None
+    _vision_progress = 0.0
     _camera = False
 
     def attach_vision(self, camera=None):
@@ -920,6 +924,17 @@ class EchoBridge(QObject):
     @Property(bool, notify=visionChanged)
     def visionDownloading(self):
         return self._vision_downloading
+
+    @Property(float, notify=visionChanged)
+    def visionProgress(self):
+        """0..1 of the picture add-on download."""
+        return self._vision_progress
+
+    def _vision_progress_update(self, done, total):
+        fraction = (done / total) if total else 0.0
+        if fraction - self._vision_progress >= 0.002 or done == total:  # ~500 updates per file
+            self._vision_progress = fraction
+            self.visionChanged.emit()
 
     @Property(str, constant=True)
     def cameraShotPath(self):
@@ -999,6 +1014,7 @@ class EchoBridge(QObject):
         if model_id is None or self._vision_downloading:
             return
         self._vision_downloading = True
+        self._vision_progress = 0.0
         self._vision_cancel = threading.Event()
         self.visionChanged.emit()
 
@@ -1025,6 +1041,7 @@ class EchoBridge(QObject):
 
     def _on_addon_done(self, error):
         self._vision_downloading = False
+        self._vision_progress = 0.0
         self._set_status("" if error in ("", "paused") else error)
         self._vision_check_addon()
 

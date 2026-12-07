@@ -26,6 +26,13 @@ Kirigami.Page {
             icon.name: "view-list-details"
             onTriggered: page.openLibrary()
         },
+        Kirigami.Action {  // E17: only where QtMultimedia and a webcam are present
+            text: qsTr("Take a photo")
+            icon.name: "camera-photo"
+            visible: echo.cameraAvailable
+            enabled: !echo.busy
+            onTriggered: cameraLoader.active = true
+        },
         Kirigami.Action {  // memory (E12)
             text: qsTr("Memory")
             icon.name: "brain"
@@ -236,6 +243,41 @@ Kirigami.Page {
                 opacity: 0.75
             }
 
+            // --- picture add-on offer (E17) ---
+            Kirigami.InlineMessage {
+                Layout.fillWidth: true
+                Layout.leftMargin: Kirigami.Units.largeSpacing * 2
+                Layout.rightMargin: Kirigami.Units.largeSpacing * 2
+                visible: echo.visionOffer !== ""
+                text: echo.visionOffer
+                actions: [
+                    Kirigami.Action {
+                        text: qsTr("Download")
+                        icon.name: "download"
+                        enabled: !echo.visionDownloading
+                        onTriggered: echo.downloadPictureAddon()
+                    },
+                    Kirigami.Action {
+                        text: qsTr("Pause")
+                        icon.name: "media-playback-pause"
+                        visible: echo.visionDownloading
+                        onTriggered: echo.cancelPictureAddon()
+                    }
+                ]
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.leftMargin: Kirigami.Units.largeSpacing * 2
+                Layout.rightMargin: Kirigami.Units.largeSpacing * 2
+                visible: echo.visionDownloading
+                spacing: Kirigami.Units.largeSpacing
+                QQC2.BusyIndicator { running: echo.visionDownloading }
+                QQC2.ProgressBar {
+                    Layout.fillWidth: true
+                    value: echo.visionProgress
+                }
+            }
+
             // --- attachments (E13): chips for the files going with the next question ---
             Flow {
                 Layout.fillWidth: true
@@ -249,7 +291,7 @@ Kirigami.Page {
                         required property var modelData
                         required property int index
                         text: modelData.name
-                        icon.name: "mail-attachment"
+                        icon.name: modelData.picture ? "image-x-generic" : "mail-attachment"  // E17
                         checkable: false
                         closable: true
                         onRemoved: echo.removeAttachment(index)
@@ -280,7 +322,7 @@ Kirigami.Page {
                 QQC2.ToolButton {  // E13
                     icon.name: "mail-attachment"
                     enabled: !echo.busy
-                    QQC2.ToolTip.text: qsTr("Attach a text, Markdown, code or PDF file")
+                    QQC2.ToolTip.text: qsTr("Attach a text, Markdown, code, PDF or picture file")
                     QQC2.ToolTip.visible: hovered
                     onClicked: fileDialog.open()
                 }
@@ -315,8 +357,20 @@ Kirigami.Page {
         id: fileDialog
         title: qsTr("Attach a file")
         nameFilters: [qsTr("Text, Markdown, code and PDF (*.txt *.md *.markdown *.pdf *.py *.js *.ts *.qml *.c *.h *.cpp *.rs *.go *.java *.sh *.json *.yaml *.yml *.toml *.csv *.html *.css *.xml)"),
+                      qsTr("Pictures (*.png *.jpg *.jpeg *.webp)"),
                       qsTr("All files (*)")]
         onAccepted: echo.attach(selectedFile.toString())
+    }
+
+    // The webcam (E17): loaded only when the person opens it, so a missing QtMultimedia
+    // leaves ChatPage working. The camera runs only while the panel exists.
+    Loader {
+        id: cameraLoader
+        active: false
+        source: "CameraPanel.qml"
+        anchors.fill: parent
+        z: 10
+        onLoaded: item.closed.connect(() => cameraLoader.active = false)
     }
 
     Kirigami.PromptDialog {  // a name: new project, rename project, rename chat

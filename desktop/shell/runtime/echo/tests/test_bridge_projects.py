@@ -1,5 +1,6 @@
 """The window's projects, attachments, regenerate and rename (needs PySide6)."""
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -227,6 +228,43 @@ class BridgeProjectsTest(unittest.TestCase):
         big_file.write_bytes(b"\x89PNG\r\n\x1a\n" + b"\0" * att.PICTURE_LIMIT)
         self.bridge.attach(str(big_file))
         self.wait(lambda: "larger than 8 MB" in self.bridge.status)
+
+    def test_camera_shot_becomes_a_photo_attachment_and_the_file_is_deleted(self):
+        from PySide6.QtGui import QImage
+        self.bridge.library.projector_installed = lambda m: True
+        self.bridge.attach_vision(camera=True)
+        self.assertTrue(self.bridge.cameraAvailable)
+        shot = self.dir / "camera-shot.jpg"
+        small = QImage(40, 30, QImage.Format_RGB32)
+        small.fill(0x336699)
+        small.save(str(shot), "JPEG")
+        self.bridge.attachCameraShot(str(shot))
+        self.wait(lambda: self.bridge.pendingAttachments)
+        self.assertEqual([(a["name"], a["picture"]) for a in self.bridge.pendingAttachments],
+                         [("Camera photo.jpg", True)])
+        self.wait(lambda: not shot.exists())
+
+    def test_picture_add_on_download_shows_progress(self):
+        self.bridge.attach_vision(camera=False)
+        self.bridge.library.projector_installed = lambda m: False
+        self.bridge.library.catalogue = type("C", (), {"get": lambda _, m: type(
+            "E", (), {"projector": type("P", (), {"size": 1000})()})()})()
+        seen = []
+        self.bridge.visionChanged.connect(
+            lambda: seen.append((self.bridge.visionDownloading, self.bridge.visionProgress)))
+        release = threading.Event()
+
+        def fake_download(model_id, cancelled=None, progress=None):
+            progress(250, 1000)
+            release.wait(5)
+
+        self.bridge.library.download_projector = fake_download
+        self.bridge.downloadPictureAddon()
+        self.assertTrue(self.bridge.visionDownloading)
+        self.wait(lambda: (True, 0.25) in seen)
+        release.set()
+        self.wait(lambda: not self.bridge.visionDownloading)
+        self.assertEqual(self.bridge.visionProgress, 0.0)  # reset when it is done
 
 
 if __name__ == "__main__":

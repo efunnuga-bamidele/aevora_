@@ -739,7 +739,7 @@ while IFS= read -r -d '' f; do
     put "${f}" "/usr/share/aevora/echo/companions/${f##*/}"
 done < <(find "${RUNTIME}/echo/companions" -maxdepth 1 -type f -name '*.png' -print0)
 python3 -I -m compileall -q /usr/lib/aevora/echo
-for qml in Main ChatPage MessageBubble LibraryPage FirstRunPage MemoryPage SettingsPage GuardianPage ReviewCard; do
+for qml in Main ChatPage MessageBubble LibraryPage FirstRunPage MemoryPage SettingsPage GuardianPage ReviewCard CameraPanel; do
     test -s "/usr/lib/aevora/echo/echo_ui/qml/${qml}.qml" || { echo "ECHO window file ${qml}.qml missing" >&2; exit 1; }
 done
 for module in org/kde/kirigami org/kde/desktop; do

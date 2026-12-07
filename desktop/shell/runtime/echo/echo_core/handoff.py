@@ -96,11 +96,15 @@ def hand_over(path, question, wait=5.0):
 
 
 class Listener:
-    """Accepts hand-overs on PATH and calls on_message(question) on its own thread."""
+    """Accepts hand-overs on PATH and calls on_message(question) on its own thread.
 
-    def __init__(self, path, on_message):
+    DECODE turns one message into what on_message gets (None: ignored); the companion's
+    socket (E24, pet.py) passes its own."""
+
+    def __init__(self, path, on_message, decode=decode):
         self.path = str(path)
         self.on_message = on_message
+        self.decode = decode
         try:
             os.unlink(self.path)  # left by an ECHO that did not close cleanly; we hold the lock
         except FileNotFoundError:
@@ -132,7 +136,7 @@ class Listener:
                         data += piece
                 except OSError:
                     continue
-                question = decode(data) if len(data) <= MESSAGE_LIMIT else None
+                question = self.decode(data) if len(data) <= MESSAGE_LIMIT else None
                 if question is None:
                     continue
                 try:

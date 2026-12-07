@@ -23,6 +23,12 @@ class Settings:
         return self._data.get(key, default)
 
     def set(self, **values):
+        # E24: the companion (aevora-echo-pet) writes its own key in the same file, so start
+        # from what is on disk, not from what this process read at start.
+        try:
+            self._data = json.loads(self.path.read_text(encoding="utf-8"))
+        except (FileNotFoundError, ValueError):
+            pass
         self._data.update(values)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.path.with_name(self.path.name + ".tmp")

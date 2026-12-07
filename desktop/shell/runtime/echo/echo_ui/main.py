@@ -62,6 +62,7 @@ def build_bridge():
     bridge.attach_screen()  # E21: "Look at my screen", through KDE's screenshot portal
     from echo_core import notices  # digest (E22): opt-in, notifications in memory only
     bridge.attach_digest(notices.Monitor(), notices.own_names())
+    bridge.attach_pet(library.settings.path)  # E24: the companion's settings, ECHO's mood to it
     return bridge
 
 

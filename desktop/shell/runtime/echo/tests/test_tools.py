@@ -206,9 +206,9 @@ class IntentTest(unittest.TestCase):
             "set a timer for 1 minute": ("timer", {"seconds": 60}),
             "Set a timer for 1 hour and 30 minutes": ("timer", {"seconds": 5400}),
             "/timer 10 min": ("timer", {"seconds": 600}),
-            "remind me at 7am": ("alarm", {"when": datetime(2026, 12, 7, 7, 0), "label": ""}),
+            "remind me at 7am": ("reminder", {"when": datetime(2026, 12, 7, 7, 0), "label": ""}),
             "remind me to call mum at 6:15 pm": (
-                "alarm", {"when": datetime(2026, 12, 6, 18, 15), "label": "call mum"}),
+                "reminder", {"when": datetime(2026, 12, 6, 18, 15), "label": "call mum"}),
             "set an alarm for 7:30 tomorrow": (
                 "alarm", {"when": datetime(2026, 12, 7, 7, 30), "label": ""}),
             "what is 23*19": ("calc", {"expression": "23*19"}),

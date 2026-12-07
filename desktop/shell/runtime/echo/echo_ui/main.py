@@ -33,7 +33,16 @@ def build_bridge():
     bridge = EchoBridge(library, engine, stores.history)
     bridge.attach_memory(stores.memory, stores.paused)
     guardian = open_guardian()  # E11 Guardian: audit.db, guardian.json, tools
-    bridge.attach_guardian(guardian, Toolbox(guardian))
+    toolbox = Toolbox(guardian)
+    bridge.attach_guardian(guardian, toolbox)
+    # --- routines (E19): sealed routines.db; a locked wallet refuses reminders, never plain
+    from echo_core import routines
+    try:
+        store = routines.RoutineStore(paths.data_dir() / "routines.db",
+                                      keys.load(keys.SecretServiceKeyProvider()))
+        bridge.attach_routines(routines.Routines(guardian, toolbox, store))
+    except (keys.LockedError, RuntimeError) as e:
+        bridge.attach_routines(routines.Routines(guardian, toolbox, None, paused=str(e)))
     return bridge
 
 

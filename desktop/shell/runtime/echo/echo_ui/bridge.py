@@ -104,6 +104,12 @@ class MessageModel(QAbstractListModel):
                 if r.get("card", {}).get("state") in ("pending", "running")]
     # --- end E11 -----------------------------------------------------------------------
 
+    # --- routines (E19): persistent reminders wrap the toolbox (echo_core/routines.py) ----
+    def attach_routines(self, routines):
+        """After attach_guardian: reminder intents go to routines, the rest to the toolbox."""
+        self._toolbox = routines
+    # --- end routines (E19) -------------------------------------------------------------
+
 
 class EchoBridge(QObject):
     conversationsChanged = Signal()
@@ -865,6 +871,12 @@ class EchoBridge(QObject):
             self._set_status(str(e))
         self.guardianChanged.emit()
     # --- end E11 -----------------------------------------------------------------------
+
+    # --- routines (E19): persistent reminders wrap the toolbox (echo_core/routines.py) ----
+    def attach_routines(self, routines):
+        """After attach_guardian: reminder intents go to routines, the rest to the toolbox."""
+        self._toolbox = routines
+    # --- end routines (E19) -------------------------------------------------------------
 
     def shutdown(self):
         for cancel in self._cancel_by_id.values():

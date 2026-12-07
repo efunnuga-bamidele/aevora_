@@ -727,6 +727,8 @@ while IFS= read -r -d '' f; do
 done < <(find "${RUNTIME}/echo/echo_core" "${RUNTIME}/echo/echo_ui" -type f \( -name '*.py' -o -name '*.qml' \) -print0)
 put "${RUNTIME}/echo/catalogue.json" /usr/share/aevora/echo/catalogue.json
 put_exec "${RUNTIME}/bin/aevora-echo-native" /usr/bin/aevora-echo-native
+# E19: the helper an ECHO reminder's user timer runs (`--fire TOKEN`, text sealed in routines.db).
+put_exec "${RUNTIME}/libexec/aevora-echo-daemon" /usr/libexec/aevora/aevora-echo-daemon
 # Release seven: the native ECHO is "the" ECHO, under the id the dock and Home already pin
 # (org.aevora.echo.desktop) and, since E15, the only ECHO. Its icon is Dele's
 # companion avatar (tools/make-echo-icon.py), and the 16 companion characters are installed for
@@ -754,6 +756,9 @@ c = catalogue.load()
 assert c.default == "gemma4-e4b" and c.fallback == "gemma4-e2b", "ECHO default model changed"
 assert {m.licence for m in c.models} == {"Apache-2.0"}, "a non-Apache-2.0 model in the catalogue"' \
     || { echo "ECHO native does not import, or its catalogue is wrong" >&2; exit 1; }
+test -x /usr/libexec/aevora/aevora-echo-daemon || { echo "ECHO reminder helper missing" >&2; exit 1; }
+python3 -I -c 'import sys; sys.path.insert(0, "/usr/lib/aevora/echo")
+from echo_core import routines' || { echo "ECHO reminder helper does not import" >&2; exit 1; }
 grep -qxF 'Exec=aevora-echo-native' /usr/share/applications/org.aevora.echo.desktop \
     || { echo "the ECHO launcher (org.aevora.echo.desktop) does not start aevora-echo-native" >&2; exit 1; }
 for size in 16 22 24 32 48 64 128 256 512; do

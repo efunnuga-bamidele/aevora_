@@ -271,6 +271,9 @@ Akonadi if present, else an `.ics`/CalDAV source); plan drafts with JSON-schema 
 consolidation (on AC power, idle) and duplicate review.
 Acceptance: a reminder set for 2 minutes fires after a reboot in between (missed-run catch-up);
 the 08:00 briefing lists today's events; a 3-step plan is shown, approved step by step, and logged.
+Status (Dec 2026): reminders and routines are persistent user timers with the text sealed in
+`routines.db` (E19). Open: the briefing and the `org.aevora.Echo` D-Bus service (E20; Akonadi out
+of scope, `.ics` only); plans deferred to later.
 
 ### Phase 4 — Pet companion and screen help
 

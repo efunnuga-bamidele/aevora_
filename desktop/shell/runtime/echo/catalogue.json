@@ -50,6 +50,23 @@
       }
     },
     {
+      "id": "qwen35-4b",
+      "name": "Qwen3.5 4B",
+      "role": "Reasoning",
+      "description": "Thinks before it answers: slower, but better at step-by-step problems.",
+      "file": "Qwen3.5-4B-Q4_K_M.gguf",
+      "url": "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/e87f176479d0855a907a41277aca2f8ee7a09523/Qwen3.5-4B-Q4_K_M.gguf",
+      "size": 2740937888,
+      "sha256": "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4",
+      "licence": "Apache-2.0",
+      "projector": {
+        "file": "mmproj-Qwen3.5-4B-F16.gguf",
+        "url": "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/e87f176479d0855a907a41277aca2f8ee7a09523/mmproj-F16.gguf",
+        "size": 672423616,
+        "sha256": "cd88edcf8d031894960bb0c9c5b9b7e1fea6ebee02b9f7ce925a00d12891f864"
+      }
+    },
+    {
       "id": "ministral3-3b",
       "name": "Ministral 3 3B",
       "role": "General",
@@ -81,6 +98,169 @@
       "size": 532517120,
       "sha256": "bd258782e35f7f458f8aced1adc053e6e92e89bc735ba3be89d38a06121dc517",
       "licence": "Apache-2.0"
+    },
+    {
+      "id": "llama32-3b",
+      "name": "Llama 3.2 3B",
+      "role": "General",
+      "description": "Meta's Llama 3.2 3B Instruct, the model the Android ECHO started with.",
+      "file": "Llama-3.2-3B-Instruct-Q4_K_M.gguf",
+      "url": "https://huggingface.co/bartowski/Llama-3.2-3B-Instruct-GGUF/resolve/5ab33fa94d1d04e903623ae72c95d1696f09f9e8/Llama-3.2-3B-Instruct-Q4_K_M.gguf",
+      "size": 2019377696,
+      "sha256": "6c1a2b41161032677be168d354123594c0e6e67d2b9227c84f296ad037c728ff",
+      "licence": "Llama 3.2 Community License",
+      "licence_url": "https://www.llama.com/llama3_2/license/",
+      "acceptable_use_url": "https://www.llama.com/llama3_2/use-policy/",
+      "requires_acceptance": true,
+      "licence_summary": "Meta's Llama 3.2 Community License, not Apache 2.0 or MIT: free to use, but Meta's acceptable-use policy applies, and you credit \"Built with Llama\" if you share things made with it."
+    },
+    {
+      "id": "qwen3-06b",
+      "name": "Qwen3 0.6B",
+      "role": "Compact",
+      "description": "Alibaba's Qwen3 0.6B at 8-bit: tiny and quick, for short questions.",
+      "file": "Qwen3-0.6B-Q8_0.gguf",
+      "url": "https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/resolve/23749fefcc72300e3a2ad315e1317431b06b590a/Qwen3-0.6B-Q8_0.gguf",
+      "size": 639446688,
+      "sha256": "9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031",
+      "licence": "Apache-2.0"
+    },
+    {
+      "id": "deepseek-r1-15b",
+      "name": "DeepSeek R1 Distill 1.5B",
+      "role": "Reasoning",
+      "description": "DeepSeek R1 distilled into Qwen 1.5B: thinks step by step before it answers.",
+      "file": "DeepSeek-R1-Distill-Qwen-1.5B-Q4_K_M.gguf",
+      "url": "https://huggingface.co/bartowski/DeepSeek-R1-Distill-Qwen-1.5B-GGUF/resolve/9cc28b17e86fa2415fcb070f8ee5ec27c965aa61/DeepSeek-R1-Distill-Qwen-1.5B-Q4_K_M.gguf",
+      "size": 1117320800,
+      "sha256": "1741e5b2d062b07acf048bf0d2c514dadf2a48f94e2b4aa0cfe069af3838ee2f",
+      "licence": "MIT"
+    },
+    {
+      "id": "gemma3-1b",
+      "name": "Gemma 3 1B",
+      "role": "Compact",
+      "description": "Google's Gemma 3 1B: a small, quick model for short questions.",
+      "file": "gemma-3-1b-it-Q4_K_M.gguf",
+      "url": "https://huggingface.co/ggml-org/gemma-3-1b-it-GGUF/resolve/f9c28bcd85737ffc5aef028638d3341d49869c27/gemma-3-1b-it-Q4_K_M.gguf",
+      "size": 806058240,
+      "sha256": "8ccc5cd1f1b3602548715ae25a66ed73fd5dc68a210412eea643eb20eb75a135",
+      "licence": "Gemma Terms of Use",
+      "licence_url": "https://ai.google.dev/gemma/terms",
+      "acceptable_use_url": "https://ai.google.dev/gemma/prohibited_use_policy",
+      "requires_acceptance": true,
+      "licence_summary": "Google's Gemma Terms of Use, not Apache 2.0 or MIT: free to use, but Google's Gemma Prohibited Use Policy limits what it may be used for, and the same terms pass to anyone you share the model with."
+    },
+    {
+      "id": "qwen25-15b",
+      "name": "Qwen2.5 1.5B",
+      "role": "General",
+      "description": "Alibaba's Qwen2.5 1.5B Instruct: a small all-rounder.",
+      "file": "qwen2.5-1.5b-instruct-q4_k_m.gguf",
+      "url": "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/91cad51170dc346986eccefdc2dd33a9da36ead9/qwen2.5-1.5b-instruct-q4_k_m.gguf",
+      "size": 1117320736,
+      "sha256": "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e",
+      "licence": "Apache-2.0"
+    },
+    {
+      "id": "smollm2-17b",
+      "name": "SmolLM2 1.7B",
+      "role": "General",
+      "description": "Hugging Face's SmolLM2 1.7B Instruct: a small all-rounder, best in English.",
+      "file": "smollm2-1.7b-instruct-q4_k_m.gguf",
+      "url": "https://huggingface.co/HuggingFaceTB/SmolLM2-1.7B-Instruct-GGUF/resolve/2d4a76a30b4af41ecd395c35725ac11688d4cfe4/smollm2-1.7b-instruct-q4_k_m.gguf",
+      "size": 1055609536,
+      "sha256": "decd2598bc2c8ed08c19adc3c8fdd461ee19ed5708679d1c54ef54a5a30d4f33",
+      "licence": "Apache-2.0"
+    },
+    {
+      "id": "lfm25-12b-thinking",
+      "name": "LFM2.5 1.2B Thinking",
+      "role": "Reasoning",
+      "description": "Liquid AI's LFM2.5 1.2B Thinking: reasons before it answers, and stays light.",
+      "file": "LFM2.5-1.2B-Thinking-Q4_K_M.gguf",
+      "url": "https://huggingface.co/LiquidAI/LFM2.5-1.2B-Thinking-GGUF/resolve/b71945805f7d4d87dabd73e26098d44bcad6c35f/LFM2.5-1.2B-Thinking-Q4_K_M.gguf",
+      "size": 730899072,
+      "sha256": "4a1e1824f71091f368137b6966094461019f6af3a5aadd96033bee59fc9eaeea",
+      "licence": "LFM Open License v1.0",
+      "licence_url": "https://huggingface.co/LiquidAI/LFM2.5-1.2B-Thinking-GGUF/blob/b71945805f7d4d87dabd73e26098d44bcad6c35f/LICENSE",
+      "acceptable_use_url": "https://huggingface.co/LiquidAI/LFM2.5-1.2B-Thinking-GGUF/blob/b71945805f7d4d87dabd73e26098d44bcad6c35f/LICENSE",
+      "requires_acceptance": true,
+      "licence_summary": "Liquid AI's LFM Open License v1.0, not Apache 2.0 or MIT: free for personal use, research and non-profits, but commercial use is licensed only to organisations with less than 10 million US dollars of yearly revenue."
+    },
+    {
+      "id": "lfm3-17b",
+      "name": "LFM3 1.7B",
+      "role": "Compact",
+      "description": "Liquid AI's LFM3 1.7B: a small, quick model.",
+      "file": "LFM3-1.7B-Q4_K_M.gguf",
+      "url": "https://huggingface.co/LiquidAI/LFM3-1.7B-GGUF/resolve/cd0c74c575b5c416f3011b5b4c298077f26ca8c2/LFM3-1.7B-Q4_K_M.gguf",
+      "size": 1099627808,
+      "sha256": "3793e1e6e2266919d6e015287221b41100175a98eddaba92e111aed3b05c93c4",
+      "licence": "LFM Open License v1.0",
+      "licence_url": "https://huggingface.co/LiquidAI/LFM3-1.7B-GGUF/blob/cd0c74c575b5c416f3011b5b4c298077f26ca8c2/LICENSE",
+      "acceptable_use_url": "https://huggingface.co/LiquidAI/LFM3-1.7B-GGUF/blob/cd0c74c575b5c416f3011b5b4c298077f26ca8c2/LICENSE",
+      "requires_acceptance": true,
+      "licence_summary": "Liquid AI's LFM Open License v1.0, not Apache 2.0 or MIT: free for personal use, research and non-profits, but commercial use is licensed only to organisations with less than 10 million US dollars of yearly revenue."
+    },
+    {
+      "id": "phi4-mini",
+      "name": "Phi-4 Mini",
+      "role": "Technical",
+      "description": "Microsoft's Phi-4 Mini 3.8B Instruct: strong at maths, code and logic for its size.",
+      "file": "Phi-4-mini-instruct-Q4_K_M.gguf",
+      "url": "https://huggingface.co/unsloth/Phi-4-mini-instruct-GGUF/resolve/78eb92a46fc37e6b524df991ed9aca9bc6aa7b80/Phi-4-mini-instruct-Q4_K_M.gguf",
+      "size": 2491874272,
+      "sha256": "88c00229914083cd112853aab84ed51b87bdf6b9ce42f532d8c85c7c63b1730a",
+      "licence": "MIT"
+    },
+    {
+      "id": "qwen3-17b",
+      "name": "Qwen3 1.7B",
+      "role": "Compact",
+      "description": "Alibaba's Qwen3 1.7B at 8-bit: small, with more careful answers than 0.6B.",
+      "file": "Qwen3-1.7B-Q8_0.gguf",
+      "url": "https://huggingface.co/Qwen/Qwen3-1.7B-GGUF/resolve/90862c4b9d2787eaed51d12237eafdfe7c5f6077/Qwen3-1.7B-Q8_0.gguf",
+      "size": 1834426016,
+      "sha256": "061b54daade076b5d3362dac252678d17da8c68f07560be70818cace6590cb1a",
+      "licence": "Apache-2.0"
+    },
+    {
+      "id": "qwen25-coder-15b",
+      "name": "Qwen2.5 Coder 1.5B",
+      "role": "Technical",
+      "description": "Alibaba's Qwen2.5 Coder 1.5B Instruct: helps write and explain code.",
+      "file": "qwen2.5-coder-1.5b-instruct-q4_k_m.gguf",
+      "url": "https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF/resolve/f86cb2c1fa58255f8052cc32aeede1b7482d4361/qwen2.5-coder-1.5b-instruct-q4_k_m.gguf",
+      "size": 1117320768,
+      "sha256": "cc324af070c2ecbfd324a30884d2f951a7ff756aba85cb811a6ec436933bb046",
+      "licence": "Apache-2.0"
+    },
+    {
+      "id": "qwen25-math-15b",
+      "name": "Qwen2.5 Math 1.5B",
+      "role": "Maths",
+      "description": "Alibaba's Qwen2.5 Math 1.5B Instruct: works through maths problems step by step.",
+      "file": "Qwen2.5-Math-1.5B-Instruct-Q4_K_M.gguf",
+      "url": "https://huggingface.co/second-state/Qwen2.5-Math-1.5B-Instruct-GGUF/resolve/14a9fbcfbd3bb7ad26297d7725b790dce07ee51a/Qwen2.5-Math-1.5B-Instruct-Q4_K_M.gguf",
+      "size": 986048544,
+      "sha256": "336d6f6973034fea14fae3164649dd8d81fb1df06dee3aa12de26cfb04715759",
+      "licence": "Apache-2.0"
+    },
+    {
+      "id": "qwen25-coder-3b",
+      "name": "Qwen2.5 Coder 3B",
+      "role": "Technical",
+      "description": "Alibaba's Qwen2.5 Coder 3B Instruct: better code help, for research and evaluation only.",
+      "file": "qwen2.5-coder-3b-instruct-q4_k_m.gguf",
+      "url": "https://huggingface.co/Qwen/Qwen2.5-Coder-3B-Instruct-GGUF/resolve/f74adce6aa16316c625447af059dbebe4983757c/qwen2.5-coder-3b-instruct-q4_k_m.gguf",
+      "size": 2104932800,
+      "sha256": "724fb256bec1ff062b2f65e4569e871ad2e95ab2a3989723d1769c54294730b7",
+      "licence": "Qwen Research License",
+      "licence_url": "https://huggingface.co/Qwen/Qwen2.5-Coder-3B-Instruct-GGUF/blob/f74adce6aa16316c625447af059dbebe4983757c/LICENSE",
+      "acceptable_use_url": "https://huggingface.co/Qwen/Qwen2.5-Coder-3B-Instruct-GGUF/blob/f74adce6aa16316c625447af059dbebe4983757c/LICENSE",
+      "requires_acceptance": true,
+      "licence_summary": "Alibaba Cloud's Qwen Research License, not Apache 2.0 or MIT: for research and evaluation only; any commercial use needs a separate licence from Alibaba Cloud."
     }
   ]
 }

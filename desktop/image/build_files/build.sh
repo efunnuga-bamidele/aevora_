@@ -121,13 +121,16 @@ for about in /etc/xdg/kcm-about-distrorc "${PROFILE}/kcm-about-distrorc"; do
 done
 
 # --- Step C (first part): wallpapers and colour schemes -------------------------
-W=/usr/share/wallpapers/Aevora
-put "${ART}/wallpapers/Aevora/metadata.json" "${W}/metadata.json"
-# D28: carry the wallpaper credit and licence with the installed package.
-put "${ART}/LICENSE.md" "${W}/LICENSE.md"
-for size in 3840x2160 5120x2880; do
-    put "${ART}/wallpapers/Aevora/contents/images/${size}.png" "${W}/contents/images/${size}.png"
-    put "${ART}/wallpapers/Aevora/contents/images_dark/${size}.png" "${W}/contents/images_dark/${size}.png"
+# L7: Coast, Sage, Ember and Graphite have their own recoloured Aevora wallpaper.
+for wp in Aevora AevoraCoast AevoraSage AevoraEmber AevoraGraphite; do
+    W="/usr/share/wallpapers/${wp}"
+    put "${ART}/wallpapers/${wp}/metadata.json" "${W}/metadata.json"
+    # D28: carry the wallpaper credit and licence with the installed package.
+    put "${ART}/LICENSE.md" "${W}/LICENSE.md"
+    for size in 3840x2160 5120x2880; do
+        put "${ART}/wallpapers/${wp}/contents/images/${size}.png" "${W}/contents/images/${size}.png"
+        put "${ART}/wallpapers/${wp}/contents/images_dark/${size}.png" "${W}/contents/images_dark/${size}.png"
+    done
 done
 put "${RUNTIME}/color-schemes/AevoraDawn.colors" /usr/share/color-schemes/AevoraDawn.colors
 put "${RUNTIME}/color-schemes/AevoraDusk.colors" /usr/share/color-schemes/AevoraDusk.colors
@@ -342,6 +345,53 @@ fc-cache -f >/dev/null
 # (no early-exit grep in a pipe: with pipefail, SIGPIPE would fail the check)
 FONT_FAMILIES="$(fc-list : family | tr ',' '\n')"
 grep -x 'Inter' <<< "${FONT_FAMILIES}" >/dev/null || { echo "Inter font missing after install" >&2; exit 1; }
+
+# Boot menu theme (FIXES L9): the validated theme from the artwork tree, plus its fonts made
+# here with grub2-mkfont (Inter, and Liberation Mono for the edit screen). A root oneshot at
+# boot copies it into /boot/grub2 (see libexec/aevora-grub-theme). Fonts keep Latin, general
+# punctuation and arrows only, so they stay small; the checks below read the fonts back.
+GRUB_THEME=/usr/share/aevora/grub/themes/aevora
+command -v grub2-mkfont >/dev/null || { echo "grub2-mkfont missing: review L9" >&2; exit 1; }
+for f in theme.txt background.png logo.png; do put "${ART}/grub/aevora/${f}" "${GRUB_THEME}/${f}"; done
+for box in select menu; do
+    for part in nw n ne w c e sw s se; do put "${ART}/grub/aevora/${box}_${part}.png" "${GRUB_THEME}/${box}_${part}.png"; done
+done
+GRUB_RANGE=0x20-0x7E,0xA0-0x17F,0x2010-0x206F,0x2190-0x21FF
+INTER_DIR=/usr/share/fonts/rsms-inter-fonts
+MONO_TTF=/usr/share/fonts/liberation-mono-fonts/LiberationMono-Regular.ttf
+grub2-mkfont -n 'Inter Medium' -s 24 -r "${GRUB_RANGE}" -o "${GRUB_THEME}/inter-medium-24.pf2" "${INTER_DIR}/Inter-Medium.ttf" 2>/dev/null
+grub2-mkfont -s 18 -r "${GRUB_RANGE}" -o "${GRUB_THEME}/inter-regular-18.pf2" "${INTER_DIR}/Inter-Regular.ttf" 2>/dev/null
+grub2-mkfont -s 16 -r "${GRUB_RANGE}" -o "${GRUB_THEME}/inter-regular-16.pf2" "${INTER_DIR}/Inter-Regular.ttf" 2>/dev/null
+grub2-mkfont -s 18 -r "${GRUB_RANGE}" -o "${GRUB_THEME}/mono-18.pf2" "${MONO_TTF}" 2>/dev/null
+python3 - "${GRUB_THEME}" <<'PY'
+import os, re, struct, sys
+d = sys.argv[1]
+want = {"inter-medium-24.pf2": "Inter Medium Regular 24", "inter-regular-18.pf2": "Inter Regular 18",
+        "inter-regular-16.pf2": "Inter Regular 16", "mono-18.pf2": "Liberation Mono Regular 18"}
+for name, font in want.items():
+    data = open(os.path.join(d, name), "rb").read()
+    pos, sections = 0, {}
+    while pos + 8 <= len(data):
+        tag, length = data[pos:pos + 4], struct.unpack(">I", data[pos + 4:pos + 8])[0]
+        if tag == b"DATA":
+            break
+        sections[tag] = data[pos + 8:pos + 8 + length]
+        pos += 8 + length
+    if sections.get(b"FILE") != b"PFF2" or sections.get(b"NAME", b"").rstrip(b"\0").decode() != font:
+        sys.exit(f"GRUB font {name}: expected a PFF2 font named {font!r}")
+    chix = sections.get(b"CHIX", b"")
+    codes = {struct.unpack(">I", chix[i:i + 4])[0] for i in range(0, len(chix), 9)}
+    if not {0x41, 0x61, 0xB7, 0x2191, 0x2193} <= codes:
+        sys.exit(f"GRUB font {name}: letters, the middle dot or the arrows missing")
+theme = open(os.path.join(d, "theme.txt"), encoding="utf-8").read()
+used = set(re.findall(r'(?:font|terminal-font)\s*[:=]\s*"([^"]+)"', theme))
+if not used or used - set(want.values()):
+    sys.exit(f"theme.txt uses fonts that are not made here: {sorted(used - set(want.values()))}")
+PY
+put_exec "${RUNTIME}/libexec/aevora-grub-theme" /usr/libexec/aevora/aevora-grub-theme
+put "${RUNTIME}/systemd/aevora-grub-theme.service" /usr/lib/systemd/system/aevora-grub-theme.service
+systemctl enable aevora-grub-theme.service
+systemctl is-enabled aevora-grub-theme.service >/dev/null || { echo "aevora-grub-theme.service not enabled" >&2; exit 1; }
 
 # Rounded window corners: KDE-Rounded-Corners (GPL-3.0), built from a pinned release
 # commit against this image's own KWin, so it always matches. Build tools are removed again.
@@ -795,7 +845,7 @@ from echo_core import backup, keys, memory, seal, vault
 from echo_core import catalogue
 c = catalogue.load()
 assert c.default == "gemma4-e4b" and c.fallback == "gemma4-e2b", "ECHO default model changed"
-assert {m.licence for m in c.models} == {"Apache-2.0"}, "a non-Apache-2.0 model in the catalogue"
+assert all(m.licence in catalogue.OPEN_LICENCES or (m.requires_acceptance and m.licence_summary) for m in c.models), "a model that is neither Apache-2.0/MIT nor asks for its licence first"
 assert c.speech is not None and c.speech.licence == "MIT", "the speech model is missing or not MIT"' \
     || { echo "ECHO native does not import, or its catalogue is wrong" >&2; exit 1; }
 test -x /usr/libexec/aevora/aevora-echo-daemon || { echo "ECHO reminder helper missing" >&2; exit 1; }
@@ -840,6 +890,8 @@ put_exec "${RUNTIME}/bin/aevora-home" /usr/bin/aevora-home
 install_plasmoid org.aevora.dock
 # Aevora Dock Space (R8-3): the widget in the thin panel that keeps windows clear of the dock.
 install_plasmoid org.aevora.dockstrut
+# Aevora Start: the Eleven taskbar's Start menu (pinned apps, All apps, search, power), in place of Kickoff.
+install_plasmoid org.aevora.start
 AEVORA_DOCK_FILES=(metadata.json contents/config/main.xml contents/config/config.qml contents/code/magnify.js
                    contents/code/dock.js contents/code/reorder.js contents/ui/main.qml contents/ui/DockIcon.qml
                    contents/ui/configDock.qml)
@@ -925,7 +977,7 @@ for theme in Aevora AevoraDark; do
     gtk-update-icon-cache -f "/usr/share/icons/${theme}" 2>/dev/null || true
 done
 # The AI assistants' tiles also go in hicolor, so they show under the other icon sets too.
-for icon in chatgpt claude gemini deepseek copilot github-copilot vscode; do
+for icon in chatgpt claude gemini deepseek copilot perplexity github-copilot vscode; do
     put "${RUNTIME}/icons/Aevora/scalable/apps/org.aevora.ai.${icon}.svg" "/usr/share/icons/hicolor/scalable/apps/org.aevora.ai.${icon}.svg"
 done
 gtk-update-icon-cache -f /usr/share/icons/hicolor 2>/dev/null || true
@@ -1245,7 +1297,7 @@ done
 grep -o 'import "\.\./code/[^"]*"' /usr/share/plasma/plasmoids/org.aevora.dock/contents/ui/main.qml | sed 's/import "\.\.\///; s/"$//' | while read -r js; do
     test -s "/usr/share/plasma/plasmoids/org.aevora.dock/contents/${js}" || { echo "dock main.qml imports ${js}, not installed" >&2; exit 1; }
 done
-for plasmoid in org.aevora.dock org.aevora.dockstrut org.aevora.home org.aevora.workspaces org.aevora.controlcentre org.aevora.files; do
+for plasmoid in org.aevora.dock org.aevora.dockstrut org.aevora.home org.aevora.workspaces org.aevora.controlcentre org.aevora.files org.aevora.start; do
     [[ "$(cd "${RUNTIME}/plasmoids/${plasmoid}" && find . -type f | sort)" == "$(cd "/usr/share/plasma/plasmoids/${plasmoid}" && find . -type f | sort)" ]] \
         || { echo "installed ${plasmoid} differs from its source tree" >&2; exit 1; }
 done
@@ -1428,6 +1480,7 @@ test -x /usr/bin/aevora-github-copilot || { echo "GitHub Copilot launcher missin
 assert_line /usr/share/applications/org.aevora.ai.gemini.desktop 'Exec=aevora-web-app gemini'
 assert_line /usr/share/applications/org.aevora.ai.deepseek.desktop 'Exec=aevora-web-app deepseek'
 assert_line /usr/share/applications/org.aevora.ai.copilot.desktop 'Exec=aevora-web-app copilot'
+assert_line /usr/share/applications/org.aevora.ai.perplexity.desktop 'Exec=aevora-web-app perplexity'
 assert_line /usr/share/applications/org.aevora.github-copilot.desktop 'Exec=aevora-github-copilot'
 # VS Code with GitHub Copilot: preinstalled from Flathub on first start, never in the image.
 test -x /usr/bin/aevora-vscode || { echo "VS Code launcher missing" >&2; exit 1; }
@@ -1435,7 +1488,7 @@ assert_line /usr/share/applications/org.aevora.vscode.desktop 'Exec=aevora-vscod
 assert_line /usr/share/flatpak/preinstall.d/aevora-vscode.preinstall '[Flatpak Preinstall com.visualstudio.code]'
 assert_line /usr/share/aevora/bundles/vscode.list "com.visualstudio.code|VS Code: Microsoft's code editor, with GitHub Copilot"
 [[ ! -e /var/lib/flatpak/app/com.visualstudio.code ]] || { echo "VS Code is in the image; it must come from Flathub on first start" >&2; exit 1; }
-for icon in chatgpt claude gemini deepseek copilot github-copilot vscode; do
+for icon in chatgpt claude gemini deepseek copilot perplexity github-copilot vscode; do
     for theme in hicolor Aevora AevoraDark; do
         test -s "/usr/share/icons/${theme}/scalable/apps/org.aevora.ai.${icon}.svg" \
             || { echo "icon org.aevora.ai.${icon} missing in ${theme}" >&2; exit 1; }
@@ -1490,6 +1543,9 @@ done
 test -s /usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/aevora-2026-12-topbar.js
 test -s /usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/aevora-2026-12-focus-outline.js
 test -s /usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/aevora-2026-12-tray.js
+test -s /usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/aevora-2026-12-clock-24h.js
+grep -q '"use24hFormat": 2' /usr/share/plasma/look-and-feel/org.aevora.dawn.desktop/contents/layouts/org.kde.plasma.desktop-layout.js \
+    || { echo "top bar clock not 24-hour in the layout (R7-10)" >&2; exit 1; }
 test -s /usr/share/icons/Aevora/scalable/status/battery-060-symbolic.svg \
     || { echo "Aevora status icons missing" >&2; exit 1; }
 grep -q 'autoFontAndSize": false' /usr/share/plasma/look-and-feel/org.aevora.dawn.desktop/contents/layouts/org.kde.plasma.desktop-layout.js \
@@ -1505,6 +1561,14 @@ grep -qx 'X-KDE-PluginInfo-Name=WhiteSur-dark' /usr/share/aurorae/themes/WhiteSu
     || { echo "WhiteSur-dark window style misnamed" >&2; exit 1; }
 grep -q 'org.aevora.home\|kickoff' /usr/share/plasma/look-and-feel/org.aevora.eleven.desktop/contents/layouts/org.kde.plasma.desktop-layout.js \
     || { echo "Aevora Eleven has no taskbar layout" >&2; exit 1; }
+ELEVEN_LAYOUT=/usr/share/plasma/look-and-feel/org.aevora.eleven.desktop/contents/layouts/org.kde.plasma.desktop-layout.js
+if ! grep -q 'addWidget("org.aevora.start")' "${ELEVEN_LAYOUT}" || grep -q 'addWidget("org.kde.plasma.kickoff")' "${ELEVEN_LAYOUT}"; then
+    echo "Aevora Eleven's taskbar does not use Aevora Start" >&2; exit 1
+fi
+{ test -s /usr/share/plasma/plasmoids/org.aevora.start/contents/ui/main.qml \
+    && grep -q '"Id": "org.aevora.start"' /usr/share/plasma/plasmoids/org.aevora.start/metadata.json \
+    && grep -q '"org.kde.plasma.launchermenu"' /usr/share/plasma/plasmoids/org.aevora.start/metadata.json; } \
+    || { echo "Aevora Start missing or not a launcher menu" >&2; exit 1; }
 # Screenshots and system language.
 REGION_SECTION="$(sed -n '/^\[Desktop Action RectangularRegionScreenShot\]$/,/^\[/p' "${SPECTACLE}")"
 grep -qx 'X-KDE-Shortcuts=Meta+Shift+Print,Meta+Shift+S' <<< "${REGION_SECTION}" \

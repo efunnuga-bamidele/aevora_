@@ -6,12 +6,13 @@
 # first-boot Flatpak preinstall) the page opens through aevora-open-web instead.
 set -euo pipefail
 
-usage() { echo "usage: aevora-web-app gemini|deepseek|copilot" >&2; exit 2; }
+usage() { echo "usage: aevora-web-app gemini|deepseek|copilot|perplexity" >&2; exit 2; }
 [[ $# -eq 1 ]] || usage
 case "$1" in
     gemini) url=https://gemini.google.com/ ;;
     deepseek) url=https://chat.deepseek.com/ ;;
     copilot) url=https://copilot.microsoft.com/ ;;
+    perplexity) url=https://www.perplexity.ai/ ;;
     *) usage ;;
 esac
 

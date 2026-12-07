@@ -1,0 +1,12 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Aevora project"
+            }
+        ],
+        "Id": "AevoraGraphite",
+        "License": "CC-BY-4.0",
+        "Name": "Aevora Graphite"
+    }
+}

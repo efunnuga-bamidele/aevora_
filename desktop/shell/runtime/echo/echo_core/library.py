@@ -1,5 +1,6 @@
 """Model library: which catalogue models are on disk, which one is active, the speed check."""
 import contextlib
+import datetime
 import fcntl
 import json
 import os
@@ -10,6 +11,10 @@ from . import download as dl
 
 BENCH_PROMPT = "Explain how a bicycle crank turns the rear wheel. Use plain English."
 BENCH_TOKENS = 48
+
+
+class LicenceNotAccepted(dl.DownloadError):
+    """E26: the model's licence has not been accepted here; nothing was fetched."""
 
 
 class Settings:
@@ -26,6 +31,19 @@ class Settings:
         return self._data.get(key, default)
 
     def set(self, **values):
+        self._write(lambda data: data.update(values))
+
+    def update(self, key, change):
+        """Replace KEY with change(its value on disk), read and written under the one lock, so
+        a writer in the other process cannot slip in between the read and the write."""
+        new = {}
+        def apply(data):
+            new["value"] = change(data.get(key))
+            data[key] = new["value"]
+        self._write(apply)
+        return new["value"]
+
+    def _write(self, change):
         # E24: the companion (aevora-echo-pet) writes its own key in the same file, so start
         # from what is on disk, not from what this process read at start. The read, the change
         # and the replace happen under a lock on settings.json.lock (both processes, and any
@@ -37,7 +55,7 @@ class Settings:
                 self._data = json.loads(self.path.read_text(encoding="utf-8"))
             except (FileNotFoundError, ValueError):
                 pass
-            self._data.update(values)
+            change(self._data)
             fd, tmp = tempfile.mkstemp(dir=self.path.parent, prefix=self.path.name + ".", suffix=".tmp")
             try:
                 with os.fdopen(fd, "w", encoding="utf-8") as f:
@@ -113,8 +131,34 @@ class ModelLibrary:
         self.settings.set(active_model=model_id)
 
     def download(self, model_id, progress=None, cancelled=None, **kwargs):
+        self._require_licence(model_id)
         return dl.download(self.catalogue.get(model_id), self.models_dir, self.staging_dir,
                            progress=progress, cancelled=cancelled, **kwargs)
+
+    # --- E26: a licence accepted once per model id and licence address -----------------------
+    def licence_accepted(self, model_id):
+        """True for a model that needs no acceptance, or one accepted under its current licence."""
+        entry = self.catalogue.get(model_id)
+        if not entry.requires_acceptance:
+            return True
+        accepted = (self.settings.get("accepted_licences") or {}).get(model_id) or {}
+        return accepted.get("licence_url") == entry.licence_url
+
+    def accept_licence(self, model_id, now=None):
+        """Record that the person accepted model_id's licence (settings.json, with the time)."""
+        entry = self.catalogue.get(model_id)
+        if not entry.requires_acceptance:
+            return
+        now = now or datetime.datetime.now(datetime.timezone.utc)
+        accepted = dict(self.settings.get("accepted_licences") or {})
+        accepted[model_id] = {"licence": entry.licence, "licence_url": entry.licence_url,
+                              "accepted_at": now.isoformat(timespec="seconds")}
+        self.settings.set(accepted_licences=accepted)
+
+    def _require_licence(self, model_id):
+        if not self.licence_accepted(model_id):
+            raise LicenceNotAccepted(
+                f"accept the {self.catalogue.get(model_id).licence} before downloading this model")
 
     # --- E17: the picture add-on (multimodal projector) ------------------------------------
     def projector_path(self, model_id):
@@ -131,6 +175,7 @@ class ModelLibrary:
         projector = self.catalogue.get(model_id).projector
         if projector is None:
             raise ValueError(f"{model_id} cannot look at pictures")
+        self._require_licence(model_id)
         return dl.download(projector, self.models_dir, self.staging_dir,
                            progress=progress, cancelled=cancelled, **kwargs)
 
@@ -139,7 +184,10 @@ class ModelLibrary:
         return [{"id": e.id, "name": e.name, "role": e.role, "description": e.description,
                  "size": e.size, "licence": e.licence, "installed": self.is_installed(e.id),
                  "partial": self.partial_bytes(e.id), "active": e.id == active,
-                 "isDefault": e.id == self.catalogue.default}
+                 "isDefault": e.id == self.catalogue.default,
+                 "requiresAcceptance": e.requires_acceptance, "licenceUrl": e.licence_url,
+                 "acceptableUseUrl": e.acceptable_use_url, "licenceSummary": e.licence_summary,
+                 "licenceAccepted": self.licence_accepted(e.id)}
                 for e in self.catalogue.models]
 
     def benchmark_default(self, engine, clock=time.monotonic):

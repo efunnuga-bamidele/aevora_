@@ -58,9 +58,9 @@ web_app --; st=$?
 [[ "${st}" -eq 2 && ! -s "${CALLS}" ]] || { echo "     accepted: no name"; odd=1; }
 result "aevora-web-app refuses unknown names and odd input (exit 2, runs nothing)" "${odd}"
 
-declare -A URL=([gemini]=https://gemini.google.com/ [deepseek]=https://chat.deepseek.com/ [copilot]=https://copilot.microsoft.com/)
+declare -A URL=([gemini]=https://gemini.google.com/ [deepseek]=https://chat.deepseek.com/ [copilot]=https://copilot.microsoft.com/ [perplexity]=https://www.perplexity.ai/)
 chromium=0; fallback=0; class=0
-for name in gemini deepseek copilot; do
+for name in gemini deepseek copilot perplexity; do
     web_app -- "${name}" || chromium=1
     has "${CALLS}" "flatpak run org.chromium.Chromium --app=${URL[${name}]}" || chromium=1
     grep -q '^aevora-open-web' "${CALLS}" && chromium=1
@@ -70,13 +70,13 @@ for name in gemini deepseek copilot; do
     grep -q '^flatpak run' "${CALLS}" && fallback=1
     grep -q -- '--class' "${CALLS}" && class=1
 done
-result "aevora-web-app opens Chromium's --app window for gemini, deepseek and copilot" "${chromium}"
+result "aevora-web-app opens Chromium's --app window for gemini, deepseek, copilot and perplexity" "${chromium}"
 result "aevora-web-app falls back to aevora-open-web when Chromium is missing" "${fallback}"
 ! grep -q -- '--class' "${WEBAPP}" && [[ "${class}" -eq 0 ]]
 result "aevora-web-app never passes --class" $?
 
 entries=0
-for pair in "gemini gemini.google.com_" "deepseek chat.deepseek.com_" "copilot copilot.microsoft.com_"; do
+for pair in "gemini gemini.google.com_" "deepseek chat.deepseek.com_" "copilot copilot.microsoft.com_" "perplexity www.perplexity.ai_"; do
     read -r name app_id <<< "${pair}"
     e="${RT}/ai/applications/org.aevora.ai.${name}.desktop"
     has "${e}" "Exec=aevora-web-app ${name}" && has "${e}" "StartupWMClass=chrome-${app_id}_-Default" \
@@ -85,10 +85,11 @@ done
 result "web app entries: aevora-web-app, Chromium's window class, Aevora icon, generic name" "${entries}"
 builds "build.sh installs aevora-web-app" "put_exec \"\${RUNTIME}/bin/aevora-web-app\" /usr/bin/aevora-web-app"
 builds "build.sh asserts the Gemini entry" "assert_line /usr/share/applications/org.aevora.ai.gemini.desktop 'Exec=aevora-web-app gemini'"
+builds "build.sh asserts the Perplexity entry" "assert_line /usr/share/applications/org.aevora.ai.perplexity.desktop 'Exec=aevora-web-app perplexity'"
 
 # --- Icons ----------------------------------------------------------------------------
 icons=0
-for icon in chatgpt claude gemini deepseek copilot github-copilot; do
+for icon in chatgpt claude gemini deepseek copilot perplexity github-copilot; do
     for theme in Aevora AevoraDark; do
         [[ -s "${RT}/icons/${theme}/scalable/apps/org.aevora.ai.${icon}.svg" ]] || icons=1
     done

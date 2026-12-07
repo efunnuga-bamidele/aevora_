@@ -92,10 +92,12 @@ then renamed. The Gemma 4 and Qwen3.5 entries can reuse the APK's pinned commits
 
 Licences checked on Hugging Face (6 Dec 2026): `ggml-org/gemma-4-E4B-it-GGUF` and
 `ggml-org/gemma-4-E2B-it-GGUF` Apache-2.0; `unsloth/Qwen3.5-4B-GGUF`, `unsloth/Qwen3.5-2B-GGUF`
-Apache-2.0; `mistralai/Ministral-3-3B-Instruct-2512-GGUF` Apache-2.0.
+Apache-2.0; `mistralai/Ministral-3-3B-Instruct-2512-GGUF` Apache-2.0;
+`bartowski/Llama-3.2-3B-Instruct-GGUF` Llama 3.2 Community License (public, not gated; checked
+7 Dec 2026).
 
-Proposed desktop catalogue for a 16 GB laptop (Apache-2.0 only, so the catalogue never needs a
-licence prompt):
+Proposed desktop catalogue for a 16 GB laptop (Apache-2.0, except Llama 3.2 3B, added on the
+owner's request behind a one-time licence prompt, E26):
 
 | Role | Model | File | Why |
 |---|---|---|---|
@@ -104,9 +106,12 @@ licence prompt):
 | Reasoning | Qwen3.5 4B Q4_K_M (+ vision projector) | ≈ 2.7 GB | Thinking mode for "think harder:" |
 | Compact | Qwen3.5 0.8B / 2B | 0.53 / 1.28 GB | Voice turns, low-power |
 | General alt. | Ministral 3 3B Q4_K_M | 2.15 GB | Multilingual (incl. Portuguese) |
+| General (Android's default) | Llama 3.2 3B Instruct Q4_K_M | 2.02 GB | Llama 3.2 Community License: accepted once in a dialog before the first download (stored in `settings.json`, the core refuses the download until then) |
 
 Android's default (Llama 3.2 3B, Llama Community Licence, via the Ollama registry) is not proposed
-as the desktop default: an Apache-2.0 model avoids licence terms and the Ollama registry. The
+as the desktop default: an Apache-2.0 model avoids licence terms and the Ollama registry. It is in
+the library as an option, from Hugging Face rather than the Ollama registry, behind the licence
+prompt above. The
 benchmark from Android (`ModelBenchmark`, 48 tokens) runs once after the first download and
 decides E4B vs E2B. Speed figures here are not measured yet; the Chuwi run is an acceptance test.
 

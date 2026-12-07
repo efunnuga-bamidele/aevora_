@@ -23,6 +23,7 @@ import org.kde.plasma.extras as PlasmaExtras
 import org.kde.kirigami as Kirigami
 import org.kde.ksvg as KSvg
 import org.kde.taskmanager as TaskManager
+import org.kde.plasma.workspace.dbus as DBus
 
 import "../code/magnify.js" as Magnify
 import "../code/dock.js" as Dock
@@ -101,21 +102,74 @@ PlasmoidItem {
         }
     }
 
-    // Click: start a pinned app; bring an app forward, or minimise it when it is in front. An app
-    // with several windows brings all of them forward, as on macOS.
+    // Click (dock.js clickAction): start a pinned app; bring an app forward, or minimise it when
+    // it is in front. An app with several windows brings all of them forward, as on macOS; once
+    // one of them is in front, the next click shows just its windows side by side to pick one
+    // (KWin's Window View, as Plasma's task manager does), or brings the next one forward when
+    // Window View is off.
     function activate(row, m) {
         const idx = tasksModel.makeModelIndex(row);
-        if (m.IsStartup) return;
-        if (m.IsLauncher) {
+        const windows = m.IsGroupParent ? windowsOf(row) : [];
+        switch (Dock.clickAction(m, windows, windowView.registered)) {
+        case "launch":
             markLaunching(launchKey(m));
             tasksModel.requestActivate(idx);
-        } else if (m.IsActive) {
+            break;
+        case "minimize":
             tasksModel.requestToggleMinimized(idx);
-        } else if (m.IsGroupParent) {
-            for (let i = 0; i < m.ChildCount; i++) tasksModel.requestActivate(tasksModel.makeModelIndex(row, i));
-        } else {
+            break;
+        case "raiseAll":
+            for (let i = 0; i < windows.length; i++) tasksModel.requestActivate(tasksModel.makeModelIndex(row, i));
+            break;
+        case "pick":
+            showWindowView(m.WinIdList);
+            break;
+        case "cycle":
+            tasksModel.requestActivate(tasksModel.makeModelIndex(row, Dock.nextWindow(windows)));
+            break;
+        case "activate":
             tasksModel.requestActivate(idx);
+            break;
         }
+    }
+    // The windows of an app's row, in the model's order: title, in front, and KWin's id.
+    function windowsOf(row) {
+        const list = [];
+        const count = tasksModel.rowCount(tasksModel.makeModelIndex(row));
+        for (let i = 0; i < count; i++) {
+            const idx = tasksModel.makeModelIndex(row, i);
+            const ids = tasksModel.data(idx, TaskManager.AbstractTasksModel.WinIdList) || [];
+            list.push({
+                title: String(tasksModel.data(idx, Qt.DisplayRole) || ""),
+                active: tasksModel.data(idx, TaskManager.AbstractTasksModel.IsActive) === true,
+                id: ids.length > 0 ? String(ids[0]) : ""
+            });
+        }
+        return list;
+    }
+    // Bring one window of an app forward, found by its id (rows may have moved since the menu opened).
+    function activateWindow(row, id) {
+        const windows = windowsOf(row);
+        for (let i = 0; i < windows.length; i++) {
+            if (windows[i].id === id) {
+                tasksModel.requestActivate(tasksModel.makeModelIndex(row, i));
+                return;
+            }
+        }
+    }
+    // KWin's Window View for just these windows (org.kde.KWin.Effect.WindowView1, the call
+    // Plasma's task manager makes); there only while the effect is enabled.
+    DBus.DBusServiceWatcher {
+        id: windowView
+        busType: DBus.BusType.Session
+        watchedService: "org.kde.KWin.Effect.WindowView1"
+    }
+    function showWindowView(winIds) {
+        DBus.SessionBus.asyncCall({
+            service: "org.kde.KWin.Effect.WindowView1", path: "/org/kde/KWin/Effect/WindowView1",
+            iface: "org.kde.KWin.Effect.WindowView1", member: "activate",
+            arguments: [Array.from(winIds || []).map(s => String(s))], signature: "(as)"
+        });
     }
     function newInstance(row, m) {
         if (m.IsStartup) return;
@@ -271,6 +325,11 @@ PlasmoidItem {
         onTriggered: trashFiles.folder = trashFiles.path
     }
 
+    // A window's entry (or the separator after them) in an app's menu, added by addWindows().
+    Component {
+        id: windowItemComponent
+        PlasmaExtras.MenuItem {}
+    }
     Component {
         id: taskMenuComponent
         PlasmaExtras.Menu {
@@ -282,8 +341,25 @@ PlasmoidItem {
             property string pinAction      // dock.js pinAction(): "keep", "remove" or ""
             placement: PlasmaExtras.Menu.TopPosedLeftAlignedPopup
 
+            // An app with several windows lists them first, by title, the one in front checked;
+            // choosing one brings just that window forward (window picker).
+            function addWindows(row, windows) {
+                if (windows.length < 2) return;
+                for (let i = 0; i < windows.length; i++) {
+                    const w = windows[i];
+                    const item = windowItemComponent.createObject(menu, {
+                        text: Dock.windowMenuText(w.title, menu.name),
+                        checkable: w.active, checked: w.active
+                    });
+                    item.clicked.connect(() => root.activateWindow(row, w.id));
+                    menu.addMenuItem(item, openItem);
+                }
+                menu.addMenuItem(windowItemComponent.createObject(menu, { separator: true }), openItem);
+            }
+
             PlasmaExtras.MenuItem { section: true; text: menu.name }
             PlasmaExtras.MenuItem {
+                id: openItem
                 text: i18n("Open")
                 icon: "system-run"
                 visible: !menu.isRunning
@@ -570,6 +646,7 @@ PlasmoidItem {
                 source: model.decoration
                 label: model.AppName || model.display || ""
                 running: model.IsWindow === true
+                windowCount: model.IsGroupParent === true ? (model.ChildCount || 0) : 1
                 starting: model.IsStartup === true
                 launching: model.IsStartup === true || (root.launching[key] !== undefined && model.IsWindow !== true)
                 attention: model.IsDemandingAttention === true
@@ -591,6 +668,7 @@ PlasmoidItem {
                         isRunning: model.IsWindow === true,
                         pinAction: Dock.pinAction(url, model.HasLauncher === true, url !== "" ? tasksModel.launcherPosition(url) : -1)
                     });
+                    if (model.IsGroupParent === true) menu.addWindows(index, root.windowsOf(index));
                     menu.visualParent = task;
                     menu.openRelative();
                 }

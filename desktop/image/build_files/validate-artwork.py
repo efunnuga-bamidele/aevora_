@@ -13,7 +13,7 @@ For each file:
       svg   - well-formed XML, no DOCTYPE/entities/processing instructions, SVG namespace only,
               allowlisted elements and attributes, value grammars for every attribute;
       meta  - wallpaper metadata.json matching a fixed data-only schema;
-      text  - UTF-8 text without control characters (the licence notice).
+      text  - UTF-8 text without control characters (the licence notice, the GRUB theme file).
 Any error, including an unreadable file, rejects the whole tree (exit 1).
 """
 import hashlib
@@ -33,22 +33,99 @@ MANIFEST = {
     "logos/aevora-mark.svg": ("svg", None),
     "logos/aevora-launcher-symbolic.svg": ("svg", None),
     "wallpapers/Aevora/metadata.json": ("meta", None),
+    "grub/aevora/theme.txt": ("text", None),
+    "grub/aevora/background.png": ("png", (1920, 1080)),
+    "grub/aevora/logo.png": ("png", (96, 96)),
+    "grub/aevora/select_nw.png": ("png", (14, 14)),
+    "grub/aevora/select_n.png": ("png", (1, 14)),
+    "grub/aevora/select_ne.png": ("png", (14, 14)),
+    "grub/aevora/select_w.png": ("png", (14, 1)),
+    "grub/aevora/select_c.png": ("png", (1, 1)),
+    "grub/aevora/select_e.png": ("png", (14, 1)),
+    "grub/aevora/select_sw.png": ("png", (14, 14)),
+    "grub/aevora/select_s.png": ("png", (1, 14)),
+    "grub/aevora/select_se.png": ("png", (14, 14)),
+    "grub/aevora/menu_nw.png": ("png", (22, 22)),
+    "grub/aevora/menu_n.png": ("png", (1, 22)),
+    "grub/aevora/menu_ne.png": ("png", (22, 22)),
+    "grub/aevora/menu_w.png": ("png", (22, 1)),
+    "grub/aevora/menu_c.png": ("png", (1, 1)),
+    "grub/aevora/menu_e.png": ("png", (22, 1)),
+    "grub/aevora/menu_sw.png": ("png", (22, 22)),
+    "grub/aevora/menu_s.png": ("png", (1, 22)),
+    "grub/aevora/menu_se.png": ("png", (22, 22)),
     "wallpapers/Aevora/contents/images/3840x2160.png": ("png", (3840, 2160)),
     "wallpapers/Aevora/contents/images/5120x2880.png": ("png", (5120, 2880)),
     "wallpapers/Aevora/contents/images_dark/3840x2160.png": ("png", (3840, 2160)),
     "wallpapers/Aevora/contents/images_dark/5120x2880.png": ("png", (5120, 2880)),
+    "wallpapers/AevoraCoast/metadata.json": ("meta", None),
+    "wallpapers/AevoraCoast/contents/images/3840x2160.png": ("png", (3840, 2160)),
+    "wallpapers/AevoraCoast/contents/images/5120x2880.png": ("png", (5120, 2880)),
+    "wallpapers/AevoraCoast/contents/images_dark/3840x2160.png": ("png", (3840, 2160)),
+    "wallpapers/AevoraCoast/contents/images_dark/5120x2880.png": ("png", (5120, 2880)),
+    "wallpapers/AevoraSage/metadata.json": ("meta", None),
+    "wallpapers/AevoraSage/contents/images/3840x2160.png": ("png", (3840, 2160)),
+    "wallpapers/AevoraSage/contents/images/5120x2880.png": ("png", (5120, 2880)),
+    "wallpapers/AevoraSage/contents/images_dark/3840x2160.png": ("png", (3840, 2160)),
+    "wallpapers/AevoraSage/contents/images_dark/5120x2880.png": ("png", (5120, 2880)),
+    "wallpapers/AevoraEmber/metadata.json": ("meta", None),
+    "wallpapers/AevoraEmber/contents/images/3840x2160.png": ("png", (3840, 2160)),
+    "wallpapers/AevoraEmber/contents/images/5120x2880.png": ("png", (5120, 2880)),
+    "wallpapers/AevoraEmber/contents/images_dark/3840x2160.png": ("png", (3840, 2160)),
+    "wallpapers/AevoraEmber/contents/images_dark/5120x2880.png": ("png", (5120, 2880)),
+    "wallpapers/AevoraGraphite/metadata.json": ("meta", None),
+    "wallpapers/AevoraGraphite/contents/images/3840x2160.png": ("png", (3840, 2160)),
+    "wallpapers/AevoraGraphite/contents/images/5120x2880.png": ("png", (5120, 2880)),
+    "wallpapers/AevoraGraphite/contents/images_dark/3840x2160.png": ("png", (3840, 2160)),
+    "wallpapers/AevoraGraphite/contents/images_dark/5120x2880.png": ("png", (5120, 2880)),
 }
 MAX_BYTES = 64 * 1024 * 1024
 # 041 (Codex): the PNG checks below bound the container format, not the image decoder.
 # The approved PNG bytes are therefore pinned here; a changed PNG is rejected until the
 # new hash is reviewed and committed with this file.
 PNG_SHA256 = {
+    "grub/aevora/background.png": "6161f2e0033ebeb74cfead599de64ab95e0165b34582a35942806fa184e3467a",
+    "grub/aevora/logo.png": "fb65b260f84e7b3ab1da013845e06f6079143afc04b0eefbffecfc805d82b180",
+    "grub/aevora/select_nw.png": "de6422284430c513102da7f6c66ed85052de5cb4b1be2f5f6d827d198e4e71b1",
+    "grub/aevora/select_n.png": "8341ff4435ac97a2e2e9c885cef2479c814d9f4c77eb7cf2644f650d82922827",
+    "grub/aevora/select_ne.png": "e62ebf25f2e14670b16558f9b72ed02443d6b3c767bc8e9d03be643600812080",
+    "grub/aevora/select_w.png": "1d77fa6f81a2d8318cb9257d97e8a9fb22153010218816f7de5a2f4266a77826",
+    "grub/aevora/select_c.png": "781faa46f6d4b93803c63815a19918feace5c6d0d1d470376db3856e9b1a3982",
+    "grub/aevora/select_e.png": "d00146a734f075dc854d608b0f937b8a988362f5e87456456b2cc4e7d14d52f3",
+    "grub/aevora/select_sw.png": "3c1635278cfb061c8d7092ec98cba9445c4037b710d5172a51354d0878088dcc",
+    "grub/aevora/select_s.png": "6828fa19b5dec40b1618b1e112f1b9847ec05c699b4228641d716de936bf7793",
+    "grub/aevora/select_se.png": "a1cf68bc1ab83a598bba8157df24cbca85669a6afa2339b540fdc0f43ab46ee9",
+    "grub/aevora/menu_nw.png": "8e1535268e4024dae47e0dd91b97cc88653c1e5d775da329165d9f1d5c6d03bf",
+    "grub/aevora/menu_n.png": "16b08a15c9bd2849d2c51c22fddf571fe0d15eee3ceb72ad2f805590914fccc2",
+    "grub/aevora/menu_ne.png": "7dae299081cdc30f6685a6854fe64f4efecf4371a92f37a88d1dabf093803caf",
+    "grub/aevora/menu_w.png": "27649b9b40c48b9449ba08b7316af23414a3b2872555f35bbdd833b157db6a20",
+    "grub/aevora/menu_c.png": "8a029bc3ce252cffd550daf87d3011a14e368e67391be1065a24f731926e35a6",
+    "grub/aevora/menu_e.png": "0a60f3c0d796d646ff39df28b7321f3aac4592380a39084e39380d94786a7688",
+    "grub/aevora/menu_sw.png": "bb8da6de977c591d5f4dda247b8c771d80d8f90a36b6332b1d89126922117bc2",
+    "grub/aevora/menu_s.png": "e33c57945e6af9fb1a8ac2a0b1a29747c4076285a03b80bc56970eafbb402ae9",
+    "grub/aevora/menu_se.png": "d124252deddd3aa3fbf64979d0632fbfdaea81b30b3fbef67668e1214156e9a6",
     "logos/aevora-boot-white-256.png": "7806608e6bf12e0db88188ae6d742a0399c1b994f53c0c9eff3a01bf7e6d09ad",
     "logos/aevora-logo-256.png": "639a9c0f0d75e7a14f9317952a281f46ceaaede6b8151d6771c3f7d57d2618a1",
     "wallpapers/Aevora/contents/images/3840x2160.png": "7614c08cdc43e0b5f61a29f1880d022a17f89d14db4ae57e4b72211a725335cf",
     "wallpapers/Aevora/contents/images/5120x2880.png": "00b89b402025604a236cd5507ccfb8f7fdf65ac4ecbd33c40a589601f1d13068",
     "wallpapers/Aevora/contents/images_dark/3840x2160.png": "caaed6b3efadb18deacbbeb9ad744960ab468233beec58815b733ac9d2007f15",
     "wallpapers/Aevora/contents/images_dark/5120x2880.png": "9425181914440fa603eeb35674bc1f1fc94719c5d87106d6c1062f8023777ff9",
+    "wallpapers/AevoraCoast/contents/images/3840x2160.png": "2992acbfbda74b9e8b1fce84a0b9f28188971576bb49e4f9d2233927f02a5401",
+    "wallpapers/AevoraCoast/contents/images/5120x2880.png": "08d7492f6bdc065e2cd96f1d9c50b4acfca4553fc910fde2ff57d91c3fcda6c9",
+    "wallpapers/AevoraCoast/contents/images_dark/3840x2160.png": "9b760b6eecf1ca490d6f61eb3afe3d098f2821741da74d653815f93ad8d54b7e",
+    "wallpapers/AevoraCoast/contents/images_dark/5120x2880.png": "9464bc47b666f693443c684173c9da21f97681a033a887b043a3057cf922e7ff",
+    "wallpapers/AevoraSage/contents/images/3840x2160.png": "b5e4da89f2496543d38c86dc603b553120e0e3e9c4f2cca274854ad7db0a43c8",
+    "wallpapers/AevoraSage/contents/images/5120x2880.png": "259012ae8a4a7872a9ba1038de85024e7e69bbee93059022f3630095da49ffa2",
+    "wallpapers/AevoraSage/contents/images_dark/3840x2160.png": "ca8482530619ad7776118988912303692368ab2ecaec9f6a2a0c9767711bbc19",
+    "wallpapers/AevoraSage/contents/images_dark/5120x2880.png": "9e21d1fcc2fa752f7dfbce1360c3de43f54447f1fd7a3132515eb7d8aa1643d7",
+    "wallpapers/AevoraEmber/contents/images/3840x2160.png": "b64c3207850844a9888e535caecacdd1ef9187ec842f30c2fe528135a261a0df",
+    "wallpapers/AevoraEmber/contents/images/5120x2880.png": "7eb479c50f757bf75ce838f431bba755fb24283abdb327b01750b49edd2bd35e",
+    "wallpapers/AevoraEmber/contents/images_dark/3840x2160.png": "70d21ae26ba974563ff6300e58f04e2f7983cba2ccf275e5a9e26bc8ea90129a",
+    "wallpapers/AevoraEmber/contents/images_dark/5120x2880.png": "a0d119321cfa31ba90e125ce699feec315a1c8735cc8a608c2e315e4ae485515",
+    "wallpapers/AevoraGraphite/contents/images/3840x2160.png": "bd80cad862660268496edccb5449da31d36987083f13bd6bd7c072e0ea9b3248",
+    "wallpapers/AevoraGraphite/contents/images/5120x2880.png": "0d4b96379bbb7ce2ce7f0deb66e14891b61bf89efd0174a3991a804c9a719996",
+    "wallpapers/AevoraGraphite/contents/images_dark/3840x2160.png": "1c84e7fafc7ec923b1c81a5d93c2687f40745d1fbf7d37a79ce5fb30fd0b779f",
+    "wallpapers/AevoraGraphite/contents/images_dark/5120x2880.png": "8b71a8b93b0e4a881fa020f6c3ef055253d59686f989e64317aaf9fd600e195f",
 }
 
 
@@ -208,8 +285,9 @@ def check_meta(rel, data):
     k = meta["KPlugin"]
     if not isinstance(k, dict) or set(k) != {"Authors", "Id", "License", "Name"}:
         raise Reject(f"{rel}: KPlugin keys must be Authors, Id, License, Name")
-    if k["Id"] != "Aevora" or k["License"] != "CC-BY-4.0":
-        raise Reject(f"{rel}: Id must be Aevora and License CC-BY-4.0")
+    # L7: each wallpaper package's Id is its folder's name (Aevora, AevoraCoast, ...).
+    if k["Id"] != rel.split("/")[1] or k["License"] != "CC-BY-4.0":
+        raise Reject(f"{rel}: Id must be the folder's name and License CC-BY-4.0")
     if not isinstance(k["Name"], str) or not SAFE_STRING.fullmatch(k["Name"]):
         raise Reject(f"{rel}: Name must be a short plain string")
     authors = k["Authors"]

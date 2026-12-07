@@ -4,13 +4,16 @@ the chat window.
   aevora-echo-pet              show the companion (if it is switched on in ECHO's Settings)
   aevora-echo-pet --self-test  load the windows' QML and exit (0 when they load cleanly)
 
-On Wayland it is a layer-shell surface (PetLayer.qml: top layer, bottom-right, no keyboard, no
-space reserved); elsewhere a frameless always-on-top tool window (PetFloating.qml). Either way the
-window is only the avatar's size, so clicks outside it reach whatever is underneath.
+On Wayland it is a layer-shell surface (PetLayer.qml: top layer, no keyboard, no space reserved);
+elsewhere a frameless always-on-top tool window (PetFloating.qml). Either way the window is only
+the avatar's size, so clicks outside it reach whatever is underneath. It starts bottom-right or
+where it was last put, strolls now and then, and can be dragged (echo_core/pet.py decides).
 """
 import os
+import random
 import sys
 import time
+from dataclasses import replace
 from pathlib import Path
 
 from PySide6.QtCore import Property, QObject, QProcess, QTimer, QUrl, Signal, Slot
@@ -24,6 +27,7 @@ from echo_core import pet as core
 QML = Path(__file__).resolve().parent / "qml"
 WINDOWS = {"wayland": "PetLayer.qml", "other": "PetFloating.qml"}
 TICK_MS = 15_000  # how often "idle for ten minutes: asleep" is checked
+SAVE_MS = 1_000   # a dropped spot is saved once it has stayed put this long
 
 
 def native_command():
@@ -44,6 +48,11 @@ class Pet(QObject):
         self._shown_activity = "idle"
         self._settings = core.load(settings_path, directory)
         self._received.connect(self._on_state)
+        self._menu_open = self._dragging = False
+        self._rng = random.Random()
+        self._spot = None  # (spot_x, spot_y) dropped but not saved yet
+        self._save = QTimer(self, singleShot=True, interval=SAVE_MS)
+        self._save.timeout.connect(self.flush)
         self._tick = QTimer(self, interval=TICK_MS)
         self._tick.timeout.connect(self._refresh_activity)
         self._tick.start()
@@ -70,6 +79,19 @@ class Pet(QObject):
     def companions(self):
         return [{"name": n, "label": core.label(n)} for n in core.companions(self.directory)]
 
+    @Property(bool, notify=changed)
+    def walk(self):
+        return self._settings.walk
+
+    @Property(int, notify=changed)
+    def size(self):
+        return self._settings.size
+
+    @Property(bool, notify=changed)
+    def mayWalk(self):
+        return self.shown and core.may_walk(self._settings.walk, self._shown_activity,
+                                            self._menu_open, self._dragging)
+
     # --- from ECHO, over pet.sock ----------------------------------------------------------
     def received(self, state):
         """Called on the listener's thread; handled on the UI thread."""
@@ -87,7 +109,7 @@ class Pet(QObject):
                 QApplication.quit()
                 return
             if state == "hold" and not self._settings.held:  # a hold that could not be saved
-                self._settings = core.PetSettings(self._settings.enabled, self._settings.companion, True)
+                self._settings = replace(self._settings, held=True)
         self._refresh_activity(force=True)
 
     def recheck_enabled(self):
@@ -119,7 +141,7 @@ class Pet(QObject):
         try:
             self._settings = core.update(self.settings_path, self.directory, held=True)
         except OSError:
-            self._settings = core.PetSettings(self._settings.enabled, self._settings.companion, True)
+            self._settings = replace(self._settings, held=True)
         self.changed.emit()
 
     @Slot(str)
@@ -133,6 +155,61 @@ class Pet(QObject):
     @Slot()
     def quit(self):
         QApplication.quit()
+
+    # --- moving about (echo_core/pet.py decides; the QML animates) ---------------------------
+    @Slot(bool)
+    def setMenuOpen(self, on):
+        if on != self._menu_open:
+            self._menu_open = on
+            self.changed.emit()
+
+    @Slot(bool)
+    def setDragging(self, on):
+        if on != self._dragging:
+            self._dragging = on
+            self.changed.emit()
+
+    @Slot(result=int)
+    def pauseMs(self):
+        return round(core.pause(self._rng) * 1000)
+
+    @Slot(float, float, float, float, float, float, result="QVariantMap")
+    def stroll(self, x, y, width, height, screen_width, screen_height):
+        """{"x", "y": where to, "ms": how long}, or {} to stay put this time."""
+        if not self.mayWalk:
+            return {}
+        step = core.stroll(x, y, width, height, screen_width, screen_height, self._rng)
+        return {} if step is None else {"x": step[0], "y": step[1], "ms": round(step[2] * 1000)}
+
+    @Slot(float, float, float, float, result="QVariantMap")
+    def home(self, width, height, screen_width, screen_height):
+        """Where it starts: where it was last put, or bottom-right."""
+        x, y = core.home(self._settings.spot_x, self._settings.spot_y,
+                         width, height, screen_width, screen_height)
+        return {"x": x, "y": y}
+
+    @Slot(float, float, float, float, float, float, result="QVariantMap")
+    def clamp(self, x, y, width, height, screen_width, screen_height):
+        return {"x": core.clamp(x, width, screen_width), "y": core.clamp(y, height, screen_height)}
+
+    @Slot(float, float, float, float, float, float)
+    def place(self, x, y, width, height, screen_width, screen_height):
+        """It was dropped here: remember the spot once it has stayed there SAVE_MS."""
+        self._spot = (core.to_fraction(x, width, screen_width), core.to_fraction(y, height, screen_height))
+        self._settings = replace(self._settings, spot_x=self._spot[0], spot_y=self._spot[1])
+        self._save.start()
+
+    @Slot()
+    def flush(self):
+        """Save a dropped spot now (the timer does, and quitting)."""
+        self._save.stop()
+        if self._spot is None:
+            return
+        spot, self._spot = self._spot, None
+        try:
+            self._settings = core.update(self.settings_path, self.directory, spot_x=spot[0], spot_y=spot[1])
+        except (OSError, ValueError):
+            pass  # it stays put for now; the next drop tries again
 
 
 def load_window(engine, name):
@@ -180,6 +257,7 @@ def main(argv=None):
         return self_test(pet)
     listener = core.listen(pet.received)
     app.aboutToQuit.connect(listener.close)
+    app.aboutToQuit.connect(pet.flush)  # a spot dropped just before quitting
     QTimer.singleShot(0, pet.recheck_enabled)  # runs once the event loop is going
     engine = QQmlApplicationEngine()
     engine.rootContext().setContextProperty("pet", pet)

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kcfg xmlns="http://www.kde.org/standards/kcfg/1.0"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.kde.org/standards/kcfg/1.0
+      http://www.kde.org/standards/kcfg/1.0/kcfg.xsd" >
+  <kcfgfile name=""/>
+
+  <group name="General">
+    <entry name="icon" type="String">
+      <default>aevora-launcher-symbolic</default>
+    </entry>
+    <!-- Pinned apps for a first start only, when the launcher favourites (shared with Kickoff and
+         Kicker) are empty: Files (Dolphin: Kicker has no preferred://filemanager), Browser, Store, Terminal, System Settings, ECHO, Text Editor. -->
+    <entry name="favorites" type="StringList">
+      <default>org.kde.dolphin.desktop,preferred://browser,io.github.kolunmi.Bazaar.desktop,org.kde.konsole.desktop,systemsettings.desktop,org.aevora.echo.desktop,org.kde.kwrite.desktop</default>
+    </entry>
+    <entry name="favoritesPortedToKAstats" type="Bool">
+      <default>false</default>
+    </entry>
+  </group>
+</kcfg>

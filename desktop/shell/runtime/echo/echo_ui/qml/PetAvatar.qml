@@ -1,15 +1,89 @@
 import QtQuick
 import QtQuick.Controls as QQC2
+import QtQuick.Window
 
 // ECHO's companion (E24): one pose from the companion's sprite sheet (4 x 2 poses, the art in
 // echo/companions), moved only by transforms and opacity, and a small glyph for what ECHO is
-// doing. Click: open ECHO. Right-click: Open ECHO, Hold, Choose companion, Quit.
+// doing. Click: open ECHO. Hold: hide it. Drag: put it anywhere on its screen. Right-click:
+// Open ECHO, Hold, Choose companion, Quit.
+//
+// Where it is: px, py, its window's left and top edge on its screen; the window (PetLayer,
+// PetFloating) follows them. When and where it strolls is decided by pet (echo_core/pet.py);
+// this only animates it.
 Item {
     id: avatar
     readonly property string activity: pet.activity
-    readonly property int cell: 112  // one pose, in pixels on screen
+    readonly property int cell: Math.round(112 * pet.size / 100)  // one pose, in pixels on screen
     width: cell + 8
     height: cell + 16
+
+    property real px: 0
+    property real py: 0
+    readonly property real screenWidth: Screen.width  // the screen its window is on
+    readonly property real screenHeight: Screen.height
+    property bool placed: false
+    property real lastHeight: height
+    property bool dragging: false
+    readonly property bool walking: stroll.running
+    property int facing: 1  // 1: right (the sheet's side pose), -1: left (mirrored)
+    property int step: 0    // the walking frame: 0 standing, 1 mid-stride
+
+    // Where it starts (its remembered spot), and kept wholly on its screen when that or its size changes.
+    function settle() {
+        if (screenWidth <= 0 || screenHeight <= 0)
+            return
+        stroll.stop()
+        const at = placed ? pet.clamp(px, py, width, height, screenWidth, screenHeight)
+                          : pet.home(width, height, screenWidth, screenHeight)
+        px = at.x
+        py = at.y
+        placed = true
+    }
+    Component.onCompleted: { settle(); rest() }
+    onScreenWidthChanged: settle()
+    onScreenHeightChanged: settle()
+    onWidthChanged: settle()
+    onHeightChanged: {
+        if (placed)
+            py += lastHeight - height  // grown or shrunk where it stands
+        lastHeight = height
+        settle()
+    }
+
+    // Stay put for a while, then ask where to stroll; still while ECHO listens, thinks, speaks.
+    function rest() {
+        resting.interval = pet.pauseMs()
+        resting.restart()
+    }
+    function strollOn() {
+        const to = pet.stroll(px, py, width, height, screenWidth, screenHeight)
+        if (!placed || to.ms === undefined || to.ms <= 0) {
+            rest()
+            return
+        }
+        if (to.x !== px)  // a straight up or down keeps the way it was facing
+            facing = to.x < px ? -1 : 1
+        strollX.to = to.x
+        strollY.to = to.y
+        strollX.duration = to.ms
+        strollY.duration = to.ms
+        stroll.restart()
+    }
+    Timer { id: resting; onTriggered: avatar.strollOn() }
+    ParallelAnimation {  // across and up or down together, so it walks straight to the spot
+        id: stroll
+        NumberAnimation { id: strollX; target: avatar; property: "px"; easing.type: Easing.Linear }
+        NumberAnimation { id: strollY; target: avatar; property: "py"; easing.type: Easing.Linear }
+        onStopped: { avatar.step = 0; avatar.rest() }
+    }
+    readonly property bool mayWalk: pet.mayWalk
+    onMayWalkChanged: if (!mayWalk) stroll.stop()
+    Timer {
+        running: avatar.walking
+        repeat: true
+        interval: 260
+        onTriggered: avatar.step = 1 - avatar.step
+    }
 
     // How much and how fast it moves, per activity.
     readonly property var bobBy: ({ idle: 3, listening: 2, thinking: 2, speaking: 4, sleeping: 0 })
@@ -23,13 +97,19 @@ Item {
         width: avatar.cell
         height: avatar.cell
         source: pet.companionUrl
-        // The sheet scaled so one pose is `cell` square; front pose, or three-quarter to listen.
+        // The sheet scaled so one pose is `cell` square; front pose, three-quarter to listen,
+        // and the side pose (standing, mid-stride) to walk.
         sourceSize: Qt.size(avatar.cell * 4, avatar.cell * 2)
-        sourceClipRect: Qt.rect(avatar.activity === "listening" ? avatar.cell : 0, 0, avatar.cell, avatar.cell)
+        sourceClipRect: Qt.rect((avatar.walking ? 2 : avatar.activity === "listening" ? 1 : 0) * avatar.cell,
+                                (avatar.walking ? avatar.step : 0) * avatar.cell, avatar.cell, avatar.cell)
         smooth: true
         opacity: avatar.activity === "sleeping" ? 0.6 : 1.0
         Behavior on opacity { NumberAnimation { duration: 600 } }
         transform: [
+            Scale {  // facing the way it walks
+                origin.x: avatar.cell / 2
+                xScale: avatar.walking ? avatar.facing : 1
+            },
             Translate { id: bob },
             Rotation {
                 id: tilt
@@ -107,16 +187,65 @@ Item {
         }
     }
 
+    // A short press opens ECHO; a long one without moving hides it; pressing and moving past the
+    // drag distance drags it. Its window moves under the pointer, so each move is measured from
+    // where it was pressed within the avatar, which stays under the pointer.
     MouseArea {
+        id: pointer
         anchors.fill: parent
         acceptedButtons: Qt.LeftButton | Qt.RightButton
-        cursorShape: Qt.PointingHandCursor
-        onClicked: mouse => mouse.button === Qt.RightButton ? menu.popup() : pet.tap()
+        cursorShape: avatar.dragging ? Qt.ClosedHandCursor : Qt.PointingHandCursor
+        property point pressedAt
+        property bool used: false  // dragged or held: the release is not a click
+        onPressed: mouse => {
+            used = false
+            pressedAt = Qt.point(mouse.x, mouse.y)
+        }
+        onPositionChanged: mouse => {
+            if (!(mouse.buttons & Qt.LeftButton) || used && !avatar.dragging)
+                return
+            const dx = mouse.x - pressedAt.x
+            const dy = mouse.y - pressedAt.y
+            if (!avatar.dragging) {
+                if (Math.abs(dx) < Qt.styleHints.startDragDistance && Math.abs(dy) < Qt.styleHints.startDragDistance)
+                    return
+                used = true
+                avatar.dragging = true
+                pet.setDragging(true)  // stops a stroll
+                stroll.stop()
+            }
+            const at = pet.clamp(avatar.px + dx, avatar.py + dy, avatar.width, avatar.height,
+                                 avatar.screenWidth, avatar.screenHeight)
+            avatar.px = at.x
+            avatar.py = at.y
+        }
+        function drop() {
+            if (!avatar.dragging)
+                return
+            avatar.dragging = false
+            pet.setDragging(false)
+            pet.place(avatar.px, avatar.py, avatar.width, avatar.height, avatar.screenWidth, avatar.screenHeight)
+        }
+        onReleased: drop()
+        onCanceled: drop()
+        onPressAndHold: mouse => {
+            if (mouse.button === Qt.LeftButton && !used) {
+                used = true
+                pet.hold()
+            }
+        }
+        onClicked: mouse => {
+            if (used)
+                return
+            mouse.button === Qt.RightButton ? menu.popup() : pet.tap()
+        }
     }
 
     QQC2.Menu {
         id: menu
         popupType: QQC2.Popup.Window  // its own pop-up window: the companion's window is only avatar-sized
+        onOpened: pet.setMenuOpen(true)  // no strolling away from its own menu
+        onClosed: pet.setMenuOpen(false)
         QQC2.MenuItem { text: qsTr("Open ECHO"); onTriggered: pet.tap() }
         QQC2.MenuItem { text: qsTr("Hold (hide until shown again in ECHO's Settings)"); onTriggered: pet.hold() }
         QQC2.Menu {

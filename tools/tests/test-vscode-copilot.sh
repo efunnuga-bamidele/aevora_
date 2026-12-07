@@ -52,7 +52,7 @@ builds "build.sh installs aevora-vscode" "put_exec \"\${RUNTIME}/bin/aevora-vsco
 builds "build.sh installs the VS Code entry" \
     "put \"\${RUNTIME}/applications/org.aevora.vscode.desktop\" /usr/share/applications/org.aevora.vscode.desktop"
 builds "build.sh installs the vscode bundle" "for bundle in ai engineering developer browser vscode; do"
-builds "build.sh installs the tile in hicolor" "for icon in chatgpt claude gemini deepseek copilot github-copilot vscode; do"
+builds "build.sh installs the tile in hicolor" "for icon in chatgpt claude gemini deepseek copilot perplexity github-copilot vscode; do"
 builds "build.sh asserts the VS Code entry" "assert_line /usr/share/applications/org.aevora.vscode.desktop 'Exec=aevora-vscode'"
 builds "build.sh asserts the preinstall" \
     "assert_line /usr/share/flatpak/preinstall.d/aevora-vscode.preinstall '[Flatpak Preinstall com.visualstudio.code]'"

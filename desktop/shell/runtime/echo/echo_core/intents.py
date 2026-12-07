@@ -130,6 +130,12 @@ def parse(text, now=None):
         if when:
             return Intent("calendar", {"title": m.group(1).strip(), "start": when})
 
+    # E21 screen help: KDE's portal asks the person each time (echo_core/screen.py)
+    if re.fullmatch(r"(?:(?:can you |please )?(?:what(?:'s| is) on my screen|help me with this "
+                    r"(?:window|screen|app)|explain (?:this|my) (?:screen|window))|look at my screen)",
+                    low):
+        return Intent("screen", {"question": t})
+
     m = re.fullmatch(r"(?:open|launch) (?:the )?(.+?)(?: app)?", t, re.I)
     if m and len(m.group(1).split()) <= 3:
         return Intent("open_app", {"name": m.group(1).strip()})

@@ -268,6 +268,8 @@ class EchoBridge(QObject):
         pending = list(self._pending)
         if (not text and not pending) or self._busy:
             return
+        if not pending and self._screen_turn(text):  # E21: "what's on my screen"
+            return
         # E11 Guardian: a tool request, not a question (files attached are for the model)
         if not pending and self._guardian_tool_turn(text):
             return
@@ -341,6 +343,7 @@ class EchoBridge(QObject):
         self.engine.cancel()
         self.guardianStop()  # E11 Guardian: Stop and Esc are the kill switch
         self.voiceStop()  # E16: stop listening and reading aloud
+        self.screenStop()  # E21: a screenshot request still waiting is withdrawn
 
     # --- conversation niceties (E13): regenerate, rename, pin, copy -------------------------
     @Slot()
@@ -1304,6 +1307,98 @@ class EchoBridge(QObject):
         return error
     # --- end briefing (E20) -------------------------------------------------------------
 
+    # --- screen (E21): a question about one window, through KDE's screenshot portal ---------
+    screenHelpChanged = Signal()
+    _screened = Signal(object, str)  # att.Picture or att.Extracted (None on error), error
+    _screen = None
+    _screen_cancel = None
+    _screen_question = ""
+
+    def attach_screen(self, capture=None, window_text=None):
+        """Turn on "Look at my screen" (main.py does). capture and window_text: echo_core.screen's,
+        replaced in tests."""
+        from echo_core import screen
+        self._screen = (capture or screen.capture, window_text or screen.window_text)
+        self._screened.connect(self._on_screened)
+        self.screenHelpChanged.emit()
+
+    @Property(str, notify=screenHelpChanged)
+    def screenHelp(self):
+        """ "off" (not available), "ready", or "looking" while KDE's dialog is open."""
+        if self._screen is None:
+            return "off"
+        return "looking" if self._screen_cancel is not None else "ready"
+
+    def _screen_turn(self, text):
+        from echo_core import intents
+        intent = intents.parse(text)
+        if intent is None or intent.tool != "screen":
+            return False
+        if self._screen is None:
+            self._set_status("Screen help is not available here.")
+        else:
+            self.askAboutScreen(text)
+        return True
+
+    @Slot(str)
+    def askAboutScreen(self, question):
+        """KDE asks the person to allow a screenshot (every time); the picture then goes with
+        question (or with the next one when question is empty), like a photo."""
+        if self._screen is None or self._screen_cancel is not None:
+            return
+        model_id = self.library.active_id()
+        see = (self._vision and model_id is not None
+               and self.library.projector_installed(model_id))
+        self._screen_question = question.strip()
+        self._screen_cancel = cancel = threading.Event()
+        self.screenHelpChanged.emit()
+        self._set_status("Waiting for you to allow the screenshot…")
+        capture, window_text = self._screen
+
+        def work():
+            from echo_core import screen
+            try:
+                shot = capture(cancelled=cancel.is_set)
+                if see:
+                    picture = self._scaled(att.Picture("Screen.png", att.picture_mime(shot.data)
+                                                       or "image/png", shot.data))
+                    self._screened.emit(att.picture("Screen.png", picture.data), "")
+                    return
+                text = window_text(shot.window)
+                if not text:
+                    self._screened.emit(None, "ECHO needs the picture add-on to look at this "
+                                              "screen.")
+                    return
+                title = shot.window.title or shot.window.app
+                self._screened.emit(att.Extracted(f"Screen text: {title}", text), "")
+            except (screen.ScreenError, att.AttachmentError) as e:
+                self._screened.emit(None, str(e))
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _on_screened(self, got, error):
+        self._screen_cancel = None
+        self.screenHelpChanged.emit()
+        question, self._screen_question = self._screen_question, ""
+        if got is None:
+            self._set_status(error)
+            if self._vision:
+                self._vision_check_addon()  # offers the picture add-on when it is missing
+            return
+        self._pending.append(got)
+        self.pendingAttachmentsChanged.emit()
+        self._set_status("")
+        if question and self._busy:
+            self.askRequested.emit(question)  # kept in the composer, with the picture
+        elif question:
+            self.send(question)
+
+    @Slot()
+    def screenStop(self):
+        if self._screen_cancel is not None:
+            self._screen_cancel.set()
+    # --- end screen (E21) ---------------------------------------------------------------
+
     def shutdown(self):
         for cancel in self._cancel_by_id.values():
             cancel.set()
@@ -1316,6 +1411,8 @@ class EchoBridge(QObject):
             self._voice.stop_speaking()
         if self._vision_cancel is not None:  # vision (E17): the picture add-on download
             self._vision_cancel.set()
+        if self._screen_cancel is not None:  # screen (E21): withdraw a waiting request
+            self._screen_cancel.set()
         self.engine.stop()
         self.history.close()
         if self.memory is not None:  # memory (E12)

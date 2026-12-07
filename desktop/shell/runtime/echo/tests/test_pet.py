@@ -1,6 +1,7 @@
 """ECHO's companion (E24), the Qt-free parts: state messages, activity, companions, settings,
 autostart, "hold"."""
 import os
+import random
 import tempfile
 import threading
 import unittest
@@ -124,6 +125,87 @@ class SettingsTest(unittest.TestCase):
         echo.set(engine={"context": 8192})  # ECHO saves something else later
         self.assertTrue(pet.load(self.path, ART).held)
         self.assertEqual(Settings(self.path).get("voice"), {"read_aloud": True})
+
+    def test_it_walks_at_full_size_until_told_otherwise(self):
+        saved = pet.load(self.path, ART)
+        self.assertEqual((saved.walk, saved.size, saved.spot_x, saved.spot_y), (True, 100, None, None))
+        pet.update(self.path, ART, walk=False, size=150, spot_x=0.25, spot_y=1)
+        saved = pet.load(self.path, ART)
+        self.assertEqual((saved.walk, saved.size, saved.spot_x, saved.spot_y), (False, 150, 0.25, 1.0))
+        for bad in [{"size": 90}, {"size": True}, {"spot_x": "left"}, {"spot_y": float("nan")}]:
+            with self.assertRaises(ValueError, msg=bad):
+                pet.update(self.path, ART, **bad)
+
+    def test_a_saved_spot_out_of_range_is_pulled_onto_the_screen_and_nonsense_forgotten(self):
+        Settings(self.path).set(pet={"spot_x": 7.5, "spot_y": -3, "size": 33, "walk": "no"})
+        saved = pet.load(self.path, ART)
+        self.assertEqual((saved.spot_x, saved.spot_y, saved.size, saved.walk), (1.0, 0.0, 100, True))
+        for spot in [{"spot_x": 0.5}, {"spot_x": 0.5, "spot_y": "top"}, {"spot_x": True, "spot_y": 0.5},
+                     {"spot_x": float("inf"), "spot_y": 0.5}]:
+            Settings(self.path).set(pet=spot)
+            saved = pet.load(self.path, ART)
+            self.assertEqual((saved.spot_x, saved.spot_y), (None, None), spot)
+
+
+class MotionTest(unittest.TestCase):
+    W, H = 120, 128  # the avatar at 100 %
+
+    def test_strolls_stay_on_the_screen_and_clear_of_its_edges(self):
+        rng = random.Random(7)
+        for screen in (1920, 1280, 800, 400):
+            for x in (-500, 0, 300, screen - self.W, screen + 900):
+                for _ in range(200):
+                    target, seconds = pet.stroll(x, self.W, screen, rng)
+                    self.assertGreaterEqual(target, pet.EDGE, (screen, x))
+                    self.assertLessEqual(target + self.W, screen - pet.EDGE, (screen, x))
+                    start = pet.clamp(x, self.W, screen)
+                    self.assertGreaterEqual(abs(target - start), pet.MIN_STROLL)
+                    self.assertAlmostEqual(seconds, abs(target - start) / pet.WALK_SPEED)
+                    self.assertTrue(0.6 <= pet.WALK_SPEED / 100 <= 1.2)  # 60 to 120 px/s
+
+    def test_a_screen_too_narrow_for_a_stroll_gives_none(self):
+        for screen in (self.W, self.W + 50, 0):
+            self.assertIsNone(pet.stroll(0, self.W, screen, random.Random(1)), screen)
+
+    def test_it_only_walks_when_idle_with_walking_on_and_nobody_holding_it(self):
+        self.assertTrue(pet.may_walk(True, "idle"))
+        self.assertFalse(pet.may_walk(False, "idle"))  # stay put
+        for mood in ("listening", "thinking", "speaking", "sleeping"):
+            self.assertFalse(pet.may_walk(True, mood), mood)
+        self.assertFalse(pet.may_walk(True, "idle", menu_open=True))
+        self.assertFalse(pet.may_walk(True, "idle", dragging=True))
+
+    def test_pauses_between_strolls(self):
+        rng = random.Random(3)
+        for _ in range(100):
+            self.assertTrue(pet.PAUSE[0] <= pet.pause(rng) <= pet.PAUSE[1])
+
+    def test_clamping_keeps_it_wholly_on_the_screen(self):
+        self.assertEqual(pet.clamp(-40, self.W, 1920), 0)
+        self.assertEqual(pet.clamp(5000, self.W, 1920), 1920 - self.W)
+        self.assertEqual(pet.clamp(600, self.W, 1920), 600)
+        self.assertEqual(pet.clamp(10, self.W, 100), 0)  # a screen smaller than the avatar
+
+    def test_a_spot_round_trips_through_fractions_and_survives_another_screen(self):
+        for x, y in [(0, 0), (1800, 952), (640, 300), (900.5, 12.25)]:
+            fx, fy = pet.to_fraction(x, self.W, 1920), pet.to_fraction(y, self.H, 1080)
+            hx, hy = pet.home(fx, fy, self.W, self.H, 1920, 1080)
+            self.assertAlmostEqual(hx, x)
+            self.assertAlmostEqual(hy, y)
+        fx, fy = pet.to_fraction(1920 - self.W, self.W, 1920), pet.to_fraction(1080 - self.H, self.H, 1080)
+        self.assertEqual(pet.home(fx, fy, self.W, self.H, 1280, 800), (1280 - self.W, 800 - self.H))
+        x, y = pet.home(fx, fy, 180, 192, 1280, 800)  # and at 150 %: still in the corner
+        self.assertEqual((x, y), (1280 - 180, 800 - 192))
+
+    def test_out_of_range_positions_and_fractions_are_pulled_in(self):
+        self.assertEqual(pet.to_fraction(-50, self.W, 1920), 0.0)
+        self.assertEqual(pet.to_fraction(9999, self.W, 1920), 1.0)
+        self.assertEqual(pet.home(4.0, -2.0, self.W, self.H, 1920, 1080), (1920 - self.W, 0))
+        self.assertEqual(pet.home(0.5, 0.5, self.W, self.H, 50, 50), (0, 0))
+
+    def test_no_spot_starts_bottom_right_clear_of_the_edges(self):
+        self.assertEqual(pet.home(None, None, self.W, self.H, 1920, 1080),
+                         (1920 - self.W - pet.EDGE, 1080 - self.H - pet.EDGE))
 
 
 class AutostartTest(unittest.TestCase):

@@ -1614,10 +1614,12 @@ class EchoBridge(QObject):
     @Property("QVariantMap", notify=petChanged)
     def pet(self):
         if self._pet_saved is None:
-            return {"available": False, "enabled": False, "held": False, "companion": "", "companions": []}
+            return {"available": False, "enabled": False, "held": False, "companion": "", "companions": [],
+                    "walk": True, "size": 100, "sizes": list(pet_core.SIZES)}
         directory = self._pet_dir or pet_core.companions_dir()
         return {"available": True, "enabled": self._pet_saved.enabled, "held": self._pet_saved.held,
-                "companion": self._pet_saved.companion,
+                "companion": self._pet_saved.companion, "walk": self._pet_saved.walk,
+                "size": self._pet_saved.size, "sizes": list(pet_core.SIZES),
                 "companions": [{"name": n, "label": pet_core.label(n),
                                 "url": QUrl.fromLocalFile(str(directory / f"{n}.png")).toString()}
                                for n in self._pet_names]}
@@ -1725,6 +1727,17 @@ class EchoBridge(QObject):
     @Slot(str)
     def choosePetCompanion(self, name):
         if self._pet_saved is not None and self._pet_update(companion=name) and self._pet_saved.enabled:
+            self._pet_send("refresh")
+
+    @Slot(bool)
+    def setPetWalk(self, on):
+        """Walk around (on) or stay put."""
+        if self._pet_saved is not None and self._pet_update(walk=on) and self._pet_saved.enabled:
+            self._pet_send("refresh")
+
+    @Slot(int)
+    def setPetSize(self, percent):
+        if self._pet_saved is not None and self._pet_update(size=percent) and self._pet_saved.enabled:
             self._pet_send("refresh")
 
     @Slot()

@@ -6,11 +6,19 @@ one-window hand-over ($XDG_RUNTIME_DIR/aevora-echo, mode 0700): pet.sock, which 
 listens on. One connection carries one JSON line {"state": NAME}; NAME is one of STATES and
 nothing else, so no chat text can ever travel this way. The companion's own lock is pet.lock.
 
-Its settings live in ECHO's settings.json under "pet": {"enabled", "companion", "held"}. Both
-processes write that key, each from a fresh read (library.Settings.set reads the file first).
+Its settings live in ECHO's settings.json under "pet": {"enabled", "companion", "held", "walk",
+"size", "spot_x", "spot_y"}. Both processes write that key, each from a fresh read
+(library.Settings.set reads the file first).
+
+It moves like the phone's companion did (PetWalk, PetMotion): now and then it strolls along the
+line it stands on, it can be dragged anywhere on its screen, and it remembers where it was put
+as fractions of where it can go (0 the left or top edge, 1 the right or bottom one), so the spot
+survives another resolution or size. The decisions are made here; the QML only animates them.
 """
 import json
+import math
 import os
+import random
 import re
 import shutil
 from dataclasses import asdict, dataclass
@@ -115,11 +123,86 @@ def label(name):
     return name.replace("-", " ").title()
 
 
+# --- moving about (the phone's PetWalk and PetMotion) -------------------------------------------
+SIZES = (75, 100, 125, 150)  # the avatar's size, percent
+EDGE = 24                    # pixels kept clear of the screen's edges where it starts and strolls
+WALK_SPEED = 90.0            # pixels a second: a calm stroll
+PAUSE = (8.0, 30.0)          # seconds it stays put between strolls
+MIN_STROLL = 80.0            # pixels: anything shorter is not worth getting up for
+
+
+def may_walk(walk, activity, menu_open=False, dragging=False):
+    """Only while idle and awake, with walking on, its menu shut and nobody dragging it: it keeps
+    still while ECHO listens, thinks or speaks."""
+    return bool(walk) and activity == "idle" and not menu_open and not dragging
+
+
+def pause(rng=random):
+    """Seconds to stay put before the next stroll."""
+    return rng.uniform(*PAUSE)
+
+
+def _span(size, screen):
+    """How far it can go along one axis and still be wholly on the screen."""
+    return max(0.0, float(screen) - float(size))
+
+
+def clamp(position, size, screen):
+    """POSITION (its left or top edge) moved just enough to keep it wholly on the screen."""
+    return min(max(float(position), 0.0), _span(size, screen))
+
+
+def stroll(x, width, screen_width, rng=random):
+    """Where to stroll next along its line, and how many seconds that takes: (x, seconds); None
+    when the screen leaves no room for a stroll worth taking."""
+    x = clamp(x, width, screen_width)
+    low, high = EDGE, _span(width, screen_width) - EDGE
+    if high < low:  # a narrow screen: the margin from the edges does not fit
+        low, high = 0.0, _span(width, screen_width)
+    choices = [(a, b) for a, b in ((low, min(high, x - MIN_STROLL)), (max(low, x + MIN_STROLL), high))
+               if b >= a]
+    if not choices:
+        return None
+    a, b = rng.choices(choices, weights=[b - a + 1 for a, b in choices])[0]
+    target = clamp(rng.uniform(a, b), width, screen_width)
+    return target, abs(target - x) / WALK_SPEED
+
+
+def to_fraction(position, size, screen):
+    """A position as a fraction of where it can go: 0 at the left (top) edge, 1 at the right."""
+    span = _span(size, screen)
+    return 0.0 if span == 0 else _fraction(float(position) / span, 0.0)
+
+
+def from_fraction(fraction, size, screen):
+    return clamp(_fraction(fraction, 0.0) * _span(size, screen), size, screen)
+
+
+def home(spot_x, spot_y, width, height, screen_width, screen_height):
+    """Where it starts: the remembered spot, or bottom-right, EDGE pixels in from the edges."""
+    if spot_x is None or spot_y is None:
+        return (clamp(_span(width, screen_width) - EDGE, width, screen_width),
+                clamp(_span(height, screen_height) - EDGE, height, screen_height))
+    return (from_fraction(spot_x, width, screen_width),
+            from_fraction(spot_y, height, screen_height))
+
+
+def _fraction(value, default=None):
+    """VALUE as a fraction from 0 to 1 (anything outside pulled in), else DEFAULT."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        return default
+    return min(max(float(value), 0.0), 1.0)
+
+
 @dataclass(frozen=True)
 class PetSettings:
     enabled: bool = False  # off by default
     companion: str = DEFAULT_COMPANION
     held: bool = False
+    walk: bool = True      # False: it stays put
+    size: int = 100        # percent, one of SIZES
+    spot_x: float | None = None  # where it was put (to_fraction); None: bottom-right
+    spot_y: float | None = None
 
 
 def load(settings_path, directory=None):
@@ -131,15 +214,28 @@ def load(settings_path, directory=None):
     companion = saved.get("companion")
     if companion not in known:
         companion = DEFAULT_COMPANION if DEFAULT_COMPANION in known or not known else known[0]
+    size = saved.get("size")
+    spot_x, spot_y = _fraction(saved.get("spot_x")), _fraction(saved.get("spot_y"))
+    if spot_x is None or spot_y is None:  # half a spot is no spot
+        spot_x = spot_y = None
     return PetSettings(enabled=saved.get("enabled") is True, companion=companion,
-                       held=saved.get("held") is True)
+                       held=saved.get("held") is True, walk=saved.get("walk") is not False,
+                       size=size if size in SIZES and not isinstance(size, bool) else 100,
+                       spot_x=spot_x, spot_y=spot_y)
 
 
 def update(settings_path, directory=None, **changes):
-    """Change some of enabled, companion, held; ValueError for an unknown companion."""
+    """Change some of the settings; ValueError for an unknown companion, size or spot."""
     if "companion" in changes and changes["companion"] not in companions(directory):
         raise ValueError(f"no such companion: {changes['companion']!r}")
-    for key in ("enabled", "held"):
+    if "size" in changes and (changes["size"] not in SIZES or isinstance(changes["size"], bool)):
+        raise ValueError(f"not a companion size: {changes['size']!r}")
+    for key in ("spot_x", "spot_y"):
+        if key in changes:
+            changes[key] = _fraction(changes[key])
+            if changes[key] is None:
+                raise ValueError(f"not a spot on the screen: {key}")
+    for key in ("enabled", "held", "walk"):
         if key in changes:
             changes[key] = bool(changes[key])
     current = asdict(load(settings_path, directory))

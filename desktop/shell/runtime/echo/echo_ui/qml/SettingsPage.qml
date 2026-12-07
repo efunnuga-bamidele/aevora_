@@ -244,7 +244,31 @@ Kirigami.ScrollablePage {
             Layout.maximumWidth: Kirigami.Units.gridUnit * 24
             wrapMode: Text.Wrap
             opacity: 0.75
-            text: qsTr("It stays above your windows and shows what ECHO is doing. Click it to open ECHO; say or type \"hold\" to hide it.")
+            text: qsTr("It stays above your windows and shows what ECHO is doing. Click it to open ECHO; press and hold it, or say or type \"hold\", to hide it. Drag it to put it anywhere; it remembers the spot.")
+        }
+        QQC2.Switch {
+            Kirigami.FormData.label: qsTr("Moving:")
+            text: qsTr("Walk around")
+            enabled: echo.pet.available
+            checked: echo.pet.walk
+            onToggled: {
+                echo.setPetWalk(checked)
+                checked = Qt.binding(() => echo.pet.walk)
+            }
+            QQC2.ToolTip.text: qsTr("Off: it stays where you put it.")
+            QQC2.ToolTip.visible: hovered
+        }
+        QQC2.ComboBox {
+            Kirigami.FormData.label: qsTr("Size:")
+            enabled: echo.pet.available
+            model: echo.pet.sizes.map(s => ({ text: qsTr("%1 %").arg(s), value: s }))
+            textRole: "text"
+            valueRole: "value"
+            currentIndex: echo.pet.sizes.indexOf(echo.pet.size)
+            onActivated: index => {
+                echo.setPetSize(echo.pet.sizes[index])
+                currentIndex = Qt.binding(() => echo.pet.sizes.indexOf(echo.pet.size))
+            }
         }
 
         // Cloud providers (E25): off by default; your own key, kept in the wallet; each question reviewed.

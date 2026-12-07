@@ -8,12 +8,14 @@ import org.kde.kirigami as Kirigami
 Item {
     id: review
     required property var card
+    property real columnWidth: Kirigami.Units.gridUnit * 48  // the chat's readable column
+    readonly property real column: Math.min(width, columnWidth)
     implicitHeight: frame.implicitHeight + Kirigami.Units.largeSpacing
 
     Kirigami.Card {
         id: frame
-        x: Kirigami.Units.largeSpacing * 2
-        width: Math.min(review.width - Kirigami.Units.largeSpacing * 4, Kirigami.Units.gridUnit * 30)
+        x: (review.width - review.column) / 2 + Kirigami.Units.largeSpacing * 2
+        width: Math.min(review.column - Kirigami.Units.largeSpacing * 4, Kirigami.Units.gridUnit * 30)
         banner.title: review.card.cloud ? qsTr("Review before this leaves your computer")
                                         : qsTr("Review before ECHO acts")
         banner.titleIcon: "security-medium"

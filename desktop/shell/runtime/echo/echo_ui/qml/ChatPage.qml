@@ -14,6 +14,9 @@ Kirigami.Page {
     signal openDigest()  // digest (E22)
     title: "ECHO"
     padding: 0
+    // The conversation and the composer keep to one centred column this wide, so a maximised
+    // window reads like a page rather than two edges with a gap between them.
+    readonly property real readableWidth: Kirigami.Units.gridUnit * 48
 
     actions: [
         Kirigami.Action {
@@ -218,11 +221,12 @@ Kirigami.Page {
                     role: "role"
                     DelegateChoice {
                         roleValue: "review"
-                        ReviewCard { width: ListView.view.width }
+                        ReviewCard { width: ListView.view.width; columnWidth: page.readableWidth }
                     }
                     DelegateChoice {
                         MessageBubble {
                             width: ListView.view.width
+                            columnWidth: page.readableWidth
                             last: index === conversation.count - 1  // E13: "Answer again" on the last answer
                             onTextChanged: if (pending) conversation.positionViewAtEnd()
                         }
@@ -256,171 +260,178 @@ Kirigami.Page {
                 }
             }
 
-            QQC2.Label {
+            ColumnLayout {  // below the conversation, in the same column
                 Layout.fillWidth: true
-                Layout.leftMargin: Kirigami.Units.largeSpacing * 2
-                visible: echo.status !== ""
-                text: echo.status
-                wrapMode: Text.Wrap
-                opacity: 0.75
-            }
+                Layout.maximumWidth: page.readableWidth
+                Layout.alignment: Qt.AlignHCenter
+                spacing: 0
 
-            // --- picture add-on offer (E17) ---
-            Kirigami.InlineMessage {
-                Layout.fillWidth: true
-                Layout.leftMargin: Kirigami.Units.largeSpacing * 2
-                Layout.rightMargin: Kirigami.Units.largeSpacing * 2
-                visible: echo.visionOffer !== ""
-                text: echo.visionOffer
-                actions: [
-                    Kirigami.Action {
-                        text: qsTr("Download")
-                        icon.name: "download"
-                        enabled: !echo.visionDownloading
-                        onTriggered: echo.downloadPictureAddon()
-                    },
-                    Kirigami.Action {
-                        text: qsTr("Pause")
-                        icon.name: "media-playback-pause"
-                        visible: echo.visionDownloading
-                        onTriggered: echo.cancelPictureAddon()
-                    }
-                ]
-            }
-            RowLayout {
-                Layout.fillWidth: true
-                Layout.leftMargin: Kirigami.Units.largeSpacing * 2
-                Layout.rightMargin: Kirigami.Units.largeSpacing * 2
-                visible: echo.visionDownloading
-                spacing: Kirigami.Units.largeSpacing
-                QQC2.BusyIndicator { running: echo.visionDownloading }
-                QQC2.ProgressBar {
+                QQC2.Label {
                     Layout.fillWidth: true
-                    value: echo.visionProgress
+                    Layout.leftMargin: Kirigami.Units.largeSpacing * 2
+                    visible: echo.status !== ""
+                    text: echo.status
+                    wrapMode: Text.Wrap
+                    opacity: 0.75
                 }
-            }
 
-            // --- attachments (E13): chips for the files going with the next question ---
-            Flow {
-                Layout.fillWidth: true
-                Layout.leftMargin: Kirigami.Units.largeSpacing * 2
-                Layout.rightMargin: Kirigami.Units.largeSpacing * 2
-                visible: echo.pendingAttachments.length > 0
-                spacing: Kirigami.Units.smallSpacing
-                Repeater {
-                    model: echo.pendingAttachments
-                    Kirigami.Chip {
-                        required property var modelData
-                        required property int index
-                        text: modelData.name
-                        icon.name: modelData.picture ? "image-x-generic" : "mail-attachment"  // E17
-                        checkable: false
-                        closable: true
-                        onRemoved: echo.removeAttachment(index)
-                    }
-                }
-            }
-
-            // --- voice (E16): the mic indicator, shown whenever ECHO is listening ---
-            Kirigami.InlineMessage {
-                Layout.fillWidth: true
-                Layout.leftMargin: Kirigami.Units.largeSpacing * 2
-                Layout.rightMargin: Kirigami.Units.largeSpacing * 2
-                visible: echo.voiceState !== ""
-                type: echo.listening ? Kirigami.MessageType.Error : Kirigami.MessageType.Information
-                icon.name: echo.listening ? "audio-input-microphone" : "view-refresh"
-                text: echo.listening ? qsTr("Listening… (up to 30 seconds; release or click the microphone to finish)")
-                                     : qsTr("Writing down what you said…")
-            }
-
-            // --- cloud (E25): "Ask <provider> instead?" is only an offer; the card is the review ---
-            Kirigami.InlineMessage {
-                id: cloudOffer
-                readonly property string provider: echo.cloud.ready.length > 0
-                    ? echo.cloudSuggestion(composer.text, echo.busy) : ""
-                Layout.fillWidth: true
-                Layout.leftMargin: Kirigami.Units.largeSpacing * 2
-                Layout.rightMargin: Kirigami.Units.largeSpacing * 2
-                visible: provider !== "" || cloudNote.text !== ""
-                type: cloudNote.text !== "" ? Kirigami.MessageType.Warning : Kirigami.MessageType.Information
-                text: cloudNote.text !== "" ? cloudNote.text : qsTr("Ask %1 instead? You will see exactly what leaves before it is sent.").arg(provider)
-                actions: [
-                    Kirigami.Action {
-                        text: qsTr("Review")
-                        icon.name: "cloud-upload"
-                        visible: cloudOffer.provider !== "" && cloudNote.text === ""
-                        onTriggered: page.askCloud()
-                    },
-                    Kirigami.Action {
-                        text: qsTr("Dismiss")
-                        icon.name: "dialog-close"
-                        visible: cloudNote.text !== ""
-                        onTriggered: cloudNote.text = ""
-                    }
-                ]
-                QtObject { id: cloudNote; property string text: "" }
-            }
-
-            // Composer
-            RowLayout {
-                Layout.fillWidth: true
-                Layout.margins: Kirigami.Units.largeSpacing * 2
-                spacing: Kirigami.Units.largeSpacing
-
-                QQC2.ScrollView {
+                // --- picture add-on offer (E17) ---
+                Kirigami.InlineMessage {
                     Layout.fillWidth: true
-                    Layout.maximumHeight: Kirigami.Units.gridUnit * 8
-                    QQC2.TextArea {
-                        id: composer
-                        placeholderText: qsTr("Ask ECHO…")
-                        wrapMode: TextEdit.Wrap
-                        Keys.onReturnPressed: event => {
-                            if (event.modifiers & Qt.ShiftModifier) { event.accepted = false; return }
-                            page.submit()
+                    Layout.leftMargin: Kirigami.Units.largeSpacing * 2
+                    Layout.rightMargin: Kirigami.Units.largeSpacing * 2
+                    visible: echo.visionOffer !== ""
+                    text: echo.visionOffer
+                    actions: [
+                        Kirigami.Action {
+                            text: qsTr("Download")
+                            icon.name: "download"
+                            enabled: !echo.visionDownloading
+                            onTriggered: echo.downloadPictureAddon()
+                        },
+                        Kirigami.Action {
+                            text: qsTr("Pause")
+                            icon.name: "media-playback-pause"
+                            visible: echo.visionDownloading
+                            onTriggered: echo.cancelPictureAddon()
                         }
-                        Keys.onEscapePressed: echo.stop()
+                    ]
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: Kirigami.Units.largeSpacing * 2
+                    Layout.rightMargin: Kirigami.Units.largeSpacing * 2
+                    visible: echo.visionDownloading
+                    spacing: Kirigami.Units.largeSpacing
+                    QQC2.BusyIndicator { running: echo.visionDownloading }
+                    QQC2.ProgressBar {
+                        Layout.fillWidth: true
+                        value: echo.visionProgress
                     }
                 }
-                QQC2.ToolButton {  // E13
-                    icon.name: "mail-attachment"
-                    enabled: !echo.busy
-                    QQC2.ToolTip.text: qsTr("Attach a text, Markdown, code, PDF or picture file")
-                    QQC2.ToolTip.visible: hovered
-                    onClicked: fileDialog.open()
-                }
-                QQC2.ToolButton {  // voice (E16): hold to talk, or click to start and stop
-                    id: micButton
-                    property bool held: false
-                    visible: echo.voiceAvailable
-                    enabled: echo.voiceState !== "transcribing"
-                    checked: echo.listening
-                    icon.name: "audio-input-microphone"
-                    QQC2.ToolTip.text: qsTr("Speak: hold to talk, or click to start and click again to finish")
-                    QQC2.ToolTip.visible: hovered && !echo.listening
-                    onPressAndHold: {
-                        if (!page.voiceReady()) return
-                        held = true
-                        echo.startListening()
-                    }
-                    onReleased: if (held) { held = false; echo.stopListening() }
-                    onClicked: {
-                        if (echo.listening) echo.stopListening()
-                        else if (page.voiceReady()) echo.startListening()
+
+                // --- attachments (E13): chips for the files going with the next question ---
+                Flow {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: Kirigami.Units.largeSpacing * 2
+                    Layout.rightMargin: Kirigami.Units.largeSpacing * 2
+                    visible: echo.pendingAttachments.length > 0
+                    spacing: Kirigami.Units.smallSpacing
+                    Repeater {
+                        model: echo.pendingAttachments
+                        Kirigami.Chip {
+                            required property var modelData
+                            required property int index
+                            text: modelData.name
+                            icon.name: modelData.picture ? "image-x-generic" : "mail-attachment"  // E17
+                            checkable: false
+                            closable: true
+                            onRemoved: echo.removeAttachment(index)
+                        }
                     }
                 }
-                QQC2.ToolButton {  // cloud (E25): review a question for a provider; never sends by itself
-                    visible: echo.cloud.ready.length > 0
-                    enabled: composer.text.trim() !== ""
-                    icon.name: "cloud-upload"
-                    QQC2.ToolTip.text: qsTr("Ask cloud: review this question before it goes to your cloud provider")
-                    QQC2.ToolTip.visible: hovered
-                    onClicked: page.askCloud()
+
+                // --- voice (E16): the mic indicator, shown whenever ECHO is listening ---
+                Kirigami.InlineMessage {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: Kirigami.Units.largeSpacing * 2
+                    Layout.rightMargin: Kirigami.Units.largeSpacing * 2
+                    visible: echo.voiceState !== ""
+                    type: echo.listening ? Kirigami.MessageType.Error : Kirigami.MessageType.Information
+                    icon.name: echo.listening ? "audio-input-microphone" : "view-refresh"
+                    text: echo.listening ? qsTr("Listening… (up to 30 seconds; release or click the microphone to finish)")
+                                         : qsTr("Writing down what you said…")
                 }
-                QQC2.Button {
-                    icon.name: echo.busy ? "media-playback-stop" : "document-send"
-                    text: echo.busy ? qsTr("Stop") : qsTr("Send")
-                    enabled: echo.busy || composer.text.trim() !== "" || echo.pendingAttachments.length > 0
-                    onClicked: echo.busy ? echo.stop() : page.submit()
+
+                // --- cloud (E25): "Ask <provider> instead?" is only an offer; the card is the review ---
+                Kirigami.InlineMessage {
+                    id: cloudOffer
+                    readonly property string provider: echo.cloud.ready.length > 0
+                        ? echo.cloudSuggestion(composer.text, echo.busy) : ""
+                    Layout.fillWidth: true
+                    Layout.leftMargin: Kirigami.Units.largeSpacing * 2
+                    Layout.rightMargin: Kirigami.Units.largeSpacing * 2
+                    visible: provider !== "" || cloudNote.text !== ""
+                    type: cloudNote.text !== "" ? Kirigami.MessageType.Warning : Kirigami.MessageType.Information
+                    text: cloudNote.text !== "" ? cloudNote.text : qsTr("Ask %1 instead? You will see exactly what leaves before it is sent.").arg(provider)
+                    actions: [
+                        Kirigami.Action {
+                            text: qsTr("Review")
+                            icon.name: "cloud-upload"
+                            visible: cloudOffer.provider !== "" && cloudNote.text === ""
+                            onTriggered: page.askCloud()
+                        },
+                        Kirigami.Action {
+                            text: qsTr("Dismiss")
+                            icon.name: "dialog-close"
+                            visible: cloudNote.text !== ""
+                            onTriggered: cloudNote.text = ""
+                        }
+                    ]
+                    QtObject { id: cloudNote; property string text: "" }
+                }
+
+                // Composer
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.margins: Kirigami.Units.largeSpacing * 2
+                    spacing: Kirigami.Units.largeSpacing
+
+                    QQC2.ScrollView {
+                        Layout.fillWidth: true
+                        Layout.maximumHeight: Kirigami.Units.gridUnit * 8
+                        QQC2.TextArea {
+                            id: composer
+                            placeholderText: qsTr("Ask ECHO…")
+                            wrapMode: TextEdit.Wrap
+                            Keys.onReturnPressed: event => {
+                                if (event.modifiers & Qt.ShiftModifier) { event.accepted = false; return }
+                                page.submit()
+                            }
+                            Keys.onEscapePressed: echo.stop()
+                        }
+                    }
+                    QQC2.ToolButton {  // E13
+                        icon.name: "mail-attachment"
+                        enabled: !echo.busy
+                        QQC2.ToolTip.text: qsTr("Attach a text, Markdown, code, PDF or picture file")
+                        QQC2.ToolTip.visible: hovered
+                        onClicked: fileDialog.open()
+                    }
+                    QQC2.ToolButton {  // voice (E16): hold to talk, or click to start and stop
+                        id: micButton
+                        property bool held: false
+                        visible: echo.voiceAvailable
+                        enabled: echo.voiceState !== "transcribing"
+                        checked: echo.listening
+                        icon.name: "audio-input-microphone"
+                        QQC2.ToolTip.text: qsTr("Speak: hold to talk, or click to start and click again to finish")
+                        QQC2.ToolTip.visible: hovered && !echo.listening
+                        onPressAndHold: {
+                            if (!page.voiceReady()) return
+                            held = true
+                            echo.startListening()
+                        }
+                        onReleased: if (held) { held = false; echo.stopListening() }
+                        onClicked: {
+                            if (echo.listening) echo.stopListening()
+                            else if (page.voiceReady()) echo.startListening()
+                        }
+                    }
+                    QQC2.ToolButton {  // cloud (E25): review a question for a provider; never sends by itself
+                        visible: echo.cloud.ready.length > 0
+                        enabled: composer.text.trim() !== ""
+                        icon.name: "cloud-upload"
+                        QQC2.ToolTip.text: qsTr("Ask cloud: review this question before it goes to your cloud provider")
+                        QQC2.ToolTip.visible: hovered
+                        onClicked: page.askCloud()
+                    }
+                    QQC2.Button {
+                        icon.name: echo.busy ? "media-playback-stop" : "document-send"
+                        text: echo.busy ? qsTr("Stop") : qsTr("Send")
+                        enabled: echo.busy || composer.text.trim() !== "" || echo.pendingAttachments.length > 0
+                        onClicked: echo.busy ? echo.stop() : page.submit()
+                    }
                 }
             }
         }

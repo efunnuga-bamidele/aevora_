@@ -40,10 +40,13 @@ KINDS = {
 }
 # aevora-mac: clearer glass, larger corners, wider and softer shadows, a brighter inner edge.
 MAC_KINDS = {
-    "panel":   dict(r=16, fill={"base": 0.30, "translucent": 0.80, "solid": 1.0},
+    "panel":   dict(r=16, fill={"base": 0.30, "translucent": 0.52, "solid": 1.0},
                     hi=0.40, line=0.08, shadow=0, margin=4, sheen=0.28,
-                    # Tahoe's see-through menu bar, a touch clearer than the Aevora top bar.
-                    prefix_fill={"north-": {"base": 0.18, "translucent": 0.66, "solid": 1.0}}),
+                    # Tahoe's see-through menu bar: mostly wallpaper, blurred and colour-boosted
+                    # by KWin's blur (plasmarc ContrastEffect), so the bar takes the wallpaper's
+                    # colours (Dele, 6 Dec 22:12: "multi colour and the glass like feeling").
+                    # Plasma draws translucent/ whenever KWin composites; the dock is clearer too.
+                    prefix_fill={"north-": {"base": 0.12, "translucent": 0.28, "solid": 1.0}}),
     "dialog":  dict(r=22, fill={"base": 0.42, "translucent": 0.88, "solid": 1.0},
                     hi=0.42, line=0.10, shadow=32, margin=14, shadow_alpha=0.14, sheen=0.28),
     "tooltip": dict(r=12, fill={"base": 0.58, "translucent": 0.92, "solid": 1.0},

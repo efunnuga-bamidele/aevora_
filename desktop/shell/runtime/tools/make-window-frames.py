@@ -24,6 +24,7 @@ R = 14          # matches the rounded-corners radius in kwinrc
 TITLE = 22      # title text area height
 EDGE = 7        # space above and below the title area
 SIZE = 14       # button diameter
+BAR_OPACITY = 0.65  # title bar glass (R8-10, Dele 6 Dec: "the glass like feeling"); KWin blurs behind
 PIECES = ["topleft", "top", "topright", "left", "center", "right", "bottomleft", "bottom", "bottomright"]
 
 
@@ -42,24 +43,30 @@ def decoration(t):
     h = TITLE + 2 * EDGE
     parts = []
     y = 0
-    for prefix, fill in (("decoration-", t["bar"]), ("decoration-inactive-", t["bar_inactive"])):
+    # Glass title bars (R8-10): the bar is see-through and KWin blurs what lies behind it. Aurorae
+    # asks for that blur only when the theme has "mask-" pieces, which give the blurred area.
+    bar_op = f' fill-opacity="{f(BAR_OPACITY)}"'
+    for prefix, fill, op, line in (("decoration-", t["bar"], bar_op, True),
+                                   ("decoration-inactive-", t["bar_inactive"], bar_op, True),
+                                   ("mask-", "#000000", "", False)):
         x = 0
         # All three top pieces are plain squares (H13): the rounded-corners effect cuts the
         # one curve. An arc drawn here as well leaves a dark fringe where the shadow shows
         # through its anti-aliased edge pixels.
         for i, piece in enumerate(["topleft", "top", "topright"]):
             px = x + i * R
+            hairline = (f'<rect x="{f(px)}" y="{f(y + h - 1)}" width="{R}" height="1" fill="{t["line"]}" '
+                        f'fill-opacity="{f(t["line_op"])}"/>') if line else ""
             parts.append(group(prefix + piece, px, y, R, h,
-                               f'<rect x="{f(px)}" y="{f(y)}" width="{R}" height="{h}" fill="{fill}"/>'
-                               f'<rect x="{f(px)}" y="{f(y + h - 1)}" width="{R}" height="1" fill="{t["line"]}" '
-                               f'fill-opacity="{f(t["line_op"])}"/>'))
+                               f'<rect x="{f(px)}" y="{f(y)}" width="{R}" height="{h}" fill="{fill}"{op}/>'
+                               + hairline))
         # zero-size borders: present but empty, filled with the bar colour if ever shown
         yb = y + h
         for i, piece in enumerate(["left", "center", "right", "bottomleft", "bottom", "bottomright"]):
             px = x + (i % 3) * R
             py = yb + (i // 3) * R
             parts.append(group(prefix + piece, px, py, R, R,
-                               f'<rect x="{f(px)}" y="{f(py)}" width="{R}" height="{R}" fill="{fill}"/>'))
+                               f'<rect x="{f(px)}" y="{f(py)}" width="{R}" height="{R}" fill="{fill}"{op}/>'))
         y = yb + 2 * R + 8
     return ('<?xml version="1.0" encoding="UTF-8"?>\n'
             f'<svg xmlns="http://www.w3.org/2000/svg" width="{3 * R}" height="{f(y)}" viewBox="0 0 {3 * R} {f(y)}">\n'

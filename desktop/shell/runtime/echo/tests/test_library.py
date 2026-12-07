@@ -25,6 +25,18 @@ class CatalogueTest(unittest.TestCase):
             self.assertRegex(m.url, r"/resolve/[0-9a-f]{40}/", m.id)
             self.assertTrue(m.url.endswith("/" + m.file), m.id)
 
+    def test_reasoning_model_and_its_picture_add_on(self):
+        c = cat.load(SHIPPED)
+        m = c.get("qwen35-4b")
+        self.assertEqual((m.name, m.role, m.licence), ("Qwen3.5 4B", "Reasoning", "Apache-2.0"))
+        self.assertTrue(m.url.startswith("https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/"))
+        self.assertIsNotNone(m.projector)
+        self.assertRegex(m.projector.url, r"/resolve/[0-9a-f]{40}/mmproj-F16\.gguf$")
+        # Every file lands in one models folder: a generic upstream name such as
+        # mmproj-F16.gguf must not let one model's add-on replace another's.
+        files = [f for e in c.models for f in (e.file, e.projector and e.projector.file) if f]
+        self.assertEqual(len(files), len(set(files)))
+
     def test_malformed_entry_is_rejected(self):
         raw = SHIPPED.read_text().replace('"a555b9', '"Z555b9')
         with tempfile.NamedTemporaryFile("w", suffix=".json") as f:

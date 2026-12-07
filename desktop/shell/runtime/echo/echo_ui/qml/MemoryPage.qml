@@ -48,7 +48,7 @@ Kirigami.ScrollablePage {
         }
         Kirigami.SearchField {
             Layout.fillWidth: true
-            Layout.margins: Kirigami.Units.largeSpacing
+            Layout.margins: Kirigami.Units.largeSpacing * 2
             enabled: echo.memoryAvailable
             onTextChanged: echo.searchMemory(text)
         }
@@ -61,7 +61,9 @@ Kirigami.ScrollablePage {
         delegate: QQC2.ItemDelegate {
             id: row
             required property var modelData
-            width: ListView.view.width
+            // Rows inset from the window edges, as the cards in LibraryPage.
+            width: ListView.view.width - Kirigami.Units.largeSpacing * 4
+            x: Kirigami.Units.largeSpacing * 2
             contentItem: RowLayout {
                 spacing: Kirigami.Units.largeSpacing
                 Kirigami.Icon {

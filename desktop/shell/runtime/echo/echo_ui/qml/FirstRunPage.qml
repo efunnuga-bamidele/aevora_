@@ -6,6 +6,7 @@ import org.kde.kirigami as Kirigami
 // First launch: explain what ECHO needs and offer the recommended model.
 Kirigami.Page {
     id: page
+    padding: Kirigami.Units.gridUnit  // page padding: text never meets the window edge
     signal openLibrary()
     title: qsTr("Welcome")
     readonly property var model: echo.defaultModel

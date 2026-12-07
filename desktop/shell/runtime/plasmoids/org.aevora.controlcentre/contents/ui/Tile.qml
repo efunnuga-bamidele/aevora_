@@ -40,7 +40,7 @@ Rectangle {
     RowLayout {
         anchors.fill: parent
         anchors.leftMargin: Kirigami.Units.smallSpacing * 2
-        anchors.rightMargin: Kirigami.Units.largeSpacing
+        anchors.rightMargin: Kirigami.Units.largeSpacing * 2  // clear of the pill's round end
         spacing: Kirigami.Units.largeSpacing
 
         Rectangle {

@@ -176,6 +176,16 @@ def _strings(value):
             yield from _strings(v)
 
 
+# A phone number the person is texting or calling is a destination, not a secret: 13-15 digit
+# international numbers (+234 …) pass the card check about one time in ten. The text still is checked.
+DESTINATION_ARGS = {"phone.sms": ("number",), "phone.call": ("number",)}
+
+
+def _floor_args(plan):
+    skip = DESTINATION_ARGS.get(plan.tool, ())
+    return {k: v for k, v in plan.args.items() if k not in skip}
+
+
 def canonical_args(args):
     """The one byte string a set of arguments signs as: sorted keys, no spaces, UTF-8."""
     return json.dumps(args, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
@@ -325,7 +335,7 @@ class Guardian:
             return Decision.BLOCK, "Purchases are never automated."
         if plan.target_app and is_sensitive_app(plan.target_app, plan.target_name):
             return Decision.BLOCK, "Password, wallet, banking and security apps stay off-limits."
-        if any(looks_secret(s) for s in _strings(plan.args)):
+        if any(looks_secret(s) for s in _strings(_floor_args(plan))):
             return Decision.BLOCK, "This looks like a password, code or card number."
         decision = PRESETS_BY_ID[self._preset].decide(plan.category)
         if decision is Decision.ALLOW and plan.tier >= 3:

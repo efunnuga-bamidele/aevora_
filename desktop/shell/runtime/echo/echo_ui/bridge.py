@@ -1304,6 +1304,34 @@ class EchoBridge(QObject):
         return error
     # --- end briefing (E20) -------------------------------------------------------------
 
+    # --- phone (E23): Settings shows the KDE Connect phone (echo_core/phone.py) -------------
+    phoneChanged = Signal()
+    _phoneStatus = Signal(str)  # from the refresh thread
+    _phone = None
+    _phone_status = ""
+
+    def attach_phone(self, phone):
+        """Texts and dialling run as Guardian tools (Toolbox); this is only the Settings line."""
+        self._phone = phone
+        self._phoneStatus.connect(self._on_phone_status)
+
+    def _on_phone_status(self, text):
+        self._phone_status = text
+        self.phoneChanged.emit()
+
+    @Property(str, notify=phoneChanged)
+    def phoneStatus(self):
+        return self._phone_status
+
+    @Slot()
+    def refreshPhone(self):
+        """Ask kdeconnect-cli which phone is connected, off the UI thread (up to 10 s)."""
+        if self._phone is None:
+            return
+        threading.Thread(target=lambda: self._phoneStatus.emit(self._phone.status()),
+                         daemon=True).start()
+    # --- end phone (E23) ----------------------------------------------------------------
+
     def shutdown(self):
         for cancel in self._cancel_by_id.values():
             cancel.set()

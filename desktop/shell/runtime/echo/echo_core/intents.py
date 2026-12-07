@@ -73,10 +73,29 @@ def _who(who, strict):
     return None if strict and not words[0][0].isupper() else who
 
 
+_RELATIONS = {"mum", "mom", "mam", "mother", "dad", "father", "wife", "husband", "partner",
+              "sister", "brother", "son", "daughter", "boss", "girlfriend", "boyfriend", "grandma",
+              "gran", "granny", "grandad", "grandpa", "nan", "aunt", "auntie", "uncle", "cousin"}
+
+
+def _contact(who):
+    """A recipient that looks like a contact: a number, "my <relation>" (sent as the relation),
+    or a name of one to three capitalised words; else None."""
+    who = who.strip()
+    words = who.split()
+    if len(words) == 2 and words[0].lower() == "my" and words[1].lower() in _RELATIONS:
+        return words[1]
+    found = _who(who, strict=True)
+    if found is None or re.fullmatch(r"\+?\d[\d ()-]*\d", found):
+        return found
+    return found if len(words) <= 3 and all(w[0].isupper() for w in words) else None
+
+
 def parse(text, now=None):
     """Intent for text, or None when it is an ordinary question for the model."""
     now = now or datetime.now()
-    t = re.sub(r"\s+", " ", text.strip()).rstrip("?!. ")
+    said = re.sub(r"\s+", " ", text.strip())  # a text message keeps the person's own "?" or "."
+    t = said.rstrip("?!. ")
     low = t.lower()
 
     m = re.fullmatch(r"(?:/timer|(?:please )?(?:set|start)(?: me)? (?:a |an )?timer(?: for)?|"
@@ -142,14 +161,15 @@ def parse(text, now=None):
         if when:
             return Intent("calendar", {"title": m.group(1).strip(), "start": when})
 
-    # E23 phone (phone.py): the text is exactly what was said; a card shows it before sending.
-    # Without "saying"/"that", only a capitalised name or a number counts ("text Mum I'm late"),
-    # so "text summarisation is …" stays a question for the model.
+    # E23 phone (phone.py): the text is exactly what was said, its own punctuation included; a
+    # card shows it before sending. The recipient must look like a contact (a number, "my mum",
+    # or one to three capitalised words), so "Text summarisation is a task that …" and "Message
+    # passing is a technique that …" stay questions for the model.
     m = re.fullmatch(r"(?:please )?(?:send )?(?:an? )?(?:text message|text|sms|message)(?: to)? (.+?)"
-                     r"(?: saying| that says| to say| that|:) (.+)", t, re.I)
-    if m and (who := _who(m.group(1), strict=False)):
+                     r"(?: saying| that says| to say| that|:) (.+)", said, re.I)
+    if m and (who := _contact(m.group(1))):
         return Intent("sms", {"to": who, "text": m.group(2).strip()})
-    m = re.fullmatch(r"(?:text|sms) (\+?\d[\d ()-]*\d|\S+) (.+)", t, re.I)
+    m = re.fullmatch(r"(?:text|sms) (\+?\d[\d ()-]*\d|\S+) (.+)", said, re.I)
     if m and (who := _who(m.group(1), strict=True)):
         return Intent("sms", {"to": who, "text": m.group(2).strip()})
     m = re.fullmatch(r"(?:please )?(?:call|ring|phone|dial)(?: up)? (.+?)"

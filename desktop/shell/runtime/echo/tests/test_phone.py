@@ -156,6 +156,16 @@ class PhoneTest(unittest.TestCase):
         with self.assertRaises(phone.PhoneError):
             self.phone.lookup(device, "Nobody")
 
+    def test_two_contacts_with_one_name_and_two_numbers_asks_which(self):
+        (self.tmp / "data" / "kpeoplevcard" / "kdeconnect-afe59d95762249ba90f441d708f9995b"
+         / "b.vcf").write_text("BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Mum\r\n"
+                               "TEL;TYPE=CELL:07700 900999\r\nEND:VCARD\r\n", newline="")
+        with self.assertRaises(ToolError) as caught:
+            self.box.plan(intents.parse("text Mum I'm late"))
+        self.assertIn("number ending 123", str(caught.exception))
+        self.assertIn("number ending 999", str(caught.exception))
+        self.assertEqual(self.sends(), [])
+
     def test_ambiguous_name_asks_which(self):
         with self.assertRaises(ToolError) as caught:
             self.box.plan(intents.parse("text John I'm late"))
@@ -229,6 +239,20 @@ class PhoneTest(unittest.TestCase):
         for text in ("Text summarisation is what?", "text me a joke", "call it a day",
                      "what do you call a group of crows"):
             self.assertIsNone(intents.parse(text), text)
+
+    def test_sentences_about_texts_and_messages_are_questions(self):
+        for text in ("Text summarisation is a task that compresses documents",
+                     "Message passing is a technique that processes use to talk",
+                     "Text messaging is a service that phones have: explain it"):
+            self.assertIsNone(intents.parse(text), text)
+        self.assertEqual(intents.parse("text my mum that I'm home"),
+                         intents.Intent("sms", {"to": "mum", "text": "I'm home"}))
+
+    def test_a_text_keeps_its_own_question_mark(self):
+        self.assertEqual(intents.parse("text Mum are you home?"),
+                         intents.Intent("sms", {"to": "Mum", "text": "are you home?"}))
+        self.assertEqual(intents.parse("send a message to John saying see you at 8?"),
+                         intents.Intent("sms", {"to": "John", "text": "see you at 8?"}))
 
 
 if __name__ == "__main__":

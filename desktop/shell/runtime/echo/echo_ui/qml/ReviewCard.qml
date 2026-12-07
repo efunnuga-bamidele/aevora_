@@ -22,6 +22,7 @@ Item {
             QQC2.Label {
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
+                textFormat: Text.PlainText
                 text: review.card.summary || ""
             }
             // cloud (E25): provider, model, the exact text that leaves, the most it can cost

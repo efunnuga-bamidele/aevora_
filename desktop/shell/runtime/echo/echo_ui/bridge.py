@@ -368,7 +368,7 @@ class EchoBridge(QObject):
         self.history.delete_message(stored[-1].id)
         self._messages.remove_last()
         if tool is not None:
-            self._guardian_act(*tool)  # judged again: a fresh grant or a new review card
+            self._guardian_start(tool)  # judged again: a fresh grant or a new review card
         elif self._digest_again(stored):  # digest (E22): from the notices, not the history
             pass
         else:
@@ -743,6 +743,8 @@ class EchoBridge(QObject):
     # --- E11 Guardian and tools (docs/echo-native/ARCHITECTURE.md section 9) -------------
     guardianChanged = Signal()
     _toolDone = Signal(str, int, bool, str)  # card id ("" = no card), chat id, ok, text
+    _planned = Signal(object, str, int)  # plan (None if it cannot be done), error, chat id
+    _SLOW_PLANS = ("sms", "call")  # phone (E23): kdeconnect-cli can take up to 10 s
 
     _guardian = None
     _toolbox = None
@@ -752,39 +754,58 @@ class EchoBridge(QObject):
         self._guardian, self._toolbox = guardian, toolbox
         self._cards = {}  # card id -> (plan, verdict, chat id)
         self._toolDone.connect(self._on_tool_done)
+        self._planned.connect(self._on_planned)
         self.guardianChanged.emit()
 
-    def _guardian_plan(self, text):
-        """(plan, error) when text is a tool request (plan None if it cannot be done), else None."""
+    def _guardian_intent(self, text):
+        """The tool intent text asks for, else None (no Guardian, or a question for the model)."""
         if self._guardian is None:
             return None
         from echo_core import intents
+        return intents.parse(text)
+
+    def _guardian_plan(self, intent):
+        """(plan, error): plan None if it cannot be done."""
         from echo_core.tools import ToolError
-        intent = intents.parse(text)
-        if intent is None:
-            return None
         try:
             return self._toolbox.plan(intent), ""
         except ToolError as e:
             return None, str(e)
 
+    def _guardian_start(self, intent):
+        """Plan and judge intent; a phone plan asks kdeconnect-cli, so it is made off the UI thread
+        and judged when it comes back."""
+        if intent.tool not in self._SLOW_PLANS:
+            self._guardian_act(*self._guardian_plan(intent))
+            return
+        chat = self._current
+        threading.Thread(target=lambda: self._planned.emit(*self._guardian_plan(intent), chat),
+                         daemon=True).start()
+
+    def _on_planned(self, plan, error, chat):
+        if chat != self._current:  # the person opened another chat meanwhile: no card there
+            self._tool_reply("Not done: this chat was left before the phone answered. Ask again.",
+                             chat)
+            return
+        self._guardian_act(plan, error)
+
     def _guardian_tool_turn(self, text):
-        found = self._guardian_plan(text)
-        if found is None:
+        intent = self._guardian_intent(text)
+        if intent is None:
             return False
         self._ensure_chat(text)
         self.history.add_message(self._current, "user", text)
         self._messages.append("user", text)
         self.conversationsChanged.emit()
-        self._guardian_act(*found)
+        self._guardian_start(intent)
         return True
 
     def _regenerate_tool(self, stored):
-        """(plan, error) when the last question was a tool request answered by a tool, else None."""
+        """The intent when the last question was a tool request answered by a tool, else None."""
         question = next((m for m in reversed(stored) if m.role == "user"), None)
         if question is None or self.history.attachments(self._current).get(question.id):
             return None  # files attached: that question went to the model
-        return self._guardian_plan(question.text)
+        return self._guardian_intent(question.text)
 
     def _guardian_act(self, plan, error):
         """Guardian judges the plan afresh: blocked, allowed with a new grant, or a review card."""
@@ -1793,6 +1814,10 @@ class EchoBridge(QObject):
                 self._cloudDone.emit(card_id, chat, False, f"Not sent to {name}: {e}")
             except cloud_core.CloudError as e:
                 self._cloudDone.emit(card_id, chat, False, f"{name} did not answer: {e}")
+            except Exception:  # never the exception's text: it could hold part of the key
+                self._cloudDone.emit(card_id, chat, False, f"Something went wrong on this computer "
+                                     f"while asking {name}. Check this month's spending in "
+                                     "Settings before asking again.")
 
         threading.Thread(target=work, daemon=True).start()
 

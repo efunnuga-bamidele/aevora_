@@ -34,7 +34,7 @@ PlasmoidItem {
     readonly property bool anyFull: drives.some(d => d.percent > 90)
     readonly property var systemDrive: drives.find(d => d.role === "system") || drives[0] || null
 
-    Plasmoid.icon: "drive-harddisk-symbolic"
+    Plasmoid.icon: "aevora-storage-symbolic"
     Plasmoid.status: anyFull ? PlasmaCore.Types.NeedsAttentionStatus : PlasmaCore.Types.ActiveStatus
     toolTipMainText: i18n("Storage")
     toolTipSubText: systemDrive
@@ -158,7 +158,7 @@ PlasmoidItem {
         onClicked: root.expanded = !root.expanded
         Kirigami.Icon {
             anchors.fill: parent
-            source: "drive-harddisk-symbolic"
+            source: "aevora-storage-symbolic"
             active: parent.containsMouse
             isMask: true
             // A drive over 90% full turns the icon the theme's warning colour.

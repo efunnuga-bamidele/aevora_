@@ -115,5 +115,16 @@ result "build.sh: asserts the metadata id and the notification area key" $?
     && grep -qxF 'Exec=plasmawindowed org.aevora.storage' "${DESKTOP}"; }
 result "build.sh asserts hold against the source files" $?
 
+# A masked (single-colour) icon must be a recolourable symbolic SVG in both Aevora icon themes:
+# a full-colour icon drawn as a mask turns into a solid blob (the first tray icon did).
+ok=0
+for t in Aevora AevoraDark; do
+    f="${RUNTIME}/icons/${t}/scalable/status/aevora-storage-symbolic.svg"
+    grep -q 'class="ColorScheme-Text"' "${f}" 2>/dev/null || { echo "  ${t}: no symbolic storage icon"; ok=1; }
+done
+grep -q 'source: "aevora-storage-symbolic"' "${PLASMOID}/contents/ui/main.qml" || ok=1
+grep -q '"Icon": "aevora-storage-symbolic"' "${PLASMOID}/metadata.json" || ok=1
+result "the tray icon is Aevora's recolourable symbolic drive, in both icon themes" "${ok}"
+
 echo "${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]

@@ -959,6 +959,10 @@ put "${RUNTIME}/applications/org.aevora.files.desktop" /usr/share/applications/o
 # Aevora Storage backend: drives, biggest folders/files, safe cleanups and disk health as JSON
 # for the Storage tray plasmoid. Cleans only the user's cache/thumbnails/Trash; never as root.
 put_exec "${RUNTIME}/bin/aevora-storage" /usr/bin/aevora-storage
+# Aevora Storage: its tray entry (Hardware) and a desktop entry that opens the same view in its
+# own window (plasmawindowed), so Storage is in Start under System.
+install_plasmoid org.aevora.storage
+put "${RUNTIME}/applications/org.aevora.storage.desktop" /usr/share/applications/org.aevora.storage.desktop
 # Aevora Snap Layouts (D10, D11): drag a window to the top middle to pick a layout, then fill
 # the rest from the open windows. A declarative KWin script, enabled in look/kwinrc.
 for f in metadata.json contents/ui/main.qml contents/ui/Picker.qml contents/ui/Assist.qml contents/code/layouts.js; do
@@ -1300,7 +1304,7 @@ done
 grep -o 'import "\.\./code/[^"]*"' /usr/share/plasma/plasmoids/org.aevora.dock/contents/ui/main.qml | sed 's/import "\.\.\///; s/"$//' | while read -r js; do
     test -s "/usr/share/plasma/plasmoids/org.aevora.dock/contents/${js}" || { echo "dock main.qml imports ${js}, not installed" >&2; exit 1; }
 done
-for plasmoid in org.aevora.dock org.aevora.dockstrut org.aevora.home org.aevora.workspaces org.aevora.controlcentre org.aevora.files org.aevora.start; do
+for plasmoid in org.aevora.dock org.aevora.dockstrut org.aevora.home org.aevora.workspaces org.aevora.controlcentre org.aevora.files org.aevora.start org.aevora.storage; do
     [[ "$(cd "${RUNTIME}/plasmoids/${plasmoid}" && find . -type f | sort)" == "$(cd "/usr/share/plasma/plasmoids/${plasmoid}" && find . -type f | sort)" ]] \
         || { echo "installed ${plasmoid} differs from its source tree" >&2; exit 1; }
 done
@@ -1325,6 +1329,11 @@ test -x /usr/bin/aevora-files && test -s /usr/share/plasma/plasmoids/org.aevora.
 test -x /usr/bin/aevora-storage
 head -n 1 /usr/bin/aevora-storage | grep -qx '#!/usr/bin/python3'
 python3 -c 'import ast, sys; ast.parse(open(sys.argv[1]).read())' /usr/bin/aevora-storage
+grep -q '"Id": "org.aevora.storage"' /usr/share/plasma/plasmoids/org.aevora.storage/metadata.json \
+    || { echo "Aevora Storage metadata has the wrong id" >&2; exit 1; }
+grep -q '"X-Plasma-NotificationArea": "true"' /usr/share/plasma/plasmoids/org.aevora.storage/metadata.json \
+    || { echo "Aevora Storage (org.aevora.storage) is not a system tray entry" >&2; exit 1; }
+assert_line /usr/share/applications/org.aevora.storage.desktop 'Exec=plasmawindowed org.aevora.storage'
 if ! command -v plasmawindowed >/dev/null || ! command -v gio >/dev/null; then
     echo "Aevora Files needs plasmawindowed and gio" >&2
     exit 1

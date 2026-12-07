@@ -26,6 +26,13 @@ Kirigami.Page {
             icon.name: "view-list-details"
             onTriggered: page.openLibrary()
         },
+        Kirigami.Action {  // E17: only where QtMultimedia and a webcam are present
+            text: qsTr("Take a photo")
+            icon.name: "camera-photo"
+            visible: echo.cameraAvailable
+            enabled: !echo.busy
+            onTriggered: cameraLoader.active = true
+        },
         Kirigami.Action {  // memory (E12)
             text: qsTr("Memory")
             icon.name: "brain"
@@ -47,8 +54,16 @@ Kirigami.Page {
             icon.name: "process-stop"
             displayHint: Kirigami.DisplayHint.AlwaysHide
             onTriggered: echo.stop()
-        }
+        },
         // --- end E11 ---
+        Kirigami.Action {  // voice (E16)
+            text: qsTr("Read answers aloud")
+            icon.name: "audio-volume-high"
+            checkable: true
+            checked: echo.readAnswersAloud
+            displayHint: Kirigami.DisplayHint.AlwaysHide
+            onTriggered: echo.setReadAnswersAloud(checked)
+        }
     ]
 
     RowLayout {
@@ -236,6 +251,41 @@ Kirigami.Page {
                 opacity: 0.75
             }
 
+            // --- picture add-on offer (E17) ---
+            Kirigami.InlineMessage {
+                Layout.fillWidth: true
+                Layout.leftMargin: Kirigami.Units.largeSpacing * 2
+                Layout.rightMargin: Kirigami.Units.largeSpacing * 2
+                visible: echo.visionOffer !== ""
+                text: echo.visionOffer
+                actions: [
+                    Kirigami.Action {
+                        text: qsTr("Download")
+                        icon.name: "download"
+                        enabled: !echo.visionDownloading
+                        onTriggered: echo.downloadPictureAddon()
+                    },
+                    Kirigami.Action {
+                        text: qsTr("Pause")
+                        icon.name: "media-playback-pause"
+                        visible: echo.visionDownloading
+                        onTriggered: echo.cancelPictureAddon()
+                    }
+                ]
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.leftMargin: Kirigami.Units.largeSpacing * 2
+                Layout.rightMargin: Kirigami.Units.largeSpacing * 2
+                visible: echo.visionDownloading
+                spacing: Kirigami.Units.largeSpacing
+                QQC2.BusyIndicator { running: echo.visionDownloading }
+                QQC2.ProgressBar {
+                    Layout.fillWidth: true
+                    value: echo.visionProgress
+                }
+            }
+
             // --- attachments (E13): chips for the files going with the next question ---
             Flow {
                 Layout.fillWidth: true
@@ -249,12 +299,24 @@ Kirigami.Page {
                         required property var modelData
                         required property int index
                         text: modelData.name
-                        icon.name: "mail-attachment"
+                        icon.name: modelData.picture ? "image-x-generic" : "mail-attachment"  // E17
                         checkable: false
                         closable: true
                         onRemoved: echo.removeAttachment(index)
                     }
                 }
+            }
+
+            // --- voice (E16): the mic indicator, shown whenever ECHO is listening ---
+            Kirigami.InlineMessage {
+                Layout.fillWidth: true
+                Layout.leftMargin: Kirigami.Units.largeSpacing * 2
+                Layout.rightMargin: Kirigami.Units.largeSpacing * 2
+                visible: echo.voiceState !== ""
+                type: echo.listening ? Kirigami.MessageType.Error : Kirigami.MessageType.Information
+                icon.name: echo.listening ? "audio-input-microphone" : "view-refresh"
+                text: echo.listening ? qsTr("Listening… (up to 30 seconds; release or click the microphone to finish)")
+                                     : qsTr("Writing down what you said…")
             }
 
             // Composer
@@ -280,9 +342,29 @@ Kirigami.Page {
                 QQC2.ToolButton {  // E13
                     icon.name: "mail-attachment"
                     enabled: !echo.busy
-                    QQC2.ToolTip.text: qsTr("Attach a text, Markdown, code or PDF file")
+                    QQC2.ToolTip.text: qsTr("Attach a text, Markdown, code, PDF or picture file")
                     QQC2.ToolTip.visible: hovered
                     onClicked: fileDialog.open()
+                }
+                QQC2.ToolButton {  // voice (E16): hold to talk, or click to start and stop
+                    id: micButton
+                    property bool held: false
+                    visible: echo.voiceAvailable
+                    enabled: echo.voiceState !== "transcribing"
+                    checked: echo.listening
+                    icon.name: "audio-input-microphone"
+                    QQC2.ToolTip.text: qsTr("Speak: hold to talk, or click to start and click again to finish")
+                    QQC2.ToolTip.visible: hovered && !echo.listening
+                    onPressAndHold: {
+                        if (!page.voiceReady()) return
+                        held = true
+                        echo.startListening()
+                    }
+                    onReleased: if (held) { held = false; echo.stopListening() }
+                    onClicked: {
+                        if (echo.listening) echo.stopListening()
+                        else if (page.voiceReady()) echo.startListening()
+                    }
                 }
                 QQC2.Button {
                     icon.name: echo.busy ? "media-playback-stop" : "document-send"
@@ -305,6 +387,33 @@ Kirigami.Page {
         }
     }
 
+    // --- voice (E16): the transcript is put in the composer to review, never sent by itself ---
+    Connections {
+        target: echo
+        function onTranscribed(text) {
+            composer.text = composer.text.trim() === "" ? text : composer.text + " " + text
+            composer.cursorPosition = composer.length
+            composer.forceActiveFocus()
+        }
+    }
+
+    function voiceReady() {
+        if (echo.speechModel.installed) return true
+        speechModelDialog.open()
+        return false
+    }
+
+    Kirigami.PromptDialog {
+        id: speechModelDialog
+        title: qsTr("Download the speech model?")
+        subtitle: echo.speechModel.downloading
+                  ? qsTr("Downloading… %1%").arg(Math.round(echo.speechModel.progress * 100))
+                  : qsTr("To understand speech, ECHO needs %1 (%2, %3 licence). It is downloaded once and then runs on this computer; what you say never leaves it.")
+                    .arg(echo.speechModel.name).arg(echo.speechModel.sizeText).arg(echo.speechModel.licence)
+        standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
+        onAccepted: echo.downloadSpeechModel()
+    }
+
     // --- projects, rename, attachments (E13) -------------------------------------------
     function currentProjectName() {
         const p = echo.projects.find(p => p.id === echo.currentProject)
@@ -315,8 +424,20 @@ Kirigami.Page {
         id: fileDialog
         title: qsTr("Attach a file")
         nameFilters: [qsTr("Text, Markdown, code and PDF (*.txt *.md *.markdown *.pdf *.py *.js *.ts *.qml *.c *.h *.cpp *.rs *.go *.java *.sh *.json *.yaml *.yml *.toml *.csv *.html *.css *.xml)"),
+                      qsTr("Pictures (*.png *.jpg *.jpeg *.webp)"),
                       qsTr("All files (*)")]
         onAccepted: echo.attach(selectedFile.toString())
+    }
+
+    // The webcam (E17): loaded only when the person opens it, so a missing QtMultimedia
+    // leaves ChatPage working. The camera runs only while the panel exists.
+    Loader {
+        id: cameraLoader
+        active: false
+        source: "CameraPanel.qml"
+        anchors.fill: parent
+        z: 10
+        onLoaded: item.closed.connect(() => cameraLoader.active = false)
     }
 
     Kirigami.PromptDialog {  // a name: new project, rename project, rename chat

@@ -23,6 +23,7 @@ from . import paths
 from .guardian import Category, ToolPlan, is_sensitive_app
 
 UNIT_PREFIX = "aevora-echo-"
+TRANSIENT_TIMERS = (f"{UNIT_PREFIX}timer-*.timer", f"{UNIT_PREFIX}alarm-*.timer")
 ICON = "org.aevora.echo"
 DRAFT_MAX_AGE = 3600  # seconds a calendar draft may linger
 
@@ -259,11 +260,11 @@ class Toolbox:
                         Category.CREATE_EVENT, audit="alarm.set")
 
     def plan_timer_list(self):
-        return ToolPlan("timer.list", {}, "List ECHO's timers and reminders", Category.COMPUTE,
+        return ToolPlan("timer.list", {}, "List ECHO's timers and alarms", Category.COMPUTE,
                         audit="timer.list")
 
     def plan_timer_cancel(self):
-        return ToolPlan("timer.cancel", {}, "Cancel all of ECHO's timers and reminders",
+        return ToolPlan("timer.cancel", {}, "Cancel all of ECHO's timers and alarms",
                         Category.CREATE_EVENT, audit="timer.cancel")
 
     def plan_open_app(self, name):
@@ -318,9 +319,11 @@ class Toolbox:
                      *notify, "Reminder", a["label"] or "It is time."]]
         if plan.tool == "timer.list":
             return [["systemctl", "--user", "list-timers", "--all", "--output=json",
-                     f"{UNIT_PREFIX}*.timer"]]
+                     *TRANSIENT_TIMERS]]
         if plan.tool == "timer.cancel":
-            return [["systemctl", "--user", "stop", f"{UNIT_PREFIX}*.timer"]]
+            # only the transient timers and alarms: reminders and the briefing (E19, E20) are
+            # aevora-echo-<token> / aevora-echo-briefing and have their own cancel
+            return [["systemctl", "--user", "stop", *TRANSIENT_TIMERS]]
         if plan.tool == "app.open":
             if self.which("gtk-launch"):
                 return [["gtk-launch", a["app"]]]
@@ -384,7 +387,7 @@ class Toolbox:
             return ToolResult(True, self._timer_list_text(outputs[0]))
         done_text = {"timer.set": f"Timer set for {duration_text(a.get('seconds', 0))}.",
                      "alarm.set": f"Reminder set for {a.get('at', '')[:16]}.",
-                     "timer.cancel": "All of ECHO's timers and reminders are cancelled.",
+                     "timer.cancel": "All of ECHO's timers and alarms are cancelled.",
                      "app.open": f"Opened {plan.target_name or a.get('app')}.",
                      "email.draft": "The draft is open in your mail app.",
                      "calendar.draft": "The event is open in your calendar app to save.",
@@ -400,5 +403,5 @@ class Toolbox:
         for row in rows:
             when = datetime.fromtimestamp(row.get("next", 0) / 1e6).strftime("%a %H:%M:%S")
             lines.append(f"- {row.get('unit', '').removesuffix('.timer')}: next at {when}")
-        return "\n".join(["ECHO's timers and reminders:", *lines]) if lines else \
+        return "\n".join(["ECHO's timers and alarms:", *lines]) if lines else \
             "ECHO has no timers or reminders set."

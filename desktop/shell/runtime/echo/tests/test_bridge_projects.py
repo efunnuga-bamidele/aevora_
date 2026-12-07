@@ -1,5 +1,7 @@
 """The window's projects, attachments, regenerate and rename (needs PySide6)."""
+import os
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -88,8 +90,8 @@ class BridgeProjectsTest(unittest.TestCase):
         self.assertEqual(model.data(model.index(0), model.ATTACHMENTS), ["notes.md"])
 
     def test_refused_attachment_shows_why(self):
-        photo = self.dir / "cat.jpg"
-        photo.write_bytes(b"\xff\xd8")
+        photo = self.dir / "cat.jpg"  # without attach_vision (E17) photos are still refused
+        photo.write_bytes(b"\xff\xd8\xff\xe0")
         self.bridge.attach(str(photo))
         self.wait(lambda: "later ECHO update" in self.bridge.status)
         self.assertEqual(self.bridge.pendingAttachments, [])
@@ -186,6 +188,94 @@ class BridgeProjectsTest(unittest.TestCase):
                          [("user", "What is 2+2?"), ("assistant", "2+2 = 4")])
         self.assertEqual(self.engine.asked, [])
         self.assertEqual([r["event"] for r in self.guardian.recent(10)].count("allow"), 2)
+
+
+    # --- vision (E17) ---------------------------------------------------------------------
+    def test_photo_is_scaled_sent_as_a_data_uri_with_the_add_on_and_not_saved(self):
+        import base64
+        from PySide6.QtGui import QImage
+        from echo_core import attachments as att
+        addon = self.dir / "mmproj-m.gguf"
+        self.bridge.library.projector_installed = lambda m: addon.exists()
+        self.bridge.library.projector_path = lambda m: addon
+        self.bridge.library.catalogue = type("C", (), {"get": lambda _, m: type(
+            "E", (), {"projector": type("P", (), {"size": 559874848})()})()})()
+        self.bridge.attach_vision(camera=False)
+        self.engine.start = lambda path, mmproj=None: self.engine.started.append(mmproj)
+        self.engine.started = []
+        big = QImage(3000, 1500, QImage.Format_RGB32)
+        big.fill(0x336699)
+        photo = self.dir / "wall.jpg"
+        big.save(str(photo), "JPEG")
+        self.bridge.attach(str(photo))
+        self.wait(lambda: self.bridge.pendingAttachments)
+        self.assertEqual(self.bridge.visionOffer, "ECHO needs the picture add-on, 560 MB — download?")
+        self.bridge.send("What colour is the wall?")
+        self.assertIn("picture add-on first", self.bridge.status)
+        self.assertEqual(self.engine.asked, [])
+        self.assertEqual(self.history.conversations(), [])  # no empty chat left behind
+        addon.write_bytes(b"x")
+        self.bridge.send("What colour is the wall?")
+        self.wait(lambda: not self.bridge.busy)
+        self.assertEqual(self.engine.started, [addon])
+        text, image = self.engine.asked[0][0][-1]["content"]
+        self.assertEqual(text, {"type": "text", "text": "What colour is the wall?"})
+        url = image["image_url"]["url"]
+        self.assertTrue(url.startswith("data:image/jpeg;base64,"))
+        sent = QImage.fromData(base64.b64decode(url.split(",", 1)[1]))
+        self.assertEqual((sent.width(), sent.height()), (1024, 512))
+        [stored] = self.history.attachments(self.bridge.currentConversation).values()
+        self.assertEqual([(a.name, a.text) for a in stored], [("wall.jpg", "")])  # name only
+        big_file = self.dir / "huge.png"
+        big_file.write_bytes(b"\x89PNG\r\n\x1a\n" + b"\0" * att.PICTURE_LIMIT)
+        self.bridge.attach(str(big_file))
+        self.wait(lambda: "larger than 8 MB" in self.bridge.status)
+
+    def test_camera_shot_becomes_a_photo_attachment_and_the_file_is_deleted(self):
+        from PySide6.QtGui import QImage
+        self.bridge.library.projector_installed = lambda m: True
+        from unittest import mock
+        env = mock.patch.dict(os.environ, {"XDG_RUNTIME_DIR": str(self.dir)})
+        env.start()
+        self.addCleanup(env.stop)
+        self.bridge.attach_vision(camera=True)
+        self.assertTrue(self.bridge.cameraAvailable)
+        small = QImage(40, 30, QImage.Format_RGB32)
+        small.fill(0x336699)
+        other = self.dir / "not-the-camera.jpg"
+        small.save(str(other), "JPEG")
+        self.bridge.attachCameraShot(str(other))  # any other file: refused, left alone
+        self.assertTrue(other.exists())
+        self.assertEqual(self.bridge.pendingAttachments, [])
+        shot = Path(self.bridge.cameraShotPath)
+        small.save(str(shot), "JPEG")
+        self.bridge.attachCameraShot(str(shot))
+        self.wait(lambda: self.bridge.pendingAttachments)
+        self.assertEqual([(a["name"], a["picture"]) for a in self.bridge.pendingAttachments],
+                         [("Camera photo.jpg", True)])
+        self.wait(lambda: not shot.exists())
+
+    def test_picture_add_on_download_shows_progress(self):
+        self.bridge.attach_vision(camera=False)
+        self.bridge.library.projector_installed = lambda m: False
+        self.bridge.library.catalogue = type("C", (), {"get": lambda _, m: type(
+            "E", (), {"projector": type("P", (), {"size": 1000})()})()})()
+        seen = []
+        self.bridge.visionChanged.connect(
+            lambda: seen.append((self.bridge.visionDownloading, self.bridge.visionProgress)))
+        release = threading.Event()
+
+        def fake_download(model_id, cancelled=None, progress=None):
+            progress(250, 1000)
+            release.wait(5)
+
+        self.bridge.library.download_projector = fake_download
+        self.bridge.downloadPictureAddon()
+        self.assertTrue(self.bridge.visionDownloading)
+        self.wait(lambda: (True, 0.25) in seen)
+        release.set()
+        self.wait(lambda: not self.bridge.visionDownloading)
+        self.assertEqual(self.bridge.visionProgress, 0.0)  # reset when it is done
 
 
 if __name__ == "__main__":

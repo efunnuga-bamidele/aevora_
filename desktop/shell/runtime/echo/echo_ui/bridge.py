@@ -3,6 +3,7 @@
 Long work (starting the engine, streaming an answer, downloads, the speed check) runs on
 Python threads; results come back to the UI thread through queued Qt signals.
 """
+import os
 import platform
 import threading
 import uuid  # E11 Guardian: review card ids
@@ -17,6 +18,7 @@ from echo_core import download as dl
 from echo_core import backup as memory_backup  # memory (E12)
 from echo_core import memory as memory_core    # memory (E12)
 from echo_core import options, paths, prompt
+from echo_core import voice as voice_core  # voice (E16)
 from echo_core.engine import physical_cores
 from echo_core.engine import EngineError
 from echo_core.sse import StreamError
@@ -273,8 +275,12 @@ class EchoBridge(QObject):
         if model_id is None:
             self._set_status("Download a model first: open Models.")
             return
+        if self._vision_blocks_send(pending):  # E17: photos need the picture add-on first
+            return
         self._ensure_chat(text or pending[0].name)
-        self.history.add_message(self._current, "user", text, attachments=[(a.name, a.text) for a in pending])
+        message_id = self.history.add_message(  # E17: a photo keeps only its name
+            self._current, "user", text, attachments=[(a.name, getattr(a, "text", "")) for a in pending])
+        self._vision_keep(message_id, pending)
         self._pending = []
         self.pendingAttachmentsChanged.emit()
         self._messages.append("user", text, attachments=[a.name for a in pending])
@@ -292,8 +298,9 @@ class EchoBridge(QObject):
         """Send the open chat (its last message is the person's) and stream the answer in."""
         opts = options.load(self.library.settings)
         stored = self.history.messages(self._current)
+        found = self._vision_attachments(self.history.attachments(self._current))  # E17
         context = prompt.build_messages(
-            stored, self.history.attachments(self._current),
+            stored, found,
             self.history.project_instructions(self._current), turns=HISTORY_TURNS,
             budget=opts.context * 2,  # about half the context (4 characters a token)
             memory=self._memory_prompt(stored[-1].text))  # memory (E12): relevant notes, cited
@@ -303,12 +310,14 @@ class EchoBridge(QObject):
         self._set_busy(True)
         self._set_status("" if self.engine.running else "Waking ECHO up…")
         path = self.library.path(model_id)
-        threading.Thread(target=self._answer, args=(path, context, opts.temperature), daemon=True).start()
+        mmproj = self._vision_mmproj(model_id, found)  # E17
+        threading.Thread(target=self._answer, args=(path, context, opts.temperature, mmproj),
+                         daemon=True).start()
 
-    def _answer(self, path, context, temperature=None):
+    def _answer(self, path, context, temperature=None, mmproj=None):
         error = ""
         try:
-            self.engine.start(path)
+            self.engine.start(path, mmproj) if mmproj else self.engine.start(path)
             self._loaded.emit()
             for piece in self.engine.stream_chat(context, temperature=temperature):
                 self._piece.emit(piece)
@@ -324,11 +333,14 @@ class EchoBridge(QObject):
         self.history.update_message(self._assistant_id, self._messages.last_text())
         self._set_busy(False)
         self._set_status(error)
+        if not error:
+            self._voice_answered(self._messages.last_text())  # E16: "Read answers aloud"
 
     @Slot()
     def stop(self):
         self.engine.cancel()
         self.guardianStop()  # E11 Guardian: Stop and Esc are the kill switch
+        self.voiceStop()  # E16: stop listening and reading aloud
 
     # --- conversation niceties (E13): regenerate, rename, pin, copy -------------------------
     @Slot()
@@ -422,7 +434,8 @@ class EchoBridge(QObject):
     # --- attachments (E13) -------------------------------------------------------------
     @Property("QVariantList", notify=pendingAttachmentsChanged)
     def pendingAttachments(self):
-        return [{"name": a.name, "truncated": a.truncated} for a in self._pending]
+        return [{"name": a.name, "truncated": getattr(a, "truncated", False),
+                 "picture": isinstance(a, att.Picture)} for a in self._pending]  # E17
 
     @Slot(str)
     def attach(self, url):
@@ -433,6 +446,9 @@ class EchoBridge(QObject):
         def work():
             try:
                 got = att.extract(path)
+                if isinstance(got, att.Picture):  # E17
+                    self._vision_picture(got)
+                    return
                 self._attached.emit(got.name, got.text, "", got.truncated)
             except (att.AttachmentError, OSError) as e:
                 self._attached.emit("", "", str(e), False)
@@ -540,6 +556,9 @@ class EchoBridge(QObject):
         self.firstRunChanged.emit()
 
     def _on_progress(self, model_id, done, total):
+        if model_id.endswith(":mmproj"):  # the picture add-on (E17), not a catalogue model
+            self._vision_progress_update(done, total)
+            return
         previous = self._progress_by_id.get(model_id, (0, total))[0]
         self._progress_by_id[model_id] = (done, total)
         if done - previous >= total / 500 or done == total:  # at most ~500 updates per file
@@ -866,9 +885,437 @@ class EchoBridge(QObject):
         self.guardianChanged.emit()
     # --- end E11 -----------------------------------------------------------------------
 
+    # --- voice (E16): push-to-talk (pw-record, whisper-cli), read aloud (spd-say) ----------
+    voiceChanged = Signal()
+    transcribed = Signal(str)  # for the composer, to review; never sent by itself
+    _heard = Signal(str, str)  # transcript, error (from the listening thread)
+    _voiceProgress = Signal(float)
+    _voiceDownloaded = Signal(str)
+
+    _voice = None
+    _voice_state = ""  # "", listening, transcribing
+    _voice_stop = None
+    _voice_download = None
+    _voice_progress = 0.0
+    _voice_discard = False
+
+    def attach_voice(self, voice):
+        """Turn on push-to-talk and read aloud (main.py does)."""
+        self._voice = voice
+        self._heard.connect(self._on_heard)
+        self._voiceProgress.connect(self._on_voice_progress)
+        self._voiceDownloaded.connect(self._on_voice_downloaded)
+        self.voiceChanged.emit()
+
+    def _speech_entry(self):
+        return self.library.catalogue.speech
+
+    def _speech_path(self):
+        return self.library.models_dir / self._speech_entry().file
+
+    def _set_voice_state(self, state):
+        self._voice_state = state
+        self.voiceChanged.emit()
+
+    @Property(bool, notify=voiceChanged)
+    def voiceAvailable(self):
+        return self._voice is not None and self._speech_entry() is not None and not self._voice.available()
+
+    @Property(str, notify=voiceChanged)
+    def voiceState(self):
+        return self._voice_state
+
+    @Property(bool, notify=voiceChanged)
+    def listening(self):
+        return self._voice_state == "listening"
+
+    @Property("QVariantMap", notify=voiceChanged)
+    def speechModel(self):
+        entry = self._speech_entry()
+        if entry is None:
+            return {}
+        path = self._speech_path()
+        return {"name": entry.name, "sizeText": size_text(entry.size), "licence": entry.licence,
+                "installed": path.is_file() and path.stat().st_size == entry.size,
+                "downloading": self._voice_download is not None, "progress": self._voice_progress}
+
+    @Property(bool, notify=voiceChanged)
+    def readAnswersAloud(self):
+        return bool((self.library.settings.get("voice") or {}).get("read_aloud", False))
+
+    @Slot(bool)
+    def setReadAnswersAloud(self, on):
+        self.library.settings.set(voice={"read_aloud": bool(on)})
+        self.voiceChanged.emit()
+
+    @Slot()
+    def downloadSpeechModel(self):
+        if self._voice_download is not None or self._speech_entry() is None:
+            return
+        self._voice_download = threading.Event()
+        cancel = self._voice_download
+        self.voiceChanged.emit()
+
+        def work():
+            error = ""
+            try:
+                dl.download(self._speech_entry(), self.library.models_dir, self.library.staging_dir,
+                            cancelled=cancel.is_set,
+                            progress=lambda d, t: self._voiceProgress.emit(d / t if t else 0.0))
+            except dl.DownloadError as e:
+                error = str(e)
+            except OSError as e:
+                error = f"cannot save the speech model: {e.strerror or e}"
+            self._voiceDownloaded.emit(error)
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _on_voice_progress(self, fraction):
+        if fraction - self._voice_progress >= 0.01 or fraction >= 1.0:
+            self._voice_progress = fraction
+            self.voiceChanged.emit()
+
+    def _on_voice_downloaded(self, error):
+        self._voice_download = None
+        self._voice_progress = 0.0
+        self._set_status(error)
+        self.voiceChanged.emit()
+
+    @Slot()
+    def startListening(self):
+        if self._voice is None or self._voice_state:
+            return
+        missing = self._voice.available()
+        if missing:
+            self._set_status(missing)
+            return
+        if not self.speechModel.get("installed"):
+            self._set_status("Download the speech model first.")
+            return
+        self._voice.stop_speaking()
+        self._voice_stop = threading.Event()
+        stop, model = self._voice_stop, self._speech_path()
+        self._set_voice_state("listening")
+
+        def work():
+            try:
+                self._heard.emit(self._voice.listen(model, stop), "")
+            except (voice_core.VoiceError, OSError) as e:
+                self._heard.emit("", str(e))
+
+        threading.Thread(target=work, daemon=True).start()
+
+    @Slot()
+    def stopListening(self):
+        """Stop recording and transcribe what was said."""
+        if self._voice_state == "listening":
+            self._voice_stop.set()
+            self._set_voice_state("transcribing")
+
+    def _on_heard(self, text, error):
+        if self._voice_discard:
+            self._voice_discard = False
+            return
+        self._set_voice_state("")
+        if error:
+            self._set_status(error)
+        elif voice_core.is_stop_command(text):
+            self.stop()  # spoken "stop ECHO": the Stop button, not a message
+        elif text:
+            self.transcribed.emit(text)
+        else:
+            self._set_status("ECHO did not hear anything.")
+
+    @Slot(str)
+    def readAloud(self, text):
+        if self._voice is None:
+            return
+        try:
+            self._voice.say(text)
+        except voice_core.VoiceError as e:
+            self._set_status(str(e))
+
+    def _voice_answered(self, text):
+        if self._voice is not None and self.readAnswersAloud:
+            self.readAloud(text)
+
+    @Slot()
+    def voiceStop(self):
+        if self._voice is None:
+            return
+        if self._voice_state:  # Stop while listening: what was said is thrown away
+            self._voice_discard = True
+            self._voice_stop.set()
+            self._set_voice_state("")
+            self._voice.abort()  # a transcription under way ends now, not up to 120 s later
+        self._voice.stop_speaking()
+    # --- end voice (E16) ---------------------------------------------------------------
+
+    # --- vision (E17): photos and the webcam through the model's picture add-on -------------
+    visionChanged = Signal()
+    _pictured = Signal(object, str)  # att.Picture or None, error
+    _addon_done = Signal(str)        # error ("" when installed)
+    PICTURE_SIDE = 1024              # long side, in pixels, a photo is scaled down to
+    KEPT_PICTURES = 8                # photos kept in memory for the chat's later turns
+
+    _vision = False
+    _vision_offer = ""
+    _vision_downloading = False
+    _vision_cancel = None
+    _vision_progress = 0.0
+    _camera = False
+
+    def attach_vision(self, camera=None):
+        """Turn on photos (main.py does; without it photos are refused as before)."""
+        if camera is None:
+            try:
+                import PySide6.QtMultimedia  # noqa: F401  the webcam button needs it
+                camera = True
+            except ImportError:
+                camera = False
+        # The camera saves its shot in memory only: no XDG_RUNTIME_DIR, no camera.
+        self._vision, self._camera = True, camera and paths.session_runtime_dir() is not None
+        self._kept_pictures = {}  # message id -> [att.Picture], this session only, never saved
+        self._pictured.connect(self._on_pictured)
+        self._addon_done.connect(self._on_addon_done)
+        self.visionChanged.emit()
+
+    @Property(bool, notify=visionChanged)
+    def visionAvailable(self):
+        return self._vision
+
+    @Property(bool, notify=visionChanged)
+    def cameraAvailable(self):
+        return self._camera
+
+    @Property(str, notify=visionChanged)
+    def visionOffer(self):
+        """ "ECHO needs the picture add-on, 0.6 GB — download?" while it is missing ("" otherwise)."""
+        return self._vision_offer
+
+    @Property(bool, notify=visionChanged)
+    def visionDownloading(self):
+        return self._vision_downloading
+
+    @Property(float, notify=visionChanged)
+    def visionProgress(self):
+        """0..1 of the picture add-on download."""
+        return self._vision_progress
+
+    def _vision_progress_update(self, done, total):
+        fraction = (done / total) if total else 0.0
+        if fraction - self._vision_progress >= 0.002 or done == total:  # ~500 updates per file
+            self._vision_progress = fraction
+            self.visionChanged.emit()
+
+    @Property(str, constant=True)
+    def cameraShotPath(self):
+        """Where the camera saves a shot: the private runtime folder (memory, not disk)."""
+        directory = paths.session_runtime_dir()
+        if not self._camera or directory is None:
+            return ""
+        directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+        os.chmod(directory, 0o700)
+        return str(directory / "camera-shot.jpg")
+
+    @Slot()
+    def cameraClosed(self):
+        """The camera panel closed: a shot it saved and nobody attached is deleted."""
+        directory = paths.session_runtime_dir()
+        if directory is not None:
+            (directory / "camera-shot.jpg").unlink(missing_ok=True)
+
+    def _vision_picture(self, picture):
+        """Worker thread: refuse without vision, else scale to PICTURE_SIDE and hand over."""
+        if not self._vision:
+            self._attached.emit("", "", f"{picture.name}: photos come in a later ECHO update. "
+                                        f"{att.READS}", False)
+            return
+        try:
+            self._pictured.emit(self._scaled(picture), "")
+        except att.AttachmentError as e:
+            self._pictured.emit(None, str(e))
+
+    def _scaled(self, picture):
+        from PySide6.QtCore import QBuffer, QIODevice
+        from PySide6.QtGui import QImage
+        image = QImage.fromData(picture.data)
+        if image.isNull():
+            raise att.AttachmentError(f"{picture.name} cannot be opened as a photo.")
+        if max(image.width(), image.height()) <= self.PICTURE_SIDE:
+            return picture
+        image = image.scaled(self.PICTURE_SIDE, self.PICTURE_SIDE, Qt.KeepAspectRatio,
+                             Qt.SmoothTransformation)
+        buffer = QBuffer()
+        buffer.open(QIODevice.WriteOnly)
+        fmt = "PNG" if picture.mime == "image/png" else "JPEG"
+        image.save(buffer, fmt, 90)
+        return att.picture(picture.name, bytes(buffer.data()))
+
+    def _on_pictured(self, picture, error):
+        if error:
+            self._set_status(error)
+            return
+        self._pending.append(picture)
+        self.pendingAttachmentsChanged.emit()
+        self._set_status("")
+        self._vision_check_addon()
+
+    def _vision_check_addon(self):
+        model_id = self.library.active_id()
+        if model_id is None or self.library.projector_installed(model_id):
+            self._vision_offer = ""
+        else:
+            projector = self.library.catalogue.get(model_id).projector
+            self._vision_offer = (
+                "This model cannot look at photos: choose Gemma 4 in Models." if projector is None
+                else f"ECHO needs the picture add-on, {size_text(projector.size)} — download?")
+        self.visionChanged.emit()
+
+    @Slot(str)
+    def attachCameraShot(self, file_name):
+        """The webcam's shot: read and deleted at once (before the panel closes), then the same
+        path as a chosen photo."""
+        path = QUrl(file_name).toLocalFile() if file_name.startswith("file:") else file_name
+        expected = self.cameraShotPath
+        if not expected or os.path.realpath(path) != os.path.realpath(expected):
+            self._set_status("ECHO only takes the camera's own photo from there.")
+            return  # never read or delete any other file QML hands over
+        try:
+            with open(path, "rb") as f:
+                data = f.read(att.PICTURE_LIMIT + 1)
+        except OSError as e:
+            self._set_status(f"cannot read the camera photo: {e.strerror or e}")
+            return
+        finally:
+            try:
+                os.unlink(path)
+            except OSError:
+                pass
+
+        def work():
+            try:
+                self._vision_picture(att.picture("Camera photo.jpg", data))
+            except att.AttachmentError as e:
+                self._pictured.emit(None, str(e))
+
+        threading.Thread(target=work, daemon=True).start()
+
+    @Slot()
+    def downloadPictureAddon(self):
+        model_id = self.library.active_id()
+        if model_id is None or self._vision_downloading:
+            return
+        self._vision_downloading = True
+        self._vision_progress = 0.0
+        self._vision_cancel = threading.Event()
+        self.visionChanged.emit()
+
+        def work():
+            error = ""
+            try:
+                self.library.download_projector(
+                    model_id, cancelled=self._vision_cancel.is_set,
+                    progress=lambda d, t: self._progress.emit(f"{model_id}:mmproj", d, t))
+            except dl.DownloadCancelled:
+                error = "paused"
+            except (dl.DownloadError, ValueError) as e:
+                error = str(e)
+            except OSError as e:
+                error = f"cannot save the picture add-on: {e.strerror or e}"
+            self._addon_done.emit(error)
+
+        threading.Thread(target=work, daemon=True).start()
+
+    @Slot()
+    def cancelPictureAddon(self):
+        if self._vision_cancel is not None:
+            self._vision_cancel.set()
+
+    def _on_addon_done(self, error):
+        self._vision_downloading = False
+        self._vision_progress = 0.0
+        self._set_status("" if error in ("", "paused") else error)
+        self._vision_check_addon()
+
+    def _vision_blocks_send(self, pending):
+        if not any(isinstance(a, att.Picture) for a in pending):
+            return False
+        model_id = self.library.active_id()
+        if model_id is not None and self.library.projector_installed(model_id):
+            return False
+        self._vision_check_addon()
+        self._set_status("Download the picture add-on first, or remove the photo.")
+        return True
+
+    def _vision_keep(self, message_id, pending):
+        pictures = [a for a in pending if isinstance(a, att.Picture)]
+        if not pictures:
+            return
+        self._kept_pictures[message_id] = pictures
+        # At most KEPT_PICTURES in memory: the oldest messages' go (the chat then notes them as
+        # not kept); the message just sent keeps all of its own.
+        while (len(self._kept_pictures) > 1
+               and sum(map(len, self._kept_pictures.values())) > self.KEPT_PICTURES):
+            del self._kept_pictures[next(iter(self._kept_pictures))]
+
+    def _vision_attachments(self, found):
+        """Stored attachments with this session's photos put back in place of their empty rows."""
+        for message_id, pictures in getattr(self, "_kept_pictures", {}).items():
+            if message_id in found:
+                rest = [a for a in found[message_id] if a.text]
+                found[message_id] = pictures + rest
+        return found
+
+    def _vision_mmproj(self, model_id, found):
+        """The add-on path when the chat sent has photos (the engine restarts with it), else None."""
+        if any(isinstance(a, att.Picture) for rows in found.values() for a in rows):
+            return self.library.projector_path(model_id)
+        return None
+    # --- end vision (E17) ----------------------------------------------------------------
+
+    # --- routines (E19): persistent reminders wrap the toolbox (echo_core/routines.py) ----
+    def attach_routines(self, routines):
+        """After attach_guardian: reminder intents go to routines, the rest to the toolbox."""
+        self._toolbox = routines
+    # --- end routines (E19) -------------------------------------------------------------
+
+    # --- briefing (E20): Settings switch, time and calendar (echo_core/briefing.py) -------
+    briefingChanged = Signal()
+    _briefing = None
+
+    def attach_briefing(self, briefing):
+        self._briefing = briefing
+        self.briefingChanged.emit()
+
+    @Property("QVariantMap", notify=briefingChanged)
+    def briefing(self):
+        if self._briefing is None:
+            return {"available": False, "paused": "", "enabled": False, "time": "08:00", "source": ""}
+        return self._briefing.state()
+
+    @Slot(bool, str, str, result=str)
+    def saveBriefing(self, enabled, at, source):
+        """source "": keep the saved calendar. Returns "" or what was wrong."""
+        if self._briefing is None:
+            return "The briefing is not available."
+        error = self._briefing.save(enabled, at, source)
+        self.briefingChanged.emit()
+        return error
+    # --- end briefing (E20) -------------------------------------------------------------
+
     def shutdown(self):
         for cancel in self._cancel_by_id.values():
             cancel.set()
+        if self._voice is not None:  # voice (E16)
+            if self._voice_stop is not None:
+                self._voice_stop.set()
+            if self._voice_download is not None:
+                self._voice_download.set()
+            self._voice.abort()  # the mic and a transcription stop now, the recording is deleted
+            self._voice.stop_speaking()
+        if self._vision_cancel is not None:  # vision (E17): the picture add-on download
+            self._vision_cancel.set()
         self.engine.stop()
         self.history.close()
         if self.memory is not None:  # memory (E12)

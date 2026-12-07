@@ -663,6 +663,28 @@ install -m 0755 /tmp/llama.cpp/build/bin/llama-server "${LLAMA_DIR}/llama-server
 find /tmp/llama.cpp/build/bin -maxdepth 1 -name 'lib*.so*' -exec cp -a -t "${LLAMA_DIR}" {} +
 ln -sfn echo-llama/llama-server /usr/libexec/aevora/echo-llama-server
 install -D -m 0644 /tmp/llama.cpp/LICENSE /usr/share/licenses/aevora/llama.cpp-LICENSE
+# whisper.cpp (MIT) for ECHO's voice (E16), built in the same build-tool window so the package-set
+# check below covers both. Same ggml build flags as llama.cpp; only whisper-cli is built.
+WHISPER_URL=https://github.com/ggml-org/whisper.cpp
+WHISPER_TAG=v1.9.6
+WHISPER_COMMIT=96ec4d9823e9d0211944172da35f9f29134af990
+WHISPER_DIR=/usr/libexec/aevora/echo-whisper
+git clone --quiet --depth 1 --branch "${WHISPER_TAG}" "${WHISPER_URL}" /tmp/whisper.cpp
+[[ "$(git -C /tmp/whisper.cpp rev-parse HEAD)" == "${WHISPER_COMMIT}" ]] || {
+    echo "whisper.cpp: ${WHISPER_TAG} is not the reviewed commit ${WHISPER_COMMIT}" >&2; exit 1; }
+WHISPER_START="$(date +%s)"
+cmake -S /tmp/whisper.cpp -B /tmp/whisper.cpp/build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=ON \
+    -DGGML_NATIVE=OFF -DGGML_BACKEND_DL=ON -DGGML_CPU_ALL_VARIANTS=ON -DGGML_OPENMP=OFF -DGGML_CCACHE=OFF \
+    -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_EXAMPLES=ON -DWHISPER_BUILD_SERVER=OFF \
+    -DWHISPER_SDL2=OFF -DWHISPER_CURL=OFF \
+    -DCMAKE_INSTALL_RPATH="\$ORIGIN" -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON
+cmake --build /tmp/whisper.cpp/build -j "$(nproc)" --target whisper-cli
+echo "whisper.cpp ${WHISPER_TAG} built in $(( $(date +%s) - WHISPER_START )) s on $(nproc) CPUs"
+install -d -m 0755 "${WHISPER_DIR}"
+install -m 0755 /tmp/whisper.cpp/build/bin/whisper-cli "${WHISPER_DIR}/whisper-cli"
+find /tmp/whisper.cpp/build/bin -maxdepth 1 -name 'lib*.so*' -exec cp -a -t "${WHISPER_DIR}" {} +
+ln -sfn echo-whisper/whisper-cli /usr/libexec/aevora/echo-whisper-cli
+install -D -m 0644 /tmp/whisper.cpp/LICENSE /usr/share/licenses/aevora/whisper.cpp-LICENSE
 rpm -qa --qf '%{NAME}\n' | sort -u > /tmp/rpms-after
 comm -13 /tmp/rpms-before /tmp/rpms-after > /tmp/rpms-added
 if [[ -s /tmp/rpms-added ]]; then
@@ -670,14 +692,19 @@ if [[ -s /tmp/rpms-added ]]; then
 fi
 rpm -qa --qf '%{NAME}-%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\n' | sort > /tmp/nevra-after
 if ! cmp -s /tmp/nevra-before /tmp/nevra-after; then
-    echo "package set differs from before the llama.cpp build:" >&2
+    echo "package set differs from before the llama.cpp and whisper.cpp builds:" >&2
     diff /tmp/nevra-before /tmp/nevra-after >&2 || true
     exit 1
 fi
-rm -rf /tmp/llama.cpp /tmp/rpms-* /tmp/nevra-* /run/dnf
+rm -rf /tmp/llama.cpp /tmp/whisper.cpp /tmp/rpms-* /tmp/nevra-* /run/dnf
 install -D -m 0644 /dev/stdin /usr/share/licenses/aevora/llama.cpp.txt <<EOF_NOTE
 llama.cpp ${LLAMA_TAG} (${LLAMA_COMMIT}), MIT, ${LLAMA_URL}: llama-server and its libraries,
 built from source for ECHO, CPU only. Licence text: llama.cpp-LICENSE. No model is included.
+EOF_NOTE
+install -D -m 0644 /dev/stdin /usr/share/licenses/aevora/whisper.cpp.txt <<EOF_NOTE
+whisper.cpp ${WHISPER_TAG} (${WHISPER_COMMIT}), MIT, ${WHISPER_URL}: whisper-cli and its libraries,
+built from source for ECHO's voice, CPU only. Licence text: whisper.cpp-LICENSE. No model is included;
+the speech model (ggml-base.bin) is downloaded on demand.
 EOF_NOTE
 # The engine runs once the build tools are gone: every library resolves, every CPU variant
 # that matters is present (x64 baseline, AVX2, AVX-VNNI, AVX-512), and it knows its flags.
@@ -692,6 +719,14 @@ done
 LLAMA_HELP="$(/usr/libexec/aevora/echo-llama-server --help 2>&1)"
 for flag in --api-key-file --no-webui --offline --host --port; do
     grep -q -- "${flag}" <<< "${LLAMA_HELP}" || { echo "echo-llama-server lacks ${flag}: ECHO relies on it" >&2; exit 1; }
+done
+if ldd "${WHISPER_DIR}/whisper-cli" "${WHISPER_DIR}"/lib*.so | grep -q 'not found'; then
+    echo "echo-whisper-cli is missing a library once the build tools are removed" >&2; exit 1
+fi
+/usr/libexec/aevora/echo-whisper-cli --version 2>&1 | grep -q "${WHISPER_TAG#v}" \
+    || { echo "echo-whisper-cli does not run or is not ${WHISPER_TAG}" >&2; exit 1; }
+for tool in pw-record spd-say; do
+    command -v "${tool}" >/dev/null || { echo "${tool} missing: ECHO's voice needs it" >&2; exit 1; }
 done
 # The app: Python core and Kirigami window. PySide6 (LGPL-3.0), cryptography (Apache-2.0 or
 # BSD-3-Clause, AES-GCM sealing for chats and memory) and secretstorage (BSD-3-Clause, the key in
@@ -727,6 +762,8 @@ while IFS= read -r -d '' f; do
 done < <(find "${RUNTIME}/echo/echo_core" "${RUNTIME}/echo/echo_ui" -type f \( -name '*.py' -o -name '*.qml' \) -print0)
 put "${RUNTIME}/echo/catalogue.json" /usr/share/aevora/echo/catalogue.json
 put_exec "${RUNTIME}/bin/aevora-echo-native" /usr/bin/aevora-echo-native
+# E19: the helper an ECHO reminder's user timer runs (`--fire TOKEN`, text sealed in routines.db).
+put_exec "${RUNTIME}/libexec/aevora-echo-daemon" /usr/libexec/aevora/aevora-echo-daemon
 # Release seven: the native ECHO is "the" ECHO, under the id the dock and Home already pin
 # (org.aevora.echo.desktop) and, since E15, the only ECHO. Its icon is Dele's
 # companion avatar (tools/make-echo-icon.py), and the 16 companion characters are installed for
@@ -739,7 +776,7 @@ while IFS= read -r -d '' f; do
     put "${f}" "/usr/share/aevora/echo/companions/${f##*/}"
 done < <(find "${RUNTIME}/echo/companions" -maxdepth 1 -type f -name '*.png' -print0)
 python3 -I -m compileall -q /usr/lib/aevora/echo
-for qml in Main ChatPage MessageBubble LibraryPage FirstRunPage MemoryPage SettingsPage GuardianPage ReviewCard; do
+for qml in Main ChatPage MessageBubble LibraryPage FirstRunPage MemoryPage SettingsPage GuardianPage ReviewCard CameraPanel; do
     test -s "/usr/lib/aevora/echo/echo_ui/qml/${qml}.qml" || { echo "ECHO window file ${qml}.qml missing" >&2; exit 1; }
 done
 for module in org/kde/kirigami org/kde/desktop; do
@@ -752,8 +789,15 @@ from echo_core import backup, keys, memory, seal, vault
 from echo_core import catalogue
 c = catalogue.load()
 assert c.default == "gemma4-e4b" and c.fallback == "gemma4-e2b", "ECHO default model changed"
-assert {m.licence for m in c.models} == {"Apache-2.0"}, "a non-Apache-2.0 model in the catalogue"' \
+assert {m.licence for m in c.models} == {"Apache-2.0"}, "a non-Apache-2.0 model in the catalogue"
+assert c.speech is not None and c.speech.licence == "MIT", "the speech model is missing or not MIT"' \
     || { echo "ECHO native does not import, or its catalogue is wrong" >&2; exit 1; }
+test -x /usr/libexec/aevora/aevora-echo-daemon || { echo "ECHO reminder helper missing" >&2; exit 1; }
+python3 -I -c 'import sys; sys.path.insert(0, "/usr/lib/aevora/echo")
+from echo_core import routines, briefing, ics' || { echo "ECHO reminder helper does not import" >&2; exit 1; }
+# E20: the morning briefing (imported above with its .ics reader) runs as the helper's `--briefing`.
+grep -qF -- '--briefing' /usr/libexec/aevora/aevora-echo-daemon \
+    || { echo "the ECHO helper has no --briefing" >&2; exit 1; }
 grep -qxF 'Exec=aevora-echo-native' /usr/share/applications/org.aevora.echo.desktop \
     || { echo "the ECHO launcher (org.aevora.echo.desktop) does not start aevora-echo-native" >&2; exit 1; }
 for size in 16 22 24 32 48 64 128 256 512; do

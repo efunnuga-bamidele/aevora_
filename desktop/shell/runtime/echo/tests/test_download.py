@@ -122,6 +122,41 @@ class DownloadTest(unittest.TestCase):
             dl.download(self.entry, self.models, self.staging)  # default: https huggingface.co only
         self.assertEqual(self.server.ranges, [])
 
+    # --- E17: the picture add-on is fetched through the same checks ------------------------
+    def library(self, sha256):
+        from echo_core.catalogue import Catalogue, Projector
+        from echo_core.library import ModelLibrary
+        projector = Projector("Test add-on", "mmproj-m.gguf", self.entry.url, len(PAYLOAD), sha256)
+        entry = replace(self.entry, projector=projector)
+        return ModelLibrary(Catalogue((entry,), "m", "m", 6.0), self.models, self.staging, None)
+
+    def test_projector_downloads_and_is_installed(self):
+        lib = self.library(hashlib.sha256(PAYLOAD).hexdigest())
+        self.assertFalse(lib.projector_installed("m"))
+        path = lib.download_projector("m", allowed_hosts={"127.0.0.1"}, allowed_schemes=("http",))
+        self.assertEqual(path, self.models / "mmproj-m.gguf")
+        self.assertTrue(lib.projector_installed("m"))
+
+    def test_projector_with_the_wrong_hash_is_deleted(self):
+        lib = self.library("1" * 64)
+        with self.assertRaises(dl.ChecksumError):
+            lib.download_projector("m", allowed_hosts={"127.0.0.1"}, allowed_schemes=("http",))
+        self.assertFalse((self.models / "mmproj-m.gguf").exists())
+        self.assertFalse(lib.projector_installed("m"))
+
+    def test_projector_host_is_checked_and_catalogue_rejects_a_bad_hash(self):
+        import json
+        from echo_core import catalogue
+        lib = self.library(hashlib.sha256(PAYLOAD).hexdigest())
+        with self.assertRaisesRegex(dl.DownloadError, "not an allowed download host"):
+            lib.download_projector("m")
+        raw = json.loads((Path(catalogue.__file__).parents[1] / "catalogue.json").read_text())
+        raw["models"][0]["projector"]["sha256"] = "not-a-hash"
+        bad = self.models.parent / "bad.json"
+        bad.write_text(json.dumps(raw))
+        with self.assertRaisesRegex(ValueError, "malformed projector"):
+            catalogue.load(bad)
+
     def test_already_installed_file_is_not_fetched_again(self):
         self.models.mkdir(parents=True)
         (self.models / "m.gguf").write_bytes(PAYLOAD)

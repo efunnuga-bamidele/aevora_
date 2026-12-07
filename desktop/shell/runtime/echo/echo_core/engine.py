@@ -43,7 +43,8 @@ class Engine:
     """One resident model, started on demand and stopped on request or after idling."""
 
     def __init__(self, server_bin=None, context=4096, threads=None, health_timeout=180.0,
-                 stop_grace=2.0, idle_seconds=600.0, log_path=None, clock=time.monotonic):
+                 stop_grace=2.0, idle_seconds=600.0, log_path=None, clock=time.monotonic,
+                 free_after=3.0):
         self.server_bin = server_bin or os.environ.get("AEVORA_ECHO_SERVER", SERVER_BIN)
         self.context = context
         self.threads = threads or physical_cores()
@@ -52,7 +53,9 @@ class Engine:
         self.idle_seconds = idle_seconds
         self.log_path = log_path
         self.clock = clock
+        self.free_after = free_after  # E18: seconds after Stop before a still-busy server is restarted
         self.model_path = None
+        self.mmproj_path = None  # E17: the picture add-on (multimodal projector), if loaded
         self.port = None
         self.last_timings = None
         self.last_used = None
@@ -62,17 +65,21 @@ class Engine:
         self._lock = threading.RLock()
         self._conn = None
         self._cancelled = threading.Event()
+        self._generation = 0  # E18: counts answers, so a Stop's late restart spares the next one
 
     # --- lifecycle ---------------------------------------------------------------------
     @property
     def running(self):
         return self._proc is not None and self._proc.poll() is None
 
-    def start(self, model_path):
-        """Start the server for model_path (no-op if it already serves that model)."""
+    def start(self, model_path, mmproj=None):
+        """Start the server for model_path, with the picture add-on mmproj if given (E17).
+
+        A no-op if it already serves that model with that add-on."""
         model_path = str(model_path)
+        mmproj = str(mmproj) if mmproj else None
         with self._lock:
-            if self.running and self.model_path == model_path:
+            if self.running and self.model_path == model_path and self.mmproj_path == mmproj:
                 return
             self.stop()
             self._token = secrets.token_urlsafe(32)
@@ -81,6 +88,8 @@ class Engine:
             args = [self.server_bin, "-m", model_path, "--host", HOST, "--port", str(self.port),
                     "--api-key-file", str(self._key_file), "-c", str(self.context),
                     "-t", str(self.threads), "--no-webui", "--offline"]
+            if mmproj:
+                args += ["--mmproj", mmproj]
             log = open(self.log_path, "ab") if self.log_path else subprocess.DEVNULL
             try:
                 self._proc = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=log,
@@ -91,7 +100,7 @@ class Engine:
             finally:
                 if log is not subprocess.DEVNULL:
                     log.close()
-            self.model_path = model_path
+            self.model_path, self.mmproj_path = model_path, mmproj
             try:
                 self._wait_healthy()
             except EngineError:
@@ -145,7 +154,7 @@ class Engine:
                     proc.kill()
                     proc.wait()
             self._remove_key()
-            self.model_path = None
+            self.model_path = self.mmproj_path = None
             self.port = None
             self._token = None
 
@@ -159,10 +168,10 @@ class Engine:
             return False
 
     # --- requests ----------------------------------------------------------------------
-    def _request(self, method, path, timeout):
+    def _request(self, method, path, timeout, headers=None):
         conn = http.client.HTTPConnection(HOST, self.port, timeout=timeout)
         try:
-            conn.request(method, path)
+            conn.request(method, path, headers=headers or {})
             response = conn.getresponse()
             return response.status, response.read()
         finally:
@@ -170,8 +179,10 @@ class Engine:
 
     def stream_chat(self, messages, max_tokens=None, temperature=None):
         """Yield the answer's text pieces as they arrive. Ends quietly after cancel()."""
-        if not self.running:
-            raise EngineError("the engine is not running")
+        with self._lock:  # never between a Stop's busy check and its restart
+            if not self.running:
+                raise EngineError("the engine is not running")
+            self._generation += 1
         body = {"messages": messages, "stream": True}
         if max_tokens is not None:
             body["max_tokens"] = max_tokens
@@ -217,3 +228,34 @@ class Engine:
                     sock.shutdown(socket.SHUT_RDWR)
                 except OSError:
                     pass
+            # E18: Stop frees the engine within 3 s: a server still generating then is restarted.
+            # A newer answer started meanwhile keeps the server: its own work makes /slots busy.
+            threading.Thread(target=self._free_after_cancel, args=(self._proc, self._generation),
+                             daemon=True).start()
+
+    def _free_after_cancel(self, proc, generation):
+        time.sleep(self.free_after)
+        with self._lock:
+            if proc is None or self._proc is not proc or not self.running \
+                    or self._generation != generation or not self._busy():
+                return
+            model, mmproj = self.model_path, self.mmproj_path
+            self.stop()
+            try:
+                self.start(model, mmproj)
+            except EngineError:
+                pass  # the next question starts it again and reports the error
+
+    def _busy(self):
+        """True while llama-server still works on a request (its /slots page), or cannot say."""
+        try:
+            status, body = self._request("GET", "/slots", timeout=1,
+                                         headers={"Authorization": f"Bearer {self._token}"})
+        except OSError:
+            return True  # too busy to answer
+        if status != 200:
+            return False  # slots page turned off: nothing to go on
+        try:
+            return any(slot.get("is_processing") for slot in json.loads(body))
+        except (ValueError, AttributeError):
+            return False

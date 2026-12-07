@@ -93,6 +93,68 @@ class EngineTest(unittest.TestCase):
         self.assertLess(time.monotonic() - started, 1.5)
         self.assertLess(len(received), 10)
 
+    # --- E18: Stop frees the engine within 3 s -------------------------------------------
+    def test_stop_restarts_a_server_still_generating_after_three_seconds(self):
+        os.environ["FAKE_LLAMA_MODE"] = "hang"
+        self.engine.start("/models/m.gguf")
+        first = self.engine._proc
+        threading.Timer(0.5, self.engine.cancel).start()
+        started = time.monotonic()
+        received = list(self.engine.stream_chat([{"role": "user", "content": "long"}]))
+        self.assertLess(time.monotonic() - started, 1.5)  # output halts within 1 s of Stop
+        self.assertLess(len(received), 10)
+        while self.engine._proc is first and time.monotonic() - started < 6:
+            time.sleep(0.05)
+        freed = time.monotonic() - started - 0.5
+        self.assertIsNot(self.engine._proc, first)  # the stuck server was replaced
+        self.assertIsNotNone(first.poll())
+        self.assertLess(freed, 3.0 + 2.0)  # 3 s wait, then at most a fast restart
+        with self.engine._lock:  # the restart has finished: same model, ready and idle
+            self.assertTrue(self.engine.running)
+            self.assertEqual(self.engine.model_path, "/models/m.gguf")
+            self.assertFalse(self.engine._busy())
+
+    def test_stop_leaves_a_server_that_stopped_generating_alone(self):
+        os.environ["FAKE_LLAMA_MODE"] = "slow"
+        engine = Engine(server_bin=FAKE, threads=2, health_timeout=10, stop_grace=0.5, free_after=1.0)
+        self.addCleanup(engine.stop)
+        engine.start("/models/m.gguf")
+        first = engine._proc
+        threading.Timer(0.5, engine.cancel).start()
+        list(engine.stream_chat([{"role": "user", "content": "long"}]))
+        time.sleep(1.5)
+        self.assertIs(engine._proc, first)
+        self.assertTrue(engine.running)
+
+    def test_a_question_asked_right_after_stop_is_not_killed_by_its_restart(self):
+        os.environ["FAKE_LLAMA_MODE"] = "hang"  # the stopped answer keeps the server busy
+        engine = Engine(server_bin=FAKE, threads=2, health_timeout=10, stop_grace=0.5, free_after=1.0)
+        self.addCleanup(engine.stop)
+        engine.start("/models/m.gguf")
+        first = engine._proc
+        threading.Timer(0.5, engine.cancel).start()
+        list(engine.stream_chat([{"role": "user", "content": "long"}]))
+        engine.start("/models/m.gguf")  # the person sends again before the 1 s check: no-op
+        started = time.monotonic()
+        again = list(engine.stream_chat([{"role": "user", "content": "again"}], max_tokens=10))
+        self.assertGreater(time.monotonic() - started, 1.0)  # it ran past the check
+        self.assertEqual(again, ["word "] * 10)  # the whole new answer
+        self.assertIs(engine._proc, first)  # no restart
+        self.assertTrue(engine.running)
+
+    # --- E17: the picture add-on is passed to llama-server ---------------------------------
+    def test_mmproj_is_passed_and_changing_it_restarts(self):
+        self.engine.start("/models/m.gguf")
+        first = self.engine._proc
+        self.assertNotIn("--mmproj", json.loads(Path(self.argv_file).read_text()))
+        self.engine.start("/models/m.gguf", "/models/mmproj-m.gguf")
+        self.assertIsNot(self.engine._proc, first)
+        argv = json.loads(Path(self.argv_file).read_text())
+        self.assertEqual(argv[argv.index("--mmproj") + 1], "/models/mmproj-m.gguf")
+        second = self.engine._proc
+        self.engine.start("/models/m.gguf", "/models/mmproj-m.gguf")
+        self.assertIs(self.engine._proc, second)
+
     def test_stubborn_server_is_killed_after_the_grace_period(self):
         os.environ["FAKE_LLAMA_MODE"] = "stubborn"
         self.engine.start("/models/m.gguf")

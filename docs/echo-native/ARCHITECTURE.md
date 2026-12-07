@@ -257,6 +257,8 @@ Acceptance:
 
 ### Phase 2 — Voice and vision
 
+Status: voice done except hands-free (E16); vision in progress.
+
 Scope: microphone push-to-talk and hands-free session (whisper.cpp), read aloud (speech-dispatcher
 or Piper, licence per voice checked), transcript review and speech corrections, photos and webcam
 through the projector, audio clips (≤ 30 s).
@@ -271,6 +273,11 @@ Akonadi if present, else an `.ics`/CalDAV source); plan drafts with JSON-schema 
 consolidation (on AC power, idle) and duplicate review.
 Acceptance: a reminder set for 2 minutes fires after a reboot in between (missed-run catch-up);
 the 08:00 briefing lists today's events; a 3-step plan is shown, approved step by step, and logged.
+Status (Dec 2026): reminders and routines are persistent user timers with the text sealed in
+`routines.db` (E19). The morning briefing (E20) is a Settings switch writing a persistent
+`aevora-echo-briefing.timer`; it reads an `.ics` address or file (sealed in `routines.db`; Akonadi
+and CalDAV out of scope) and keeps the briefing as a sealed chat. Open: the `org.aevora.Echo` D-Bus
+service and the evening briefing; plans deferred to later.
 
 ### Phase 4 — Pet companion and screen help
 

@@ -123,6 +123,9 @@ jobs:
       - name: VS Code with GitHub Copilot (Flathub on first start, Copilot extensions once)
         run: bash tools/tests/test-vscode-copilot.sh
 
+      - name: Claude Code preinstalled (checksum-checked download, claude wrapper)
+        run: bash tools/tests/test-claude-code.sh
+
       - name: App kits install (engineering, AI, code editor; no endless wait on the first-start preinstall)
         run: bash tools/tests/test-aevora-bundle.sh
 
@@ -184,6 +187,7 @@ jobs:
           desktop/shell/runtime/bin/aevora-dock tools/tests/test-aevora-dock.sh
           desktop/shell/runtime/libexec/aevora-grub-theme tools/tests/test-grub-theme.sh
           desktop/shell/runtime/bin/aevora-bundle tools/tests/test-aevora-bundle.sh
+          desktop/image/build_files/fetch-claude-code.sh desktop/shell/runtime/bin/claude tools/tests/test-claude-code.sh
 
   smoke-build:
     name: Unprivileged smoke build (no push)

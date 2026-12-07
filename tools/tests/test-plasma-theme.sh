@@ -101,6 +101,20 @@ for style in STYLES:
                 fails.append(f"{style} tasks.svg {state} has no {side} margin hint (icons get squeezed)")
             elif max(size(hint)) > 6:
                 fails.append(f"{style} tasks.svg {state} {side} margin {size(hint)} is over 6 px")
+# Eleven (Windows 11 taskbar): a running app shows a short pill under its icon, the focused app a
+# wide one; each is the drawn rect in the frame's "bottom" piece (the other child is its bounds).
+tasks = rt / "desktoptheme/aevora-eleven/widgets/tasks.svg"
+els = {e.get("id"): e for e in ET.fromstring(tasks.read_bytes()).iter() if e.get("id")}
+def pill_width(state):
+    drawn = [r for r in els[f"{state}-bottom"].iter() if r.tag.endswith("rect") and r.get("rx")]
+    return float(drawn[0].get("width")) if drawn else None
+for state in ("normal", "minimized", "hover"):
+    w = pill_width(state)
+    if w is None or w > 8:
+        fails.append(f"aevora-eleven tasks.svg {state} pill is {w} px wide, not a short pill (<= 8)")
+w = pill_width("focus")
+if w is None or w < 14:
+    fails.append(f"aevora-eleven tasks.svg focus pill is {w} px wide, not a wide pill (>= 14)")
 meta = json.loads((rt / "plasmoids/org.aevora.workspaces/metadata.json").read_text(encoding="utf-8"))
 if meta["KPlugin"]["Id"] != "org.aevora.workspaces":
     fails.append("workspaces plasmoid has the wrong id")

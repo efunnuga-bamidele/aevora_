@@ -123,6 +123,9 @@ jobs:
       - name: VS Code with GitHub Copilot (Flathub on first start, Copilot extensions once)
         run: bash tools/tests/test-vscode-copilot.sh
 
+      - name: App kits install (engineering, AI, code editor; no endless wait on the first-start preinstall)
+        run: bash tools/tests/test-aevora-bundle.sh
+
       - name: Pinned apps exist (dock layouts and Home favourites)
         run: bash tools/tests/test-pinned-apps.sh
 
@@ -179,6 +182,7 @@ jobs:
           tools/tests/test-cursors.sh tools/tests/test-dolphin-defaults.sh
           desktop/shell/runtime/bin/aevora-dock tools/tests/test-aevora-dock.sh
           desktop/shell/runtime/libexec/aevora-grub-theme tools/tests/test-grub-theme.sh
+          desktop/shell/runtime/bin/aevora-bundle tools/tests/test-aevora-bundle.sh
 
   smoke-build:
     name: Unprivileged smoke build (no push)

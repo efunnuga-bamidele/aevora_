@@ -62,6 +62,20 @@ class HistoryTest(unittest.TestCase):
         self.assertEqual(self.store.conversations(), [])
         self.assertEqual(self.store.db.execute("SELECT COUNT(*) FROM messages").fetchone()[0], 0)
 
+    def test_delete_from_drops_that_message_and_later_ones_of_its_chat_only(self):
+        a = self.store.create_conversation()
+        b = self.store.create_conversation()
+        self.store.add_message(a, "user", "first")
+        self.store.add_message(a, "assistant", "one")
+        second = self.store.add_message(a, "user", "second", attachments=[("notes.md", "x")])
+        other = self.store.add_message(b, "user", "elsewhere")  # a later id, in another chat
+        self.store.add_message(a, "assistant", "two")
+        self.store.delete_from(a, second)
+        self.assertEqual([m.text for m in self.store.messages(a)], ["first", "one"])
+        self.assertEqual([m.id for m in self.store.messages(b)], [other])
+        self.assertEqual(self.store.attachments(a), {})
+        self.assertEqual(self.store.db.execute("SELECT COUNT(*) FROM attachments").fetchone()[0], 0)
+
     def test_unknown_role_is_refused(self):
         a = self.store.create_conversation()
         with self.assertRaises(sqlite3.IntegrityError):

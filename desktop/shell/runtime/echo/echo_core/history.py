@@ -196,6 +196,13 @@ class HistoryStore:
         with self.db:
             self.db.execute("DELETE FROM messages WHERE id = ?", (message_id,))
 
+    def delete_from(self, conversation_id, message_id):
+        """Delete message_id and every later message of its conversation, in one transaction
+        (their attachments go with them)."""
+        with self.db:
+            self.db.execute("DELETE FROM messages WHERE conversation_id = ? AND id >= ?",
+                            (conversation_id, message_id))
+
     def attachments(self, conversation_id):
         """{message id: [Attachment, ...]} for one conversation."""
         rows = self.db.execute(

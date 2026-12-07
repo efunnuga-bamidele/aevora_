@@ -157,6 +157,24 @@ class DownloadTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "malformed projector"):
             catalogue.load(bad)
 
+    # --- E26: a model whose licence needs accepting is not fetched before it is ---------------
+    def test_download_refuses_until_the_licence_is_accepted(self):
+        from echo_core.catalogue import Catalogue
+        from echo_core.library import LicenceNotAccepted, ModelLibrary, Settings
+        entry = replace(self.entry, licence="Llama 3.2 Community License", requires_acceptance=True,
+                        licence_url="https://www.llama.com/llama3_2/license/",
+                        acceptable_use_url="https://www.llama.com/llama3_2/use-policy/")
+        settings = Settings(self.models.parent / "settings.json")
+        lib = ModelLibrary(Catalogue((entry,), "m", "m", 6.0), self.models, self.staging, settings)
+        local = {"allowed_hosts": {"127.0.0.1"}, "allowed_schemes": ("http",)}
+        with self.assertRaisesRegex(LicenceNotAccepted, "Llama 3.2 Community License"):
+            lib.download("m", **local)
+        self.assertEqual(self.server.ranges, [])  # nothing was asked of the server
+        self.assertFalse((self.models / "m.gguf").exists())
+        self.assertFalse(self.part().exists())
+        lib.accept_licence("m")
+        self.assertEqual(lib.download("m", **local).read_bytes(), PAYLOAD)
+
     def test_already_installed_file_is_not_fetched_again(self):
         self.models.mkdir(parents=True)
         (self.models / "m.gguf").write_bytes(PAYLOAD)

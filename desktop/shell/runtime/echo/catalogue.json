@@ -81,6 +81,20 @@
       "size": 532517120,
       "sha256": "bd258782e35f7f458f8aced1adc053e6e92e89bc735ba3be89d38a06121dc517",
       "licence": "Apache-2.0"
+    },
+    {
+      "id": "llama32-3b",
+      "name": "Llama 3.2 3B",
+      "role": "General",
+      "description": "Meta's Llama 3.2 3B Instruct, the model the Android ECHO started with.",
+      "file": "Llama-3.2-3B-Instruct-Q4_K_M.gguf",
+      "url": "https://huggingface.co/bartowski/Llama-3.2-3B-Instruct-GGUF/resolve/5ab33fa94d1d04e903623ae72c95d1696f09f9e8/Llama-3.2-3B-Instruct-Q4_K_M.gguf",
+      "size": 2019377696,
+      "sha256": "6c1a2b41161032677be168d354123594c0e6e67d2b9227c84f296ad037c728ff",
+      "licence": "Llama 3.2 Community License",
+      "licence_url": "https://www.llama.com/llama3_2/license/",
+      "acceptable_use_url": "https://www.llama.com/llama3_2/use-policy/",
+      "requires_acceptance": true
     }
   ]
 }

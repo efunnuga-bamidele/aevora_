@@ -17,7 +17,7 @@ Kirigami.ScrollablePage {
             padding: Kirigami.Units.largeSpacing * 2
             wrapMode: Text.Wrap
             opacity: 0.75
-            text: qsTr("Each model is downloaded once from Hugging Face and checked against its fingerprint before use. All of them are free to use (Apache 2.0 licence) and run on this computer only.")
+            text: qsTr("Each model is downloaded once from Hugging Face and checked against its fingerprint before use. They are free to use and run on this computer only. Most use the Apache 2.0 licence; a model with its own licence asks you to accept it once before it downloads.")
         }
         delegate: Rectangle {
             id: card
@@ -69,8 +69,14 @@ Kirigami.ScrollablePage {
                     icon.name: card.modelData.downloading ? "media-playback-pause" : "download"
                     text: card.modelData.downloading ? qsTr("Pause")
                           : card.modelData.progress > 0 ? qsTr("Resume") : qsTr("Download")
-                    onClicked: card.modelData.downloading ? echo.cancelDownload(card.modelData.id)
-                                                          : echo.downloadModel(card.modelData.id)
+                    onClicked: {
+                        if (card.modelData.downloading)
+                            echo.cancelDownload(card.modelData.id)
+                        else if (card.modelData.requiresAcceptance && !card.modelData.licenceAccepted)
+                            licenceDialog.ask(card.modelData)  // E26: once, before the first download
+                        else
+                            echo.downloadModel(card.modelData.id)
+                    }
                 }
                 QQC2.Button {
                     visible: card.modelData.installed && !card.modelData.active
@@ -79,6 +85,68 @@ Kirigami.ScrollablePage {
                     enabled: !echo.busy
                     onClicked: echo.activateModel(card.modelData.id)
                 }
+            }
+        }
+    }
+
+    // E26: a model with its own licence (Llama 3.2) is accepted once; ECHO's core refuses the
+    // download until then and keeps the acceptance, with its time, in settings.json.
+    Kirigami.PromptDialog {
+        id: licenceDialog
+        property string modelId: ""
+        property string licence: ""
+        property string licenceUrl: ""
+        property string useUrl: ""
+        function ask(row) {
+            modelId = row.id
+            licence = row.licence
+            licenceUrl = row.licenceUrl
+            useUrl = row.acceptableUseUrl
+            title = qsTr("Download %1?").arg(row.name)
+            open()
+        }
+        standardButtons: Kirigami.Dialog.NoButton
+        customFooterActions: [
+            Kirigami.Action {
+                text: qsTr("Accept and download")
+                icon.name: "download"
+                onTriggered: {
+                    echo.acceptLicence(licenceDialog.modelId)
+                    echo.downloadModel(licenceDialog.modelId)
+                    licenceDialog.close()
+                }
+            },
+            Kirigami.Action {
+                text: qsTr("Cancel")
+                icon.name: "dialog-cancel"
+                onTriggered: licenceDialog.close()
+            }
+        ]
+        ColumnLayout {
+            spacing: Kirigami.Units.largeSpacing
+            QQC2.Label {
+                Layout.fillWidth: true
+                Layout.preferredWidth: Kirigami.Units.gridUnit * 24
+                wrapMode: Text.Wrap
+                font.bold: true
+                text: licenceDialog.licence
+            }
+            QQC2.Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: qsTr("Free to use; Meta's licence and acceptable-use policy apply; \"Built with Llama\" attribution if you share things made with it.")
+            }
+            QQC2.Button {
+                flat: true
+                icon.name: "internet-web-browser"
+                text: qsTr("Read the licence")
+                onClicked: Qt.openUrlExternally(licenceDialog.licenceUrl)
+            }
+            QQC2.Button {
+                flat: true
+                icon.name: "internet-web-browser"
+                text: qsTr("Read the acceptable-use policy")
+                onClicked: Qt.openUrlExternally(licenceDialog.useUrl)
             }
         }
     }

@@ -1874,6 +1874,19 @@ class EchoBridge(QObject):
         self.cloudChanged.emit()  # this month's spend
     # --- end cloud (E25) ----------------------------------------------------------------
 
+    # --- model licences (E26): a licence accepted once before the first download ------------
+    # LibraryPage shows the licence dialog for a row with requiresAcceptance and not
+    # licenceAccepted; ModelLibrary.download refuses until acceptLicence has recorded it.
+    @Slot(str)
+    def acceptLicence(self, model_id):
+        try:
+            self.library.accept_licence(model_id)
+        except (KeyError, OSError) as e:
+            self._set_status(f"cannot save the licence acceptance: {e}")
+            return
+        self.modelsChanged.emit()
+    # --- end model licences (E26) -------------------------------------------------------
+
 
     def shutdown(self):
         for cancel in self._cancel_by_id.values():

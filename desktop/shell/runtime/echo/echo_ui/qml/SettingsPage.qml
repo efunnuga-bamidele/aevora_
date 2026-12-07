@@ -146,6 +146,82 @@ Kirigami.ScrollablePage {
             text: echo.briefing.available ? "" : echo.briefing.paused
         }
 
+        // Cloud providers (E25): off by default; your own key, kept in the wallet; each question reviewed.
+        Kirigami.Separator {
+            Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: qsTr("Cloud providers")
+        }
+        QQC2.Label {
+            Layout.maximumWidth: Kirigami.Units.gridUnit * 24
+            wrapMode: Text.Wrap
+            opacity: 0.75
+            text: echo.cloud.available
+                ? qsTr("Off unless you turn one on. You review every question before it leaves; at most 1,600 characters, never your chats or memory. Prices are estimates: check your provider's pricing.")
+                : qsTr("Cloud providers are paused: %1").arg(echo.cloud.paused)
+        }
+        QQC2.SpinBox {
+            id: cloudCap
+            Kirigami.FormData.label: qsTr("Monthly cap (USD):")
+            enabled: echo.cloud.available
+            from: 0; to: 1000
+            value: Math.round(echo.cloud.cap || 0)
+            onValueModified: cloudNote.text = echo.setCloudCap(value)
+        }
+        QQC2.Label {
+            Kirigami.FormData.label: qsTr("This month:")
+            text: qsTr("$%1 of $%2").arg(Number(echo.cloud.spent || 0).toFixed(4)).arg(Number(echo.cloud.cap || 0).toFixed(2))
+        }
+        Repeater {
+            model: echo.cloud.providers
+            delegate: ColumnLayout {
+                required property var modelData
+                Kirigami.FormData.label: modelData.name + ":"
+                enabled: echo.cloud.available
+                QQC2.Switch {
+                    text: qsTr("Use %1").arg(modelData.name)
+                    checked: modelData.enabled
+                    onToggled: cloudNote.text = echo.setCloudEnabled(modelData.id, checked)
+                }
+                QQC2.TextField {
+                    Layout.minimumWidth: Kirigami.Units.gridUnit * 14
+                    text: modelData.model
+                    placeholderText: modelData.defaultModel
+                    QQC2.ToolTip.text: qsTr("Providers rename models: change it here when they do.")
+                    QQC2.ToolTip.visible: hovered
+                    onEditingFinished: if (text !== modelData.model) cloudNote.text = echo.setCloudModel(modelData.id, text)
+                }
+                RowLayout {
+                    QQC2.TextField {
+                        id: keyField
+                        Layout.minimumWidth: Kirigami.Units.gridUnit * 14
+                        echoMode: TextInput.Password  // write-only: the saved key is never shown
+                        placeholderText: modelData.key !== "" ? qsTr("Key saved %1").arg(modelData.key)
+                                                              : qsTr("Paste your API key")
+                    }
+                    QQC2.Button {
+                        text: qsTr("Save key")
+                        enabled: keyField.text !== ""
+                        onClicked: {
+                            cloudNote.text = echo.saveCloudKey(modelData.id, keyField.text)
+                            keyField.text = ""
+                        }
+                    }
+                    QQC2.Button {
+                        text: qsTr("Forget key")
+                        visible: modelData.key !== ""
+                        onClicked: cloudNote.text = echo.forgetCloudKey(modelData.id)
+                    }
+                }
+            }
+        }
+        QQC2.Label {
+            id: cloudNote
+            Layout.maximumWidth: Kirigami.Units.gridUnit * 24
+            wrapMode: Text.Wrap
+            visible: text !== ""
+            opacity: 0.75
+        }
+
         Kirigami.Separator {
             Kirigami.FormData.isSection: true
             Kirigami.FormData.label: qsTr("Shortcut")

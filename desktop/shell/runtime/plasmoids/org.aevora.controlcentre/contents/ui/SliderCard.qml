@@ -21,6 +21,9 @@ Rectangle {
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: Kirigami.Units.largeSpacing
+        // Wider at the sides: the card's rounded corners would otherwise crowd the title.
+        anchors.leftMargin: Kirigami.Units.largeSpacing * 2
+        anchors.rightMargin: Kirigami.Units.largeSpacing * 2
         spacing: Kirigami.Units.smallSpacing
         Text {
             text: card.title

@@ -6,6 +6,7 @@ import org.kde.kirigami as Kirigami
 // Settings (E14): the model in use, engine options, history, about.
 Kirigami.ScrollablePage {
     id: page
+    padding: Kirigami.Units.gridUnit  // page padding: text never meets the window edge
     title: qsTr("Settings")
     readonly property var installed: echo.models.filter(m => m.installed)
     readonly property var opts: echo.engineOptions

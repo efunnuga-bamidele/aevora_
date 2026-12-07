@@ -20,6 +20,9 @@ import sys
 
 # Glass recipe per frame kind: corner radius, fill opacity per variant,
 # highlight (inner 1 px edge) and outline opacity, shadow size, content margins.
+# Content margins (hint-*-margin) are the padding between a pop-up's edge and its text: at
+# least 14 px for pop-ups and desktop widgets, 10 px for tooltips, so nothing sits on the edge
+# (Release thirteen; tools/tests/test-padding.sh checks the minimums).
 # Optional: shadow_alpha (default 0.20), sheen (top gloss opacity, default 0.22).
 KINDS = {
     # floating top bar and dock
@@ -31,12 +34,12 @@ KINDS = {
                     prefix_fill={"north-": {"base": 0.22, "translucent": 0.72, "solid": 1.0}}),
     # every pop-up: launcher, calendar, tray, notifications, menus drawn by Plasma
     "dialog":  dict(r=18, fill={"base": 0.54, "translucent": 0.90, "solid": 1.0},
-                    hi=0.32, line=0.12, shadow=24, margin=12),
+                    hi=0.32, line=0.12, shadow=24, margin=14),
     "tooltip": dict(r=10, fill={"base": 0.68, "translucent": 0.94, "solid": 1.0},
-                    hi=0.28, line=0.12, shadow=12, margin=8),
+                    hi=0.28, line=0.12, shadow=12, margin=10),
     # widgets placed on the desktop
     "widget":  dict(r=18, fill={"base": 0.38, "translucent": 0.82, "solid": 1.0},
-                    hi=0.30, line=0.10, shadow=18, margin=14),
+                    hi=0.30, line=0.10, shadow=18, margin=16),
 }
 # aevora-mac: clearer glass, larger corners, wider and softer shadows, a brighter inner edge.
 MAC_KINDS = {
@@ -48,9 +51,9 @@ MAC_KINDS = {
                     # Plasma draws translucent/ whenever KWin composites; the dock is clearer too.
                     prefix_fill={"north-": {"base": 0.12, "translucent": 0.28, "solid": 1.0}}),
     "dialog":  dict(r=22, fill={"base": 0.42, "translucent": 0.88, "solid": 1.0},
-                    hi=0.42, line=0.10, shadow=32, margin=14, shadow_alpha=0.14, sheen=0.28),
+                    hi=0.42, line=0.10, shadow=32, margin=16, shadow_alpha=0.14, sheen=0.28),
     "tooltip": dict(r=12, fill={"base": 0.58, "translucent": 0.92, "solid": 1.0},
-                    hi=0.36, line=0.10, shadow=16, margin=8, shadow_alpha=0.14, sheen=0.28),
+                    hi=0.36, line=0.10, shadow=16, margin=10, shadow_alpha=0.14, sheen=0.28),
     "widget":  dict(r=22, fill={"base": 0.30, "translucent": 0.80, "solid": 1.0},
                     hi=0.40, line=0.08, shadow=24, margin=16, shadow_alpha=0.14, sheen=0.28),
 }
@@ -60,11 +63,11 @@ ELEVEN_KINDS = {
     "panel":   dict(r=8, fill={"base": 0.78, "translucent": 0.92, "solid": 1.0},
                     hi=0, line=0.10, shadow=0, margin=4, sheen=0),
     "dialog":  dict(r=8, fill={"base": 0.82, "translucent": 0.94, "solid": 1.0},
-                    hi=0, line=0.12, shadow=20, margin=10, shadow_alpha=0.22, sheen=0),
+                    hi=0, line=0.12, shadow=20, margin=14, shadow_alpha=0.22, sheen=0),
     "tooltip": dict(r=6, fill={"base": 0.90, "translucent": 0.96, "solid": 1.0},
-                    hi=0, line=0.12, shadow=10, margin=6, shadow_alpha=0.20, sheen=0),
+                    hi=0, line=0.12, shadow=10, margin=10, shadow_alpha=0.20, sheen=0),
     "widget":  dict(r=8, fill={"base": 0.74, "translucent": 0.90, "solid": 1.0},
-                    hi=0, line=0.10, shadow=16, margin=12, shadow_alpha=0.18, sheen=0),
+                    hi=0, line=0.10, shadow=16, margin=14, shadow_alpha=0.18, sheen=0),
 }
 FILES = {
     "widgets/panel-background.svg": ("panel", ["", "north-", "south-", "east-", "west-", "floating-"]),

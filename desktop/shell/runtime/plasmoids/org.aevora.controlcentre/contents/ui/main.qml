@@ -242,6 +242,8 @@ PlasmoidItem {
                     id: themesColumn
                     anchors.fill: parent
                     anchors.margins: Kirigami.Units.largeSpacing
+                    anchors.leftMargin: Kirigami.Units.largeSpacing * 2
+                    anchors.rightMargin: Kirigami.Units.largeSpacing * 2
                     spacing: Kirigami.Units.smallSpacing
                     Text {
                         text: i18n("Theme")

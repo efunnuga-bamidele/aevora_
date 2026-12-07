@@ -580,6 +580,7 @@ Rectangle {
         RowLayout {
             anchors.fill: parent
             anchors.leftMargin: Kirigami.Units.largeSpacing
+            anchors.rightMargin: Kirigami.Units.largeSpacing
             spacing: Kirigami.Units.largeSpacing
             Kirigami.Icon { source: place.iconName; implicitWidth: Kirigami.Units.iconSizes.small; implicitHeight: implicitWidth }
             QQC2.Label { Layout.fillWidth: true; text: place.label; elide: Text.ElideRight; font.weight: place.active ? Font.DemiBold : Font.Normal }
@@ -592,21 +593,22 @@ Rectangle {
         property string title
         property string iconName
         default property alias content: holder.data
-        implicitHeight: head.implicitHeight + holder.childrenRect.height + Kirigami.Units.largeSpacing * 3
+        readonly property real pad: Kirigami.Units.largeSpacing * 1.5
+        implicitHeight: head.implicitHeight + holder.childrenRect.height + pad * 3
         radius: Kirigami.Units.gridUnit * 0.8
         color: Qt.alpha(Kirigami.Theme.backgroundColor, 0.7)
         border.width: 1
         border.color: Qt.alpha(Kirigami.Theme.textColor, 0.07)
         RowLayout {
             id: head
-            anchors { left: parent.left; right: parent.right; top: parent.top; margins: Kirigami.Units.largeSpacing }
+            anchors { left: parent.left; right: parent.right; top: parent.top; margins: section.pad }
             Kirigami.Icon { source: section.iconName; implicitWidth: Kirigami.Units.iconSizes.small; implicitHeight: implicitWidth }
             QQC2.Label { text: section.title; font.weight: Font.DemiBold }
             Item { Layout.fillWidth: true }
         }
         Item {
             id: holder
-            anchors { left: parent.left; right: parent.right; top: head.bottom; bottom: parent.bottom; margins: Kirigami.Units.largeSpacing }
+            anchors { left: parent.left; right: parent.right; top: head.bottom; bottom: parent.bottom; margins: section.pad }
         }
     }
 
@@ -648,7 +650,7 @@ Rectangle {
              : rowMouse.containsMouse ? Qt.alpha(Kirigami.Theme.textColor, 0.05) : "transparent"
         RowLayout {
             anchors.fill: parent
-            anchors.leftMargin: Kirigami.Units.smallSpacing
+            anchors.leftMargin: Kirigami.Units.largeSpacing
             anchors.rightMargin: Kirigami.Units.largeSpacing
             spacing: Kirigami.Units.largeSpacing
             Kirigami.Icon { source: row.iconName; implicitWidth: Kirigami.Units.iconSizes.smallMedium; implicitHeight: implicitWidth }

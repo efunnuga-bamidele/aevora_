@@ -6,6 +6,7 @@ import org.kde.kirigami as Kirigami
 // Digest (E22): notifications since ECHO started watching, sorted; kept in memory only.
 Kirigami.ScrollablePage {
     id: page
+    padding: Kirigami.Units.gridUnit  // page padding: text never meets the window edge
     title: qsTr("Notification digest")
     signal summarised()
     readonly property var d: echo.digest

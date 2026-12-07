@@ -14,6 +14,7 @@ Item {
     required property int index
     required property var attachments  // E13: file names sent with this message
     property bool last: false
+    signal editRequested(int row, string text)  // the person's own message, to change and send again
     readonly property bool mine: role === "user"
     property real columnWidth: Kirigami.Units.gridUnit * 48  // the chat's readable column
     readonly property real column: Math.min(width, columnWidth)
@@ -24,7 +25,8 @@ Item {
         return mine ? inset + column - itemWidth - margin : inset + margin
     }
 
-    implicitHeight: frame.y + frame.height + (tools.visible ? tools.height : 0) + Kirigami.Units.largeSpacing
+    implicitHeight: frame.y + frame.height + (tools.visible ? tools.height : 0)
+                    + (myTools.visible ? myTools.height : 0) + Kirigami.Units.largeSpacing
 
     // E13: the attachments' chips above the message
     Flow {
@@ -121,6 +123,32 @@ Item {
             QQC2.ToolTip.text: text
             QQC2.ToolTip.visible: hovered
             onClicked: echo.regenerate()
+        }
+    }
+
+    // The person's own message: copy it, or change it and send it again (ChatPage's composer)
+    RowLayout {
+        id: myTools
+        anchors.top: frame.bottom
+        x: bubble.inset + bubble.column - width - bubble.margin
+        visible: bubble.mine && bubble.text !== ""
+        spacing: 0
+        QQC2.ToolButton {
+            icon.name: "edit-copy"
+            display: QQC2.AbstractButton.IconOnly
+            text: qsTr("Copy")
+            QQC2.ToolTip.text: text
+            QQC2.ToolTip.visible: hovered
+            onClicked: echo.copyText(bubble.text)
+        }
+        QQC2.ToolButton {
+            enabled: !echo.busy
+            icon.name: "document-edit"
+            display: QQC2.AbstractButton.IconOnly
+            text: qsTr("Edit")
+            QQC2.ToolTip.text: text
+            QQC2.ToolTip.visible: hovered
+            onClicked: bubble.editRequested(bubble.index, bubble.text)
         }
     }
 }

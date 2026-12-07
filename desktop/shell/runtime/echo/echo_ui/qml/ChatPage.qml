@@ -229,6 +229,7 @@ Kirigami.Page {
                             columnWidth: page.readableWidth
                             last: index === conversation.count - 1  // E13: "Answer again" on the last answer
                             onTextChanged: if (pending) conversation.positionViewAtEnd()
+                            onEditRequested: (row, text) => page.startEdit(row, text)
                         }
                     }
                 }
@@ -371,6 +372,23 @@ Kirigami.Page {
                     QtObject { id: cloudNote; property string text: "" }
                 }
 
+                // --- editing one of the person's messages: Send replaces it and what follows ---
+                Kirigami.InlineMessage {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: Kirigami.Units.largeSpacing * 2
+                    Layout.rightMargin: Kirigami.Units.largeSpacing * 2
+                    visible: page.editingRow >= 0
+                    icon.name: "document-edit"
+                    text: qsTr("Editing message — sending replaces it and everything after it in this chat.")
+                    actions: [
+                        Kirigami.Action {
+                            text: qsTr("Cancel")
+                            icon.name: "dialog-cancel"
+                            onTriggered: page.cancelEdit()
+                        }
+                    ]
+                }
+
                 // Composer
                 RowLayout {
                     Layout.fillWidth: true
@@ -388,7 +406,7 @@ Kirigami.Page {
                                 if (event.modifiers & Qt.ShiftModifier) { event.accepted = false; return }
                                 page.submit()
                             }
-                            Keys.onEscapePressed: echo.stop()
+                            Keys.onEscapePressed: page.editingRow >= 0 ? page.cancelEdit() : echo.stop()
                         }
                     }
                     QQC2.ToolButton {  // E13
@@ -565,8 +583,39 @@ Kirigami.Page {
     }
 
     function submit() {
+        if (page.editingRow >= 0) {
+            if (echo.editAndResend(page.editingRow, composer.text)) {  // refused: why is in the status
+                page.editingRow = -1
+                page.draftBeforeEdit = ""
+                composer.clear()
+            }
+            return
+        }
         if (echo.busy || (composer.text.trim() === "" && echo.pendingAttachments.length === 0)) return
         echo.send(composer.text)
         composer.clear()
+    }
+
+    // --- editing a sent message: its text in the composer until Send, Esc or Cancel ---
+    property int editingRow: -1
+    property string draftBeforeEdit: ""  // what the composer held; put back on Cancel
+    function startEdit(row, text) {
+        if (echo.busy) return
+        if (page.editingRow < 0) page.draftBeforeEdit = composer.text
+        page.editingRow = row
+        composer.text = text
+        composer.cursorPosition = composer.length
+        composer.forceActiveFocus()
+    }
+    function cancelEdit() {
+        if (page.editingRow < 0) return
+        page.editingRow = -1
+        composer.text = page.draftBeforeEdit
+        page.draftBeforeEdit = ""
+        composer.forceActiveFocus()
+    }
+    Connections {  // another chat (or a new one): the row being edited is not there
+        target: echo
+        function onCurrentConversationChanged() { page.cancelEdit() }
     }
 }

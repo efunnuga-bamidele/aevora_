@@ -59,15 +59,31 @@ class MessageModel(QAbstractListModel):
                 self.CARD: row.get("card", {})}.get(role)  # E11 Guardian
 
     def reset(self, rows):
-        """rows: (role, text, attachment names)."""
+        """rows: (role, text, attachment names, stored message id)."""
         self.beginResetModel()
-        self._rows = [{"role": r, "text": t, "pending": False, "attachments": list(a)} for r, t, a in rows]
+        self._rows = [{"role": r, "text": t, "pending": False, "attachments": list(a), "id": i}
+                      for r, t, a, i in rows]
         self.endResetModel()
 
-    def append(self, role, text, pending=False, attachments=()):
+    def append(self, role, text, pending=False, attachments=(), message_id=None):
+        """message_id: the stored message shown (None: not stored, or not needed)."""
         self.beginInsertRows(QModelIndex(), len(self._rows), len(self._rows))
-        self._rows.append({"role": role, "text": text, "pending": pending, "attachments": list(attachments)})
+        self._rows.append({"role": role, "text": text, "pending": pending,
+                           "attachments": list(attachments), "id": message_id})
         self.endInsertRows()
+
+    def message_id(self, row, role):
+        """The stored id of row when it is a role row (review cards sit between rows), else None."""
+        if 0 <= row < len(self._rows) and self._rows[row]["role"] == role:
+            return self._rows[row].get("id")
+        return None
+
+    def truncate(self, row):
+        """Remove row and every row after it."""
+        if 0 <= row < len(self._rows):
+            self.beginRemoveRows(QModelIndex(), row, len(self._rows) - 1)
+            del self._rows[row:]
+            self.endRemoveRows()
 
     def remove_last(self):
         if self._rows:
@@ -104,8 +120,8 @@ class MessageModel(QAbstractListModel):
                 self.dataChanged.emit(index, index, [self.CARD])
                 return
 
-    def open_card_ids(self):
-        return [r["card"]["id"] for r in self._rows
+    def open_card_ids(self, start=0):
+        return [r["card"]["id"] for r in self._rows[start:]
                 if r.get("card", {}).get("state") in ("pending", "running")]
     # --- end E11 -----------------------------------------------------------------------
 
@@ -247,7 +263,7 @@ class EchoBridge(QObject):
         self._current = conversation_id
         self._digest_question = None  # digest (E22)
         names = {i: [a.name for a in found] for i, found in self.history.attachments(conversation_id).items()}
-        self._messages.reset([(m.role, m.text, names.get(m.id, ()))
+        self._messages.reset([(m.role, m.text, names.get(m.id, ()), m.id)
                               for m in self.history.messages(conversation_id)])
         self.currentConversationChanged.emit()
 
@@ -295,7 +311,8 @@ class EchoBridge(QObject):
         self._vision_keep(message_id, pending)
         self._pending = []
         self.pendingAttachmentsChanged.emit()
-        self._messages.append("user", text, attachments=[a.name for a in pending])
+        self._messages.append("user", text, attachments=[a.name for a in pending],
+                              message_id=message_id)
         self._start_answer(model_id)
 
     def _ensure_chat(self, title):
@@ -386,6 +403,40 @@ class EchoBridge(QObject):
             self._guardian_start(tool)  # judged again: a fresh grant or a new review card
         else:
             self._start_answer(model_id)
+
+    @Slot(int, str, result=bool)
+    def editAndResend(self, row, text):
+        """The person's message at row, changed to text: it and everything after it in this chat
+        are deleted, then text is sent as a new message. False (and why, in status) if refused."""
+        text = text.strip()
+        if self._busy:
+            self._set_status("Wait for ECHO to finish, or stop it, before editing a message.")
+            return False
+        if self._digest_question is not None:  # digest (E22): never stored, so nothing to edit
+            self._set_status("The notification digest cannot be edited: ask again instead.")
+            return False
+        if not text:
+            self._set_status("Type the changed message first, or cancel the edit.")
+            return False
+        message_id = self._messages.message_id(row, "user")
+        stored = self.history.messages(self._current) if self._current >= 0 else []
+        at = next((i for i, m in enumerate(stored) if m.id == message_id and m.role == "user"), None)
+        if message_id is None or at is None:
+            self._set_status("Only your own messages in this chat can be edited.")
+            return False
+        if self._messages.open_card_ids(row):  # E11 Guardian: an action still waits on the person
+            self._set_status("Approve or reject the action below that message first.")
+            return False
+        if self.library.active_id() is None and self._guardian_intent(text) is None:
+            self._set_status("Download a model first: open Models.")
+            return False
+        self.history.delete_from(self._current, message_id)
+        for gone in stored[at:]:  # E17: this session's photos of deleted messages go too
+            getattr(self, "_kept_pictures", {}).pop(gone.id, None)
+        self._messages.truncate(row)
+        self.conversationsChanged.emit()
+        self.send(text)
+        return True
 
     @Slot(int, str)
     def renameChat(self, conversation_id, title):
@@ -807,8 +858,8 @@ class EchoBridge(QObject):
         if intent is None:
             return False
         self._ensure_chat(text)
-        self.history.add_message(self._current, "user", text)
-        self._messages.append("user", text)
+        message_id = self.history.add_message(self._current, "user", text)
+        self._messages.append("user", text, message_id=message_id)
         self.conversationsChanged.emit()
         self._guardian_start(intent)
         return True
@@ -1840,8 +1891,8 @@ class EchoBridge(QObject):
         if verdict.decision is Decision.BLOCK:
             return f"Guardian blocked this: {verdict.reason}"
         self._ensure_chat(text)
-        self.history.add_message(self._current, "user", text)
-        self._messages.append("user", text)
+        message_id = self.history.add_message(self._current, "user", text)
+        self._messages.append("user", text, message_id=message_id)
         self.conversationsChanged.emit()
         card_id = uuid.uuid4().hex
         self._cards[card_id] = (plan, verdict, self._current)  # Approve/Reject as any card

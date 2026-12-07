@@ -99,6 +99,23 @@ done < <(find "${RUNTIME}/icons/AevoraDark" -name '*.svg')
 [[ ${#dark[@]} -eq 0 ]]
 result "AevoraDark: every ColorScheme-Text fallback is light${dark[*]:+ (dark: ${dark[*]})}" $?
 
+# --- AevoraDark draws no black outline (lost on Dusk's dark surfaces) -----------------------------
+black="$(grep -rlE 'stroke="#(000|000000)"' "${RUNTIME}/icons/AevoraDark" | sed "s|${RUNTIME}/||" | head -n 3)"
+[[ -z "${black}" ]]
+result "AevoraDark: no icon has a black outline${black:+ (${black//$'\n'/ })}" $?
+grep -q 'stroke="#ffffff" stroke-opacity="0.35"' "${RUNTIME}/icons/AevoraDark/scalable/mimetypes/text-plain.svg"
+result "AevoraDark: file-type pages have a light edge" $?
+
+# --- look-screenshot.sh draws Qt apps with this checkout's Kvantum themes -------------------------
+# Kvantum reads themes from $XDG_CONFIG_HOME/Kvantum and a built-in /usr/share, never XDG_DATA_DIRS,
+# so renders drew the host's installed themes until the themes went into the session's config.
+LS="${REPO}/tools/look-screenshot.sh"
+grep -qE '^KV=\$\{SESSION\}/config/Kvantum$' "${LS}" \
+    && grep -qF "cp \"\${kv_dir}/\${theme}.kvconfig\" \"\${kv_dir}/\${theme}.svg\" \"\${KV}/\${theme}/\"" "${LS}"
+result "look-screenshot: the Kvantum themes go in the session's XDG_CONFIG_HOME/Kvantum" $?
+grep -qF "bash \"\$QUICK\" sync-style" "${LS}"
+result "look-screenshot: the session picks the look's Kvantum theme (aevora-quick sync-style)" $?
+
 # --- no near-black colour literal in our QML, HTML and CSS -----------------------------------------
 # Allowlist (file:pattern), each deliberate:
 #   Tile.qml onGlyph   - the Control Centre picks near-black glyphs only on light accent fills (3:1 rule)

@@ -35,6 +35,41 @@ def accent_for(tokens, theme, mode):
     return tokens["accents"][accent][mode]
 
 
+def _luminance(hex_colour):
+    def ch(v):
+        v /= 255
+        return v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
+    r, g, b = (int(x) for x in rgb(hex_colour).split(","))
+    return 0.2126 * ch(r) + 0.7152 * ch(g) + 0.0722 * ch(b)
+
+
+def deepened(accent):
+    """The accent mixed towards black in 5 % steps until white text on it reaches 4.5:1: the
+    fill make-kvantum-themes.py's menu_highlight() gives menus and selected rows."""
+    h = accent.lstrip("#")
+    for step in range(21):
+        t = step * 0.05
+        colour = "#" + "".join(f"{round(int(h[i:i + 2], 16) * (1 - t)):02X}" for i in (0, 2, 4))
+        if 1.05 / (_luminance(colour) + 0.05) >= 4.5:
+            return colour
+    return colour
+
+
+def dark_selection(values, accent):
+    """R13: dark schemes select with white text on the deepened accent, as light schemes do on
+    theirs. KIO's Places panel draws a selected row's text in the normal (light) text colour
+    when the window is inactive while Kvantum still paints the selection fill, so a light accent
+    under dark selection text read badly either way. DecorationHover keeps the accent itself
+    (make-icons.py reads it for the per-look tray accent)."""
+    out = dict(values)
+    for key, value in values.items():
+        if value == accent and key != "DecorationHover":
+            out[key] = deepened(accent)
+        elif key.startswith("Foreground") or key == "DecorationFocus":
+            out[key] = "#FFFFFF"
+    return out
+
+
 def main(tokens_path, out_dir):
     tokens = json.loads(Path(tokens_path).read_text(encoding="utf-8"))
     out = Path(out_dir)
@@ -69,9 +104,12 @@ def main(tokens_path, out_dir):
                 roles.setdefault("ForegroundActive", "text-on-accent")
                 roles.setdefault("DecorationFocus", "accent")
                 roles.setdefault("DecorationHover", "accent")
+            values = {key: palette[role] for key, role in roles.items()}
+            if section == "Colors:Selection" and mode == "dark":
+                values = dark_selection(values, palette["accent"])
             lines.append(f"[{section}]")
-            for key in sorted(roles):
-                lines.append(f"{key}={rgb(palette[roles[key]])}")
+            for key in sorted(values):
+                lines.append(f"{key}={rgb(values[key])}")
             lines.append("")
         # Header follows Window; Complementary uses the opposite mode's window roles.
         complementary = dict(tokens["colour"][other], accent=accent_for(tokens, theme, other))

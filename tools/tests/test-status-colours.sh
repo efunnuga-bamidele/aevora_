@@ -4,7 +4,9 @@
 # red, microphone in use orange, camera in use green) as a fixed colour (battery, microphone
 # and camera on top of a ColorScheme-Text outline), plain states carry none, the muted speaker is greyed, every accent is
 # at least 3:1 on its theme's surface; and each Control Centre tile binds its own ON colour
-# with a glyph at least 3:1 on it, in Dawn and Dusk.
+# with a glyph at least 3:1 on it, in Dawn and Dusk; each look with an accent of its own (Coast,
+# Sage, Ember) names a status-only tray theme with that accent in the connected states, privacy and
+# battery colours unchanged, inheriting its base (R13; Graphite keeps AevoraDark and the blue).
 # Usage: bash tools/tests/test-status-colours.sh
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -88,6 +90,77 @@ for theme, scheme, palette in (("Aevora", "AevoraDawn", ACCENT), ("AevoraDark", 
                        for _, s in styles]
                 if not ops or max(ops) > 0.5:
                     fails.append(f"{theme}: {name} is not greyed (opacities {ops})")
+
+# --- Per-look tray themes (R13) ------------------------------------------------------------
+# Plasma 6.8 does not recolour ColorScheme-Highlight in tray icons, so each look with an accent
+# of its own carries a status-only theme with that accent baked into the connected states (Wi-Fi,
+# Bluetooth) and the new-notification dot, inheriting the theme the look used before. Privacy cues
+# and battery colours stay. Graphite's near-white grey cannot be told from the plain glyph, so
+# Graphite keeps AevoraDark and the default blue.
+def scheme_rgb(scheme, group, key):
+    c = configparser.RawConfigParser()
+    c.read(rt / f"color-schemes/{scheme}.colors")
+    return "#%02x%02x%02x" % tuple(int(x) for x in c.get(group, key).split(",")[:3])
+
+
+def defaults(look, group, key):
+    lines = (rt / f"look-and-feel/org.aevora.{look}.desktop/contents/defaults").read_text().splitlines()
+    inside = False
+    for line in lines:
+        if line.startswith("["):
+            inside = line == group
+        elif inside and line.startswith(key + "="):
+            return line.split("=", 1)[1]
+    return None
+
+
+LOOK_THEMES = {"coast": ("AevoraCoast", "Aevora"), "sage": ("AevoraSage", "Aevora"),
+               "ember": ("AevoraEmber", "AevoraDark"), "graphite": ("AevoraDark", "AevoraDark")}
+for look, (theme, base) in LOOK_THEMES.items():
+    scheme = defaults(look, "[kdeglobals][General]", "ColorScheme")
+    accent = scheme_rgb(scheme, "Colors:Selection", "DecorationHover")  # the accent; dark schemes select on a deeper shade
+    got = defaults(look, "[kdeglobals][Icons]", "Theme")
+    checked += 1
+    if got != theme:
+        fails.append(f"{look}: look defaults name icon theme {got}, want {theme}")
+    if theme == base:  # keeps the default blue: the accent must really be indistinguishable
+        text = scheme_rgb(scheme, "Colors:Window", "ForegroundNormal")
+        if contrast(accent, text) >= 1.5:
+            fails.append(f"{look}: accent {accent} is distinct from text {text}; it should get its own tray theme")
+        continue
+    index = rt / f"icons/{theme}/index.theme"
+    if not index.exists():
+        fails.append(f"{look}: icons/{theme} missing"); continue
+    if f"\nInherits={base}\n" not in index.read_text():
+        fails.append(f"{theme}: does not inherit {base}")
+    if contrast(accent, scheme_rgb(scheme, "Colors:Window", "BackgroundNormal")) < 3:
+        fails.append(f"{theme}: accent {accent} under 3:1 on {scheme}'s surface")
+    palette = ACCENT_DUSK if base == "AevoraDark" else ACCENT
+    status, base_status = rt / f"icons/{theme}/scalable/status", rt / f"icons/{base}/scalable/status"
+    if sorted(p.name for p in status.glob("*.svg")) != sorted(p.name for p in base_status.glob("*.svg")):
+        fails.append(f"{theme}: does not carry exactly {base}'s status icons")
+    if [p for p in (rt / f"icons/{theme}").rglob("*.svg") if p.parent != status]:
+        fails.append(f"{theme}: carries more than status icons")
+    for name in [n + s for n in list(ACCENTED) + PLAIN + ["notification-active"] for s in ("", "-symbolic")]:
+        f = status / f"{name}.svg"
+        if not f.exists():
+            fails.append(f"{theme}: {name} missing"); continue
+        svg = f.read_text().lower()
+        used = set(re.findall(r"#[0-9a-f]{6}", svg.split("</style>", 1)[-1]))
+        base_name = name.removesuffix("-symbolic")
+        checked += 1
+        if name.startswith("notification-active"):
+            if f".colorscheme-highlight{{color:{accent};}}" not in svg:
+                fails.append(f"{theme}: {name} new-notification dot is not {accent}")
+        elif ACCENTED.get(base_name) == "blue":
+            if used != {accent}:
+                fails.append(f"{theme}: {name} on-state colours {sorted(used)}, want only {accent}")
+        elif base_name in ACCENTED:
+            want = palette[ACCENTED[base_name]].lower()
+            if used != {want}:
+                fails.append(f"{theme}: {name} colours {sorted(used)}, want its unchanged {ACCENTED[base_name]} {want}")
+        elif used:
+            fails.append(f"{theme}: plain state {name} carries colours {sorted(used)}")
 
 # --- Control Centre tiles ------------------------------------------------------------------
 ui = rt / "plasmoids/org.aevora.controlcentre/contents/ui"

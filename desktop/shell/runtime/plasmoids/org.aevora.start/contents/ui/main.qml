@@ -1,8 +1,9 @@
 // Aevora Start: the Eleven taskbar's Start menu. The Aevora mark in the taskbar opens a panel
 // centred on the screen just above the taskbar: a search field, the pinned apps (the launcher
-// favourites Kickoff and Kicker share) as a grid, an alphabetical All apps list, and the user with
-// the power menu at the foot. Apps, search and session actions come from Kicker's models, as in
-// Kickoff. Original Aevora work.
+// favourites Kickoff and Kicker share) as a grid with the recently used apps and documents
+// (Recommended) below, an All apps list (A-Z, or one category: AI first, then KDE's menu
+// categories), and the user with the power menu at the foot. Apps, categories, recent items, search
+// and session actions come from Kicker's models, as in Kickoff. Original Aevora work.
 import QtQuick
 import QtQuick.Layouts
 import org.kde.plasma.plasmoid
@@ -20,6 +21,11 @@ PlasmoidItem {
 
     property bool showAll: false
     property var appsModel: null                 // Kicker's "All applications" model
+    // Kicker's application menu groups ({name, icon, model}), the AI menu first (aevora-ai.menu).
+    property var categories: []
+    property int category: -1                    // index in categories; -1 is All (A-Z)
+    readonly property int recentMax: 6
+    readonly property bool hasRecent: recentModel.count > 0
     readonly property var results: runnerModel.count > 0 ? runnerModel.modelForRow(0) : null
     readonly property var favourites: rootModel.favoritesModel
     readonly property int pad: 24
@@ -62,17 +68,38 @@ PlasmoidItem {
         favoritesModel: rootModel.favoritesModel
         query: search.text
     }
+    // Recommended: recently used apps and documents, newest first (the model Kickoff uses).
+    Kicker.RecentUsageModel {
+        id: recentModel
+        shownItems: Kicker.RecentUsageModel.AppsAndDocs
+        ordering: Kicker.RecentUsageModel.Recent
+        favoritesModel: rootModel.favoritesModel
+    }
     Kicker.SystemModel {
         id: systemModel
         favoritesModel: rootModel.systemFavoritesModel
     }
     KCoreAddons.KUser { id: kuser }
 
+    // The top-level rows of the root model: Kicker's placeholders (KICKER_ALL_MODEL, the
+    // favourites) and one row per application menu group.
     function findAllApps() {
+        const cats = [];
+        let ai = null;
+        appsModel = null;
         for (let i = 0; i < rootModel.count; ++i) {
             const m = rootModel.modelForRow(i);
-            if (m && m.description === "KICKER_ALL_MODEL") { appsModel = m; return; }
+            if (!m) continue;
+            if (m.description === "KICKER_ALL_MODEL") { appsModel = m; continue; }
+            if (m.description.startsWith("KICKER_") || m === rootModel.favoritesModel) continue;
+            const c = { name: rootModel.labelForRow(i), model: m,
+                        icon: rootModel.data(rootModel.index(i, 0), Qt.DecorationRole) };
+            // aevora-ai.directory: Name=AI
+            if (c.name === "AI") ai = c; else cats.push(c);
         }
+        if (ai) cats.unshift(ai);
+        root.category = -1;
+        categories = cats;
     }
     function open(model, row) {
         model.trigger(row, "", null);
@@ -139,6 +166,7 @@ PlasmoidItem {
             if (visible) {
                 search.text = "";
                 root.showAll = false;
+                root.category = -1;
                 menu.requestActivate();
                 search.forceActiveFocus();
             }
@@ -184,11 +212,15 @@ PlasmoidItem {
 
                 GridView {
                     id: pinned
+                    // Two rows when Recommended is shown below, else the whole page.
+                    readonly property int rows: Math.max(1, Math.min(2, Math.ceil(count / 6)))
                     visible: search.text === "" && !root.showAll
                     Layout.fillWidth: true
-                    Layout.fillHeight: true
+                    Layout.fillHeight: !root.hasRecent
+                    Layout.preferredHeight: rows * cellHeight
                     Layout.margins: root.pad
                     Layout.topMargin: Kirigami.Units.largeSpacing
+                    Layout.bottomMargin: root.hasRecent ? Kirigami.Units.largeSpacing : root.pad
                     clip: true
                     model: root.favourites
                     cellWidth: Math.floor(width / 6)
@@ -203,31 +235,88 @@ PlasmoidItem {
                     }
                 }
 
-                ListView {
-                    id: allApps
+                // Recommended: up to six recently used apps and documents, two columns; hidden
+                // when there are none.
+                Kirigami.Heading {
+                    visible: pinned.visible && root.hasRecent
+                    level: 4
+                    text: i18n("Recommended")
+                    Layout.fillWidth: true
+                    Layout.leftMargin: root.pad + Kirigami.Units.smallSpacing
+                    Layout.rightMargin: root.pad
+                }
+                GridView {
+                    id: recommended
+                    visible: pinned.visible && root.hasRecent
+                    Layout.fillWidth: true
+                    Layout.margins: root.pad
+                    Layout.topMargin: Kirigami.Units.largeSpacing
+                    interactive: false
+                    clip: true
+                    model: root.hasRecent ? recentModel : null
+                    cellWidth: Math.floor(width / 2)
+                    cellHeight: Kirigami.Units.gridUnit * 2.8
+                    // Only the first rows are shown: at most recentMax items.
+                    Layout.preferredHeight: Math.ceil(Math.min(recentModel.count, root.recentMax) / 2) * cellHeight
+                    delegate: RecentTile {
+                        width: recommended.cellWidth
+                        height: recommended.cellHeight
+                        visible: index < root.recentMax
+                        onOpenRequested: root.open(recentModel, index)
+                    }
+                }
+                Item {  // keeps Recommended under Pinned when it has fewer than six items
+                    visible: recommended.visible
+                    Layout.fillHeight: true
+                }
+
+                // All apps: the categories beside the list (All, the A-Z list, first).
+                RowLayout {
                     visible: search.text === "" && root.showAll
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     Layout.margins: root.pad
                     Layout.topMargin: Kirigami.Units.largeSpacing
-                    clip: true
-                    model: root.showAll ? root.appsModel : null
-                    section.property: "group"
-                    section.criteria: ViewSection.FirstCharacter
-                    section.delegate: Kirigami.Heading {
-                        required property string section
-                        level: 5
-                        text: section.toUpperCase()
-                        leftPadding: Kirigami.Units.largeSpacing
-                        topPadding: Kirigami.Units.largeSpacing
-                        bottomPadding: Kirigami.Units.smallSpacing
+                    spacing: Kirigami.Units.largeSpacing
+
+                    ListView {
+                        id: categoryList
+                        Layout.preferredWidth: Kirigami.Units.gridUnit * 9
+                        Layout.fillHeight: true
+                        clip: true
+                        model: root.showAll ? [{ name: i18nc("all the apps, not one category", "All"), icon: "applications-all-symbolic" }].concat(root.categories) : []
+                        delegate: CategoryRow {
+                            width: categoryList.width
+                            selected: index - 1 === root.category
+                            onClicked: { root.category = index - 1; allApps.positionViewAtBeginning(); }
+                        }
                     }
-                    delegate: AppRow {
-                        id: appItem
-                        width: allApps.width
-                        onOpenRequested: root.open(root.appsModel, index)
-                        onMenuRequested: (x, y) => { appMenu.favoriteId = model.favoriteId;
-                                                     appMenu.visualParent = appItem; appMenu.open(x, y); }
+                    Kirigami.Separator { Layout.fillHeight: true }
+
+                    ListView {
+                        id: allApps
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        clip: true
+                        model: root.showAll ? (root.category < 0 ? root.appsModel : root.categories[root.category].model) : null
+                        // Letter headings in the A-Z list; a category is one short list.
+                        section.property: root.category < 0 ? "group" : ""
+                        section.criteria: ViewSection.FirstCharacter
+                        section.delegate: Kirigami.Heading {
+                            required property string section
+                            level: 5
+                            text: section.toUpperCase()
+                            leftPadding: Kirigami.Units.largeSpacing
+                            topPadding: Kirigami.Units.largeSpacing
+                            bottomPadding: Kirigami.Units.smallSpacing
+                        }
+                        delegate: AppRow {
+                            id: appItem
+                            width: allApps.width
+                            onOpenRequested: root.open(allApps.model, index)
+                            onMenuRequested: (x, y) => { appMenu.favoriteId = model.favoriteId;
+                                                         appMenu.visualParent = appItem; appMenu.open(x, y); }
+                        }
                     }
                 }
 
@@ -348,6 +437,7 @@ PlasmoidItem {
         RowLayout {
             anchors.fill: parent
             anchors.leftMargin: Kirigami.Units.largeSpacing
+            anchors.rightMargin: Kirigami.Units.largeSpacing
             spacing: Kirigami.Units.largeSpacing
             Kirigami.Icon {
                 Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
@@ -358,6 +448,84 @@ PlasmoidItem {
                 Layout.fillWidth: true
                 text: row.model.display
                 elide: Text.ElideRight
+            }
+        }
+    }
+
+    // A category in All apps: icon and name, the chosen one highlighted.
+    component CategoryRow: MouseArea {
+        id: cat
+        required property int index
+        required property var modelData
+        property bool selected: false
+        height: Kirigami.Units.gridUnit * 2
+        hoverEnabled: true
+        Rectangle {
+            anchors.fill: parent
+            radius: 4
+            color: cat.selected ? Kirigami.Theme.highlightColor : Kirigami.Theme.textColor
+            opacity: cat.selected ? 0.25 : cat.containsMouse ? 0.08 : 0
+        }
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: Kirigami.Units.largeSpacing
+            anchors.rightMargin: Kirigami.Units.smallSpacing
+            spacing: Kirigami.Units.largeSpacing
+            Kirigami.Icon {
+                Layout.preferredWidth: Kirigami.Units.iconSizes.small
+                Layout.preferredHeight: Kirigami.Units.iconSizes.small
+                source: cat.modelData.icon
+            }
+            PC3.Label {
+                Layout.fillWidth: true
+                text: cat.modelData.name
+                font.bold: cat.selected
+                elide: Text.ElideRight
+            }
+        }
+    }
+
+    // A recently used app or document: icon, then the name over what it is.
+    component RecentTile: MouseArea {
+        id: recent
+        required property int index
+        required property var model
+        signal openRequested()
+        hoverEnabled: true
+        onClicked: openRequested()
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: 2
+            radius: 4
+            color: Kirigami.Theme.textColor
+            opacity: recent.containsMouse ? 0.08 : 0
+        }
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: Kirigami.Units.largeSpacing
+            anchors.rightMargin: Kirigami.Units.largeSpacing
+            spacing: Kirigami.Units.largeSpacing
+            Kirigami.Icon {
+                Layout.preferredWidth: Kirigami.Units.iconSizes.medium
+                Layout.preferredHeight: Kirigami.Units.iconSizes.medium
+                source: recent.model.decoration
+            }
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 0
+                PC3.Label {
+                    Layout.fillWidth: true
+                    text: recent.model.display
+                    elide: Text.ElideRight
+                }
+                PC3.Label {
+                    Layout.fillWidth: true
+                    visible: text !== ""
+                    text: recent.model.description || ""
+                    font: Kirigami.Theme.smallFont
+                    opacity: 0.7
+                    elide: Text.ElideMiddle
+                }
             }
         }
     }

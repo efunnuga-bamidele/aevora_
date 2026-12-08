@@ -6,6 +6,7 @@ import org.kde.kirigami as Kirigami
 // E11 Guardian: how much ECHO may do, the kill switch, and every recent decision.
 Kirigami.ScrollablePage {
     id: page
+    padding: Kirigami.Units.gridUnit  // page padding: text never meets the window edge
     title: qsTr("Guardian")
 
     actions: [

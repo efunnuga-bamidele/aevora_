@@ -29,11 +29,14 @@ if [[ -n "${layout}" ]]; then
     aevora-layout "${layout}" || kdialog --icon aevora --title "${title}" --sorry "The layout could not be applied."
 fi
 
+# The whole look, not just its colours: plasma-apply-colorscheme alone left Dusk's dark colours on
+# Dawn's icons (dark strokes), Plasma style and Kvantum theme, so icons were black on black.
+# aevora-quick applies the Global Theme and points Kvantum at its family, as the Control Centre does.
 look="$(kdialog --icon aevora --title "${title}" --radiolist "Choose an appearance:" \
-    AevoraDawn "Aevora Dawn (light)" on \
-    AevoraDusk "Aevora Dusk (dark)" off)" || look=""
+    dawn "Aevora Dawn (light)" on \
+    dusk "Aevora Dusk (dark)" off)" || look=""
 if [[ -n "${look}" ]]; then
-    plasma-apply-colorscheme "${look}" || kdialog --icon aevora --title "${title}" --sorry "The appearance could not be applied."
+    aevora-quick theme "${look}" || kdialog --icon aevora --title "${title}" --sorry "The appearance could not be applied."
 fi
 
 if kdialog --icon aevora --title "${title}" --yesno "Install AI apps that run on this computer (Jan, Alpaca, Speech Note, Upscayl)?

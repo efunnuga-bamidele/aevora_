@@ -40,8 +40,14 @@ jobs:
       - name: Application style (Kvantum themes match the generator, complete, Dawn/Dusk parity)
         run: bash tools/tests/test-kvantum-themes.sh
 
+      - name: Workflow files (no plain names or run lines with a colon-space)
+        run: bash tools/tests/test-workflows.sh
+
       - name: Plasma theme and workspace widget
         run: bash tools/tests/test-plasma-theme.sh
+
+      - name: Padding (pop-up and tooltip margins, plasmoid and ECHO text off the edges)
+        run: bash tools/tests/test-padding.sh
 
       - name: Pointer styles (cursor themes match the generator, every cursor name, Xcursor build)
         run: |
@@ -69,6 +75,13 @@ jobs:
 
       - name: Updates helper
         run: bash tools/tests/test-aevora-update.sh
+
+      - name: Storage helper (drives, largest, cleanups, disk health)
+        run: bash tools/tests/test-aevora-storage.sh
+      - name: Storage tray (Aevora Storage plasmoid; tray entry, confirmed cleanups only, theme colours, build wiring)
+        run: bash tools/tests/test-storage-plasmoid.sh
+      - name: Aevora Files (file operations, opening at a folder, build wiring)
+        run: bash tools/tests/test-aevora-files.sh
 
       - name: ECHO is the native ECHO (launcher ids, avatar icon, companion art, one-time updates for the pin and the Android ECHO cleanup)
         run: bash tools/tests/test-echo-native-launcher.sh
@@ -104,6 +117,9 @@ jobs:
       - name: Welcome tour (real users only, not the setup wizard's session)
         run: bash tools/tests/test-aevora-welcome.sh
 
+      - name: Dark looks (whole look applied, light icons on Dusk and Mac Dusk, faithful look renders)
+        run: bash tools/tests/test-dark-contrast.sh
+
       - name: Everyday tools (Task Manager, Claude Code launcher, media players, phone link)
         run: bash tools/tests/test-everyday-tools.sh
 
@@ -123,8 +139,19 @@ jobs:
       - name: VS Code with GitHub Copilot (Flathub on first start, Copilot extensions once)
         run: bash tools/tests/test-vscode-copilot.sh
 
+      - name: Claude Code preinstalled (checksum-checked download, claude wrapper)
+        run: bash tools/tests/test-claude-code.sh
+
+      - name: App kits install (engineering, AI, code editor; no endless wait on the first-start preinstall)
+        run: bash tools/tests/test-aevora-bundle.sh
+
       - name: Pinned apps exist (dock layouts and Home favourites)
         run: bash tools/tests/test-pinned-apps.sh
+
+      - name: Aevora Start (category browsing, every AI app in the AI menu, Recommended)
+        run: bash tools/tests/test-start-menu.sh
+      - name: Aevora desktop widgets (Today, System, Ask ECHO; metadata, theme colours only, build.sh, one placement block)
+        run: bash tools/tests/test-widgets.sh
 
       - name: Theme and icon caches are refreshed once after each update
         run: bash tools/tests/test-aevora-theme-cache.sh
@@ -147,16 +174,19 @@ jobs:
           node tools/tests/test-signature-layout.js
           node tools/tests/test-classic-layout.js
           node tools/tests/test-plasma-update-clock-24h.js
+          node tools/tests/test-tray-battery.js
+          node tools/tests/test-widgets.js
           bash tools/tests/test-aevora-dock.sh
 
       - name: Shell lint
         run: >-
           shellcheck desktop/image/build_files/build.sh desktop/image/build_files/initramfs.sh tools/check-parent-pin.sh
           tools/tests/test-check-parent-pin.sh tools/tests/test-validate-artwork.sh
-          tools/tests/test-kvantum-themes.sh tools/tests/test-plasma-theme.sh tools/tests/test-icons.sh
+          tools/tests/test-kvantum-themes.sh tools/tests/test-plasma-theme.sh tools/tests/test-padding.sh tools/tests/test-icons.sh
           tools/tests/test-run-exe.sh desktop/shell/runtime/bin/aevora-run-exe
           tools/tests/test-aevora-quick.sh tools/tests/test-aevora-home.sh tools/build-installer.sh tools/tests/test-snap-layouts.sh
           desktop/shell/runtime/bin/aevora-update tools/tests/test-aevora-update.sh tools/tests/test-boot-logo.sh
+          tools/tests/test-aevora-storage.sh tools/tests/test-storage-plasmoid.sh tools/tests/test-aevora-files.sh
           desktop/shell/runtime/libexec/aevora-theme-cache
           tools/tests/test-aevora-theme-cache.sh
           desktop/shell/runtime/libexec/aevora-user-updates tools/tests/test-user-updates.sh
@@ -170,7 +200,7 @@ jobs:
           tools/tests/test-aevora-browser.sh desktop/shell/runtime/bin/aevora-open-web
           desktop/shell/runtime/libexec/aevora-browser-launcher
           desktop/installer/aevora-disk-guard tools/installer-config.sh tools/tests/test-installer-guard.sh tools/vm-test-installer-guard.sh
-          tools/tests/test-aevora-agent.sh tools/tests/test-pinned-apps.sh
+          tools/tests/test-aevora-agent.sh tools/tests/test-pinned-apps.sh tools/tests/test-start-menu.sh
           desktop/shell/runtime/lib/aevora/distrobox-app.sh desktop/shell/runtime/bin/aevora-chatgpt-desktop tools/tests/test-chatgpt-desktop.sh
           tools/tests/test-ai-web-apps.sh desktop/shell/runtime/bin/aevora-web-app desktop/shell/runtime/bin/aevora-github-copilot
           desktop/shell/runtime/bin/aevora-vscode tools/tests/test-vscode-copilot.sh
@@ -179,6 +209,10 @@ jobs:
           tools/tests/test-cursors.sh tools/tests/test-dolphin-defaults.sh
           desktop/shell/runtime/bin/aevora-dock tools/tests/test-aevora-dock.sh
           desktop/shell/runtime/libexec/aevora-grub-theme tools/tests/test-grub-theme.sh
+          desktop/shell/runtime/bin/aevora-bundle tools/tests/test-aevora-bundle.sh
+          tools/tests/test-workflows.sh
+          desktop/image/build_files/fetch-claude-code.sh desktop/shell/runtime/bin/claude tools/tests/test-claude-code.sh
+          tools/tests/test-dark-contrast.sh tools/look-screenshot.sh tools/tests/test-widgets.sh
 
   smoke-build:
     name: Unprivileged smoke build (no push)

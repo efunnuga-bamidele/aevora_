@@ -228,6 +228,12 @@ def phone(connected=True):
     return svg("".join(body))
 
 
+def drive():
+    """A drive: a rounded case with an activity light and a vent line (Aevora Storage's tray icon)."""
+    return svg(path("M5 7h12a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2zM6.5 11h5")
+               + el("circle", {"cx": "15.5", "cy": "11", "r": "1.1"}, style=FILL))
+
+
 # --- Name table: every icon written as <name>.svg and <name>-symbolic.svg. ------------------
 def _table():
     t = {}
@@ -300,6 +306,10 @@ def _table():
     both("kdeconnect-tray", lambda: phone(True))
     both("kdeconnect", lambda: phone(True))
     both("kdeconnect-tray-off", lambda: phone(False))
+    # Aevora Storage in the tray; also the symbolic drive the panel asks for (the full-colour
+    # drive-harddisk stays the places icon, so only the -symbolic name is written for it).
+    both("aevora-storage", drive)
+    t["drive-harddisk-symbolic"] = drive
     return t
 
 

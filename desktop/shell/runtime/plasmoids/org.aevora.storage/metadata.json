@@ -1,0 +1,21 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Aevora project"
+            }
+        ],
+        "Category": "System Information",
+        "Description": "Aevora Storage: how full your drives are, disk health, what uses space and safe cleanups",
+        "Icon": "aevora-storage-symbolic",
+        "Id": "org.aevora.storage",
+        "License": "GPL-2.0-or-later",
+        "Name": "Aevora Storage",
+        "Version": "0.1",
+        "EnabledByDefault": true
+    },
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-NotificationArea": "true",
+    "X-Plasma-NotificationAreaCategory": "Hardware"
+}

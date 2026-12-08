@@ -1,0 +1,874 @@
+#!/usr/bin/python3
+"""aevora-storage: the backend of Aevora Storage. Every command prints one JSON object.
+
+    aevora-storage overview [--budget S] [--drives-only]
+                                                     drives (bind mounts of one device shown once)
+                                                     and how much each home category uses;
+                                                     --drives-only skips the home scan (fast)
+    aevora-storage largest [--path P] [--limit N] [--budget S]
+                                                     biggest folders (direct children of P) and
+                                                     biggest files anywhere under P (default $HOME)
+    aevora-storage cleanable [--budget S]           cleanup candidates, each with a stable id
+    aevora-storage clean ID --confirm [--ref REF]...
+                                                     perform one cleanup; flatpak-unused needs
+                                                     the refs to remove (one --ref each, as
+                                                     listed by cleanable)
+    aevora-storage health                           disk health from UDisks2 (no root needed)
+
+Sizes are bytes on disk (allocated blocks), hard links counted once. Scans never follow
+symlinks, stay on the starting filesystem and stop at the time budget ("partial": true).
+
+Safety: clean only empties the user's own ~/.cache, ~/.cache/thumbnails and
+~/.local/share/Trash/{files,info} (each must resolve to that exact place under the real home
+folder; a symlink that points elsewhere is refused), or runs
+"flatpak uninstall --user --noninteractive REF..." for the given refs that are still unused, or
+"podman image prune -f". Folders are emptied through directory file descriptors opened without
+following symlinks: links are removed as links, and anything on another mount (a bind mount,
+sshfs, another drive) is left alone and reported in "skipped". It never touches documents,
+partitions or disks, refuses to run as root or with HOME at the root folder, and never asks for
+admin rights.
+
+Testing: HOME sets the home folder; AEVORA_STORAGE_MOUNTINFO and AEVORA_STORAGE_BY_LABEL replace
+/proc/self/mountinfo and /dev/disk/by-label; AEVORA_STORAGE_<TOOL> (FLATPAK, PODMAN, BUSCTL,
+PYTHON3) names the program to run for that tool, and an empty value means "not installed".
+Original Aevora work.
+"""
+import heapq
+import json
+import os
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import time
+
+MOUNTINFO = os.environ.get("AEVORA_STORAGE_MOUNTINFO", "/proc/self/mountinfo")
+BY_LABEL = os.environ.get("AEVORA_STORAGE_BY_LABEL", "/dev/disk/by-label")
+
+# Filesystems that are not storage the user can fill: memory, kernel, image layers, portals.
+VIRTUAL_FS = {
+    "tmpfs", "devtmpfs", "ramfs", "overlay", "squashfs", "composefs", "erofs", "proc", "sysfs",
+    "cgroup", "cgroup2", "devpts", "mqueue", "hugetlbfs", "binder", "securityfs", "pstore",
+    "efivarfs", "bpf", "configfs", "selinuxfs", "tracefs", "debugfs", "fusectl", "autofs",
+    "rpc_pipefs", "nsfs", "binfmt_misc", "fuse.gvfsd-fuse", "fuse.portal", "swap", "zram",
+}
+NETWORK_FS = {"nfs", "nfs4", "cifs", "smb3", "fuse.sshfs", "9p", "virtiofs"}
+SYSTEM_MOUNTS = ("/", "/sysroot", "/usr", "/var", "/etc")
+HOME_MOUNTS = ("/var/home", "/home")
+# The mount point shown for a device mounted in several places (bootc/ostree bind mounts).
+PREFERRED_MOUNTS = ("/", "/sysroot", "/var/home", "/home", "/var")
+NEVER_SCAN = ("/proc", "/sys", "/dev", "/run")
+
+XDG_CATEGORIES = (  # key, XDG variable, default folder, label
+    ("documents", "XDG_DOCUMENTS_DIR", "Documents", "Documents"),
+    ("downloads", "XDG_DOWNLOAD_DIR", "Downloads", "Downloads"),
+    ("pictures", "XDG_PICTURES_DIR", "Pictures", "Pictures"),
+    ("videos", "XDG_VIDEOS_DIR", "Videos", "Videos"),
+    ("music", "XDG_MUSIC_DIR", "Music", "Music"),
+    ("desktop", "XDG_DESKTOP_DIR", "Desktop", "Desktop"),
+)
+HIDDEN_CATEGORIES = (  # key, path under home, label
+    ("cache", ".cache", "Cache"),
+    ("trash", ".local/share/Trash", "Trash"),
+    ("flatpak-data", ".var/app", "App data (Flatpak)"),
+    ("flatpak-apps", ".local/share/flatpak", "Apps installed for you (Flatpak)"),
+    ("containers", ".local/share/containers", "Containers"),
+)
+CACHE_DIR = ".cache"
+THUMBNAILS_DIR = ".cache/thumbnails"
+TRASH_DIR = ".local/share/Trash"
+TRASH_PARTS = ("files", "info")  # the only Trash folders clean empties
+# A directory opened for deleting inside it: never through a symlink.
+DIR_OPEN = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+MAX_DEPTH = 400  # deeper folders are left (and counted as errors) rather than run out of fds
+FLATPAK_REF = re.compile(r"(app|runtime)/[A-Za-z0-9._-]+/[A-Za-z0-9_.-]+/[A-Za-z0-9._-]+")
+
+FLATPAK_UNUSED_SNIPPET = r"""
+import json, gi
+gi.require_version("Flatpak", "1.0")
+from gi.repository import Flatpak
+out = {}
+for name, inst in (("user", Flatpak.Installation.new_user(None)),
+                   ("system", Flatpak.Installation.new_system(None))):
+    out[name] = [{"ref": r.format_ref(), "bytes": r.get_installed_size()}
+                 for r in inst.list_unused_refs(None, None)]
+print(json.dumps(out))
+"""
+
+
+class Refused(Exception):
+    pass
+
+
+def emit(obj, code=0):
+    print(json.dumps(obj))
+    sys.exit(code)
+
+
+def home_dir():
+    home = os.environ.get("HOME")
+    if home is None:
+        home = os.path.expanduser("~")  # the password database entry
+    # An empty HOME would make expanduser answer "/"; "/" and "//" are the root folder itself.
+    if not home or not os.path.isabs(home) or os.path.realpath(home) == "/":
+        emit({"error": "HOME is not set to your own folder (%r); nothing was done" % home}, 2)
+    return os.path.normpath(home)
+
+
+def tool(name):
+    """The program to run for a tool: AEVORA_STORAGE_<NAME> if set (empty = absent), else PATH."""
+    override = os.environ.get("AEVORA_STORAGE_" + name.upper().replace("-", "_"))
+    if override is not None:
+        return override or None
+    return shutil.which(name)
+
+
+def run(argv, timeout=60):
+    """(returncode, stdout) of a program; never through a shell. (None, "") if it can't start."""
+    try:
+        p = subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                           stderr=subprocess.PIPE, text=True, timeout=timeout)
+        return p.returncode, p.stdout
+    except (OSError, subprocess.SubprocessError):
+        return None, ""
+
+
+# --- scanning ------------------------------------------------------------------------------
+
+class Scan:
+    """One size walk: no symlinks followed, one filesystem, a shared deadline."""
+
+    def __init__(self, deadline):
+        self.deadline = deadline
+        self.seen = set()  # (dev, ino) of hard-linked files already counted
+        self.partial = False
+        self.unreadable = 0
+
+    def out_of_time(self):
+        if time.monotonic() > self.deadline:
+            self.partial = True
+        return self.partial
+
+    def file_bytes(self, st):
+        if st.st_nlink > 1:
+            key = (st.st_dev, st.st_ino)
+            if key in self.seen:
+                return 0
+            self.seen.add(key)
+        return st.st_blocks * 512
+
+    def walk(self, top, on_file=None, on_child=None):
+        """Bytes under top. on_file(path, bytes) for each file; on_child(name, bytes) for each
+        direct child of top. Returns None if top is missing or is a symlink."""
+        try:
+            st = os.lstat(top)
+        except OSError:
+            return None
+        if stat.S_ISLNK(st.st_mode):
+            return None
+        if not stat.S_ISDIR(st.st_mode):
+            return self.file_bytes(st)
+        dev = st.st_dev
+        total = st.st_blocks * 512
+        children = {}
+        stack = [(top, None)]
+        while stack:
+            if self.out_of_time():
+                break
+            path, child = stack.pop()
+            try:
+                it = os.scandir(path)
+            except OSError:
+                self.unreadable += 1
+                continue
+            with it:
+                for entry in it:
+                    try:
+                        est = entry.stat(follow_symlinks=False)
+                    except OSError:
+                        self.unreadable += 1
+                        continue
+                    owner = child if child is not None else entry.name
+                    if stat.S_ISDIR(est.st_mode):
+                        size = est.st_blocks * 512
+                        if est.st_dev == dev and entry.path not in NEVER_SCAN:
+                            stack.append((entry.path, owner))
+                    else:
+                        size = self.file_bytes(est)
+                        if on_file is not None and stat.S_ISREG(est.st_mode):
+                            on_file(entry.path, size)
+                    total += size
+                    children[owner] = children.get(owner, 0) + size
+        if on_child is not None:
+            for name, size in children.items():
+                on_child(name, size)
+        return total
+
+
+def deadline_from(seconds):
+    return time.monotonic() + max(0.0, seconds)
+
+
+# --- overview ------------------------------------------------------------------------------
+
+def unescape(field):
+    """mountinfo escapes space, tab, newline and backslash as octal (\\040)."""
+    out, i = [], 0
+    while i < len(field):
+        if field[i] == "\\" and field[i + 1:i + 4].isdigit():
+            out.append(chr(int(field[i + 1:i + 4], 8)))
+            i += 4
+        else:
+            out.append(field[i])
+            i += 1
+    return "".join(out)
+
+
+def read_mounts():
+    """[(dev 'maj:min', mount point, fstype, source)] for storage filesystems."""
+    mounts = []
+    try:
+        with open(MOUNTINFO, encoding="utf-8", errors="replace") as f:
+            lines = f.read().splitlines()
+    except OSError:
+        return mounts
+    for line in lines:
+        parts = line.split()
+        if "-" not in parts:
+            continue
+        sep = parts.index("-")
+        if sep < 5 or len(parts) < sep + 3:
+            continue
+        dev, mnt = parts[2], unescape(parts[4])
+        fstype, source = parts[sep + 1], unescape(parts[sep + 2])
+        if fstype in VIRTUAL_FS or mnt.startswith(("/proc/", "/sys/", "/dev/")) or mnt in NEVER_SCAN:
+            continue
+        if not (source.startswith("/dev/") or fstype in NETWORK_FS):
+            continue
+        if source.startswith("/dev/loop") or source.startswith("/dev/zram"):
+            continue
+        mounts.append((dev, mnt, fstype, source))
+    return mounts
+
+
+def labels():
+    """{device real path: filesystem label} from /dev/disk/by-label."""
+    out = {}
+    try:
+        names = os.listdir(BY_LABEL)
+    except OSError:
+        return out
+    for name in names:
+        target = os.path.realpath(os.path.join(BY_LABEL, name))
+        out[target] = re.sub(r"\\x([0-9a-fA-F]{2})", lambda m: chr(int(m.group(1), 16)), name)
+    return out
+
+
+def mount_candidates(points):
+    """Mount points to measure a device at, best first: the usual system and home places,
+    then the shortest folder (file bind mounts such as /etc/hosts are not folders)."""
+    first = [p for p in PREFERRED_MOUNTS if p in points]
+    rest = sorted((p for p in points if p not in first and os.path.isdir(p)),
+                  key=lambda p: (p.startswith("/run/"), len(p), p))
+    return first + rest
+
+
+def role_of(points):
+    if any(p in SYSTEM_MOUNTS for p in points):
+        return "system"
+    if any(p in HOME_MOUNTS or p.startswith(tuple(h + "/" for h in HOME_MOUNTS)) for p in points):
+        return "home"
+    if any(p in ("/boot", "/boot/efi", "/efi") for p in points):
+        return "boot"
+    if any(p.startswith(("/run/media/", "/media/", "/mnt/")) for p in points):
+        return "removable"
+    return "other"
+
+
+def drives():
+    by_dev = {}
+    for dev, mnt, fstype, source in read_mounts():
+        d = by_dev.setdefault(dev, {"device": source, "fstype": fstype, "points": []})
+        if mnt not in d["points"]:
+            d["points"].append(mnt)
+    names = labels()
+    out = []
+    for d in by_dev.values():
+        for point in mount_candidates(d["points"]):
+            try:
+                vfs = os.statvfs(point)
+            except OSError:
+                continue
+            if vfs.f_blocks:
+                break
+        else:
+            continue
+        total = vfs.f_blocks * vfs.f_frsize
+        free = vfs.f_bavail * vfs.f_frsize
+        used = (vfs.f_blocks - vfs.f_bfree) * vfs.f_frsize
+        role = role_of(d["points"])
+        label = names.get(os.path.realpath(d["device"])) or {
+            "system": "System", "home": "Home"}.get(role) or (
+            os.path.basename(point.rstrip("/")) or os.path.basename(d["device"]))
+        out.append({
+            "label": label, "role": role, "mount_point": point,
+            "mount_points": sorted(d["points"]), "device": d["device"], "fstype": d["fstype"],
+            "total_bytes": total, "used_bytes": used, "free_bytes": free,
+            "percent": round(100.0 * used / (used + free), 1) if used + free else 0.0,
+        })
+    order = {"system": 0, "home": 1, "boot": 3, "removable": 2, "other": 2}
+    out.sort(key=lambda x: (order[x["role"]], x["mount_point"]))
+    return out
+
+
+def xdg_dir(home, var, default):
+    path = os.path.join(home, default)
+    try:
+        with open(os.path.join(home, ".config", "user-dirs.dirs"), encoding="utf-8") as f:
+            for line in f:
+                key, _, value = line.strip().partition("=")
+                if key == var and value:
+                    value = value.strip('"').replace("$HOME", home)
+                    if os.path.isabs(value):
+                        path = value
+    except OSError:
+        pass
+    path = os.path.normpath(path)
+    return None if path == home else path  # "Desktop=$HOME" would mean the whole home
+
+
+def home_categories(home, scan):
+    out = []
+    items = [(k, xdg_dir(home, var, d), label) for k, var, d, label in XDG_CATEGORIES]
+    items += [(k, os.path.join(home, rel), label) for k, rel, label in HIDDEN_CATEGORIES]
+    for key, path, label in items:
+        size = scan.walk(path) if path else None
+        out.append({"key": key, "label": label, "path": path,
+                    "exists": size is not None, "bytes": size or 0})
+    return out
+
+
+def cmd_overview(args):
+    home = home_dir()
+    if args.drives_only:  # the tray's light check: statvfs only, no walk of the home folder
+        emit({"drives": drives(), "home": home, "partial": False})
+    scan = Scan(deadline_from(args.budget))
+    emit({"drives": drives(), "home": home, "categories": home_categories(home, scan),
+          "partial": scan.partial})
+
+
+# --- largest -------------------------------------------------------------------------------
+
+def cmd_largest(args):
+    top = os.path.abspath(args.path or home_dir())
+    if not os.path.isdir(top) or os.path.islink(top):
+        emit({"error": "Not a folder: %s" % top}, 1)
+    limit = max(1, args.limit)
+    start = time.monotonic()
+    scan = Scan(deadline_from(args.budget))
+    files, children = [], {}
+
+    def on_file(path, size):
+        item = (size, path)
+        if len(files) < limit:
+            heapq.heappush(files, item)
+        elif item > files[0]:
+            heapq.heapreplace(files, item)
+
+    def on_child(name, size):
+        children[name] = size
+
+    total = scan.walk(top, on_file, on_child)
+    folders = []
+    for name, size in children.items():
+        path = os.path.join(top, name)
+        try:
+            if stat.S_ISDIR(os.lstat(path).st_mode):
+                folders.append((size, path))
+        except OSError:
+            continue
+    folders = sorted(folders, reverse=True)[:limit]
+    emit({
+        "path": top, "total_bytes": total or 0,
+        "folders": [{"name": os.path.basename(p), "path": p, "bytes": s} for s, p in folders],
+        "files": [{"name": os.path.basename(p), "path": p, "bytes": s}
+                  for s, p in sorted(files, reverse=True)],
+        "partial": scan.partial, "unreadable": scan.unreadable,
+        "seconds": round(time.monotonic() - start, 2),
+    })
+
+
+# --- cleanable / clean ---------------------------------------------------------------------
+
+def safe_dir(home, rel):
+    """The real path of home/rel if it is a real folder at exactly that place under the real
+    home folder (no symlink anywhere below home leads elsewhere); None if it doesn't exist."""
+    real_home = os.path.realpath(home)
+    wanted = os.path.normpath(os.path.join(real_home, rel))
+    path = os.path.join(home, rel)
+    real = os.path.realpath(path)  # checked even when missing: a symlinked parent still counts
+    if real != wanted or not real.startswith(real_home + os.sep) or os.path.islink(path):
+        raise Refused("%s leads outside your own folders (%s); nothing was deleted" % (path, real))
+    if not os.path.lexists(path):
+        return None
+    st = os.lstat(real)
+    if not stat.S_ISDIR(st.st_mode) or st.st_uid != os.getuid():
+        raise Refused("%s is not a folder you own; nothing was deleted" % path)
+    return real
+
+
+def child_sizes(path, scan, skip=()):
+    """Bytes of each direct child of a folder (never following symlinks)."""
+    out = {}
+    try:
+        entries = list(os.scandir(path))
+    except OSError:
+        return out
+    for e in entries:
+        if e.name in skip:
+            continue
+        out[e.name] = scan.walk(e.path) or 0
+    return out
+
+
+def unused_flatpaks():
+    python = tool("python3")
+    if not python:
+        return None
+    code, out = run([python, "-I", "-c", FLATPAK_UNUSED_SNIPPET], timeout=60)
+    if code != 0:
+        return None
+    try:
+        data = json.loads(out)
+        return {k: list(data.get(k, [])) for k in ("user", "system")}
+    except (ValueError, AttributeError):
+        return None
+
+
+def dangling_images():
+    """The images "podman image prune" removes: no tag and not used by any container (prune
+    keeps a dangling image that a container, even a stopped or Buildah one, still uses)."""
+    podman = tool("podman")
+    if not podman:
+        return None
+    code, out = run([podman, "images", "--filter", "dangling=true", "--format", "json"])
+    if code != 0:
+        return None
+    code, ps = run([podman, "ps", "--all", "--external", "--format", "json"])
+    if code != 0:
+        return None
+    try:
+        images = json.loads(out or "[]") or []
+        used = {str(c.get("ImageID", "")) for c in json.loads(ps or "[]") or []}
+        return [{"id": str(i.get("Id", ""))[:12], "bytes": int(i.get("Size") or 0)}
+                for i in images
+                if not int(i.get("Containers") or 0) and str(i.get("Id", "")) not in used]
+    except (ValueError, AttributeError, TypeError):
+        return None
+
+
+def cmd_cleanable(args):
+    home = home_dir()
+    scan = Scan(deadline_from(args.budget))
+    items = []
+
+    def folder_item(cid, label, rel, skip=()):
+        try:
+            path = safe_dir(home, rel)
+        except Refused as e:
+            items.append({"id": cid, "label": label, "bytes": 0, "available": False,
+                          "note": str(e)})
+            return
+        if path is None:
+            return
+        sizes = child_sizes(path, scan, skip)
+        biggest = sorted(sizes.items(), key=lambda kv: kv[1], reverse=True)[:8]
+        total = sum(sizes.values())
+        items.append({"id": cid, "label": label, "path": path, "bytes": total,
+                      "available": total > 0,
+                      "parts": [{"name": n, "bytes": b} for n, b in biggest]})
+
+    folder_item("user-cache", "App caches", CACHE_DIR, skip=("thumbnails",))
+    folder_item("thumbnails", "Thumbnails", THUMBNAILS_DIR)
+    try:
+        trash = safe_dir(home, TRASH_DIR)
+        if trash is not None:
+            parts = [safe_dir(home, os.path.join(TRASH_DIR, p)) for p in TRASH_PARTS]
+            parts = [p for p in parts if p]
+            size = sum(scan.walk(p) or 0 for p in parts)
+            items.append({"id": "trash", "label": "Trash", "path": trash, "paths": parts,
+                          "bytes": size, "available": size > 0})
+    except Refused as e:
+        items.append({"id": "trash", "label": "Trash", "bytes": 0, "available": False,
+                      "note": str(e)})
+    if tool("flatpak"):
+        unused = unused_flatpaks()
+        if unused is None:
+            items.append({"id": "flatpak-unused", "label": "Unused Flatpak runtimes",
+                          "bytes": None, "count": None, "available": False,
+                          "note": "Unused runtimes could not be listed safely"})
+        else:
+            user = unused["user"]
+            items.append({"id": "flatpak-unused", "label": "Unused Flatpak runtimes",
+                          "bytes": sum(r["bytes"] for r in user), "count": len(user),
+                          "available": bool(user), "refs": [r["ref"] for r in user],
+                          "system_count": len(unused["system"]),
+                          "system_bytes": sum(r["bytes"] for r in unused["system"])})
+    images = dangling_images()
+    if images is not None:
+        items.append({"id": "podman-images", "label": "Unused container images",
+                      "bytes": sum(i["bytes"] for i in images), "count": len(images),
+                      "available": bool(images)})
+    emit({"items": items, "partial": scan.partial})
+
+
+def mount_id(fd):
+    """The id of the mount an open file is on, from /proc/self/fdinfo; None if unknown.
+    Unlike st_dev it tells a bind mount of a folder on the same filesystem apart."""
+    try:
+        with open("/proc/self/fdinfo/%d" % fd, encoding="ascii") as f:
+            for line in f:
+                if line.startswith("mnt_id:"):
+                    return int(line.split()[1])
+    except (OSError, ValueError, IndexError):
+        pass
+    return None
+
+
+def open_checked_dir(home, rel):
+    """(fd, path) of home/rel after safe_dir: opened from the real home folder one name at a
+    time, never through a symlink, so the folder emptied is the folder that was checked even
+    if a name is swapped afterwards. (None, None) if it doesn't exist."""
+    path = safe_dir(home, rel)
+    if path is None:
+        return None, None
+    fd = os.open(os.path.realpath(home), DIR_OPEN)
+    try:
+        for name in os.path.normpath(rel).split(os.sep):
+            child = os.open(name, DIR_OPEN, dir_fd=fd)
+            os.close(fd)
+            fd = child
+        if os.fstat(fd).st_uid != os.getuid():
+            raise Refused("%s is not a folder you own; nothing was deleted" % path)
+    except BaseException:
+        os.close(fd)
+        raise
+    return fd, path
+
+
+class Emptier:
+    """Deletes inside one open folder by directory fds only (no path is resolved again from
+    the top): each entry is lstat-ed relative to its folder, a symlink is unlinked as a link,
+    a sub-folder is opened with O_NOFOLLOW, emptied, then removed. An entry on another device
+    or mount (a bind mount, sshfs, a drive mounted inside) is never entered or removed: it is
+    listed in skipped. Nothing that fails is retried another way."""
+
+    def __init__(self, top_fd, top_path):
+        self.dev = os.fstat(top_fd).st_dev
+        self.mnt = mount_id(top_fd)
+        if self.mnt is None:
+            raise Refused("Could not tell which mount %s is on; nothing was deleted" % top_path)
+        self.errors = 0
+        self.skipped = []
+
+    def empty(self, fd, path, keep=(), depth=0):
+        """Delete what is inside the open folder fd; True when all of it is gone."""
+        try:
+            names = [e.name for e in os.scandir(fd)]
+        except OSError:
+            self.errors += 1
+            return False
+        gone = True
+        for name in names:
+            if name not in keep and not self.remove(fd, name, os.path.join(path, name), depth):
+                gone = False
+        return gone
+
+    def remove(self, parent, name, path, depth):
+        """Delete one entry of the open folder parent; True when it is gone."""
+        try:
+            st = os.stat(name, dir_fd=parent, follow_symlinks=False)
+        except FileNotFoundError:
+            return True
+        except OSError:
+            self.errors += 1
+            return False
+        if st.st_dev != self.dev:
+            self.skipped.append(path)
+            return False
+        if not stat.S_ISDIR(st.st_mode):  # a file, symlink, socket...: the entry itself
+            return self.attempt(os.unlink, name, parent)
+        if depth >= MAX_DEPTH:
+            self.errors += 1
+            return False
+        try:
+            fd = os.open(name, DIR_OPEN, dir_fd=parent)
+        except OSError:  # gone, swapped for a symlink (ELOOP) or unreadable: left alone
+            self.errors += 1
+            return False
+        try:
+            own = os.fstat(fd)
+            if (own.st_dev, own.st_ino) != (st.st_dev, st.st_ino):  # swapped since the lstat
+                self.errors += 1
+                return False
+            if mount_id(fd) != self.mnt:
+                self.skipped.append(path)
+                return False
+            if not self.empty(fd, path, depth=depth + 1):
+                return False
+        finally:
+            os.close(fd)
+        return self.attempt(os.rmdir, name, parent)
+
+    def attempt(self, op, name, parent):
+        try:
+            op(name, dir_fd=parent)
+        except FileNotFoundError:
+            pass
+        except OSError:
+            self.errors += 1
+            return False
+        return True
+
+
+def empty_dir(home, rel, keep=()):
+    """Empty home/rel (checked by safe_dir) except the top-level names in keep.
+    (freed bytes, errors, skipped paths)."""
+    fd, path = open_checked_dir(home, rel)
+    if fd is None:
+        return 0, 0, []
+    try:
+        before = sum(child_sizes(path, Scan(deadline_from(3600)), keep).values())
+        emptier = Emptier(fd, path)
+        emptier.empty(fd, path, keep)
+        after = sum(child_sizes(path, Scan(deadline_from(3600)), keep).values())
+    finally:
+        os.close(fd)
+    return max(0, before - after), emptier.errors, emptier.skipped
+
+
+def clean_folder(home, rel, keep=()):
+    return empty_dir(home, rel, keep)
+
+
+def clean_trash(home):
+    """Empty only ~/.local/share/Trash/files and info, the Trash the dialog names. Trash
+    folders on other drives (.Trash-UID) are never touched."""
+    if safe_dir(home, TRASH_DIR) is None:
+        return 0, 0, []
+    freed, errors, skipped = 0, 0, []
+    for part in TRASH_PARTS:
+        f, e, s = empty_dir(home, os.path.join(TRASH_DIR, part))
+        freed, errors, skipped = freed + f, errors + e, skipped + s
+    return freed, errors, skipped
+
+
+def clean_flatpaks(refs):
+    """Uninstall the given refs (those cleanable listed and the dialog named) that are still
+    unused user refs right now; any other is skipped, never replaced by another."""
+    flatpak = tool("flatpak")
+    if not flatpak:
+        raise Refused("Flatpak is not installed")
+    if not refs:
+        raise Refused("Name the unused runtimes to remove (--ref); nothing was removed")
+    for ref in refs:
+        if not FLATPAK_REF.fullmatch(ref):
+            raise Refused("%r is not a Flatpak ref; nothing was removed" % ref)
+    unused = unused_flatpaks()
+    if unused is None:
+        raise Refused("Unused runtimes could not be listed safely; nothing was removed")
+    now = {r["ref"]: r["bytes"] for r in unused["user"]}
+    wanted = list(dict.fromkeys(refs))
+    go = [r for r in wanted if r in now]
+    out = {"ok": True, "freed_bytes": 0, "removed": go,
+           "skipped": [r for r in wanted if r not in now]}
+    if go:
+        code, _ = run([flatpak, "uninstall", "--user", "--noninteractive"] + go, 1800)
+        out["ok"] = code == 0
+        out["freed_bytes"] = sum(now[r] for r in go) if out["ok"] else 0
+    return out
+
+
+def cmd_clean(args):
+    if not args.confirm:
+        emit({"error": "Add --confirm to clean %s; nothing was deleted" % args.id,
+              "id": args.id}, 2)
+    if os.geteuid() == 0:
+        emit({"error": "Aevora Storage cleans only as you, not as root", "id": args.id}, 2)
+    if args.ref and args.id != "flatpak-unused":
+        emit({"error": "--ref is only for flatpak-unused; nothing was deleted", "id": args.id}, 2)
+    home = home_dir()
+    result = {"id": args.id, "ok": True, "freed_bytes": 0, "errors": 0, "skipped": []}
+    try:
+        if args.id == "user-cache":
+            result["freed_bytes"], result["errors"], result["skipped"] = \
+                clean_folder(home, CACHE_DIR, ("thumbnails",))
+        elif args.id == "thumbnails":
+            result["freed_bytes"], result["errors"], result["skipped"] = \
+                clean_folder(home, THUMBNAILS_DIR)
+        elif args.id == "trash":
+            result["freed_bytes"], result["errors"], result["skipped"] = clean_trash(home)
+        elif args.id == "flatpak-unused":
+            result.update(clean_flatpaks(args.ref))
+        elif args.id == "podman-images":
+            podman = tool("podman")
+            if not podman:
+                raise Refused("Podman is not installed")
+            code, _ = run([podman, "image", "prune", "-f"], 1800)
+            result["ok"] = code == 0
+        else:
+            raise Refused("Unknown cleanup id: %s" % args.id)
+    except Refused as e:
+        emit({"error": str(e), "id": args.id}, 2)
+    except OSError as e:  # a folder vanished or cannot be opened: say so, never a traceback
+        emit({"error": "Could not clean %s: %s" % (args.id, e), "id": args.id}, 2)
+    emit(result, 0 if result["ok"] else 1)
+
+
+# --- health --------------------------------------------------------------------------------
+
+UDISKS = "org.freedesktop.UDisks2"
+DRIVE = UDISKS + ".Drive"
+ATA = DRIVE + ".Ata"
+NVME = UDISKS + ".NVMe.Controller"
+
+
+def busctl_json(busctl, *call):
+    code, out = run([busctl, "--system", "--json=short", "call", UDISKS] + list(call), timeout=20)
+    if code != 0:
+        return None
+    try:
+        return json.loads(out)["data"][0]
+    except (ValueError, KeyError, IndexError, TypeError):
+        return None
+
+
+def val(props, name, default=None):
+    v = props.get(name)
+    return v.get("data", default) if isinstance(v, dict) else default
+
+
+def kelvin_to_c(k):
+    # UDisks reports Kelvin: NVMe as whole degrees (q), ATA as a double (d).
+    return round(k - 273.15, 1) if k else None
+
+
+def ata_health(ata):
+    if not val(ata, "SmartSupported") or not val(ata, "SmartEnabled") or not val(ata, "SmartUpdated"):
+        return {"status": "unavailable"}
+    info = {
+        "temperature_c": kelvin_to_c(val(ata, "SmartTemperature", 0)),
+        "power_on_hours": int(val(ata, "SmartPowerOnSeconds", 0) or 0) // 3600,
+        "bad_sectors": val(ata, "SmartNumBadSectors", 0),
+        "failing_attributes": val(ata, "SmartNumAttributesFailing", 0),
+        "selftest": val(ata, "SmartSelftestStatus", ""),
+    }
+    if val(ata, "SmartFailing"):
+        info["status"] = "failing"
+    elif (info["bad_sectors"] or 0) > 0 or (info["failing_attributes"] or 0) > 0:
+        info["status"] = "warning"
+    else:
+        info["status"] = "good"
+    return info
+
+
+def nvme_health(nvme, attrs):
+    if not val(nvme, "SmartUpdated"):
+        return {"status": "unavailable"}
+    warnings = list(val(nvme, "SmartCriticalWarning", []) or [])
+    info = {
+        "temperature_c": kelvin_to_c(val(nvme, "SmartTemperature", 0)),
+        "power_on_hours": val(nvme, "SmartPowerOnHours"),
+        "critical_warnings": warnings,
+        "selftest": val(nvme, "SmartSelftestStatus", ""),
+    }
+    attrs = attrs or {}
+    for key, name in (("percent_used", "percent_used"), ("available_spare", "avail_spare"),
+                      ("spare_threshold", "spare_thresh"), ("media_errors", "media_errors"),
+                      ("unsafe_shutdowns", "unsafe_shutdowns")):
+        if name in attrs:
+            info[key] = val(attrs, name)
+    if [w for w in warnings if w != "temperature"]:
+        info["status"] = "failing"
+    elif warnings or (info.get("percent_used") or 0) >= 90 or (info.get("media_errors") or 0) > 0 \
+            or ("available_spare" in info and "spare_threshold" in info
+                and info["available_spare"] <= info["spare_threshold"]):
+        info["status"] = "warning"
+    else:
+        info["status"] = "good"
+    return info
+
+
+def cmd_health(_args):
+    busctl = tool("busctl")
+    if not busctl:
+        emit({"available": False, "reason": "busctl is not installed", "drives": []})
+    objects = busctl_json(busctl, "/org/freedesktop/UDisks2",
+                          "org.freedesktop.DBus.ObjectManager", "GetManagedObjects")
+    if not isinstance(objects, dict):
+        emit({"available": False, "reason": "UDisks2 is not reachable", "drives": []})
+    devices = {}
+    for path, ifaces in objects.items():
+        block = ifaces.get(UDISKS + ".Block")
+        if block and UDISKS + ".Partition" not in ifaces:
+            dev = bytes(val(block, "PreferredDevice", []) or []).rstrip(b"\0").decode("utf-8", "replace")
+            devices[val(block, "Drive", "/")] = dev
+    out = []
+    for path, ifaces in sorted(objects.items()):
+        drive = ifaces.get(DRIVE)
+        if drive is None:
+            continue
+        entry = {
+            "id": val(drive, "Id", "") or os.path.basename(path), "model": val(drive, "Model", ""),
+            "vendor": val(drive, "Vendor", ""), "serial": val(drive, "Serial", ""),
+            "size_bytes": val(drive, "Size", 0), "device": devices.get(path, ""),
+            "removable": bool(val(drive, "Removable", False)),
+            "rotational": (val(drive, "RotationRate", 0) or 0) != 0,
+        }
+        if NVME in ifaces:
+            attrs = busctl_json(busctl, path, NVME, "SmartGetAttributes", "a{sv}", "0")
+            entry["kind"] = "nvme"
+            entry.update(nvme_health(ifaces[NVME], attrs if isinstance(attrs, dict) else None))
+        elif ATA in ifaces:
+            entry["kind"] = "ata"
+            entry.update(ata_health(ifaces[ATA]))
+        else:
+            entry["kind"] = "other"
+            entry["status"] = "unavailable"
+        out.append(entry)
+    emit({"available": True, "drives": out})
+
+
+# --- command line --------------------------------------------------------------------------
+
+def main(argv):
+    import argparse
+
+    class Parser(argparse.ArgumentParser):
+        def error(self, message):
+            emit({"error": message}, 2)
+
+    p = Parser(prog="aevora-storage")
+    sub = p.add_subparsers(dest="command", required=True)
+    s = sub.add_parser("overview")
+    s.add_argument("--budget", type=float, default=20.0)
+    s.add_argument("--drives-only", action="store_true")
+    s = sub.add_parser("largest")
+    s.add_argument("--path")
+    s.add_argument("--limit", type=int, default=10)
+    s.add_argument("--budget", type=float, default=30.0)
+    s = sub.add_parser("cleanable")
+    s.add_argument("--budget", type=float, default=20.0)
+    s = sub.add_parser("clean")
+    s.add_argument("id")
+    s.add_argument("--confirm", action="store_true")
+    s.add_argument("--ref", action="append", default=[])
+    sub.add_parser("health")
+    args = p.parse_args(argv)
+    {"overview": cmd_overview, "largest": cmd_largest, "cleanable": cmd_cleanable,
+     "clean": cmd_clean, "health": cmd_health}[args.command](args)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

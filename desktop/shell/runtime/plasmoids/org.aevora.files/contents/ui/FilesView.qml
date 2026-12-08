@@ -27,6 +27,9 @@ Rectangle {
     property string prompt: ""          // "" | "rename" | "folder"
     property string message: ""
     property int runs: 0
+    // What Aevora Files was opened with (main.qml): a folder path or file:// URL, "select:FILE",
+    // "missing:WHAT" (see `aevora-files open`). Read once, when it arrives.
+    property var startArgs: []
 
     readonly property string home: toPath(StandardPaths.writableLocation(StandardPaths.HomeLocation))
     readonly property string trashDir: home + "/.local/share/Trash/files"
@@ -112,6 +115,25 @@ Rectangle {
         if (isDir) go(path); else Qt.openUrlExternally(toUrl(path));
     }
     function refreshRecent() { run("aevora-files recent 8"); }
+    // Start at the folder Aevora Files was opened with, as the first page of the history.
+    function openStart(args) {
+        var folder = "", select = "", missing = "";
+        for (var i = 0; i < args.length; i++) {
+            var a = String(args[i]);
+            if (a.indexOf("select:") === 0) select = a.slice(7);
+            else if (a.indexOf("missing:") === 0) missing = a.slice(8);
+            else if (a.indexOf("file:") === 0) folder = toPath(a);
+            else if (a.charAt(0) === "/") folder = a;
+        }
+        if (folder.length > 1 && folder.charAt(folder.length - 1) === "/") folder = folder.slice(0, -1);
+        if (folder === "" && missing === "") return;
+        history = [folder];
+        historyAt = 0;
+        show(folder);
+        if (select !== "" && parentOf(select) === folder) { selectedPath = select; selectedIsDir = false; }
+        if (missing !== "") message = tr("Couldn't open %1, showing Home instead.").replace("%1", missing);
+    }
+    onStartArgsChanged: openStart(startArgs)
     function copySelected(cut) {
         if (selectedPath === "") return;
         clipPaths = [selectedPath];
@@ -157,7 +179,7 @@ Rectangle {
         }
     }
 
-    Component.onCompleted: refreshRecent()
+    Component.onCompleted: { refreshRecent(); openStart(startArgs); }
 
     Keys.onPressed: event => {
         if (prompt !== "") return;
@@ -580,6 +602,7 @@ Rectangle {
         RowLayout {
             anchors.fill: parent
             anchors.leftMargin: Kirigami.Units.largeSpacing
+            anchors.rightMargin: Kirigami.Units.largeSpacing
             spacing: Kirigami.Units.largeSpacing
             Kirigami.Icon { source: place.iconName; implicitWidth: Kirigami.Units.iconSizes.small; implicitHeight: implicitWidth }
             QQC2.Label { Layout.fillWidth: true; text: place.label; elide: Text.ElideRight; font.weight: place.active ? Font.DemiBold : Font.Normal }
@@ -592,21 +615,22 @@ Rectangle {
         property string title
         property string iconName
         default property alias content: holder.data
-        implicitHeight: head.implicitHeight + holder.childrenRect.height + Kirigami.Units.largeSpacing * 3
+        readonly property real pad: Kirigami.Units.largeSpacing * 1.5
+        implicitHeight: head.implicitHeight + holder.childrenRect.height + pad * 3
         radius: Kirigami.Units.gridUnit * 0.8
         color: Qt.alpha(Kirigami.Theme.backgroundColor, 0.7)
         border.width: 1
         border.color: Qt.alpha(Kirigami.Theme.textColor, 0.07)
         RowLayout {
             id: head
-            anchors { left: parent.left; right: parent.right; top: parent.top; margins: Kirigami.Units.largeSpacing }
+            anchors { left: parent.left; right: parent.right; top: parent.top; margins: section.pad }
             Kirigami.Icon { source: section.iconName; implicitWidth: Kirigami.Units.iconSizes.small; implicitHeight: implicitWidth }
             QQC2.Label { text: section.title; font.weight: Font.DemiBold }
             Item { Layout.fillWidth: true }
         }
         Item {
             id: holder
-            anchors { left: parent.left; right: parent.right; top: head.bottom; bottom: parent.bottom; margins: Kirigami.Units.largeSpacing }
+            anchors { left: parent.left; right: parent.right; top: head.bottom; bottom: parent.bottom; margins: section.pad }
         }
     }
 
@@ -648,7 +672,7 @@ Rectangle {
              : rowMouse.containsMouse ? Qt.alpha(Kirigami.Theme.textColor, 0.05) : "transparent"
         RowLayout {
             anchors.fill: parent
-            anchors.leftMargin: Kirigami.Units.smallSpacing
+            anchors.leftMargin: Kirigami.Units.largeSpacing
             anchors.rightMargin: Kirigami.Units.largeSpacing
             spacing: Kirigami.Units.largeSpacing
             Kirigami.Icon { source: row.iconName; implicitWidth: Kirigami.Units.iconSizes.smallMedium; implicitHeight: implicitWidth }

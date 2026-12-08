@@ -1,0 +1,13 @@
+[Icon Theme]
+Name=AevoraEmber
+Comment=Aevora tray icons in the Ember accent; everything else comes from AevoraDark
+Inherits=AevoraDark
+DisplayDepth=32
+Directories=scalable/status
+
+[scalable/status]
+Size=22
+MinSize=16
+MaxSize=256
+Context=Status
+Type=Scalable

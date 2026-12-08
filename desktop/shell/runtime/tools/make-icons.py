@@ -10,6 +10,7 @@ Inherits=. One visual language: soft rounded shapes, a gentle top-to-bottom grad
 a 1 px light edge, and white line glyphs. Original Aevora work (artwork licence per D28);
 output is deterministic (UTF-8, LF, no BOM).
 """
+import math
 import os
 import sys
 
@@ -88,12 +89,18 @@ def letter_tile(hue, letters):
                      f'font-size="{size}" font-weight="700" fill="#ffffff">{letters}</text>')
 
 
+# A page's hairline edge: a dark line sets the white page off a light surface (Dawn); on Dusk's
+# dark surfaces a black line is lost, so AevoraDark draws it light, like the tiles' edges.
+PAGE_EDGE = 'stroke="#000000" stroke-opacity="0.08"'
+PAGE_EDGE_DARK = 'stroke="#ffffff" stroke-opacity="0.35"'
+
+
 def page(hue, label=None, glyph_svg=""):
     """File-type icon: a white page with a folded corner and a coloured band with a label."""
     defs = SHADOW + grad("g", hue)
     body = ('<g filter="url(#sh)"><path fill="#ffffff" d="M14 6h24l14 14v34a4 4 0 0 1-4 4H14a4 4 0 0 1-4-4V10a4 4 0 0 1 4-4z"/></g>'
             '<path fill="#e3e6ee" d="M38 6v10a4 4 0 0 0 4 4h10z"/>'
-            '<path fill="none" stroke="#000000" stroke-opacity="0.08" d="M14 6.5h23.8l13.7 13.7V54a3.5 3.5 0 0 1-3.5 3.5H14a3.5 3.5 0 0 1-3.5-3.5V10A3.5 3.5 0 0 1 14 6.5z"/>')
+            f'<path fill="none" {PAGE_EDGE} d="M14 6.5h23.8l13.7 13.7V54a3.5 3.5 0 0 1-3.5 3.5H14a3.5 3.5 0 0 1-3.5-3.5V10A3.5 3.5 0 0 1 14 6.5z"/>')
     if label:
         size = 10 if len(label) <= 3 else 8
         body += (f'<rect x="10" y="38" width="42" height="14" rx="3" fill="url(#g)"/>'
@@ -271,6 +278,81 @@ Type=Scalable
 """
 
 
+# Per-look tray themes (R13): Plasma 6.8 recolours ColorScheme-Text in tray icons but not
+# ColorScheme-Highlight, so a look's accent must be baked in. Each look whose colour-scheme accent
+# (Selection DecorationHover) reads as a colour of its own gets a small theme with only the status
+# icons, its accent in place of the connected blue (Wi-Fi, Bluetooth) and the new-notification dot,
+# inheriting the base theme the look used before for everything else. Privacy cues (microphone,
+# camera) and battery colours stay as they are. Skipped, so keeping the default blue: an accent
+# under 3:1 on the look's surface, or one too close to the plain glyph to tell apart (CIELAB chroma
+# under 10 or a distance under 20 from the scheme's text colour), as Graphite's near-white grey.
+LOOKS = (("Coast", "Aevora"), ("Sage", "Aevora"), ("Ember", "AevoraDark"), ("Graphite", "AevoraDark"))
+LOOK_INDEX = """[Icon Theme]
+Name={name}
+Comment=Aevora tray icons in the {look} accent; everything else comes from {parent}
+Inherits={parent}
+DisplayDepth=32
+Directories=scalable/status
+
+[scalable/status]
+Size=22
+MinSize=16
+MaxSize=256
+Context=Status
+Type=Scalable
+"""
+
+
+def scheme_colour(look, group, key):
+    """#rrggbb of [group] key in the look's generated colour scheme (color-schemes/Aevora<look>.colors)."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "color-schemes", f"Aevora{look}.colors")
+    section = None
+    with open(path, encoding="utf-8") as fh:
+        for line in fh:
+            line = line.strip()
+            if line.startswith("["):
+                section = line[1:-1]
+            elif section == group and line.startswith(key + "="):
+                return "#%02x%02x%02x" % tuple(int(v) for v in line.split("=", 1)[1].split(",")[:3])
+    raise KeyError(f"{path}: [{group}] {key}")
+
+
+def _lin(c):
+    c /= 255
+    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+
+
+def _rgb(h):
+    return [_lin(int(h[i:i + 2], 16)) for i in (1, 3, 5)]
+
+
+def contrast(a, b):
+    la, lb = (0.2126 * r + 0.7152 * g + 0.0722 * bl for r, g, bl in (_rgb(a), _rgb(b)))
+    return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
+
+
+def lab(h):
+    r, g, b = _rgb(h)
+    xyz = ((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047, 0.2126 * r + 0.7152 * g + 0.0722 * b,
+           (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883)
+    fx, fy, fz = (t ** (1 / 3) if t > 0.008856 else 7.787 * t + 16 / 116 for t in xyz)
+    return 116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)
+
+
+def look_accent(look):
+    """(accent, None) when the look's accent qualifies for the tray, else (None, reason)."""
+    # The accent itself: dark schemes select on a deepened shade of it (Selection BackgroundNormal).
+    accent = scheme_colour(look, "Colors:Selection", "DecorationHover")
+    surface = scheme_colour(look, "Colors:Window", "BackgroundNormal")
+    text = scheme_colour(look, "Colors:Window", "ForegroundNormal")
+    (l1, a1, b1), (l2, a2, b2) = lab(accent), lab(text)
+    if contrast(accent, surface) < 3:
+        return None, f"{accent} is {contrast(accent, surface):.2f}:1 on {surface}"
+    if math.hypot(a1, b1) < 10 or math.dist((l1, a1, b1), (l2, a2, b2)) < 20:
+        return None, f"{accent} is too close to the text colour {text} to tell apart"
+    return accent, None
+
+
 def write(path, text):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8", newline="\n") as fh:
@@ -286,7 +368,10 @@ def main():
         root = os.path.join(sys.argv[1], name)
         write(os.path.join(root, "index.theme"), INDEX.format(name=name, parent=parent, parent_label=label))
         for rel, make in sorted(ICONS.items()):
-            write(os.path.join(root, "scalable", rel), make())
+            text = make()
+            if name == "AevoraDark":
+                text = text.replace(PAGE_EDGE, PAGE_EDGE_DARK)
+            write(os.path.join(root, "scalable", rel), text)
         # Tray icons are monochrome; Plasma recolours them, and this is only their colour
         # before it does: dark on Dawn, light on Dusk (as Breeze and Breeze Dark). State
         # accents are fixed colours: Dusk takes the dark-appearance values.
@@ -297,7 +382,23 @@ def main():
                 for key, colour in ACCENT.items():
                     text = text.replace(colour, ACCENT_DUSK[key])
             write(os.path.join(root, "scalable", "status", icon + ".svg"), text)
-    print(f"Aevora icons: {len(ICONS)} + {len(STATUS_ICONS)} status in Aevora and AevoraDark")
+    looks = []
+    for look, parent in LOOKS:
+        accent, why = look_accent(look)
+        if not accent:
+            print(f"Aevora{look}: no tray theme, the default blue stays ({why})")
+            continue
+        root = os.path.join(sys.argv[1], f"Aevora{look}")
+        write(os.path.join(root, "index.theme"), LOOK_INDEX.format(name=f"Aevora{look}", look=look, parent=parent))
+        blue = (ACCENT_DUSK if parent == "AevoraDark" else ACCENT)["blue"]
+        for icon in sorted(STATUS_ICONS):
+            with open(os.path.join(sys.argv[1], parent, "scalable", "status", icon + ".svg"), encoding="utf-8") as fh:
+                text = fh.read().replace(blue, accent.upper())
+            text = text.replace(".ColorScheme-Highlight{color:#2f6feb;}", f".ColorScheme-Highlight{{color:{accent};}}")
+            write(os.path.join(root, "scalable", "status", icon + ".svg"), text)
+        looks.append(f"Aevora{look}")
+    print(f"Aevora icons: {len(ICONS)} + {len(STATUS_ICONS)} status in Aevora and AevoraDark;"
+          f" status only in {', '.join(looks)}")
 
 
 if __name__ == "__main__":

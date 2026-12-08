@@ -1,6 +1,8 @@
 #!/usr/bin/python3
-"""aevora-files: the file operations behind Aevora Files.
+"""aevora-files: opens Aevora Files and does its file operations.
 
+    aevora-files open [PATH|URL]        open Aevora Files at a folder (the desktop entry's Exec);
+                                        a file opens its folder with the file selected
     aevora-files recent [N]            recently used files (path<TAB>date), newest first
     aevora-files trash PATH...          move to the Trash (gio trash)
     aevora-files empty-trash            empty the Trash
@@ -13,6 +15,7 @@ Every path arrives as its own argument and is never passed through a shell. Erro
 stderr in plain words and the exit code is not 0. Original Aevora work.
 """
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -88,6 +91,30 @@ def recent(limit):
             break
 
 
+def open_args(target):
+    """What `aevora-files open TARGET` hands to the Files plasmoid, as plasmawindowed arguments.
+
+    A folder is passed as its absolute path; a file as its folder plus "select:FILE"; anything that
+    can't be shown (missing, not a local file:// URL, unreadable) as "missing:TARGET", which opens
+    the Home overview with a note. No target opens the Home overview. Every argument starts with
+    "/" or a word and a colon, never "-", so plasmawindowed never reads one as an option.
+    """
+    if not target:
+        return []
+    path = target
+    if not target.startswith(("/", "~", ".")) and re.match(r"[A-Za-z][A-Za-z0-9+.-]*:", target):
+        url = urllib.parse.urlsplit(target)
+        if url.scheme != "file" or url.netloc not in ("", "localhost"):
+            return ["missing:" + target]
+        path = urllib.parse.unquote(url.path)
+    path = os.path.normpath(os.path.abspath(os.path.expanduser(path)))
+    if os.path.isdir(path) and os.access(path, os.R_OK | os.X_OK):
+        return [path]
+    if os.path.isfile(path) and os.access(os.path.dirname(path), os.R_OK | os.X_OK):
+        return [os.path.dirname(path), "select:" + path]
+    return ["missing:" + target]
+
+
 def transfer(dest, sources, move):
     dest = absolute(dest)
     if not os.path.isdir(dest):
@@ -117,7 +144,11 @@ def main(argv):
     if len(argv) < 2:
         fail(__doc__.strip())
     cmd, args = argv[1], argv[2:]
-    if cmd == "recent":
+    if cmd == "open":
+        if len(args) > 1:
+            fail("Usage: aevora-files open [PATH|URL]")
+        os.execvp("plasmawindowed", ["plasmawindowed", "org.aevora.files"] + open_args(args[0] if args else ""))
+    elif cmd == "recent":
         recent(int(args[0]) if args and args[0].isdigit() else 8)
     elif cmd == "trash":
         if not args:

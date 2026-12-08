@@ -1,4 +1,4 @@
 # Engineering kit (R69, optional 1.0 preset)
 org.kicad.KiCad|KiCad: schematics, circuit boards and circuit simulation
 cc.arduino.IDE2|Arduino IDE 2: program microcontroller boards
-org.sigrok.PulseView|PulseView: logic analyser and signal decoding
+com.dreamsourcelab.DSView|DSView: logic analyser and signal decoding (sigrok-based)

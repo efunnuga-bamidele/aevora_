@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Storage
+GenericName=Disk Space
+Comment=How full your drives are, disk health, what uses space and safe cleanups
+Icon=drive-harddisk
+Exec=plasmawindowed org.aevora.storage
+Categories=System;
+Keywords=storage;disk;drive;space;free;clean;cleanup;health;
+StartupNotify=true

@@ -88,6 +88,10 @@ bounce_style() {  # make running apps pick up the Kvantum theme that sync_style 
     kwriteconfig6 --file "${kdeglobals}" --group KDE --key widgetStyle kvantum
     "${gdbus}" emit --session --object-path /KGlobalSettings --signal org.kde.KGlobalSettings.notifyChange 2 0
     rm -f "${lock}"
+    # plasmashell's own menus (the desktop and panel right-click menus) ignore the bounce and keep
+    # the old theme: a light Dawn menu with Dusk's white icons after a switch to Dusk (Dele, 8 Dec,
+    # R14-1). Restarting the shell's service reloads them; panels and widgets come back in a second.
+    systemctl --user try-restart plasma-plasmashell.service 2>/dev/null || true
 }
 
 # System Settings' animation speed: "off" at Instant (kdeglobals [KDE] AnimationDurationFactor=0),

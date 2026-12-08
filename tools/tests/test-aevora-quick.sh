@@ -137,9 +137,12 @@ bash "${SCRIPT}" sync-style
 { grep -q '^kwriteconfig6 .*--key widgetStyle Fusion$' "${LOG}" && [[ "$(grep -c "${SIG}" "${LOG}")" == 2 ]] \
     && [[ "$(grep 'widgetStyle' "${LOG}" | tail -1)" == *" widgetStyle kvantum" ]] && [[ ! -e "${WORK}/run/aevora-style-bounce" ]]; }
 result "sync-style: a changed Kvantum theme is bounced through Fusion and back into running apps" $?
+grep -q '^systemctl --user try-restart plasma-plasmashell.service' "${LOG}"
+result "sync-style: a changed Kvantum theme restarts plasmashell so its own menus follow (R14-1)" $?
 : > "${LOG}"; printf 'AevoraDark' > "${WORK}/kvtheme"
 bash "${SCRIPT}" sync-style
 ! grep -q '^gdbus\|widgetStyle Fusion' "${LOG}"; result "sync-style: an unchanged theme is not bounced" $?
+! grep -q 'plasma-plasmashell' "${LOG}"; result "sync-style: an unchanged theme leaves plasmashell running" $?
 : > "${LOG}"; printf 'Aevora' > "${WORK}/kvtheme"; : > "${WORK}/run/aevora-style-bounce"
 bash "${SCRIPT}" sync-style
 ! grep -q '^kwriteconfig6' "${LOG}"; result "sync-style: steps aside while a bounce holds the lock (path unit re-entry)" $?

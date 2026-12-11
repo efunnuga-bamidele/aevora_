@@ -5,15 +5,27 @@
 #   providers                           nordvpn<TAB>Ready|Sign in needed|Not installed
 #                                       surfshark<TAB>Ready|Add a config|App only
 #   countries nordvpn                   NordVPN's countries, one per line
-#   countries surfshark                 the imported Surfshark profiles, one per line
+#   countries surfshark                 every Surfshark location as "Country – City", sorted, once a
+#                                       key is saved and the server list is cached (refreshed when
+#                                       older than a day), then the imported profiles not in it;
+#                                       one per line
 #   connect nordvpn [COUNTRY]           the fastest server when no country is given
-#   connect surfshark PROFILE
+#   connect surfshark LOCATION|PROFILE  a location from the list goes through the profile
+#                                       "Surfshark Auto" (device wgssauto), rebuilt for each location
 #   disconnect                          whichever VPN is up
 #   surfshark import FILE.conf          a WireGuard file from Surfshark's website becomes the
 #                                       NetworkManager profile "Surfshark <name>" (not started
-#                                       automatically); its private key is never printed
+#                                       automatically); its private key is never printed. Its
+#                                       [Interface] PrivateKey, Address and DNS are also saved, for
+#                                       all locations, in ~/.local/share/aevora/vpn/surfshark-key.conf
+#                                       (folder 0700, file 0600). NetworkManager keeps its own
+#                                       root-only copy of the key in every profile it holds.
 #   surfshark forget-file FILE.conf     shred the original file once it is imported
 #   surfshark remove PROFILE
+#   surfshark sync                      fetch Surfshark's public server list (a plain GET, no
+#                                       account data) into ~/.cache/aevora/vpn/surfshark-servers.json;
+#                                       a failed fetch keeps the old list
+#   surfshark forget-key                shred the saved key and remove "Surfshark Auto"
 #   open-app nordvpn|surfshark          the provider's own app
 #   killswitch on|off                   NordVPN's own kill switch, or for Surfshark the nftables
 #                                       kill switch of /usr/libexec/aevora-vpn-killswitch (pkexec)
@@ -21,7 +33,10 @@
 # One VPN at a time: connecting one disconnects the other first, and a kill switch that is on moves
 # with it. Surfshark has no command line on Linux, so Surfshark here means WireGuard profiles made
 # from the files Surfshark's website generates; the Surfshark app stays available beside them.
-# Settings: ~/.config/aevora/vpn.conf (autoconnect_untrusted, last_provider, last_target).
+# Every Surfshark WireGuard location shares the account's key pair, so one imported file reaches
+# them all: only the server's public key and endpoint differ, and those come from the list.
+# Settings: ~/.config/aevora/vpn.conf (autoconnect_untrusted, last_provider, last_target,
+# surfshark_auto: the location "Surfshark Auto" was last built for).
 # Exit status: 0 done, 1 failed, 2 unknown command.
 set -uo pipefail
 
@@ -36,14 +51,26 @@ AUTOCONNECT="${ROOT}/etc/aevora/vpn/autoconnect"
 CONF="${XDG_CONFIG_HOME:-${HOME}/.config}/aevora/vpn.conf"
 RUNTIME="${XDG_RUNTIME_DIR:-/tmp}/aevora-vpn"
 TARGET_RE='^[A-Za-z0-9_.-]{1,64}$'
+SS_KEY="${XDG_DATA_HOME:-${HOME}/.local/share}/aevora/vpn/surfshark-key.conf"
+SS_CACHE="${XDG_CACHE_HOME:-${HOME}/.cache}/aevora/vpn/surfshark-servers.json"
+# Surfshark's public server list, as its own apps fetch it. Checked 11 Dec 2026: a JSON array of
+# objects with country ("Albania"), countryCode ("AL"), location ("Tirana"), connectionName
+# ("al-tia.prod.surfshark.com"), pubKey (the server's WireGuard key), load (0-100), type
+# ("generic"), region, tags, id, coordinates, flagUrl, transitCluster, createdAt, updatedAt and
+# info. "generic" held 142 locations, one per country and city, all with a pubKey; "all" adds
+# static-IP servers (same cities again) and obfuscated ones (no pubKey), so it is not used.
+SS_API=https://api.surfshark.com/v4/server/clusters/generic
+AUTO=Auto              # the profile "Surfshark Auto", rebuilt for each location from the list
+AUTO_DEV=wgssauto      # its device: matches the kill switch's wg* and never one free_ifname picks
 T="timeout 10"
 LONG="timeout 60"
 
 usage() {
     echo "usage: aevora-vpn status|providers|disconnect" >&2
     echo "       aevora-vpn countries nordvpn|surfshark" >&2
-    echo "       aevora-vpn connect nordvpn [COUNTRY] | connect surfshark PROFILE" >&2
+    echo "       aevora-vpn connect nordvpn [COUNTRY] | connect surfshark LOCATION|PROFILE" >&2
     echo "       aevora-vpn surfshark import FILE.conf|forget-file FILE.conf|remove PROFILE" >&2
+    echo "       aevora-vpn surfshark sync|forget-key" >&2
     echo "       aevora-vpn open-app nordvpn|surfshark" >&2
     echo "       aevora-vpn killswitch on|off" >&2
     echo "       aevora-vpn autoconnect-untrusted on|off" >&2
@@ -170,6 +197,20 @@ free_ifname() {  # a WireGuard device name no NetworkManager profile uses yet: w
     done
     return 1
 }
+endpoint_addr() {  # HOST: its address. 1 when a name cannot be looked up, 2 when HOST is neither.
+    # The kill switch can only let through endpoints that are addresses, so a server name is looked
+    # up now and the profile keeps its address.
+    local addr
+    if [[ "$1" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ || "$1" =~ ^\[[0-9A-Fa-f:]+\]$ ]]; then
+        printf '%s\n' "$1"
+    elif [[ "$1" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$ ]]; then
+        addr="$(getent ahostsv4 "$1" 2>/dev/null | awk 'NR == 1 { print $1 }')"
+        [[ -n "${addr}" ]] || return 1
+        printf '%s\n' "${addr}"
+    else
+        return 2
+    fi
+}
 surfshark_import() {  # FILE
     local file="$1" ep host port addr base name ifname work out uuid
     command -v nmcli >/dev/null 2>&1 || { err "NetworkManager (nmcli) is not available, so only the Surfshark app can be used."; return 1; }
@@ -177,19 +218,16 @@ surfshark_import() {  # FILE
         || { err "This is not a WireGuard file. Download one from Surfshark's website: it has an [Interface] section with a PrivateKey and a [Peer] section with an Endpoint."; return 1; }
     host="${ep%:*}"; port="${ep##*:}"
     [[ "${port}" =~ ^[0-9]{1,5}$ && "${host}" != "${ep}" ]] || { err "The Endpoint in this file has no port."; return 1; }
-    # The kill switch can only let through endpoints that are addresses, so a server name is looked
-    # up now and the profile keeps its address.
-    if [[ "${host}" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ || "${host}" =~ ^\[[0-9A-Fa-f:]+\]$ ]]; then
-        addr="${host}"
-    elif [[ "${host}" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$ ]]; then
-        addr="$(getent ahostsv4 "${host}" 2>/dev/null | awk 'NR == 1 { print $1 }')"
-        [[ -n "${addr}" ]] || { err "Could not look up the Surfshark server ${host}. Check the internet connection and try again."; return 1; }
-    else
-        err "The Endpoint in this file is not a server address."; return 1
-    fi
+    addr="$(endpoint_addr "${host}")"
+    case $? in
+        0) ;;
+        1) err "Could not look up the Surfshark server ${host}. Check the internet connection and try again."; return 1 ;;
+        *) err "The Endpoint in this file is not a server address."; return 1 ;;
+    esac
     base="$(basename -- "${file}")"; base="${base%.conf}"
     name="$(printf '%s' "${base}" | tr -c 'A-Za-z0-9_.-' '_' | cut -c1-48)"
     [[ -n "${name}" ]] || name=profile
+    [[ "${name}" == "${AUTO}" ]] && name="${AUTO}_"  # "Surfshark Auto" belongs to the list locations
     if profile_name "${name}" >/dev/null; then
         err "A Surfshark profile named ${name} already exists. Remove it first."; return 1
     fi
@@ -214,6 +252,11 @@ surfshark_import() {  # FILE
         err "Could not name the new profile; nothing was kept."; return 1
     fi
     echo "Imported as \"${PREFIX}${name}\"."
+    if ss_save_key "${file}"; then
+        echo "Your key is saved for all Surfshark locations (aevora-vpn countries surfshark). To delete it: aevora-vpn surfshark forget-key"
+    else
+        err "The key for all Surfshark locations was not saved; this profile works on its own."
+    fi
     echo "The original file still holds your Surfshark private key. To delete it: aevora-vpn surfshark forget-file '${file}'"
     # A kill switch that is on learns the new endpoint (no password needed).
     if [[ -e "${KS_FLAG}" ]]; then helper on || err "The kill switch did not pick up the new server; turn it off and on again."; fi
@@ -231,6 +274,170 @@ surfshark_remove() {  # PROFILE
     [[ "$(conf_get last_provider):$(conf_get last_target)" == "surfshark:${name}" ]] && conf_set last_target ""
     if [[ -e "${KS_FLAG}" ]]; then helper on || err "The kill switch still lets through the removed server; turn it off and on again."; fi
     echo "Removed ${name}."
+}
+
+# --- Surfshark: every location from one key ----------------------------------------------------
+# Reads Surfshark's list (filter RAW OUT) or the cached copy (list CACHE). Only entries with a
+# WireGuard pubKey, a server name and a country and city are kept, one per "Country – City" (the
+# least loaded); list prints "NAME<TAB>SERVER<TAB>PUBKEY", sorted by name. Exit 1 on anything else.
+read -r -d '' SS_PY <<'PY'
+import json, re, sys
+HOST = re.compile(r"[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?\Z")
+KEY = re.compile(r"[A-Za-z0-9+/]{43}=\Z")
+TEXT = re.compile(r"[^\x00-\x1f\x7f]{1,64}\Z")
+def servers(path):
+    with open(path, encoding="utf-8") as f:
+        data = json.load(f)
+    if not isinstance(data, list):
+        raise ValueError("not a list")
+    best = {}
+    for e in data:
+        if not isinstance(e, dict):
+            continue
+        c, l, h, k = (e.get(n) for n in ("country", "location", "connectionName", "pubKey"))
+        if not all(isinstance(v, str) for v in (c, l, h, k)):
+            continue
+        c, l = c.strip(), l.strip()
+        if not (TEXT.match(c) and TEXT.match(l) and HOST.match(h) and KEY.match(k)):
+            continue
+        load = e.get("load")
+        if isinstance(load, bool) or not isinstance(load, (int, float)):
+            load = 100
+        name = c + " – " + l
+        if name not in best or load < best[name]["load"]:
+            best[name] = {"country": c, "location": l, "connectionName": h, "pubKey": k, "load": load}
+    return sorted(best.items(), key=lambda s: (s[0].casefold(), s[0]))
+try:
+    found = servers(sys.argv[2])
+    if not found:
+        sys.exit(1)
+    if sys.argv[1] == "filter":
+        with open(sys.argv[3], "w", encoding="utf-8") as f:
+            json.dump([s for _, s in found], f, ensure_ascii=False, indent=1)
+    else:
+        for name, s in found:
+            print(name + "\t" + s["connectionName"] + "\t" + s["pubKey"])
+except Exception:
+    sys.exit(1)
+PY
+ss_save_key() {  # FILE: its [Interface] PrivateKey, Address and DNS become SS_KEY. Never prints them.
+    local dir tmp
+    dir="$(dirname "${SS_KEY}")"
+    { mkdir -p "${dir}" && chmod 0700 "${dir}"; } || return 1
+    tmp="$(mktemp "${dir}/.surfshark-key.XXXXXX")" || return 1  # mktemp makes it 0600
+    if awk '
+        { sub(/\r$/, ""); line = $0; gsub(/^[ \t]+|[ \t]+$/, "", line) }
+        line ~ /^\[/ { section = tolower(line); next }
+        section != "[interface]" || line == "" || line ~ /^[#;]/ { next }
+        {
+            k = line; sub(/[ \t]*=.*$/, "", k); k = tolower(k)
+            v = line; if (!sub(/^[^=]*=[ \t]*/, "", v) || v == "") next
+        }
+        k == "privatekey" && key == "" { key = v }
+        k == "address" && addr == "" { addr = v }
+        k == "dns" && dns == "" { dns = v }
+        END {
+            if (key == "" || addr == "") exit 1
+            print "[Interface]"; print "PrivateKey = " key; print "Address = " addr
+            if (dns != "") print "DNS = " dns
+        }' "$1" > "${tmp}" && chmod 0600 "${tmp}" && mv -f "${tmp}" "${SS_KEY}"; then
+        return 0
+    fi
+    rm -f "${tmp}"; return 1
+}
+surfshark_sync() {  # fetch the list; the cache is replaced only by a list that reads correctly
+    local dir raw new n
+    dir="$(dirname "${SS_CACHE}")"
+    mkdir -p "${dir}" || { err "could not make ${dir}"; return 1; }
+    raw="$(mktemp "${dir}/.servers-raw.XXXXXX")" || return 1
+    new="$(mktemp "${dir}/.servers-new.XXXXXX")" || { rm -f "${raw}"; return 1; }
+    # A plain GET of a public list: no account, cookie or header of this machine is sent.
+    if curl -fsS --max-time 10 --max-filesize 8388608 --proto =https --proto-redir =https \
+            -o "${raw}" "${SS_API}" 2>/dev/null \
+        && python3 -I -c "${SS_PY}" filter "${raw}" "${new}" 2>/dev/null \
+        && chmod 0644 "${new}" && mv -f "${new}" "${SS_CACHE}"; then
+        rm -f "${raw}"
+        n="$(python3 -I -c "${SS_PY}" list "${SS_CACHE}" 2>/dev/null | grep -c .)"
+        echo "Surfshark's server list is up to date: ${n} locations."
+        return 0
+    fi
+    rm -f "${raw}" "${new}"
+    err "Could not fetch Surfshark's server list; the saved one stays."
+    return 1
+}
+ss_fresh() { [[ -f "${SS_CACHE}" && -n "$(find "${SS_CACHE}" -maxdepth 0 -mmin -1440 2>/dev/null)" ]]; }
+ss_locations() {  # "NAME<TAB>SERVER<TAB>PUBKEY" of every list location, when a key is saved
+    [[ -r "${SS_KEY}" && -r "${SS_CACHE}" ]] || return 0
+    python3 -I -c "${SS_PY}" list "${SS_CACHE}" 2>/dev/null
+}
+ss_find() {  # NAME: "SERVER<TAB>PUBKEY" of that list location
+    local n h k
+    while IFS=$'\t' read -r n h k; do
+        [[ "${n}" == "$1" ]] && { printf '%s\t%s\n' "${h}" "${k}"; return 0; }
+    done < <(ss_locations)
+    return 1
+}
+surfshark_countries() {  # the list locations, then the imported profiles not among them
+    local -a locs=()
+    local p n
+    if [[ -r "${SS_KEY}" ]]; then
+        ss_fresh || surfshark_sync >/dev/null 2>&1
+        mapfile -t locs < <(ss_locations | cut -f1)
+        for n in "${locs[@]}"; do printf '%s\n' "${n}"; done
+    fi
+    while IFS= read -r p; do
+        [[ "${p}" == "${AUTO}" ]] && continue
+        for n in "${locs[@]}"; do [[ "${n}" == "${p}" ]] && continue 2; done
+        printf '%s\n' "${p}"
+    done < <(surfshark_profiles)
+}
+surfshark_auto() {  # LOCATION: "Surfshark Auto" now reaches that list location (not started)
+    local loc="$1" found host pub addr work out uuid
+    found="$(ss_find "${loc}")" || { err "There is no Surfshark location named ${loc}."; return 1; }
+    host="${found%%$'\t'*}"; pub="${found#*$'\t'}"
+    addr="$(endpoint_addr "${host}")" \
+        || { err "Could not look up the Surfshark server ${host}. Check the internet connection and try again."; return 1; }
+    # NetworkManager names the device after the file. The file holds the private key, so it is
+    # written into a private folder and shredded afterwards.
+    work="$(mktemp -d "${RUNTIME%/*}/aevora-vpn-auto.XXXXXX")" || return 1
+    # shellcheck disable=SC2064  # expand now: the trap must remove this folder, whatever happens
+    trap "shred -u '${work}/${AUTO_DEV}.conf' 2>/dev/null; rm -rf '${work}'; trap - RETURN" RETURN
+    if ! ( umask 077
+           { cat "${SS_KEY}"
+             printf '\n[Peer]\nPublicKey = %s\nAllowedIPs = 0.0.0.0/0\nEndpoint = %s:51820\n' "${pub}" "${addr}"
+           } > "${work}/${AUTO_DEV}.conf" ); then
+        err "Could not prepare the Surfshark profile."; return 1
+    fi
+    if profile_name "${AUTO}" >/dev/null; then
+        ${LONG} nmcli connection delete id "${PREFIX}${AUTO}" >/dev/null 2>&1 \
+            || { err "Could not replace the profile ${PREFIX}${AUTO}."; return 1; }
+    fi
+    if ! out="$(${LONG} nmcli connection import type wireguard file "${work}/${AUTO_DEV}.conf" 2>&1)"; then
+        err "NetworkManager could not make the profile: $(redact <<< "${out}")"; return 1
+    fi
+    uuid="$(grep -oE '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' <<< "${out}" | head -n 1)"
+    [[ -n "${uuid}" ]] || { err "NetworkManager did not say which profile it made."; return 1; }
+    if ! ${T} nmcli connection modify "${uuid}" connection.id "${PREFIX}${AUTO}" connection.autoconnect no >/dev/null 2>&1; then
+        ${T} nmcli connection delete "${uuid}" >/dev/null 2>&1
+        err "Could not name the Surfshark profile; nothing was kept."; return 1
+    fi
+    conf_set surfshark_auto "${loc}"
+}
+surfshark_forget_key() {  # shred the saved key and remove the profile made from it
+    local did=0
+    if [[ -e "${SS_KEY}" ]]; then
+        shred -u -- "${SS_KEY}" || { err "Could not delete ${SS_KEY}."; return 1; }
+        did=1
+    fi
+    if profile_name "${AUTO}" >/dev/null; then
+        surfshark_remove "${AUTO}" >/dev/null || return 1
+        did=1
+    fi
+    if (( did )); then
+        echo "Forgot the key for all Surfshark locations. Imported profiles keep their own copy in NetworkManager until you remove them."
+    else
+        echo "No key for all Surfshark locations is saved."
+    fi
 }
 
 # --- Status -----------------------------------------------------------------------------------
@@ -255,8 +462,12 @@ status() {
         if [[ -n "${active}" ]]; then
             provider=surfshark; name="${active% *}"; server="${name}"
             case "${active##* }" in activated) state=connected ;; *) state=connecting ;; esac
+            if [[ "${name}" == "${AUTO}" ]]; then  # a list location: "Country – City"
+                server="$(conf_get surfshark_auto)"; [[ -n "${server}" ]] || server="${name}"
+                [[ "${server}" == *" – "* ]] && country="${server%% – *}"
             # Surfshark's file names start with the country code: uk-lon, us-nyc.
-            [[ "${name}" =~ ^([A-Za-z]{2})[-_] ]] && country="${BASH_REMATCH[1]^^}"
+            elif [[ "${name}" =~ ^([A-Za-z]{2})[-_] ]]; then country="${BASH_REMATCH[1]^^}"
+            fi
             if [[ "${state}" == connected && -r "${RUNTIME}/surfshark-since" ]]; then
                 read -r up since < "${RUNTIME}/surfshark-since"
                 [[ "${up}" == "${name}" && "${since}" =~ ^[0-9]+$ ]] || since=""
@@ -285,7 +496,7 @@ providers() {
         *) printf 'nordvpn\tNot installed\n' ;;
     esac
     if ! command -v nmcli >/dev/null 2>&1; then printf 'surfshark\tApp only\n'
-    elif [[ -n "$(surfshark_profiles)" ]]; then printf 'surfshark\tReady\n'
+    elif [[ -r "${SS_KEY}" || -n "$(surfshark_profiles)" ]]; then printf 'surfshark\tReady\n'
     else printf 'surfshark\tAdd a config\n'
     fi
 }
@@ -323,10 +534,21 @@ connect_nordvpn() {  # [COUNTRY]
     nord_clean <<< "${out}"
     remember nordvpn "${country}"
 }
-connect_surfshark() {  # PROFILE
-    local name ks_moves=0
+connect_surfshark() {  # LOCATION|PROFILE
+    local name shown ks_moves=0
     command -v nmcli >/dev/null 2>&1 || { err "NetworkManager (nmcli) is not available; use the Surfshark app."; return 1; }
-    name="$(profile_name "${1:-}")" || { err "There is no Surfshark profile named ${1:-}. Import a WireGuard file first."; return 1; }
+    if name="$(profile_name "${1:-}")"; then
+        shown="${name}"
+    elif [[ -r "${SS_KEY}" ]] && ss_find "${1:-}" >/dev/null; then
+        surfshark_auto "$1" || return 1
+        name="${AUTO}"; shown="$1"
+        # A kill switch that is on learns the new endpoint before the tunnel comes up (no password).
+        if [[ -e "${KS_FLAG}" ]]; then
+            helper on || { err "The kill switch did not pick up the new server, so Surfshark cannot connect."; return 1; }
+        fi
+    else
+        err "There is no Surfshark location or profile named ${1:-}. Import a WireGuard file first."; return 1
+    fi
     nord_killswitch && ks_moves=1
     # NordVPN's kill switch would block Surfshark: Aevora's takes over first, then NordVPN's goes.
     if (( ks_moves )) && [[ ! -e "${KS_FLAG}" ]]; then
@@ -336,9 +558,9 @@ connect_surfshark() {  # PROFILE
     if (( ks_moves )); then
         ${T} nordvpn set killswitch off >/dev/null 2>&1 || { err "Could not turn off NordVPN's kill switch, which blocks Surfshark."; return 1; }
     fi
-    ${LONG} nmcli connection up id "${PREFIX}${name}" >/dev/null 2>&1 || { err "Surfshark (${name}) could not connect."; return 1; }
+    ${LONG} nmcli connection up id "${PREFIX}${name}" >/dev/null 2>&1 || { err "Surfshark (${shown}) could not connect."; return 1; }
     mkdir -p "${RUNTIME}" && printf '%s %s\n' "${name}" "$(date +%s)" > "${RUNTIME}/surfshark-since"
-    echo "Connected to Surfshark (${name})."
+    echo "Connected to Surfshark (${shown})."
     remember surfshark "${name}"
 }
 disconnect() {
@@ -417,7 +639,7 @@ case "${1:-}" in
         [[ $# -eq 2 ]] || usage
         case "$2" in
             nordvpn) nord_installed || { err "NordVPN is not installed."; exit 1; }; nord_countries ;;
-            surfshark) surfshark_profiles ;;
+            surfshark) surfshark_countries ;;
             *) usage ;;
         esac ;;
     connect)
@@ -428,11 +650,12 @@ case "${1:-}" in
         esac ;;
     disconnect) [[ $# -eq 1 ]] || usage; disconnect ;;
     surfshark)
-        [[ $# -eq 3 ]] || usage
-        case "$2" in
-            import) surfshark_import "$3" ;;
-            forget-file) surfshark_forget_file "$3" ;;
-            remove) surfshark_remove "$3" ;;
+        case "${2:-}:$#" in
+            import:3) surfshark_import "$3" ;;
+            forget-file:3) surfshark_forget_file "$3" ;;
+            remove:3) surfshark_remove "$3" ;;
+            sync:2) surfshark_sync ;;
+            forget-key:2) surfshark_forget_key ;;
             *) usage ;;
         esac ;;
     open-app) [[ $# -eq 2 && ( "$2" == nordvpn || "$2" == surfshark ) ]] || usage; open_app "$2" ;;

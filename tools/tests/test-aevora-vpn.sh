@@ -69,9 +69,16 @@ fake shred <<'BODY'
 for f; do :; done
 rm -f -- "${f}"
 BODY
+fake curl <<'BODY'
+for out; do :; done
+for a; do [[ "${prev:-}" == -o ]] && out="${a}"; prev="${a}"; done
+[[ -e "${STATE}/curl-fail" ]] && exit 28
+cp "${STATE}/curl-body" "${out}"
+BODY
 R="${WORK}/root"
 export PATH="${WORK}/bin:${PATH}" CALLS="${LOG}" STATE="${WORK}/state" HELPER_SRC="${HELPER}" \
     AEVORA_VPN_TEST_ROOT="${R}" HOME="${WORK}/home" XDG_CONFIG_HOME="${WORK}/home/.config" XDG_RUNTIME_DIR="${WORK}/run"
+unset XDG_DATA_HOME XDG_CACHE_HOME
 run() { bash "${CLI}" "$@"; }
 helper() { bash "${HELPER}" "$@"; }
 before() {  # before A B: the first log line equal to A comes before the first equal to B
@@ -110,7 +117,7 @@ result "connecting NordVPN disconnects Surfshark first" $?
 # --- Surfshark files --------------------------------------------------------------------------
 KEY='aGVsbG8gd29ybGQgdGhpcyBpcyBub3QgYSByZWFsIGs='
 printf '[Interface]\nAddress = 10.14.0.2/16\nDNS = 162.252.172.57\n' > "${WORK}/files/notwg.conf"
-printf '[Interface]\nPrivateKey = %s\nAddress = 10.14.0.2/16\n\n[Peer]\nPublicKey = cHVibGlj\nAllowedIPs = 0.0.0.0/0\nEndpoint = us-nyc.prod.surfshark.com:51820\n' \
+printf '[Interface]\nPrivateKey = %s\nAddress = 10.14.0.2/16\nDNS = 162.252.172.57\n\n[Peer]\nPublicKey = cHVibGlj\nAllowedIPs = 0.0.0.0/0\nEndpoint = us-nyc.prod.surfshark.com:51820\n' \
     "${KEY}" > "${WORK}/files/us-nyc.conf"
 : > "${LOG}"; out="$(run surfshark import "${WORK}/files/notwg.conf" 2>&1)"; rc=$?
 [[ ${rc} -eq 1 ]] && grep -q 'not a WireGuard file' <<< "${out}" && ! grep -q 'connection import' "${LOG}"
@@ -121,6 +128,11 @@ result "surfshark import rejects a file that is not WireGuard, before NetworkMan
     && grep -qx 'nmcli connection modify 12345678-1234-1234-1234-123456789abc connection.id Surfshark us-nyc connection.autoconnect no' "${LOG}" \
     && grep -q '^shred -u ' "${LOG}" && [[ -z "$(find "${WORK}/run" -name 'aevora-vpn-import.*')" ]]
 result "surfshark import resolves the endpoint, names the profile, shreds its copy, never prints the key" $?
+SSKEY="${WORK}/home/.local/share/aevora/vpn/surfshark-key.conf"
+[[ "$(stat -c %a "${SSKEY}")" == 600 && "$(stat -c %a "${SSKEY%/*}")" == 700 ]] \
+    && [[ "$(cat "${SSKEY}")" == "$(printf '[Interface]\nPrivateKey = %s\nAddress = 10.14.0.2/16\nDNS = 162.252.172.57' "${KEY}")" ]] \
+    && grep -q 'saved for all Surfshark locations' <<< "${out}" && [[ -z "$(find "${SSKEY%/*}" -name '.surfshark-key.*')" ]]
+result "surfshark import saves the key, address and DNS for all locations at 0600 in a 0700 folder" $?
 touch "${STATE}/nm-import-fail"; cp "${WORK}/files/us-nyc.conf" "${WORK}/files/us-bos.conf"
 out="$(run surfshark import "${WORK}/files/us-bos.conf" 2>&1)"; rc=$?
 rm -f "${STATE}/nm-import-fail"
@@ -133,11 +145,71 @@ run surfshark forget-file "${WORK}/files/us-nyc.conf" >/dev/null; rc=$?
 [[ ${rc} -eq 0 && ! -e "${WORK}/files/us-nyc.conf" ]] && grep -q "^shred -u -- ${WORK}/files/us-nyc.conf$" "${LOG}"
 result "surfshark forget-file shreds a WireGuard file" $?
 
+# --- Surfshark: every location from the saved key ----------------------------------------------
+# The real list's field names (api.surfshark.com/v4/server/clusters/generic), in a random order;
+# Canada has no pubKey (an obfuscated server) and Germany - Berlin appears twice.
+PUB_DE='ZGVCZXJsaW5zZXJ2ZXJwdWJsaWNrZXlub3RyZWFsMDE='; PUB_AL='YWxUaXJhbmFzZXJ2ZXJwdWJsaWNrZXlub3RyZWFsMDE='
+cat > "${STATE}/curl-body" <<JSON
+[{"country":"United States","countryCode":"US","region":"The Americas","regionCode":"AM","load":40,"id":"a","type":"generic","location":"New York","connectionName":"us-nyc.prod.surfshark.com","pubKey":"dXNOZXdZb3Jrc2VydmVycHVibGlja2V5bm90cmVhbDE=","tags":["p2p"],"transitCluster":null,"flagUrl":"https://cdn.ss-cdn.com/assets/flags/US.png"},
+ {"country":"Germany","countryCode":"DE","load":90,"type":"generic","location":"Berlin","connectionName":"de-ber-busy.prod.surfshark.com","pubKey":"YnVzeWJlcmxpbnNlcnZlcnB1YmxpY2tleW5vdHJlYWw=","tags":[]},
+ {"country":"Canada","countryCode":"CA","load":10,"type":"obfuscated","location":"Toronto","connectionName":"ca-tor-mp001.prod.surfshark.com","tags":[]},
+ {"country":"Albania","countryCode":"AL","load":24,"type":"generic","location":"Tirana","connectionName":"al-tia.prod.surfshark.com","pubKey":"${PUB_AL}","tags":["virtual"]},
+ {"country":"Germany","countryCode":"DE","load":12,"type":"generic","location":"Berlin","connectionName":"de-ber.prod.surfshark.com","pubKey":"${PUB_DE}","tags":["p2p"]}]
+JSON
+SSCACHE="${WORK}/home/.cache/aevora/vpn/surfshark-servers.json"
+printf 'Surfshark uk-lon:wireguard\nSurfshark Auto:wireguard\n' > "${STATE}/nm-profiles"; : > "${STATE}/nm-active"
+: > "${LOG}"; out="$(run countries surfshark)"; rc=$?
+[[ ${rc} -eq 0 && "${out}" == "$(printf 'Albania – Tirana\nGermany – Berlin\nUnited States – New York\nuk-lon')" && -s "${SSCACHE}" ]] \
+    && grep -qx 'curl -fsS --max-time 10 --max-filesize 8388608 --proto =https --proto-redir =https -o .* https://api.surfshark.com/v4/server/clusters/generic' "${LOG}"
+result "countries surfshark fetches the list once, then prints Country – City sorted and the imported profiles" $?
+: > "${LOG}"; run countries surfshark >/dev/null; ! grep -q '^curl ' "${LOG}"
+result "countries surfshark uses a cached list younger than a day" $?
+cp "${SSCACHE}" "${WORK}/cache.before"; touch -d '2 days ago' "${SSCACHE}"; touch "${STATE}/curl-fail"
+: > "${LOG}"; out="$(run countries surfshark)"; rc1=$?; run surfshark sync >/dev/null 2>&1; rc2=$?
+rm -f "${STATE}/curl-fail"; cp "${STATE}/curl-body" "${WORK}/body.good"; echo '{"broken": ' > "${STATE}/curl-body"
+run surfshark sync >/dev/null 2>&1; rc3=$?; cp "${WORK}/body.good" "${STATE}/curl-body"
+[[ ${rc1} -eq 0 && ${rc2} -eq 1 && ${rc3} -eq 1 ]] && grep -q '^curl ' "${LOG}" && cmp -s "${SSCACHE}" "${WORK}/cache.before" \
+    && grep -qx 'Albania – Tirana' <<< "${out}" && [[ -z "$(find "${SSCACHE%/*}" -name '.servers-*')" ]]
+result "a failed or unreadable fetch keeps the old list, which countries still prints" $?
+echo "Status: Disconnected" > "${STATE}/nord-status"; rm -f "${STATE}/nord-ks"
+: > "${LOG}"; out="$(run connect surfshark 'Germany – Berlin' 2>&1)"; rc=$?
+[[ ${rc} -eq 0 ]] && grep -q 'Connected to Surfshark (Germany – Berlin)' <<< "${out}" && ! grep -qF "${KEY}" <<< "${out}" \
+    && grep -qx "PrivateKey = ${KEY}" "${STATE}/imported.conf" && grep -qx "PublicKey = ${PUB_DE}" "${STATE}/imported.conf" \
+    && grep -qx 'Endpoint = 203.0.113.9:51820' "${STATE}/imported.conf" && grep -qx 'getent ahostsv4 de-ber.prod.surfshark.com' "${LOG}" \
+    && grep -qE "^nmcli connection import type wireguard file ${WORK}/run/aevora-vpn-auto\.[^/]+/wgssauto\.conf$" "${LOG}" \
+    && grep -qE "^shred -u ${WORK}/run/aevora-vpn-auto\.[^/]+/wgssauto\.conf$" "${LOG}" \
+    && [[ -z "$(find "${WORK}/run" -name 'aevora-vpn-auto.*')" ]] \
+    && before 'nmcli connection delete id Surfshark Auto' 'nmcli connection modify 12345678-1234-1234-1234-123456789abc connection.id Surfshark Auto connection.autoconnect no' \
+    && before 'nmcli connection modify 12345678-1234-1234-1234-123456789abc connection.id Surfshark Auto connection.autoconnect no' 'nmcli connection up id Surfshark Auto' \
+    && ! grep -q 'pkexec' "${LOG}"
+result "connect to a list location rebuilds Surfshark Auto from a shredded temp file, never printing the key" $?
+out="$(run status)"
+grep -qx 'server=Germany – Berlin' <<< "${out}" && grep -qx 'country=Germany' <<< "${out}" && grep -qx 'provider=surfshark' <<< "${out}"
+result "status names the list location Surfshark Auto is connected to" $?
+mkdir -p "${R}/etc/aevora/vpn"; : > "${R}/etc/aevora/vpn/killswitch-on"
+: > "${LOG}"; run connect surfshark 'Albania – Tirana' >/dev/null 2>&1; rc=$?
+[[ ${rc} -eq 0 ]] && grep -qx "PublicKey = ${PUB_AL}" "${STATE}/imported.conf" \
+    && before 'nmcli connection modify 12345678-1234-1234-1234-123456789abc connection.id Surfshark Auto connection.autoconnect no' 'pkexec /usr/libexec/aevora-vpn-killswitch on' \
+    && before 'pkexec /usr/libexec/aevora-vpn-killswitch on' 'nmcli connection up id Surfshark Auto'
+result "with the kill switch on, connect has the helper re-render it (on) before bringing Surfshark Auto up" $?
+helper off; : > "${STATE}/nm-active"
+out="$(run connect surfshark 'Nowhere – Atlantis' 2>&1)"; rc=$?
+[[ ${rc} -eq 1 ]] && grep -q 'no Surfshark location or profile named Nowhere – Atlantis' <<< "${out}"
+result "connect refuses a name that is neither a list location nor a profile" $?
+: > "${STATE}/nm-profiles"; [[ "$(run providers | grep '^surfshark')" == "$(printf 'surfshark\tReady')" ]]
+result "providers: Surfshark is Ready with a saved key and no profiles" $?
+printf 'Surfshark uk-lon:wireguard\nSurfshark Auto:wireguard\n' > "${STATE}/nm-profiles"
+: > "${LOG}"; run surfshark forget-key >/dev/null; rc=$?
+[[ ${rc} -eq 0 && ! -e "${SSKEY}" ]] && grep -qx "shred -u -- ${SSKEY}" "${LOG}" && grep -qx 'nmcli connection delete id Surfshark Auto' "${LOG}" \
+    && [[ "$(run countries surfshark)" == uk-lon ]]
+result "surfshark forget-key shreds the key and removes Surfshark Auto; countries then lists only profiles" $?
+
 # --- kill switch ruleset ----------------------------------------------------------------------
 NMDIR="${R}/etc/NetworkManager/system-connections"; mkdir -p "${NMDIR}"
 printf '[connection]\nid=Surfshark uk-lon\ntype=wireguard\ninterface-name=wgss0\n\n[wireguard]\nprivate-key=%s\n\n[wireguard-peer.cHVi]\nendpoint=203.0.113.5:51820\n' \
     "${KEY}" > "${NMDIR}/uk-lon.nmconnection"
 printf '[connection]\nid=Surfshark de-fra\ntype=wireguard\ninterface-name=wgss1\n\n[wireguard-peer.cHVj]\nendpoint=[2001:db8::1]:51820\n' > "${NMDIR}/de-fra.nmconnection"
+printf '[connection]\nid=Surfshark Auto\ntype=wireguard\ninterface-name=wgssauto\n\n[wireguard-peer.cHVl]\nendpoint=203.0.113.9:51820\n' > "${NMDIR}/auto.nmconnection"
 printf '[connection]\nid=Office\ntype=wireguard\ninterface-name=wg7\n\n[wireguard-peer.cHVk]\nendpoint=192.0.2.77:51820\n' > "${NMDIR}/office.nmconnection"
 echo 'Surfshark uk-lon:wireguard:activated' > "${STATE}/nm-active"; echo "Status: Disconnected" > "${STATE}/nord-status"
 : > "${LOG}"; run killswitch on >/dev/null; rc=$?
@@ -163,6 +235,9 @@ for line in 'type filter hook output priority filter; policy drop;' \
     grep -qxF -- "${line}" <<< "${OUT}" || { echo "    output chain lacks: ${line}"; ok=1; }
 done
 result "output chain drops by default and allows loopback, LAN, Tailscale, Waydroid, tunnels and endpoints" ${ok}
+grep -qxF 'ip daddr 203.0.113.9 udp dport 51820 accept comment "Surfshark endpoint"' <<< "${OUT}" \
+    && grep -qxF 'oifname "wgssauto" accept comment "Surfshark"' <<< "${OUT}"
+result "the kill switch allows the Surfshark Auto profile's endpoint and device" $?
 ! grep -qF '192.0.2.77' "${RULESET}" && ! grep -qF 'wg7' "${RULESET}" && ! grep -qF "${KEY}" "${RULESET}"
 result "the ruleset holds only Surfshark profiles' endpoints, and never a key" $?
 FWD="$(chain forward)"; ok=0

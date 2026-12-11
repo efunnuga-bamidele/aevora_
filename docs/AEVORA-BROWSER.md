@@ -25,13 +25,13 @@ update. Nobody at Aevora builds or signs a browser.
 
 | Piece | Where |
 |-------|-------|
-| Google Chrome (RPM `google-chrome-stable`, R20) is in the image; the Chromium Flatpak below stays for now so data can be moved, and a later release removes it | `desktop/image/build_files/build.sh`; Chromium: `desktop/shell/runtime/flatpak/aevora-browser.preinstall` |
+| Google Chrome (RPM `google-chrome-stable`, R20) is in the image; the Chromium Flatpak is no longer preinstalled (R21, [below](#chromium-is-removed-r21)) | `desktop/image/build_files/build.sh` |
 | Default for web pages and links, so the dock's browser icon (`preferred://browser`) opens it; each web type lists `google-chrome.desktop` only (R20; Firefox went in R19) | `desktop/shell/runtime/kde-mimeapps.list` |
-| Opening a link from the AI launchers | `aevora-open-web` runs `google-chrome-stable` first, then Chromium; with neither it offers to install Chromium (`aevora-bundle --install browser org.chromium.Chromium`, the only bundle route) |
-| Home favourite, the AI launchers' "no browser yet" offer | `bin/aevora-home`, `bundles/browser.list` (a Flatpak line, the fallback), `bin/aevora-open-web` |
+| Opening a link from the AI launchers | `aevora-open-web` runs `google-chrome-stable`; if it is somehow missing, it says so and falls back to `xdg-open` |
+| Home favourite | `bin/aevora-home` |
 | Aevora settings (policies) | `desktop/shell/runtime/browser/chromium/policies/recommended/aevora.json` |
 | Start page (offline) | `desktop/shell/runtime/browser/chromium/start/index.html` |
-| How Flatpak finds them | `desktop/shell/runtime/browser/aevora-chromium-policy.conf` (tmpfiles rule) |
+| How Chrome and Brave get them | `build.sh` copies these files with the sandbox path rewritten to `/usr/share/aevora/chromium` |
 | ECHO side panel (extension) | `desktop/shell/runtime/browser/echo-extension/` |
 | ECHO packed, signed and named in policy at build time | `desktop/image/build_files/pack-echo.py` |
 | `aevora-echo:` link handler | `bin/aevora-home ask-url`, `applications/org.aevora.echo-link.desktop`, `kde-mimeapps.list` |
@@ -81,6 +81,9 @@ security policy is `default-src 'none'`. It has no search box, because a page ca
 person's chosen search engine without naming one; the address bar searches.
 
 ### How the settings reach a sandboxed browser
+
+History (R21): the Flatpak policy extension described here was removed with the Chromium Flatpak. Chrome and
+Brave read the same files, copied by `build.sh` with the sandbox path rewritten.
 
 Flathub's Chromium cannot read the host's `/etc/chromium`. Its own metadata declares the
 extension point it reads instead (`flatpak info --show-metadata org.chromium.Chromium`):
@@ -338,8 +341,7 @@ can, the first time, for a link type) is only visible there. From a web page, an
   `build.sh` fails the image if one does.
 - **Web apps are migrated** from Chromium to Chrome by `kconf_update/aevora-chrome-web-apps.py`.
 - **Brave is a second browser** (the `feat/r20-brave` branch adds it); Chrome stays the default.
-- **Chromium stays installed for now** (Flatpak `org.chromium.Chromium`) so data can be moved. A
-  later release removes it. `aevora-open-web` uses it only if Chrome is missing.
+- **Chromium is removed** (R21): see [Chromium is removed (R21)](#chromium-is-removed-r21).
 - **Vertical tabs: no policy.** A search of Google's policy list
   (`chromeenterprise.google/policies`, no match for "vertical" and "tab strip") and the web found no
   Chrome policy for vertical tabs (Edge has `VerticalTabsAllowed`; Chrome has no equivalent
@@ -354,3 +356,15 @@ can, the first time, for a link type) is only visible there. From a web page, an
    the HTML file from the same menu.
 3. Passwords: in Chromium, `chrome://password-manager/settings` -> Export passwords. In Chrome, open
    the same page and import the CSV. Then delete the CSV: it holds the passwords in plain text.
+
+### Chromium is removed (R21)
+
+The Chromium Flatpak (`org.chromium.Chromium`) is no longer preinstalled, and `flatpak preinstall`
+uninstalls it from machines that had it. Its profile data is kept (no `--delete-data`) in
+`~/.var/app/org.chromium.Chromium`, so bookmarks and passwords can still be recovered:
+
+1. Run `flatpak install flathub org.chromium.Chromium`.
+2. In Chromium, export the bookmarks (Bookmark manager, Export bookmarks) and the passwords
+   (`chrome://password-manager/settings`, Export passwords).
+3. Import both into Chrome (steps 2 and 3 of "Moving data from Chromium" above), then delete the
+   password CSV: it holds the passwords in plain text.

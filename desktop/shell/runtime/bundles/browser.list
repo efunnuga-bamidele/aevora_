@@ -1,2 +1,0 @@
-# Fallback browser: Chromium from Flathub, offered by aevora-open-web only when Google Chrome (the Aevora browser, in the image) is missing (docs/AEVORA-BROWSER.md)
-org.chromium.Chromium|Aevora browser (Chromium): web browser

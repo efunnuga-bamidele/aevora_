@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The Aevora browser (docs/AEVORA-BROWSER.md): Chromium from Flathub with Aevora's policies, an
+# The Aevora browser (docs/AEVORA-BROWSER.md): Google Chrome with Aevora's policies, an
 # offline start page, the default browser, and build.sh installing and asserting each piece.
 # Also the ECHO side panel: the extension, its build-time packing and policies, and the
 # aevora-echo: link handler (aevora-home ask-url), run with a stand-in for aevora-echo-native.
@@ -18,8 +18,6 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "${WORK}"' EXIT
 POLICY="${RT}/browser/chromium/policies/recommended/aevora.json"
 START="${RT}/browser/chromium/start/index.html"
-TMPFILES="${RT}/browser/aevora-chromium-policy.conf"
-PREINSTALL="${RT}/flatpak/aevora-browser.preinstall"
 MIME="${RT}/kde-mimeapps.list"
 pass=0; fail=0
 result() {  # result DESCRIPTION STATUS
@@ -92,18 +90,8 @@ PY
 st=$?; [[ "${st}" -eq 0 && "${managed}" == $'aevora-privacy.json\naevora-quiet.json' ]]; st=$?  # R19 adds aevora-privacy.json
 result "managed in the repository: the quiet pair (no promotions, no sign-in interception) and the R19 privacy file only" "${st}"
 
-# The start page address must be where the sandbox sees the shipped file: the extension named
-# org.chromium.Chromium.Policy.aevora is mounted at /app/chromium/policies/aevora.
-has "${TMPFILES}" 'L+ /var/lib/flatpak/extension/org.chromium.Chromium.Policy.aevora/x86_64/1 - - - - /usr/share/aevora/chromium'
-result "boot rule links the Aevora policy extension (version 1) to /usr/share/aevora/chromium" $?
-ok=0
-for d in /var/lib/flatpak/extension /var/lib/flatpak/extension/org.chromium.Chromium.Policy.aevora \
-         /var/lib/flatpak/extension/org.chromium.Chromium.Policy.aevora/x86_64; do
-    has "${TMPFILES}" "d ${d} 0755 root root -" || ok=1
-done
-result "boot rule creates the parent folders" "${ok}"
-rules=1; [[ "$(grep -cvE '^(#|$)' "${TMPFILES}")" -eq 4 ]] && rules=0
-result "boot rule has nothing else in it" "${rules}"
+# The policy files keep the sandbox address (/app/chromium/policies/aevora) in their source form;
+# build.sh rewrites it to /usr/share/aevora/chromium for Chrome and Brave (checked below).
 
 # --- Start page -------------------------------------------------------------------------
 [[ -s "${START}" ]] && grep -q '<title>Aevora</title>' "${START}"
@@ -125,8 +113,11 @@ grep -qF '<div id="wordmark" aria-hidden="true">AEVORA</div>' "${START}" && grep
 result "start page: a quiet Aevora wordmark, shortcuts in a grid with a colour of their own" $?
 
 # --- Install, default browser, dock -------------------------------------------------------
-has "${PREINSTALL}" '[Flatpak Preinstall org.chromium.Chromium]' && ! grep -rq 'org.mozilla.firefox' "${RT}"/flatpak/*.preinstall
-result "Chromium preinstalls from Flathub; Firefox is no longer preinstalled (R19)" $?
+[[ ! -e "${RT}/flatpak/aevora-browser.preinstall" ]] && ! grep -rq 'org.chromium.Chromium' "${RT}"/flatpak/*.preinstall \
+    && ! grep -rq 'org.mozilla.firefox' "${RT}"/flatpak/*.preinstall
+result "R21: neither Chromium nor Firefox is preinstalled" $?
+[[ ! -e "${RT}/browser/aevora-chromium-policy.conf" ]] && ! grep -rq 'Chromium.Policy' "${RT}/browser" "${BUILD}"
+result "R21: no Chromium Flatpak policy extension is set up (policy sources stay for Chrome and Brave)" $?
 defaults="$(sed -n '/^\[Default Applications\]$/,/^\[/p' "${MIME}")"
 added="$(sed -n '/^\[Added Associations\]$/,$p' "${MIME}")"
 ok=0
@@ -140,17 +131,14 @@ result "R20: Chrome is the default for web pages and links (both sections), with
 result "no first-start stand-in for the browser (aevora-open-web offers it until it has downloaded)" "${st}"
 grep -qF '    "google-chrome.desktop",' "${RT}/bin/aevora-home" && ! grep -qE '"org\.mozilla\.firefox|"org\.chromium\.Chromium' "${RT}/bin/aevora-home"
 result "R20: Home favourites show the Aevora browser (Chrome)" $?
-has "${RT}/bundles/browser.list" 'org.chromium.Chromium|Aevora browser (Chromium): web browser' \
-    && grep -qF -- '--install browser org.chromium.Chromium' "${RT}/bin/aevora-open-web"
-result "the AI launchers offer Chromium (the fallback bundle) when no browser is installed" $?
+[[ ! -e "${RT}/bundles/browser.list" ]] && ! grep -qF 'install browser' "${RT}/bin/aevora-open-web" "${RT}/bin/aevora-home" \
+    && ! grep -qF 'for bundle in ai engineering developer browser' "${BUILD}"
+result "R21: no Chromium fallback bundle, no install offer" $?
 
-# aevora-open-web with no browser, or with Firefox only (R19: Firefox no longer counts): it offers
-# to install the Aevora browser and does not run xdg-open. A copy with the
-# system folders pointed away, so the machine running the test does not matter.
-mkdir -p "${WORK}/web/bin" "${WORK}/web/data/applications"
-sed -e 's#google-chrome-stable#web-test-chrome#g' -e 's# /var/lib/flatpak/exports/share# /nonexistent#' -e 's# /usr/local/share /usr/share; do# /nonexistent; do#' \
-    "${RT}/bin/aevora-open-web" > "${WORK}/web/aevora-open-web"
-printf '#!/usr/bin/bash\necho org.chromium.Chromium.desktop\n' > "${WORK}/web/bin/xdg-mime"
+# aevora-open-web: Chrome when present; otherwise it says so on stderr and uses xdg-open (never offers
+# an install). A copy with google-chrome-stable renamed, so the machine running the test does not matter.
+mkdir -p "${WORK}/web/bin"
+sed -e 's#google-chrome-stable#web-test-chrome#g' "${RT}/bin/aevora-open-web" > "${WORK}/web/aevora-open-web"
 cat > "${WORK}/web/bin/xdg-open" <<'SH'
 #!/usr/bin/bash
 echo "$@" >> "${WEB_LOG}"
@@ -166,46 +154,29 @@ echo "chrome $*" >> "${WEB_LOG}"
 SH
 chmod +x "${WORK}/web/bin/"* "${WORK}/web/chrome-stub"
 grep -qF 'exec google-chrome-stable' "${RT}/bin/aevora-open-web"
-result "R20: aevora-open-web runs Google Chrome first, before any Chromium handling" $?
-open_web() {  # open_web: run the copy with the stand-ins; prints what they were asked
+result "R20: aevora-open-web runs Google Chrome" $?
+open_web() {  # open_web: run the copy with the stand-ins; prints what they were asked, then stderr
     : > "${WORK}/web/log"
-    env PATH="${WORK}/web/bin:${PATH}" HOME="${WORK}/home" XDG_DATA_HOME="${WORK}/web/data" WEB_LOG="${WORK}/web/log" \
-        bash "${WORK}/web/aevora-open-web" https://example.org/ >/dev/null 2>&1
+    env PATH="${WORK}/web/bin:${PATH}" HOME="${WORK}/home" WEB_LOG="${WORK}/web/log" \
+        bash "${WORK}/web/aevora-open-web" https://example.org/ >/dev/null 2>"${WORK}/web/err"
     cat "${WORK}/web/log"
 }
-[[ "$(grep -c '/nonexistent' "${WORK}/web/aevora-open-web")" -eq 2 ]]; st=$?
-[[ "${st}" -eq 0 && "$(open_web)" == asked ]]; st=$?
-touch "${WORK}/web/data/applications/org.mozilla.firefox.desktop"
-[[ "${st}" -eq 0 && "$(open_web)" == asked ]]; st=$?
-result "aevora-open-web offers the browser when none is installed, Firefox not counting" "${st}"
-# An entry whose TryExec is absent (an old Aevora copy of Chromium's, with Chromium removed) does
-# not count as a browser, so the offer shows and xdg-open stays unused.
-rm -f "${WORK}/web/data/applications/org.mozilla.firefox.desktop"
-printf '[Desktop Entry]\nType=Application\nName=Aevora Browser\nExec=chromium %%U\nTryExec=%s\n' "${WORK}/web/absent/org.chromium.Chromium" \
-    > "${WORK}/web/data/applications/org.chromium.Chromium.desktop"
-[[ "$(open_web)" == asked ]]; st=$?
-mkdir -p "${WORK}/web/absent"; printf '#!/bin/sh\n' > "${WORK}/web/absent/org.chromium.Chromium"; chmod +x "${WORK}/web/absent/org.chromium.Chromium"
-[[ "${st}" -eq 0 && "$(open_web)" == "https://example.org/" ]]; st=$?
-rm -f "${WORK}/web/data/applications/org.chromium.Chromium.desktop"
-result "aevora-open-web: Aevora's browser entry without Chromium installed offers the install and does not run xdg-open" "${st}"
-
-# R20: with Chrome present, aevora-open-web runs it directly, never asks, and does not use the
-# default handler (even when that is Chromium); with Chromium only it still opens through xdg-open.
+[[ "$(open_web)" == "https://example.org/" ]] && grep -qF 'web-test-chrome is missing' "${WORK}/web/err" && grep -qF 'xdg-open' "${WORK}/web/err" "${WORK}/web/err"
+result "R21: aevora-open-web without Chrome says so and falls back to xdg-open, with no install offer" $?
 cp "${WORK}/web/chrome-stub" "${WORK}/web/bin/web-test-chrome"
 [[ "$(open_web)" == "chrome https://example.org/" ]]; st=$?
 rm -f "${WORK}/web/bin/web-test-chrome"
-result "R20: aevora-open-web prefers Chrome when it is installed (no xdg-open, no install offer)" "${st}"
+result "R20: aevora-open-web prefers Chrome when it is installed (no xdg-open, no message)" "${st}"
 
 builds "build.sh installs the policies" \
     "put \"\${RUNTIME}/browser/chromium/policies/recommended/aevora.json\" /usr/share/aevora/chromium/policies/recommended/aevora.json"
 builds "build.sh installs the start page" \
     "put \"\${RUNTIME}/browser/chromium/start/index.html\" /usr/share/aevora/chromium/start/index.html"
-builds "build.sh installs the boot rule" \
-    "put \"\${RUNTIME}/browser/aevora-chromium-policy.conf\" /usr/lib/tmpfiles.d/aevora-chromium-policy.conf"
 [[ "$(grep -c 'applications/first-boot/' "${BUILD}")" -eq 1 && "$(grep -c 'first-boot/org.chromium' "${BUILD}")" -eq 0 ]]; st=$?
 result "build.sh installs only the app store stand-in" "${st}"
-builds "build.sh asserts the preinstall" \
-    "assert_line /usr/share/flatpak/preinstall.d/aevora-browser.preinstall '[Flatpak Preinstall org.chromium.Chromium]'"
+grep -qF 'org.chromium.Chromium is still preinstalled: R21 removed it' "${BUILD}" \
+    && grep -qF 'the Chromium Flatpak policy extension rule is shipped: R21 removed it' "${BUILD}"
+result "R21: build.sh asserts Chromium is not preinstalled and no Chromium policy extension is installed" $?
 builds "build.sh asserts the default browser" \
     "assert_line /etc/xdg/kde-mimeapps.list 'x-scheme-handler/https=google-chrome.desktop;'"
 grep -qF 'kicker-extra-favoritesrc names Chromium or Firefox' "${BUILD}"

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# App kits (engineering, AI, code editor, browser, VS Code). Runs aevora-bundle with stand-ins
+# App kits (engineering, AI, code editor, VS Code). Runs aevora-bundle with stand-ins
 # for systemctl, flatpak, kdialog and Konsole; checks a kit installs once the first-start
 # preinstall has run (the oneshot service then stays "active (exited)" for good, which used to
 # make every kit wait forever), that it still waits while the preinstall is running, that every
@@ -57,7 +57,7 @@ st=$?
     && ! grep -q 'Waiting for the first-start' "${WORK}/out"
 result "engineering kit installs when the preinstall service is 'active (exited)' (it used to hang; exit ${st})" $?
 
-for b in ai developer browser vscode; do
+for b in ai developer vscode; do
     ids="$(grep -v '^#' "${RT}/bundles/${b}.list" | cut -d'|' -f1 | tr '\n' ' ')"
     # shellcheck disable=SC2086
     run active --install "${b}" ${ids}

@@ -45,7 +45,7 @@ web_app() {  # web_app [ENV...] -- ARGS...
     local envs=()
     while [[ "$1" != -- ]]; do envs+=("$1"); shift; done; shift
     : > "${CALLS}"
-    env -i HOME="${WORK}" PATH="${BIN:-${WORK}/bin}:/usr/bin:/bin" CALLS="${CALLS}" "${envs[@]}" \
+    env -i HOME="${WORK}" PATH="${BIN:-${WORK}/bin}${SYSPATH-:/usr/bin:/bin}" CALLS="${CALLS}" "${envs[@]}" \
         "${BASH_BIN}" "${WEBAPP}" "$@" > "${WORK}/out" 2>&1
 }
 
@@ -67,7 +67,8 @@ for name in gemini deepseek copilot perplexity; do
     has "${CALLS}" "google-chrome-stable --app=${URL[${name}]}" || chrome=1
     grep -q '^aevora-open-web' "${CALLS}" && chrome=1
     grep -q -- '--class' "${CALLS}" && class=1
-    BIN="${WORK}/nochrome" web_app -- "${name}" || fallback=1
+    # No system dirs on PATH: a machine (a CI runner) may have google-chrome-stable in /usr/bin.
+    BIN="${WORK}/nochrome" SYSPATH="" web_app -- "${name}" || fallback=1
     has "${CALLS}" "aevora-open-web ${URL[${name}]}" || fallback=1
     grep -q '^google-chrome-stable' "${CALLS}" && fallback=1
     grep -q -- '--class' "${CALLS}" && class=1

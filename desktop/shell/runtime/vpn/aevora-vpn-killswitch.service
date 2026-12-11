@@ -1,0 +1,16 @@
+[Unit]
+Description=Put Aevora VPN's kill switch back before the network starts
+Documentation=file:///usr/libexec/aevora-vpn-killswitch
+ConditionPathExists=/etc/aevora/vpn/killswitch-on
+DefaultDependencies=no
+After=local-fs.target
+Before=network-pre.target
+Wants=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/aevora-vpn-killswitch restore
+
+[Install]
+WantedBy=multi-user.target

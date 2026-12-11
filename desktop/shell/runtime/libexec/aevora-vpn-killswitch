@@ -16,6 +16,10 @@
 # marked connections), Waydroid (waydroid0), and the Surfshark profiles' WireGuard endpoints, so a
 # tunnel can come up. Endpoints are read here, as root, from NetworkManager's keyfiles; only the
 # endpoint and device lines are read, never a key.
+# Waydroid's apps are routed, not sent by this machine, so the output chain never sees them: a
+# forward chain drops what comes in from waydroid0 unless it leaves through a VPN tunnel or goes
+# to the LAN or Tailscale. Replies, and every other forwarded packet, pass as before, so Waydroid
+# keeps working while the VPN is up.
 # From a normal user every command goes through pkexec (polkit action org.aevora.vpn.manage):
 # active local administrators need no password for "on" and "autoconnect set", and their password
 # for "off" and "autoconnect clear".
@@ -78,6 +82,8 @@ valid_ipv4() {
 ruleset() {  # the whole nftables transaction: replace the table (create, delete, define) at once
     local kind value addr port
     local -a devices=() endpoints=()
+    local LAN4='10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 224.0.0.0/4, 255.255.255.255'
+    local LAN6='fe80::/10, fc00::/7, ff02::/16'
     while read -r kind value; do
         case "${kind}" in
             device) [[ "${value}" =~ ^[A-Za-z0-9_.-]{1,15}$ ]] && devices+=("${value}") ;;
@@ -115,15 +121,35 @@ EOF
 		ip6 daddr fd7a:115c:a1e0::/48 accept comment "Tailscale"
 		meta mark and 0x00ff0000 == 0x00080000 accept comment "Tailscale's own connections"
 		oifname "waydroid0" accept comment "Waydroid"
-		ip daddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 224.0.0.0/4, 255.255.255.255 } accept comment "LAN"
-		ip6 daddr { fe80::/10, fc00::/7, ff02::/16 } accept comment "LAN"
+		ip daddr { ${LAN4} } accept comment "LAN"
+		ip6 daddr { ${LAN6} } accept comment "LAN"
 		udp sport 68 udp dport 67 accept comment "DHCP"
 		udp sport 546 udp dport 547 accept comment "DHCPv6"
 EOF
     for value in "${endpoints[@]}"; do
         printf '\t\t%s accept comment "Surfshark endpoint"\n' "${value}"
     done
-    printf '\t}\n}\n'
+    cat <<EOF
+	}
+	chain forward {
+		type filter hook forward priority filter; policy accept;
+		iifname "waydroid0" oifname "wg*" accept comment "Waydroid through a VPN tunnel"
+		iifname "waydroid0" oifname "tun*" accept comment "Waydroid through a VPN tunnel"
+		iifname "waydroid0" oifname "nordlynx" accept comment "Waydroid through a VPN tunnel"
+EOF
+    for value in "${devices[@]}"; do
+        printf '\t\tiifname "waydroid0" oifname "%s" accept comment "Waydroid through Surfshark"\n' "${value}"
+    done
+    cat <<EOF
+		iifname "waydroid0" oifname "tailscale0" accept comment "Waydroid to Tailscale"
+		iifname "waydroid0" ip daddr 100.64.0.0/10 accept comment "Waydroid to Tailscale"
+		iifname "waydroid0" ip6 daddr fd7a:115c:a1e0::/48 accept comment "Waydroid to Tailscale"
+		iifname "waydroid0" ip daddr { ${LAN4} } accept comment "Waydroid to the LAN"
+		iifname "waydroid0" ip6 daddr { ${LAN6} } accept comment "Waydroid to the LAN"
+		iifname "waydroid0" drop comment "Waydroid outside the VPN"
+	}
+}
+EOF
 }
 load() {  # write the ruleset and load it; nft applies it whole or not at all
     local dir tmp

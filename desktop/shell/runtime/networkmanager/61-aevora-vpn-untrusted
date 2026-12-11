@@ -1,0 +1,51 @@
+#!/usr/bin/bash
+# NetworkManager dispatcher (Aevora VPN): when an open Wi-Fi network (no password, or Enhanced
+# Open) comes up, connect the VPN chosen with "aevora-vpn autoconnect-untrusted on".
+# - The choice is read from /etc/aevora/vpn/autoconnect (provider=nordvpn|surfshark, target=),
+#   the root-owned copy that /usr/libexec/aevora-vpn-killswitch writes, so this script, running as
+#   root, never reads anyone's home folder. Both values are checked before use; no file, nothing.
+# - Nothing is done when a VPN is already up: NordVPN connected (or connecting), or an active
+#   WireGuard profile named "Surfshark ...".
+# - NordVPN: "nordvpn connect [country]"; Surfshark: "nmcli connection up id 'Surfshark <name>'".
+#   Each gets 15 seconds, so a slow network never holds up NetworkManager's other scripts.
+# - It runs after 60-aevora-open-wifi, which has already put the network in aevora-public.
+set -uo pipefail
+ROOT=""  # tests only; a root process never honours it (see aevora-vpn-killswitch)
+if [[ -n "${AEVORA_VPN_TEST_ROOT:-}" && "${EUID}" -ne 0 ]]; then ROOT="${AEVORA_VPN_TEST_ROOT}"; fi
+CHOICE="${ROOT}/etc/aevora/vpn/autoconnect"
+TARGET_RE='^[A-Za-z0-9_.-]{1,64}$'
+
+[[ "${2:-}" == up && -n "${CONNECTION_UUID:-}" ]] || exit 0
+[[ -f "${CHOICE}" ]] || exit 0
+# One property per nmcli call (-g prints its value only), so no other field of the connection,
+# such as a name with a line break in it, can be read as one of these.
+prop() { nmcli -g "$1" connection show "${CONNECTION_UUID}" 2>/dev/null; }
+type="$(prop connection.type)" || exit 0
+[[ "${type}" == 802-11-wireless ]] || exit 0
+key_mgmt="$(prop 802-11-wireless-security.key-mgmt)" || exit 0
+[[ -z "${key_mgmt}" || "${key_mgmt}" == owe ]] || exit 0
+
+provider="$(sed -n 's/^provider=//p' "${CHOICE}" | tail -n 1)"
+target="$(sed -n 's/^target=//p' "${CHOICE}" | tail -n 1)"
+[[ -z "${target}" || "${target}" =~ ${TARGET_RE} ]] || exit 0
+case "${provider}" in
+    nordvpn) command -v nordvpn >/dev/null 2>&1 || exit 0 ;;
+    surfshark) [[ -n "${target}" ]] || exit 0 ;;
+    *) exit 0 ;;
+esac
+
+if command -v nordvpn >/dev/null 2>&1 \
+        && timeout 10 nordvpn status 2>/dev/null | sed -e 's/.*\r//' -e 's/^[-\\|/[:space:]]*//' \
+            | grep -qE '^Status: *(Connected|Connecting|Reconnecting)'; then
+    exit 0
+fi
+if timeout 10 nmcli -t -f NAME,TYPE connection show --active 2>/dev/null | grep -q '^Surfshark .*:wireguard$'; then
+    exit 0
+fi
+
+if [[ "${provider}" == nordvpn ]]; then
+    timeout 15 nordvpn connect ${target:+"${target}"} >/dev/null 2>&1
+else
+    timeout 15 nmcli connection up id "Surfshark ${target}" >/dev/null 2>&1
+fi
+exit 0

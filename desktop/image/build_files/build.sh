@@ -802,6 +802,31 @@ for unit in "${NORD_UNITS[@]}" aevora-nordvpn-group.service; do
     systemctl is-enabled "${unit}" >/dev/null || { echo "${unit} not enabled" >&2; exit 1; }
 done
 grep -qx 'g nordvpn -' /usr/lib/sysusers.d/aevora-nordvpn.conf || { echo "nordvpn group not made at boot" >&2; exit 1; }
+# --- R16: Aevora VPN (aevora-vpn, kill switch, open Wi-Fi) -------------------------------------
+# One command for NordVPN and Surfshark (Surfshark as NetworkManager WireGuard profiles made from
+# its website's files). NordVPN keeps its own kill switch; for Surfshark a root helper loads an
+# nftables table (inet aevora_killswitch) that drops what does not leave through a tunnel, and a
+# boot unit puts it back before the network starts. A dispatcher connects the chosen VPN when an
+# open Wi-Fi network comes up. Changes run through pkexec (polkit action org.aevora.vpn.manage).
+put_exec "${RUNTIME}/bin/aevora-vpn" /usr/bin/aevora-vpn
+put_exec "${RUNTIME}/libexec/aevora-vpn-killswitch" /usr/libexec/aevora-vpn-killswitch
+put_exec "${RUNTIME}/networkmanager/61-aevora-vpn-untrusted" /usr/lib/NetworkManager/dispatcher.d/61-aevora-vpn-untrusted
+put "${RUNTIME}/polkit/org.aevora.vpn.policy" /usr/share/polkit-1/actions/org.aevora.vpn.policy
+put "${RUNTIME}/polkit/49-aevora-vpn.rules" /usr/share/polkit-1/rules.d/49-aevora-vpn.rules
+put "${RUNTIME}/vpn/aevora-vpn-killswitch.service" /usr/lib/systemd/system/aevora-vpn-killswitch.service
+systemctl enable aevora-vpn-killswitch.service
+[[ -x /usr/bin/aevora-vpn ]] || { echo "aevora-vpn missing" >&2; exit 1; }
+[[ -x /usr/libexec/aevora-vpn-killswitch ]] || { echo "VPN kill switch helper missing" >&2; exit 1; }
+[[ -x /usr/lib/NetworkManager/dispatcher.d/61-aevora-vpn-untrusted ]] || { echo "open Wi-Fi VPN dispatcher missing" >&2; exit 1; }
+grep -q '<annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/aevora-vpn-killswitch</annotate>' \
+    /usr/share/polkit-1/actions/org.aevora.vpn.policy || { echo "VPN polkit action missing" >&2; exit 1; }
+grep -q '"org.aevora.vpn.manage"' /usr/share/polkit-1/rules.d/49-aevora-vpn.rules \
+    || { echo "VPN polkit rule missing" >&2; exit 1; }
+grep -qx 'ExecStart=/usr/libexec/aevora-vpn-killswitch restore' /usr/lib/systemd/system/aevora-vpn-killswitch.service \
+    || { echo "VPN kill switch unit wrong" >&2; exit 1; }
+systemctl is-enabled aevora-vpn-killswitch.service >/dev/null || { echo "aevora-vpn-killswitch.service not enabled" >&2; exit 1; }
+[[ -x /usr/sbin/nft ]] || { echo "nft missing (the VPN kill switch needs it)" >&2; exit 1; }
+# --- end R16 Aevora VPN --------------------------------------------------------------------------
 # --- R15: Aevora Shield antivirus (ClamAV) ----------------------------------------------------
 # Fedora's ClamAV: clamav (clamscan, clamdscan), clamav-freshclam (freshclam; Fedora renamed
 # clamav-update to it in 2023 and it still provides that name) and clamd. Installed like Waydroid:

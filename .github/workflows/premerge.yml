@@ -76,6 +76,9 @@ jobs:
       - name: Shield USB blocked notifications
         run: bash tools/tests/test-usb-notify.sh
 
+      - name: Aevora VPN (aevora-vpn, kill switch, open Wi-Fi dispatcher, polkit rule)
+        run: bash tools/tests/test-aevora-vpn.sh
+
       - name: Home launcher helper
         run: bash tools/tests/test-aevora-home.sh
 
@@ -209,6 +212,8 @@ jobs:
           desktop/shell/runtime/libexec/aevora-shield-net desktop/shell/runtime/networkmanager/60-aevora-open-wifi
           tools/tests/test-aevora-shield-net.sh
           desktop/shell/runtime/libexec/aevora-usb-notify tools/tests/test-usb-notify.sh
+          desktop/shell/runtime/bin/aevora-vpn desktop/shell/runtime/libexec/aevora-vpn-killswitch
+          desktop/shell/runtime/networkmanager/61-aevora-vpn-untrusted tools/tests/test-aevora-vpn.sh
           desktop/shell/runtime/bin/aevora-quick
           desktop/shell/runtime/bin/aevora-layout desktop/shell/runtime/bin/aevora-bundle
           desktop/shell/runtime/bin/aevora-welcome tools/tests/test-setup-screen.sh tools/tests/test-aevora-welcome.sh

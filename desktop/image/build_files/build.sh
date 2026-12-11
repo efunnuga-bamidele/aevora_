@@ -43,6 +43,26 @@ put_exec() {
     install -D -m 0755 "$1" "$2"
 }
 
+# --- R19: Fedora apps Aevora does not ship (Dele, R19) -------------------------------------
+# Kate is the text editor (KWrite goes), Dolphin's search replaces KFind, Task Manager and
+# Aevora Storage cover the journal viewer, disk-usage and partition tools, Aevora Welcome replaces
+# Plasma Welcome. Nothing in the image requires any of them (rpm --whatrequires); plasma-workspace
+# only recommends plasma-welcome, and every install below skips weak dependencies, so none comes
+# back (the checks at the end prove it). Only these packages may go: their own dependencies stay.
+# Firefox and Elisa were Flatpak preinstalls, not packages: see aevora-keep-flatpaks.
+R19_REMOVE=(kwrite kfind kjournald filelight kde-partitionmanager plasma-welcome input-remapper)
+rpm -qa --qf '%{NAME}\n' | sort -u > /tmp/rpms-before
+dnf -y remove --noautoremove "${R19_REMOVE[@]}"
+rpm -qa --qf '%{NAME}\n' | sort -u > /tmp/rpms-after
+printf '%s\n' "${R19_REMOVE[@]}" | sort -u > /tmp/rpms-wanted
+if ! diff <(comm -23 /tmp/rpms-before /tmp/rpms-after) /tmp/rpms-wanted >&2; then
+    echo "R19 removals took away more or fewer packages than listed (diff above)" >&2
+    exit 1
+fi
+rm -rf /tmp/rpms-* /run/dnf
+# input-remapper's unit was enabled in Aurora's image (89-aurora.preset); no link may dangle.
+find /etc/systemd /usr/lib/systemd -name 'input-remapper*' -delete
+
 # --- Step A: identity -----------------------------------------------------------
 # ID stays "aurora" until the Aurora audit confirms nothing depends on it.
 # Aurora's URLs are removed; no Aevora URLs until clearance (R61).
@@ -192,8 +212,8 @@ SPLASH=/usr/share/plasma/look-and-feel/org.aevora.dawn.desktop/contents/splash
 put "${RUNTIME}/splash/Splash.qml" "${SPLASH}/Splash.qml"
 put "${ART}/logos/aevora-boot-white-256.png" "${SPLASH}/images/aevora-boot-white.png"
 
-# --- Distributor logo and Plasma Welcome (Aurora text and logo replaced) ----------
-# The Aevora mark replaces the distributor logo used by the Welcome Center and elsewhere;
+# --- Distributor logo (Aurora logo replaced) -------------------------------------
+# The Aevora mark replaces the distributor logo used by About This System and elsewhere;
 # the white variant is the symbolic launcher with its fill set to white at build time.
 for d in /usr/share/icons/hicolor/scalable/places /usr/share/icons/hicolor/scalable; do
     put "${ART}/logos/aevora-mark.svg" "${d}/distributor-logo.svg"
@@ -203,16 +223,17 @@ install -m 0644 /usr/share/icons/hicolor/scalable/apps/aevora-launcher-symbolic.
 sed 's/fill="currentColor"/fill="#FFFFFF"/g' "${ART}/logos/aevora-launcher-symbolic.svg" \
     > /usr/share/icons/hicolor/scalable/places/distributor-logo-white.svg
 gtk-update-icon-cache -f /usr/share/icons/hicolor 2>/dev/null || true
-put "${RUNTIME}/welcome/intro-customization.desktop" /usr/share/plasma/plasma-welcome/intro-customization.desktop
-rm -f /usr/share/plasma/plasma-welcome/extra-pages/02-Donate.qml
-# Aevora Welcome replaces the automatic Plasma Welcome tour at first login (still in the menu).
-put "${RUNTIME}/welcome/plasma-welcomerc" "${PROFILE}/plasma-welcomerc"
 # First-run setup (plasma-setup, H5): the Aevora wallpaper behind the setup screen instead of a
 # white window, linked into the setup user's own data folder (see the file for why).
 put "${RUNTIME}/setup/aevora-plasma-setup.conf" /usr/lib/tmpfiles.d/aevora-plasma-setup.conf
 # A web browser is needed for the cloud AI launchers; Aurora ships none in the image.
 # Installed on first boot by Aurora's own flatpak-preinstall service (proposal, see 041).
 put "${RUNTIME}/flatpak/aevora-browser.preinstall" /usr/share/flatpak/preinstall.d/aevora-browser.preinstall
+# R19: Firefox and Elisa are no longer preinstalled. flatpak preinstall would uninstall them from
+# machines that have them; this runs first and lists them again there (see the script).
+put_exec "${RUNTIME}/libexec/aevora-keep-flatpaks" /usr/libexec/aevora/aevora-keep-flatpaks
+put "${RUNTIME}/systemd/aevora-keep-flatpaks.service" /usr/lib/systemd/system/aevora-keep-flatpaks.service
+systemctl enable aevora-keep-flatpaks.service
 # The Aevora browser (docs/AEVORA-BROWSER.md): Flathub's Chromium, unchanged, with Aevora's start
 # page and colour as recommended policies the person can change. Flatpak sees them as an
 # extension linked in from /var at every boot (the tmpfiles rule explains the path).
@@ -247,7 +268,7 @@ put "${RUNTIME}/applications/org.aevora.windows-app.desktop" /usr/share/applicat
 put "${RUNTIME}/kde-mimeapps.list" /etc/xdg/kde-mimeapps.list
 # First start: the app store arrives from Flathub a few minutes after login. Until then its dock
 # icon would be blank; this stand-in shows the icon and says "still installing". (The browser has
-# none: people updating from an image with Firefox keep it as the default until Chromium arrives.)
+# none: until Chromium arrives, aevora-open-web offers to install it.)
 # Flatpak's exports come earlier in XDG_DATA_DIRS (its environment generator), so the real
 # entries replace these as soon as they are installed.
 test -x /usr/lib/systemd/user-environment-generators/60-flatpak \
@@ -301,7 +322,7 @@ put "${RUNTIME}/applications/org.aevora.github-copilot.desktop" /usr/share/appli
 put "${RUNTIME}/flatpak/aevora-vscode.preinstall" /usr/share/flatpak/preinstall.d/aevora-vscode.preinstall
 put_exec "${RUNTIME}/bin/aevora-vscode" /usr/bin/aevora-vscode
 put "${RUNTIME}/applications/org.aevora.vscode.desktop" /usr/share/applications/org.aevora.vscode.desktop
-# Media players from Flathub on first start: VLC opens video, Elisa music (kde-mimeapps.list).
+# Media player from Flathub on first start: VLC opens video and music (kde-mimeapps.list).
 put "${RUNTIME}/flatpak/aevora-media.preinstall" /usr/share/flatpak/preinstall.d/aevora-media.preinstall
 # Surfshark (R8-9): Surfshark's verified Flathub app on first start, like the media players.
 put "${RUNTIME}/flatpak/aevora-surfshark.preinstall" /usr/share/flatpak/preinstall.d/aevora-surfshark.preinstall
@@ -1355,10 +1376,8 @@ for lnf in org.aevora.dawn.desktop org.aevora.dusk.desktop org.aevora.coast.desk
     test -s "/usr/share/plasma/look-and-feel/${lnf}/contents/layouts/org.kde.plasma.desktop-layout.js"
 done
 test -s /usr/share/plasma/look-and-feel/org.aevora.dawn.desktop/contents/splash/Splash.qml
-assert_line /usr/share/plasma/plasma-welcome/intro-customization.desktop 'Icon=aevora'
-assert_line "${PROFILE}/plasma-welcomerc" 'ShowUpdatePage=false'
-if grep -rIl -i 'aurora' /usr/share/plasma/plasma-welcome/intro-customization.desktop /usr/share/icons/hicolor/scalable/places/distributor-logo*.svg; then
-    echo "Aurora branding still in the welcome page or distributor logo" >&2
+if grep -rIl -i 'aurora' /usr/share/icons/hicolor/scalable/places/distributor-logo*.svg; then
+    echo "Aurora branding still in the distributor logo" >&2
     exit 1
 fi
 # First-run setup background (H5): the link, its target, the setup user's home, and the names
@@ -1616,8 +1635,26 @@ test -s /usr/share/flatpak/preinstall.d/aevora-bottles.preinstall
 # The Aevora browser: preinstalled, the default for web pages, its policies valid and pointing at
 # the start page the sandbox sees, and the boot-time link into Flatpak's extension folder.
 assert_line /usr/share/flatpak/preinstall.d/aevora-browser.preinstall '[Flatpak Preinstall org.chromium.Chromium]'
-assert_line /etc/xdg/kde-mimeapps.list 'x-scheme-handler/https=org.chromium.Chromium.desktop;org.mozilla.firefox.desktop;'
-assert_line /etc/xdg/kde-mimeapps.list 'text/html=org.chromium.Chromium.desktop;org.mozilla.firefox.desktop;'
+assert_line /etc/xdg/kde-mimeapps.list 'x-scheme-handler/https=org.chromium.Chromium.desktop;'
+assert_line /etc/xdg/kde-mimeapps.list 'text/html=org.chromium.Chromium.desktop;'
+# R19: the removed apps are gone and stay gone; Firefox and Elisa are not preinstalled, and the
+# step that keeps them on machines that already have them is in place.
+for p in "${R19_REMOVE[@]}" firefox elisa-player; do
+    ! rpm -q "${p}" >/dev/null || { echo "${p} is installed: R19 removed it" >&2; exit 1; }
+done
+[[ ! -e /etc/xdg/autostart/input-remapper-autoload.desktop ]] || { echo "input-remapper autostart still shipped" >&2; exit 1; }
+[[ -z "$(find /etc/systemd /usr/lib/systemd -name 'input-remapper*' -print -quit)" ]] \
+    || { echo "an input-remapper unit or link is still in the image" >&2; exit 1; }
+for id in org.mozilla.firefox org.kde.elisa; do
+    ! grep -rqxF "[Flatpak Preinstall ${id}]" /usr/share/flatpak/preinstall.d /etc/flatpak/preinstall.d 2>/dev/null \
+        || { echo "${id} is still preinstalled: R19 removed it" >&2; exit 1; }
+    [[ ! -e "/var/lib/flatpak/app/${id}" ]] || { echo "${id} is in the image" >&2; exit 1; }
+done
+! grep -rqE 'org\.mozilla\.firefox|org\.kde\.elisa' /etc/xdg/kde-mimeapps.list \
+    || { echo "kde-mimeapps.list still names Firefox or Elisa" >&2; exit 1; }
+test -x /usr/libexec/aevora/aevora-keep-flatpaks
+systemctl is-enabled --quiet aevora-keep-flatpaks.service \
+    || { echo "aevora-keep-flatpaks is not enabled: updates would uninstall Firefox and Elisa" >&2; exit 1; }
 test -s /usr/share/aevora/chromium/start/index.html || { echo "browser start page missing" >&2; exit 1; }
 python3 - /usr/share/aevora/chromium/policies/recommended/aevora.json <<'PY'
 import json, sys
@@ -1793,9 +1830,8 @@ done
 assert_line /usr/share/flatpak/preinstall.d/aevora-surfshark.preinstall '[Flatpak Preinstall com.surfshark.Surfshark]'
 [[ ! -e /var/lib/flatpak/app/com.surfshark.Surfshark ]] || { echo "Surfshark is in the image; it must come from Flathub on first start" >&2; exit 1; }
 assert_line /usr/share/flatpak/preinstall.d/aevora-media.preinstall '[Flatpak Preinstall org.videolan.VLC]'
-assert_line /usr/share/flatpak/preinstall.d/aevora-media.preinstall '[Flatpak Preinstall org.kde.elisa]'
 assert_line /etc/xdg/kde-mimeapps.list 'video/mp4=org.videolan.VLC.desktop'
-assert_line /etc/xdg/kde-mimeapps.list 'audio/mpeg=org.kde.elisa.desktop'
+assert_line /etc/xdg/kde-mimeapps.list 'audio/mpeg=org.videolan.VLC.desktop'
 MIME_TYPES="$(cat /usr/share/mime/types)"
 while IFS='=' read -r type _; do
     grep -qxF -- "${type}" <<<"${MIME_TYPES}" || { echo "kde-mimeapps.list: ${type} is not a known MIME type" >&2; exit 1; }

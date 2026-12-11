@@ -99,13 +99,13 @@ rc=$?
 result "without Claude Code it explains and stops (rc ${rc})" $?
 
 # --- Media players ---------------------------------------------------------------------
-has "${MEDIA}" '[Flatpak Preinstall org.videolan.VLC]' && has "${MEDIA}" '[Flatpak Preinstall org.kde.elisa]' \
-    && [[ "$(grep -c '^Branch=stable$' "${MEDIA}")" -eq 2 && "$(grep -c '^IsRuntime=false$' "${MEDIA}")" -eq 2 ]]
-result "VLC and Elisa preinstall from Flathub (stable apps)" $?
+has "${MEDIA}" '[Flatpak Preinstall org.videolan.VLC]' && ! grep -rq 'org.kde.elisa' "${RT}"/flatpak/*.preinstall \
+    && [[ "$(grep -c '^Branch=stable$' "${MEDIA}")" -eq 1 && "$(grep -c '^IsRuntime=false$' "${MEDIA}")" -eq 1 ]]
+result "VLC preinstalls from Flathub (a stable app); Elisa no longer (R19)" $?
 builds "build.sh installs the media preinstall" \
     "put \"\${RUNTIME}/flatpak/aevora-media.preinstall\" /usr/share/flatpak/preinstall.d/aevora-media.preinstall"
 builds "build.sh asserts the media preinstall" \
-    "assert_line /usr/share/flatpak/preinstall.d/aevora-media.preinstall '[Flatpak Preinstall org.kde.elisa]'"
+    "assert_line /usr/share/flatpak/preinstall.d/aevora-media.preinstall '[Flatpak Preinstall org.videolan.VLC]'"
 grep -qF 'is not a known MIME type' "${BUILD}"; result "build.sh checks every media type is known to shared-mime-info" $?
 defaults="$(sed -n '/^\[Default Applications\]$/,/^\[/p' "${MIME}")"
 added="$(sed -n '/^\[Added Associations\]$/,$p' "${MIME}")"
@@ -117,10 +117,11 @@ done
 result "VLC is the default for common video types" "${ok}"
 ok=0
 for t in audio/mpeg audio/mp4 audio/flac audio/ogg audio/vnd.wave audio/x-opus+ogg; do
-    grep -qxF "${t}=org.kde.elisa.desktop" <<<"${defaults}" || ok=1
-    grep -qxF "${t}=org.kde.elisa.desktop;" <<<"${added}" || ok=1
+    grep -qxF "${t}=org.videolan.VLC.desktop" <<<"${defaults}" || ok=1
+    grep -qxF "${t}=org.videolan.VLC.desktop;" <<<"${added}" || ok=1
 done
-result "Elisa is the default for common music types" "${ok}"
+! grep -q 'org.kde.elisa' "${MIME}" || ok=1
+result "VLC is the default for common music types (Elisa removed in R19)" "${ok}"
 grep -qxF 'application/x-ms-dos-executable=org.aevora.windows-app.desktop' <<<"${defaults}"
 result "existing Windows-program defaults are kept" $?
 # A key appears once in each section (the two sections may carry the same line).

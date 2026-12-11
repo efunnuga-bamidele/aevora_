@@ -26,8 +26,8 @@ update. Nobody at Aevora builds or signs a browser.
 | Piece | Where |
 |-------|-------|
 | Installed on first start (Flathub) | `desktop/shell/runtime/flatpak/aevora-browser.preinstall` |
-| Default for web pages and links, so the dock's browser icon (`preferred://browser`) opens it; each web type lists Chromium, then Firefox | `desktop/shell/runtime/kde-mimeapps.list` |
-| Until Chromium has downloaded | Firefox stays the default (second in each web type's list in `kde-mimeapps.list`); no stand-in launcher for the browser |
+| Default for web pages and links, so the dock's browser icon (`preferred://browser`) opens it; each web type lists Chromium only (R19: Firefox removed) | `desktop/shell/runtime/kde-mimeapps.list` |
+| Until Chromium has downloaded | `aevora-open-web` offers to install it; no stand-in launcher for the browser |
 | Home favourite, the AI launchers' "no browser yet" offer | `bin/aevora-home`, `bundles/browser.list`, `bin/aevora-open-web` |
 | Aevora settings (policies) | `desktop/shell/runtime/browser/chromium/policies/recommended/aevora.json` |
 | Start page (offline) | `desktop/shell/runtime/browser/chromium/start/index.html` |
@@ -144,8 +144,7 @@ browser in `kde-mimeapps.list`, the dock's `preferred://browser`, Home's favouri
 runs Flathub's own command line (`flatpak run ... --file-forwarding org.chromium.Chromium @@u %U @@`);
 Aevora adds **no command-line flags**: everything Aevora sets is a policy, which the person
 can see on `chrome://policy`, and a flag in the entry would not reach windows opened another way. `TryExec=/var/lib/flatpak/exports/bin/org.chromium.Chromium` hides
-it until Chromium has downloaded (Home honours `TryExec` too), so Firefox stays the default
-until then, as before. The copy carries `X-Aevora-Managed=browser`: it is refreshed after an image
+it until Chromium has downloaded (Home honours `TryExec` too). The copy carries `X-Aevora-Managed=browser`: it is refreshed after an image
 update; a file the person made themselves (no mark) or a link is never touched; if the person
 deletes it, it stays deleted (a stamp in `~/.local/state/aevora` remembers).
 
@@ -240,11 +239,11 @@ a real machine. Then:
 ## Decisions for Dele
 
 1. **Chromium becomes the default browser**: the dock's browser icon, links and web pages open
-   it, and it replaces Firefox in Home's favourites. **Firefox stays installed**, and is the
-   default while Chromium is still downloading, so an existing machine never has no browser: `flatpak
-   preinstall` synchronises, so removing Firefox from the list would uninstall it from the
-   Chuwi on the next start. Say if Firefox should go (new installs only is not possible with
-   preinstall alone).
+   it, and it replaces Firefox in Home's favourites. **R19: Firefox is no longer preinstalled.**
+   `flatpak preinstall` synchronises, so dropping it from the list alone would uninstall it from
+   machines that have it; `aevora-keep-flatpaks` (before `flatpak-preinstall.service`) lists it
+   again in `/etc/flatpak/preinstall.d/` on those machines, so new installs never get it and
+   existing ones keep it.
 2. **The name in menus is "Aevora Browser"** (round two), from a per-person copy of the entry
    under Chromium's id (above). About Chromium and the window title still say Chromium.
 3. **"Managed by your organisation"**: Chromium shows this line in its menu and on

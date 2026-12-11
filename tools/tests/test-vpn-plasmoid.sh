@@ -130,6 +130,18 @@ sys.exit(0 if ok else 1)
 PY
 result "polling: 5 s connecting, 30 s otherwise, only while open; one read at load" $?
 
+# Every root.NAME = assignment in main.qml names a property the plasmoid has (an assignment to a
+# missing one throws, and the status read stopped there).
+python3 - "${UI}/main.qml" <<'PY2'
+import re, sys
+src = open(sys.argv[1], encoding="utf-8").read()
+props = set(re.findall(r"\bproperty\s+[\w.]+\s+(\w+)", src)) | {"expanded"}
+bad = sorted({m.group(1) for m in re.finditer(r"\broot\.(\w+)\s*=(?!=)", src)} - props)
+for b in bad: print("    root." + b + " is not a property")
+sys.exit(0 if not bad else 1)
+PY2
+result "status: every value main.qml stores is a declared property" $?
+
 python3 - "${UI}/FullView.qml" <<'PY'
 import sys
 src = open(sys.argv[1], encoding="utf-8").read()

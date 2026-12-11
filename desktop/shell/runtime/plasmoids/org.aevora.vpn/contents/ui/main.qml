@@ -99,8 +99,8 @@ PlasmoidItem {
 
     function refreshStatus() {
         vpn(["status"], answer => {
-            root.vpnStatusRead = true;
-            root.vpnStatusError = answer.code === 0 ? "" : i18n("The VPN status could not be read.");
+            root.statusRead = true;
+            root.statusError = answer.code === 0 ? "" : i18n("The VPN status could not be read.");
             root.vpnStatus = answer.code === 0 ? keyValues(answer.stdout) : {};
             root.now = Date.now();
         });

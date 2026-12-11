@@ -1,0 +1,16 @@
+[Unit]
+Description=Offer to allow a USB device that Aevora Shield blocked
+Documentation=file:///usr/libexec/aevora/aevora-usb-notify
+# Not in the first-run setup session (temporary user plasma-setup).
+ConditionUser=!plasma-setup
+ConditionPathExists=/usr/bin/usbguard
+After=plasma-plasmashell.service
+
+[Service]
+ExecStart=/usr/libexec/aevora/aevora-usb-notify
+# The script itself waits while usbguard is not running; this only covers a crash.
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=plasma-workspace.target

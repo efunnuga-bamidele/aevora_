@@ -67,6 +67,9 @@ jobs:
       - name: Control Centre helper
         run: bash tools/tests/test-aevora-quick.sh
 
+      - name: Shield antivirus backend
+        run: bash tools/tests/test-aevora-shield-av.sh
+
       - name: Home launcher helper
         run: bash tools/tests/test-aevora-home.sh
 
@@ -184,6 +187,7 @@ jobs:
           tools/tests/test-check-parent-pin.sh tools/tests/test-validate-artwork.sh
           tools/tests/test-kvantum-themes.sh tools/tests/test-plasma-theme.sh tools/tests/test-padding.sh tools/tests/test-icons.sh
           tools/tests/test-run-exe.sh desktop/shell/runtime/bin/aevora-run-exe
+          desktop/shell/runtime/bin/aevora-shield tools/tests/test-aevora-shield-av.sh
           tools/tests/test-aevora-quick.sh tools/tests/test-aevora-home.sh tools/build-installer.sh tools/tests/test-snap-layouts.sh
           desktop/shell/runtime/bin/aevora-update tools/tests/test-aevora-update.sh tools/tests/test-boot-logo.sh
           tools/tests/test-aevora-storage.sh tools/tests/test-storage-plasmoid.sh tools/tests/test-aevora-files.sh

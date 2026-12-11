@@ -685,6 +685,46 @@ for unit in "${NORD_UNITS[@]}" aevora-nordvpn-group.service; do
     systemctl is-enabled "${unit}" >/dev/null || { echo "${unit} not enabled" >&2; exit 1; }
 done
 grep -qx 'g nordvpn -' /usr/lib/sysusers.d/aevora-nordvpn.conf || { echo "nordvpn group not made at boot" >&2; exit 1; }
+# --- R15: Aevora Shield antivirus (ClamAV) ----------------------------------------------------
+# Fedora's ClamAV: clamav (clamscan, clamdscan), clamav-freshclam (freshclam; Fedora renamed
+# clamav-update to it in 2023 and it still provides that name) and clamd. Installed like Waydroid:
+# nothing already in the image may change. No signatures are baked in: clamav-data is excluded
+# (clamav-freshclam satisfies data(clamav) with an empty set) and freshclam downloads them into
+# /var/lib/clamav after boot and then daily (clamav-freshclam-once.timer, plus a boot run).
+# clamd stays off: scans use clamscan unless someone starts clamd@scan.
+rpm -qa --qf '%{NAME}\n' | sort -u > /tmp/rpms-before
+rpm -qa --qf '%{NAME}-%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\n' | sort > /tmp/nevra-before
+printf '%s\n' clamav clamav-freshclam clamd | sort -u > /tmp/rpms-wanted
+CLAM_EXCLUDE="$(comm -23 /tmp/rpms-before /tmp/rpms-wanted | paste -sd,)"
+dnf -y install --setopt=install_weak_deps=False --setopt=exclude="${CLAM_EXCLUDE:+${CLAM_EXCLUDE},}clamav-data" \
+    clamav clamav-freshclam clamd
+rpm -qa --qf '%{NAME}-%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\n' | sort > /tmp/nevra-after
+comm -23 /tmp/nevra-before /tmp/nevra-after > /tmp/nevra-lost
+if [[ -s /tmp/nevra-lost ]]; then
+    echo "installing ClamAV changed packages that were already in the image:" >&2
+    cat /tmp/nevra-lost >&2
+    exit 1
+fi
+CLAM_NEVRA="$(rpm -q --qf '%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH} (%{LICENSE})\n' clamav clamav-freshclam clamd)"
+rm -rf /tmp/rpms-* /tmp/nevra-* /run/dnf
+install -D -m 0644 /dev/stdin /usr/share/licenses/aevora/clamav.txt <<EOF_NOTE
+ClamAV, Fedora packages, unmodified; virus signatures are downloaded by freshclam, not shipped:
+${CLAM_NEVRA}
+EOF_NOTE
+put "${RUNTIME}/systemd/aevora-clamav.tmpfiles.conf" /usr/lib/tmpfiles.d/aevora-clamav.conf
+put "${RUNTIME}/systemd/aevora-clamav-freshclam-once.timer.conf" \
+    /usr/lib/systemd/system/clamav-freshclam-once.timer.d/aevora.conf
+systemctl enable clamav-freshclam-once.timer
+# One updater only: the timer, not freshclam's resident daemon.
+systemctl disable clamav-freshclam.service
+# The Shield backend, its weekly quick scan (on for everyone) and real-time protection for
+# Downloads (a path unit, off until switched on with "aevora-shield realtime on").
+put_exec "${RUNTIME}/bin/aevora-shield" /usr/bin/aevora-shield
+for unit in aevora-shield-scan.service aevora-shield-scan.timer aevora-shield-realtime.service \
+    aevora-shield-realtime.path; do
+    put "${RUNTIME}/systemd/${unit}" "/usr/lib/systemd/user/${unit}"
+done
+systemctl --global enable aevora-shield-scan.timer
 # --- ECHO native, phase 1 (E5, docs/echo-native/ARCHITECTURE.md) ----------------------
 # The engine: llama.cpp's llama-server (MIT) built from a pinned release tag, CPU only. Every
 # x86-64 CPU variant is built and the best one for the computer is picked at run time (AVX2 on
@@ -1654,4 +1694,24 @@ REGION_OWNERS="$(readlink -f /usr/share/applications/*.desktop /usr/share/kgloba
 [[ "${REGION_OWNERS}" == "${SPECTACLE}" ]] || { echo "Meta+Shift+S claimed by: ${REGION_OWNERS}" >&2; exit 1; }
 assert_line "${PROFILE}/spectaclerc" 'launchAction=TakeFullscreenScreenshot'
 assert_line /etc/locale.conf 'LANG=en_GB.UTF-8'
+# R15: Aevora Shield antivirus.
+for p in clamav clamav-freshclam clamd; do rpm -q "${p}" >/dev/null || { echo "${p} missing" >&2; exit 1; }; done
+! rpm -q clamav-data >/dev/null || { echo "clamav-data installed: signatures must not be baked into the image" >&2; exit 1; }
+for b in clamscan clamdscan freshclam; do command -v "${b}" >/dev/null || { echo "${b} missing" >&2; exit 1; }; done
+systemctl is-enabled clamav-freshclam-once.timer >/dev/null || { echo "freshclam timer not enabled" >&2; exit 1; }
+grep -qx 'OnBootSec=5min' /usr/lib/systemd/system/clamav-freshclam-once.timer.d/aevora.conf \
+    || { echo "freshclam does not run after boot" >&2; exit 1; }
+for unit in clamav-freshclam.service clamd@scan.service clamav-clamonacc.service; do
+    ! systemctl is-enabled "${unit}" >/dev/null 2>&1 || { echo "${unit} enabled: ClamAV must not stay resident" >&2; exit 1; }
+done
+grep -qx 'd /var/lib/clamav 0755 clamupdate clamupdate -' /usr/lib/tmpfiles.d/aevora-clamav.conf \
+    || { echo "/var/lib/clamav not made at boot" >&2; exit 1; }
+test -x /usr/bin/aevora-shield || { echo "aevora-shield not installed" >&2; exit 1; }
+bash -n /usr/bin/aevora-shield
+for unit in aevora-shield-scan.service aevora-shield-scan.timer aevora-shield-realtime.service aevora-shield-realtime.path; do
+    test -s "/usr/lib/systemd/user/${unit}" || { echo "${unit} missing" >&2; exit 1; }
+done
+test -L /etc/systemd/user/timers.target.wants/aevora-shield-scan.timer || { echo "weekly Shield scan not enabled" >&2; exit 1; }
+test ! -e /etc/systemd/user/default.target.wants/aevora-shield-realtime.path \
+    || { echo "Shield real-time protection must start off" >&2; exit 1; }
 echo "Aevora defaults verified"

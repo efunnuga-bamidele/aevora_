@@ -1,0 +1,12 @@
+[Unit]
+Description=Aevora Shield: scan new files in Downloads
+Documentation=file:///usr/bin/aevora-shield
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/aevora-shield scan-new
+# A threat found is reported by notification, not as a failed unit.
+SuccessExitStatus=1
+Nice=19
+IOSchedulingClass=idle
+CPUWeight=idle

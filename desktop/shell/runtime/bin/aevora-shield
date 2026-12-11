@@ -1,0 +1,301 @@
+#!/usr/bin/env bash
+# aevora-shield: the antivirus backend of Aevora Shield (ClamAV), run as the person, never root.
+#   aevora-shield av-status                 key=value lines: engine, signatures, last scan,
+#                                           quarantine count, real-time and weekly scan on/off
+#   aevora-shield scan quick|full|PATH...   scan at the lowest CPU and disk priority; threats
+#                                           move to quarantine and a notification says so.
+#                                           Exit 0 clean, 1 threats found, 2 scan failed.
+#   aevora-shield scan-new                  scan files new in ~/Downloads (real-time protection)
+#   aevora-shield quarantine list           one line per entry: id, date, threat, original path
+#                                           (separated by tabs)
+#   aevora-shield quarantine restore ID     put the file back where it was
+#   aevora-shield quarantine delete ID      remove that entry for good
+#   aevora-shield realtime on|off           watch ~/Downloads (a systemd user path unit)
+# Signatures are downloaded by freshclam (clamav-freshclam-once.timer) into /var/lib/clamav.
+# clamdscan is used when clamd@scan is running, clamscan otherwise. A scan's log and summary
+# are in ~/.local/state/aevora-shield; quarantined files are in
+# ~/.local/share/aevora-shield/quarantine (0700), renamed and stored with mode 000.
+set -euo pipefail
+
+APP="Aevora Shield"
+STATE_DIR="${XDG_STATE_HOME:-${HOME}/.local/state}/aevora-shield"
+QDIR="${XDG_DATA_HOME:-${HOME}/.local/share}/aevora-shield/quarantine"
+DB_DIR="${AEVORA_SHIELD_DB_DIR:-/var/lib/clamav}"
+REALTIME_UNIT=aevora-shield-realtime.path
+SCHEDULE_UNIT=aevora-shield-scan.timer
+CLAMD_UNIT=clamd@scan.service
+WATCH_DIR="${HOME}/Downloads"
+
+usage() {
+    sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//' >&2
+    exit 2
+}
+
+die() { echo "aevora-shield: $*" >&2; exit 2; }
+
+iso_now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
+
+unit_enabled() {  # unit_enabled UNIT: on or off for a user unit
+    if [[ "$(timeout 3 systemctl --user is-enabled "$1" 2>/dev/null || true)" == enabled ]]; then
+        echo on
+    else
+        echo off
+    fi
+}
+
+clamd_running() { timeout 3 systemctl is-active --quiet "${CLAMD_UNIT}" 2>/dev/null; }
+
+# --- status -----------------------------------------------------------------------------
+signature_file() {  # the newest signature database file, or nothing
+    local f newest=""
+    for f in "${DB_DIR}"/daily.cld "${DB_DIR}"/daily.cvd "${DB_DIR}"/main.cld "${DB_DIR}"/main.cvd; do
+        [[ -f "${f}" ]] || continue
+        if [[ -z "${newest}" || "${f}" -nt "${newest}" ]]; then newest="${f}"; fi
+    done
+    printf '%s' "${newest}"
+}
+
+summary_value() {  # summary_value KEY: a key from the last scan's summary
+    local file="${STATE_DIR}/last-scan"
+    [[ -f "${file}" ]] || return 0
+    sed -n "s/^$1=//p" "${file}" | head -n 1
+}
+
+quarantine_count() {
+    local n=0 m
+    if [[ -d "${QDIR}" ]]; then
+        for m in "${QDIR}"/*.meta; do [[ -f "${m}" ]] && n=$((n + 1)); done
+    fi
+    echo "${n}"
+}
+
+av_status() {
+    local version="" sig updated="" age="" engine=missing result
+    if command -v clamscan >/dev/null 2>&1; then
+        engine=installed
+        version="$(timeout 10 clamscan --version 2>/dev/null | head -n 1 | cut -d/ -f1 || true)"
+    fi
+    sig="$(signature_file)"
+    if [[ -n "${sig}" ]]; then
+        local mtime
+        mtime="$(stat -c %Y "${sig}")"
+        updated="$(date -u -d "@${mtime}" +%Y-%m-%dT%H:%M:%SZ)"
+        age=$(( ($(date +%s) - mtime) / 86400 ))
+    fi
+    echo "engine=${engine}"
+    echo "engine_version=${version}"
+    if [[ -n "${sig}" ]]; then echo signatures=present; else echo signatures=missing; fi
+    echo "signatures_updated=${updated}"
+    echo "signatures_age_days=${age}"
+    if clamd_running; then echo clamd=running; else echo clamd=stopped; fi
+    echo "last_scan=$(summary_value time)"
+    echo "last_scan_kind=$(summary_value kind)"
+    result="$(summary_value result)"
+    echo "last_scan_result=${result:-none}"
+    echo "last_scan_infected=$(summary_value infected)"
+    echo "quarantine_count=$(quarantine_count)"
+    echo "realtime=$(unit_enabled "${REALTIME_UNIT}")"
+    echo "scheduled_scan=$(unit_enabled "${SCHEDULE_UNIT}")"
+}
+
+# --- quarantine ---------------------------------------------------------------------------
+new_id() { printf '%s-%s' "$(date -u +%Y%m%d%H%M%S)" "$(head -c 4 /dev/urandom | od -An -tx1 | tr -d ' \n')"; }
+
+valid_id() { [[ "$1" =~ ^[0-9]{14}-[0-9a-f]{8}$ && -f "${QDIR}/$1.meta" ]]; }
+
+meta_value() {  # meta_value ID KEY
+    sed -n "s/^$2=//p" "${QDIR}/$1.meta" | head -n 1
+}
+
+quarantine_file() {  # quarantine_file PATH THREAT: moves PATH into quarantine; prints the id
+    local path="$1" threat="$2" id mode
+    [[ -f "${path}" && ! -L "${path}" ]] || return 1
+    install -d -m 0700 "${QDIR}"
+    chmod 0700 "${QDIR}"
+    id="$(new_id)"
+    mode="$(stat -c %a "${path}")"
+    mv -- "${path}" "${QDIR}/${id}.quarantined" || return 1
+    chmod 000 "${QDIR}/${id}.quarantined"
+    printf 'id=%s\npath=%s\nthreat=%s\ndate=%s\nmode=%s\n' "${id}" "${path}" "${threat}" "$(iso_now)" "${mode}" \
+        > "${QDIR}/${id}.meta"
+    chmod 0600 "${QDIR}/${id}.meta"
+    echo "${id}"
+}
+
+quarantine_list() {
+    local m id
+    [[ -d "${QDIR}" ]] || return 0
+    for m in "${QDIR}"/*.meta; do
+        [[ -f "${m}" ]] || continue
+        id="$(basename "${m}" .meta)"
+        printf '%s\t%s\t%s\t%s\n' "${id}" "$(meta_value "${id}" date)" "$(meta_value "${id}" threat)" \
+            "$(meta_value "${id}" path)"
+    done
+}
+
+quarantine_restore() {
+    local id="${1:-}" path mode
+    [[ -n "${id}" ]] || die "quarantine restore needs an id (see: aevora-shield quarantine list)"
+    valid_id "${id}" || die "no quarantine entry '${id}'"
+    path="$(meta_value "${id}" path)"
+    mode="$(meta_value "${id}" mode)"
+    [[ "${path}" == /* ]] || die "quarantine entry '${id}' has no original path"
+    [[ ! -e "${path}" && ! -L "${path}" ]] || die "'${path}' exists; move it away first"
+    mkdir -p -- "$(dirname -- "${path}")"
+    chmod "${mode:-600}" "${QDIR}/${id}.quarantined"
+    mv -- "${QDIR}/${id}.quarantined" "${path}"
+    rm -f -- "${QDIR}/${id}.meta"
+    echo "restored ${path}"
+}
+
+quarantine_delete() {
+    local id="${1:-}"
+    [[ -n "${id}" ]] || die "quarantine delete needs an id (see: aevora-shield quarantine list)"
+    valid_id "${id}" || die "no quarantine entry '${id}'"
+    rm -f -- "${QDIR}/${id}.quarantined" "${QDIR}/${id}.meta"
+    echo "deleted ${id}"
+}
+
+# --- scanning -----------------------------------------------------------------------------
+low_priority() {  # the command prefix that runs a scan at the lowest CPU and disk priority
+    LOW=(nice -n 19)
+    if command -v ionice >/dev/null 2>&1; then LOW+=(ionice -c3); fi
+}
+
+notify_threats() {  # notify_threats COUNT FIRST-NAME
+    command -v notify-send >/dev/null 2>&1 || return 0
+    local body
+    if [[ "$1" -eq 1 ]]; then
+        body="$2 was moved to quarantine."
+    else
+        body="$1 files were moved to quarantine, $2 among them."
+    fi
+    timeout 10 notify-send --app-name="${APP}" --icon=security-low --urgency=critical \
+        "Threat found" "${body}" >/dev/null 2>&1 || true
+}
+
+run_scan() {  # run_scan KIND SUMMARY-FILE LOG-FILE TARGET...: scan, quarantine, summarise
+    local kind="$1" summary="$2" log="$3" rc=0 engine line path threat id result
+    local found=0 quarantined=0 failed=0 scanned="" first=""
+    shift 3
+    command -v clamscan >/dev/null 2>&1 || command -v clamdscan >/dev/null 2>&1 \
+        || die "ClamAV is not installed"
+    mkdir -p "${STATE_DIR}"
+    low_priority
+    {
+        echo "# ${kind} scan started $(iso_now)"
+        if clamd_running && command -v clamdscan >/dev/null 2>&1; then
+            engine=clamdscan
+            "${LOW[@]}" clamdscan --fdpass --infected -- "$@" 2>&1 || rc=$?
+        else
+            engine=clamscan
+            "${LOW[@]}" clamscan --recursive --infected --exclude-dir="^${QDIR}" -- "$@" 2>&1 || rc=$?
+        fi
+        echo "# exit ${rc}"
+    } > "${log}.new"
+    mv -f "${log}.new" "${log}"
+    while IFS= read -r line; do
+        [[ "${line}" == *": "*" FOUND" ]] || continue
+        line="${line% FOUND}"
+        path="${line%: *}"
+        threat="${line##*: }"
+        found=$((found + 1))
+        if id="$(quarantine_file "${path}" "${threat}")"; then
+            quarantined=$((quarantined + 1))
+            echo "quarantined ${id} ${path} (${threat})" >> "${log}"
+            [[ -n "${first}" ]] || first="$(basename -- "${path}")"
+        else
+            failed=$((failed + 1))
+            echo "could not quarantine ${path} (${threat})" >> "${log}"
+        fi
+    done < <(grep -E ' FOUND$' "${log}" || true)
+    scanned="$(sed -n 's/^Scanned files: //p' "${log}" | head -n 1)"
+    if (( found > 0 )); then
+        result=infected
+    elif (( rc == 0 )); then
+        result=clean
+    elif grep -qE '^Scanned files: [1-9]' "${log}"; then
+        result=incomplete   # scanned, but some files could not be read
+    else
+        result=error
+    fi
+    printf 'time=%s\nkind=%s\nengine=%s\nresult=%s\nscanned=%s\ninfected=%s\nquarantined=%s\nquarantine_failed=%s\nlog=%s\n' \
+        "$(iso_now)" "${kind}" "${engine}" "${result}" "${scanned}" "${found}" "${quarantined}" "${failed}" "${log}" \
+        > "${summary}"
+    cat "${summary}"
+    (( quarantined == 0 )) || notify_threats "${quarantined}" "${first}"
+    case "${result}" in
+        infected) return 1 ;;
+        error) return 2 ;;
+        *) return 0 ;;
+    esac
+}
+
+scan() {
+    local what="${1:-}" kind targets=() d
+    [[ -n "${what}" ]] || die "scan needs quick, full or a path"
+    case "${what}" in
+        quick)
+            kind=quick
+            for d in "${HOME}/Downloads" "${HOME}/Desktop" "${HOME}/Documents" /tmp /var/tmp "${TMPDIR:-}"; do
+                [[ -n "${d}" && -d "${d}" ]] || continue
+                [[ " ${targets[*]} " == *" ${d} "* ]] || targets+=("${d}")
+            done
+            ;;
+        full) kind=full; targets=("${HOME}") ;;
+        *)
+            kind=custom
+            for d in "$@"; do
+                [[ -e "${d}" ]] || die "no such file or folder: ${d}"
+                targets+=("$(realpath -- "${d}")")
+            done
+            ;;
+    esac
+    (( ${#targets[@]} )) || die "nothing to scan"
+    mkdir -p "${STATE_DIR}"
+    run_scan "${kind}" "${STATE_DIR}/last-scan" "${STATE_DIR}/last-scan.log" "${targets[@]}"
+}
+
+scan_new() {  # files in ~/Downloads changed since the last real-time scan (partial downloads skipped)
+    local stamp="${STATE_DIR}/realtime.stamp" next files=() f rc=0
+    mkdir -p "${STATE_DIR}"
+    [[ -d "${WATCH_DIR}" ]] || return 0
+    next="$(mktemp "${STATE_DIR}/realtime.stamp.XXXXXX")"
+    if [[ -f "${stamp}" ]]; then
+        while IFS= read -r -d '' f; do files+=("${f}"); done < <(find "${WATCH_DIR}" -type f \
+            \( -newer "${stamp}" -o -cnewer "${stamp}" \) \
+            ! -name '*.part' ! -name '*.crdownload' ! -name '*.download' ! -name '.*' -print0)
+    else
+        while IFS= read -r -d '' f; do files+=("${f}"); done < <(find "${WATCH_DIR}" -type f -mmin -10 \
+            ! -name '*.part' ! -name '*.crdownload' ! -name '*.download' ! -name '.*' -print0)
+    fi
+    if (( ${#files[@]} )); then
+        run_scan realtime "${STATE_DIR}/last-realtime" "${STATE_DIR}/realtime.log" "${files[@]}" || rc=$?
+    fi
+    mv -f "${next}" "${stamp}"
+    return "${rc}"
+}
+
+realtime() {
+    case "${1:-}" in
+        on) systemctl --user enable --now "${REALTIME_UNIT}" ;;
+        off) systemctl --user disable --now "${REALTIME_UNIT}" ;;
+        *) die "realtime needs on or off" ;;
+    esac
+}
+
+case "${1:-}" in
+    av-status) av_status ;;
+    scan) shift; scan "$@" ;;
+    scan-new) scan_new ;;
+    quarantine)
+        case "${2:-}" in
+            list) quarantine_list ;;
+            restore) quarantine_restore "${3:-}" ;;
+            delete) quarantine_delete "${3:-}" ;;
+            *) usage ;;
+        esac
+        ;;
+    realtime) realtime "${2:-}" ;;
+    *) usage ;;
+esac

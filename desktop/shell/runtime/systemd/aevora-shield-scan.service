@@ -1,0 +1,14 @@
+[Unit]
+Description=Aevora Shield weekly quick scan
+Documentation=file:///usr/bin/aevora-shield
+# Best effort: skipped on battery (the next weekly run tries again).
+ConditionACPower=true
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/aevora-shield scan quick
+# A threat found is reported by notification, not as a failed unit.
+SuccessExitStatus=1
+Nice=19
+IOSchedulingClass=idle
+CPUWeight=idle

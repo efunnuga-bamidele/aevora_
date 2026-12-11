@@ -1,0 +1,52 @@
+#!/usr/bin/bash
+# aevora-power-helper: the root half of "aevora-power charge-limit" (battery care).
+#   charge-limit <50-100>   write the limit to every battery's charge_control_end_threshold and
+#                           save it in /etc/aevora/power/charge-limit
+#   apply                   write the saved limit again (aevora-charge-limit.service, at boot)
+# Runs as root through pkexec (polkit action org.aevora.power.manage: the active local session
+# needs no password; the helper only ever writes a number from 50 to 100 to the threshold).
+# A computer with no battery, or a battery without a charge threshold, is left alone (exit 0).
+# Exit status: 0 done or nothing to do, 1 failed, 2 bad arguments.
+set -uo pipefail
+
+# Tests point every path into a temporary folder. A root process never honours this (pkexec
+# clears the environment anyway), so it cannot redirect a root write.
+ROOT=""
+if [[ -n "${AEVORA_POWER_TEST_ROOT:-}" && "${EUID}" -ne 0 ]]; then ROOT="${AEVORA_POWER_TEST_ROOT}"; fi
+SUPPLIES="${ROOT}/sys/class/power_supply"
+SAVED="${ROOT}/etc/aevora/power/charge-limit"
+
+err() { echo "aevora-power: $*" >&2; }
+valid_limit() { [[ "$1" =~ ^[0-9]{1,3}$ ]] && (( 10#$1 >= 50 && 10#$1 <= 100 )); }
+thresholds() {  # the charge_control_end_threshold of every system battery (not a mouse's: scope Device)
+    local d
+    for d in "${SUPPLIES}"/*; do
+        [[ "$(cat "${d}/type" 2>/dev/null)" == Battery && "$(cat "${d}/scope" 2>/dev/null)" != Device ]] || continue
+        [[ -w "${d}/charge_control_end_threshold" ]] && echo "${d}/charge_control_end_threshold"
+    done
+}
+write_limit() {  # limit; 0 written to every threshold (or none to write), 1 a write failed
+    local file rc=0
+    while IFS= read -r file; do
+        printf '%s\n' "$1" > "${file}" 2>/dev/null || { err "the battery refused a limit of $1% (${file})"; rc=1; }
+    done < <(thresholds)
+    return "${rc}"
+}
+
+case "${1:-} ${2:-}" in
+    "charge-limit "?*)
+        { [[ $# -eq 2 ]] && valid_limit "$2"; } || { err "the charge limit must be a whole number from 50 to 100"; exit 2; }
+        if [[ -z "$(thresholds)" ]]; then echo "aevora-power: no battery with a charge limit; nothing changed"; exit 0; fi
+        write_limit "$((10#$2))" || exit 1
+        { mkdir -p "$(dirname "${SAVED}")" && tmp="$(mktemp "${SAVED}.XXXXXX")" \
+            && printf '%s\n' "$((10#$2))" > "${tmp}" && chmod 0644 "${tmp}" && mv -f "${tmp}" "${SAVED}"; } \
+            || { rm -f "${tmp:-}"; err "could not save the limit in ${SAVED}"; exit 1; }
+        ;;
+    "apply ")
+        [[ -r "${SAVED}" ]] || exit 0
+        limit="$(head -n 1 "${SAVED}")"
+        valid_limit "${limit}" || { err "ignoring ${SAVED}: not a number from 50 to 100"; exit 1; }
+        write_limit "$((10#${limit}))"
+        ;;
+    *) echo "usage: aevora-power-helper charge-limit <50-100> | apply" >&2; exit 2 ;;
+esac

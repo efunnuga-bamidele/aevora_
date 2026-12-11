@@ -180,7 +180,8 @@ else:
     parse = lambda t: dict(re.findall(r'(\w+):\s*"(#[0-9A-Fa-f]{6})"', t))
     palettes = {"Dusk": parse(m.group(1)), "Dawn": parse(m.group(2))}
 WANT = {'i18n("Wi-Fi")': "blue", 'i18n("Bluetooth")': "blue", 'i18n("Light")': "orange",
-        'i18n("Auto updates")': "green", 'i18n("Aevora Agent")': "redOrange", 'i18n("Phone")': "green"}
+        'i18n("Auto updates")': "green", 'i18n("Aevora Agent")': "redOrange", 'i18n("Phone")': "green",
+        'i18n("Limit charge to 80%")': "green"}
 blocks = re.split(r"\n\s*Tile \{", main)[1:]
 for title, key in WANT.items():
     block = next((b for b in blocks if re.search(r"\btitle:.*" + re.escape(title), b)), None)

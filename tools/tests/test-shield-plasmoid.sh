@@ -98,7 +98,7 @@ ok &= bool(dele) and "deleteForGood(" in dele and full.count("deleteForGood(") =
 ok &= "deleteForGood(" not in main.replace("function deleteForGood(", "")
 ok &= main.count('"quarantine", "delete"') == 1 and re.search(r'function deleteForGood\(id\) \{[^}]*"quarantine", "delete"', main) is not None
 ok &= bool(usb) and "setUsb(true)" in usb and full.count("setUsb(true)") == 1 and "setUsb(true)" not in main
-ok &= "Only USB devices plugged in now will be allowed. Plug in your keyboard, mouse and other devices first." in full
+ok &= "Keyboards and mice are always allowed. Other USB devices are allowed only if they are plugged in now, so plug them in first." in full
 ok &= "This cannot be undone." in full and 'text: i18n("Delete")' in full
 sys.exit(0 if ok else 1)
 PY

@@ -405,7 +405,7 @@ PlasmaExtras.Representation {
     Kirigami.PromptDialog {
         id: confirmUsb
         title: i18n("Block unknown USB devices?")
-        subtitle: i18n("Only USB devices plugged in now will be allowed. Plug in your keyboard, mouse and other devices first.")
+        subtitle: i18n("Keyboards and mice are always allowed. Other USB devices are allowed only if they are plugged in now, so plug them in first.")
         standardButtons: Kirigami.Dialog.NoButton
         customFooterActions: [
             Kirigami.Action {

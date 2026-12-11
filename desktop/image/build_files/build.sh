@@ -256,6 +256,106 @@ put "${RUNTIME}/icons/Aevora/scalable/apps/org.aevora.browser.svg" /usr/share/ic
 put_exec "${RUNTIME}/libexec/aevora-browser-launcher" /usr/libexec/aevora/aevora-browser-launcher
 put "${RUNTIME}/systemd/aevora-browser-launcher.service" /usr/lib/systemd/user/aevora-browser-launcher.service
 systemctl --global enable aevora-browser-launcher.service
+# --- R20 Brave: a second browser, preinstalled (Dele, R20) ------------------------------------
+# Brave from Brave's own signed RPM repository, the file Brave publishes at
+# https://brave-browser-rpm-release.s3.brave.com/brave-browser.repo written out here as the NordVPN
+# one is: HTTPS, gpgcheck on, so a wrong repository or key fails the build. Nothing already in the
+# image may change, and the repository file goes again after the install: Brave updates arrive with
+# the image. Brave is an extra choice only: the default browser, the dock and the web-app launchers
+# are not touched, and the mimeapps lists must be byte-for-byte the same after the install.
+cat > /etc/yum.repos.d/brave-browser.repo <<'EOF_REPO'
+[brave-browser]
+name=Brave Browser
+baseurl=https://brave-browser-rpm-release.s3.brave.com/$basearch
+enabled=1
+gpgcheck=1
+gpgkey=https://brave-browser-rpm-release.s3.brave.com/brave-core.asc
+EOF_REPO
+brave_mime_state() {
+    local f
+    for f in /etc/xdg/kde-mimeapps.list /etc/xdg/mimeapps.list /usr/share/applications/mimeapps.list; do
+        if [[ -e "${f}" ]]; then sha256sum "${f}"; else echo "absent ${f}"; fi
+    done
+}
+brave_mime_state > /tmp/brave-mime-before
+rpm -qa --qf '%{NAME}\n' | sort -u > /tmp/brave-rpms-before
+rpm -qa --qf '%{NAME}-%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\n' | sort > /tmp/brave-nevra-before
+BRAVE_EXCLUDE="$(grep -vxF brave-browser /tmp/brave-rpms-before | paste -sd,)"
+# Brave installs under /opt/brave.com, which on an image system is /var/opt: the install gets a
+# real /opt, Brave then moves to /usr/lib/brave.com and /opt is put back as it was.
+BRAVE_OPT_LINK=""
+if [[ -L /opt ]]; then BRAVE_OPT_LINK="$(readlink /opt)"; rm /opt; mkdir /opt; fi
+dnf -y install --setopt=install_weak_deps=False --setopt=exclude="${BRAVE_EXCLUDE}" brave-browser
+[[ -d /opt/brave.com ]] || { echo "brave-browser did not install under /opt/brave.com" >&2; exit 1; }
+mv /opt/brave.com /usr/lib/brave.com
+rmdir /opt || { echo "something besides Brave installed under /opt" >&2; ls -la /opt >&2; exit 1; }
+if [[ -n "${BRAVE_OPT_LINK}" ]]; then ln -s "${BRAVE_OPT_LINK}" /opt; else mkdir /opt; fi
+# The package's links (/usr/bin/brave-browser and the like) and the paths in its entries
+# (brave-browser.desktop) follow it to /usr/lib/brave.com.
+while IFS= read -r path; do
+    if [[ -L "${path}" ]]; then
+        target="$(readlink "${path}")"
+        if [[ "${target}" == /opt/brave.com/* ]]; then ln -sfn "/usr/lib/brave.com/${target#/opt/brave.com/}" "${path}"; fi
+    elif [[ "${path}" != /opt/* && -f "${path}" ]] && grep -qIF /opt/brave.com "${path}"; then
+        sed -i 's#/opt/brave\.com/#/usr/lib/brave.com/#g' "${path}"
+    fi
+done < <({ rpm -ql brave-browser; find /usr/bin /etc/alternatives -maxdepth 1 -lname '/opt/brave.com/*'; } | sort -u)
+# Anything else that still names /opt/brave.com finds Brave through /var/opt at boot.
+printf '%s\n' 'd /var/opt 0755 root root -' 'L+ /var/opt/brave.com - - - - /usr/lib/brave.com' \
+    | install -D -m 0644 /dev/stdin /usr/lib/tmpfiles.d/aevora-brave.conf
+rpm -qa --qf '%{NAME}-%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\n' | sort > /tmp/brave-nevra-after
+comm -23 /tmp/brave-nevra-before /tmp/brave-nevra-after > /tmp/brave-nevra-lost
+if [[ -s /tmp/brave-nevra-lost ]]; then
+    echo "installing Brave changed packages that were already in the image:" >&2
+    cat /tmp/brave-nevra-lost >&2
+    exit 1
+fi
+brave_mime_state > /tmp/brave-mime-after
+if ! diff /tmp/brave-mime-before /tmp/brave-mime-after >&2; then
+    echo "installing Brave changed the default applications (diff above)" >&2
+    exit 1
+fi
+# The repository goes, with anything the package adds to bring it back (Chromium's Linux packages
+# can carry a daily job that re-adds their repository).
+rm -f /etc/yum.repos.d/brave-browser*.repo /etc/cron.daily/brave-browser
+rm -rf /tmp/brave-rpms-* /tmp/brave-nevra-* /tmp/brave-mime-* /run/dnf
+BRAVE_NEVRA="$(rpm -q --qf '%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH} (%{LICENSE})\n' brave-browser)"
+install -D -m 0644 /dev/stdin /usr/share/licenses/aevora/brave.txt <<EOF_NOTE
+Brave, from Brave's RPM repository (https://brave-browser-rpm-release.s3.brave.com), unmodified:
+${BRAVE_NEVRA}
+EOF_NOTE
+# Brave reads Chromium-format policies from /etc/brave/policies (brave-core app/brave_main_delegate.cc).
+# Managed: Rewards, Wallet, Brave VPN, Leo (AI chat), Brave News and Tor off; Brave's own
+# DNS-over-HTTPS off so lookups go through Shield's Quad9-over-TLS resolver. Shields keep their
+# defaults (ads and trackers blocked). ECHO is force-installed: the same CRX and id as the Aevora
+# browser's (pack-echo.py), from an update manifest naming the CRX by its path outside the Flatpak
+# sandbox; its aevora-echo: links open without a prompt from its own origin only.
+require_file "${RUNTIME}/browser/brave/policies/managed/aevora-brave.json"
+sed "s/@ECHO_ID@/${ECHO_ID}/g" "${RUNTIME}/browser/brave/policies/managed/aevora-brave.json" \
+    | install -D -m 0644 /dev/stdin /etc/brave/policies/managed/aevora-brave.json
+sed 's#file:///app/chromium/policies/aevora/#file:///usr/share/aevora/chromium/#' /usr/share/aevora/chromium/echo/update.xml \
+    | install -D -m 0644 /dev/stdin /usr/share/aevora/brave/echo/update.xml
+# Vertical tabs on for each new profile: no policy sets them, so Brave's own preference
+# (brave.tabs.vertical_tabs_enabled, brave-core browser/ui/tabs/brave_tab_prefs.cc) goes in the
+# initial_preferences file next to the binary, merged into one the package may already ship.
+require_file "${RUNTIME}/browser/brave/initial_preferences"
+python3 -I - "${RUNTIME}/browser/brave/initial_preferences" /usr/lib/brave.com/brave <<'PY'
+import json, pathlib, sys
+ours = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
+d = pathlib.Path(sys.argv[2])
+shipped = next((d / n for n in ("initial_preferences", "master_preferences") if (d / n).is_file()), None)
+prefs = json.loads(shipped.read_text(encoding="utf-8")) if shipped else {}
+def merge(base, add):
+    for k, v in add.items():
+        if isinstance(v, dict) and isinstance(base.get(k), dict):
+            merge(base[k], v)
+        else:
+            base[k] = v
+merge(prefs, ours)
+(d / "initial_preferences").write_text(json.dumps(prefs, indent=2) + "\n", encoding="utf-8")
+PY
+chmod 0644 /usr/lib/brave.com/brave/initial_preferences
+# --- end R20 Brave ----------------------------------------------------------------------------
 # Windows programs (.exe, .msi) open by double-click through Bottles (Wine) in its Flatpak sandbox.
 # Bottles comes from Flathub on first start like the browser; aevora-run-exe asks once per program.
 put "${RUNTIME}/flatpak/aevora-bottles.preinstall" /usr/share/flatpak/preinstall.d/aevora-bottles.preinstall
@@ -1856,6 +1956,38 @@ test -s /usr/share/icons/hicolor/scalable/apps/org.aevora.browser.svg || { echo 
 test -x /usr/libexec/aevora/aevora-browser-launcher || { echo "aevora-browser-launcher not installed" >&2; exit 1; }
 test -L /etc/systemd/user/plasma-workspace.target.wants/aevora-browser-launcher.service \
     || { echo "aevora-browser-launcher not enabled" >&2; exit 1; }
+# --- R20 Brave asserts: installed in /usr/lib/brave.com, its policies and ECHO in place, vertical
+# tabs preset, no Brave repository left, and Brave not the default for anything.
+test -x /usr/lib/brave.com/brave/brave || { echo "Brave binary missing from /usr/lib/brave.com" >&2; exit 1; }
+[[ "$(readlink -f /usr/bin/brave-browser)" == /usr/lib/brave.com/brave/* && -x /usr/bin/brave-browser ]] \
+    || { echo "/usr/bin/brave-browser does not reach Brave in /usr/lib/brave.com" >&2; exit 1; }
+test -s /usr/share/applications/brave-browser.desktop || { echo "Brave's Start menu entry missing" >&2; exit 1; }
+! grep -qF /opt/brave.com /usr/share/applications/brave-browser.desktop \
+    || { echo "brave-browser.desktop still names /opt/brave.com" >&2; exit 1; }
+assert_line /usr/lib/tmpfiles.d/aevora-brave.conf 'L+ /var/opt/brave.com - - - - /usr/lib/brave.com'
+python3 -I - /etc/brave/policies/managed /usr/share/aevora/brave/echo/update.xml /usr/lib/brave.com/brave/initial_preferences "${ECHO_ID}" <<'PY'
+import json, pathlib, sys
+managed, update, prefs, ext = sys.argv[1:]
+files = sorted(f.name for f in pathlib.Path(managed).iterdir())
+p = json.loads(pathlib.Path(managed, "aevora-brave.json").read_text(encoding="utf-8"))
+want = {"BraveRewardsDisabled": True, "BraveWalletDisabled": True, "BraveVPNDisabled": True,
+        "BraveAIChatEnabled": False, "BraveNewsDisabled": True, "TorDisabled": True, "DnsOverHttpsMode": "off",
+        "ExtensionInstallForcelist": [f"{ext};file:///usr/share/aevora/brave/echo/update.xml"],
+        "AutoLaunchProtocolsFromOrigins": [{"protocol": "aevora-echo", "allowed_origins": [f"chrome-extension://{ext}"]}]}
+if files != ["aevora-brave.json"] or p != want:
+    sys.exit("Brave policies missing or changed")
+xml = pathlib.Path(update).read_text(encoding="utf-8")
+if f"<app appid='{ext}'>" not in xml or "codebase='file:///usr/share/aevora/chromium/echo/echo.crx'" not in xml:
+    sys.exit("Brave's ECHO update manifest does not name the image's ECHO")
+if json.loads(pathlib.Path(prefs).read_text(encoding="utf-8")).get("brave", {}).get("tabs", {}).get("vertical_tabs_enabled") is not True:
+    sys.exit("Brave's vertical tabs are not preset")
+PY
+! grep -rlis 'brave' /etc/yum.repos.d || { echo "a Brave repository is left in /etc/yum.repos.d" >&2; exit 1; }
+[[ ! -e /etc/cron.daily/brave-browser ]] || { echo "Brave's repository job left in cron.daily" >&2; exit 1; }
+BRAVE_KEYS="$(rpm -q gpg-pubkey --qf '%{SUMMARY}\n')"
+grep -qi brave <<<"${BRAVE_KEYS}" || { echo "Brave signing key not imported" >&2; exit 1; }
+! grep -qi brave /etc/xdg/kde-mimeapps.list || { echo "Brave is named in kde-mimeapps.list: it must not be a default" >&2; exit 1; }
+# --- end R20 Brave asserts
 test -s /usr/share/flatpak/preinstall.d/aevora-office.preinstall
 [[ ! -e /etc/profile.d/ublue-motd.sh ]] || { echo "Aurora terminal greeting still installed" >&2; exit 1; }
 assert_line "${PROFILE}/plasma-localerc" 'LANG=en_GB.UTF-8'

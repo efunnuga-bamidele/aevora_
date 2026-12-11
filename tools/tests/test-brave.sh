@@ -107,6 +107,9 @@ in_install 'mv /opt/brave.com /usr/lib/brave.com' \
     && in_install 'ln -sfn "/usr/lib/brave.com/${target#/opt/brave.com/}" "${path}"' \
     && in_install "sed -i 's#/opt/brave\\.com/#/usr/lib/brave.com/#g' \"\${path}\""
 result "Brave moves from /opt to /usr/lib/brave.com, its links and entry paths with it" $?
+in_install "'L /var/opt/brave.com - - - - /usr/lib/brave.com'" && ! in_install "'L+ /var/opt/brave.com" \
+    && in_asserts "aevora-brave.conf 'L /var/opt/brave.com - - - - /usr/lib/brave.com'"
+result "/var/opt/brave.com is linked back with L, never L+ (which would delete what is there)" $?
 in_install 'if [[ -n "${BRAVE_OPT_LINK}" ]]; then ln -s "${BRAVE_OPT_LINK}" /opt; else mkdir /opt; fi'
 result "/opt is put back as it was" $?
 in_install 'rm -f /etc/yum.repos.d/brave-browser*.repo'

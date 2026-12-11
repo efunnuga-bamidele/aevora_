@@ -87,6 +87,30 @@ fresh; rm -rf "${H}/data"
 migrate && [[ -f "${STAMP}" && ! -e "${H}/data" ]]
 result "no applications folder: nothing is created but the stamp" $?
 
+# --- Incognito and profiles --------------------------------------------------------------
+fresh
+entry incog "${FLATPAK} --incognito --app=https://example.org/"
+entry udd "${FLATPAK} --user-data-dir=/tmp/x --app=https://example.org/"
+entry prof "${FLATPAK} --profile-directory=Work --app=https://example.org/"
+entry plainapp "${FLATPAK} --app=https://example.org/"
+rm -rf "${WORK}/before"; cp -a "${APPS}" "${WORK}/before"
+migrate 2>"${WORK}/err"; st=$?
+for n in incog udd prof; do cmp -s "${WORK}/before/${n}.desktop" "${APPS}/${n}.desktop" || st=1; done
+has "${APPS}/plainapp.desktop" 'Exec=google-chrome-stable --app=https://example.org/' \
+    && grep -qF 'incog.desktop' "${WORK}/err" && grep -qF 'prof.desktop' "${WORK}/err" && grep -qF 'udd.desktop' "${WORK}/err"
+result "launchers with --incognito, --user-data-dir= or --profile-directory= stay on Chromium and are logged (status ${st})" $((st + $?))
+
+# --- A failure is not recorded -----------------------------------------------------------
+fresh
+entry site "${FLATPAK} --app=https://example.org/"
+chmod 0555 "${APPS}"
+migrate 2>/dev/null; st=$?
+chmod 0755 "${APPS}"
+[[ "${st}" -ne 0 && ! -e "${STAMP}" ]] && grep -qF -- '--command=/app/bin/chromium' "${APPS}/site.desktop"
+result "a read-only applications folder: exit non-zero, no stamp, launcher untouched" $?
+migrate && has "${APPS}/site.desktop" 'Exec=google-chrome-stable --app=https://example.org/' && [[ -f "${STAMP}" ]]
+result "after the folder is writable again the next run migrates and stamps" $?
+
 # --- Installed and run once per person ---------------------------------------------------
 has "${UPD}" 'Id=aevora-2026-12-chrome-web-apps' && has "${UPD}" 'Script=aevora-chrome-web-apps.py,python3' \
     && has "${UPD}" 'Version=6'

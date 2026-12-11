@@ -6,8 +6,10 @@ Launchers in ~/.local/share/applications whose Exec line runs Flathub's Chromium
 The --app argument is kept exactly as written (its quoting and %% escapes), and a TryExec that
 names Chromium in such a file follows it. Installed web apps (--app-id=) belong to Chromium's own
 profile and are left alone, as is any file that is not a plain file or not UTF-8.
-Runs once per person: kconf_update records its Id, and a stamp in ~/.local/state/aevora keeps it
-from running again if that record is lost.
+A launcher that also passes --incognito, --user-data-dir= or --profile-directory= is left as it is
+(it keeps opening Chromium) and is logged: Chrome would not keep that mode or that profile.
+Runs once per person: a stamp in ~/.local/state/aevora keeps it from running again. The stamp is
+written only when nothing failed; on an error the script exits 1 and the next run tries again.
 """
 import os
 import sys
@@ -15,6 +17,11 @@ import tempfile
 
 CHROMIUM = "org.chromium.Chromium"
 CHROME = "google-chrome-stable"
+KEEPS_CHROMIUM = ("--incognito", "--user-data-dir=", "--profile-directory=")
+
+
+class Skip(Exception):
+    """A launcher that must keep opening Chromium."""
 
 
 def split_exec(value):
@@ -58,6 +65,8 @@ def chrome_exec(value):
     apps = [raw for raw, p in args if p.startswith("--app=") and len(p) > len("--app=")]
     if len(apps) != 1:
         return None
+    if any(p == KEEPS_CHROMIUM[0] or p.startswith(KEEPS_CHROMIUM[1:]) for p in plain):
+        raise Skip
     return f"{CHROME} {apps[0]}"
 
 
@@ -74,7 +83,12 @@ def migrate(path):
     for n, line in enumerate(lines):
         body = line.rstrip("\r\n")
         if body.startswith("Exec="):
-            new = chrome_exec(body[len("Exec="):])
+            try:
+                new = chrome_exec(body[len("Exec="):])
+            except Skip:
+                print(f"aevora-chrome-web-apps: {os.path.basename(path)}: has --incognito, --user-data-dir= "
+                      "or --profile-directory=, left opening Chromium", file=sys.stderr)
+                return False
             if new is not None:
                 lines[n] = f"Exec={new}{line[len(body):]}"
                 changed = True
@@ -105,15 +119,22 @@ def main():
     if os.path.exists(stamp):
         return 0
     apps = os.path.join(data, "applications")
+    errors = 0
     try:
         names = sorted(n for n in os.listdir(apps) if n.endswith(".desktop"))
-    except OSError:
+    except FileNotFoundError:
         names = []
+    except OSError as e:
+        print(f"aevora-chrome-web-apps: {apps}: {e}", file=sys.stderr)
+        return 1
     for name in names:
         try:
             migrate(os.path.join(apps, name))
         except OSError as e:
             print(f"aevora-chrome-web-apps: {name}: {e}", file=sys.stderr)
+            errors += 1
+    if errors:
+        return 1
     os.makedirs(os.path.dirname(stamp), exist_ok=True)
     with open(stamp, "w", encoding="utf-8") as fh:
         fh.write("done\n")

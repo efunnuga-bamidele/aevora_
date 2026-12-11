@@ -301,7 +301,7 @@ while IFS= read -r path; do
     fi
 done < <({ rpm -ql brave-browser; find /usr/bin /etc/alternatives -maxdepth 1 -lname '/opt/brave.com/*'; } | sort -u)
 # Anything else that still names /opt/brave.com finds Brave through /var/opt at boot.
-printf '%s\n' 'd /var/opt 0755 root root -' 'L+ /var/opt/brave.com - - - - /usr/lib/brave.com' \
+printf '%s\n' 'd /var/opt 0755 root root -' 'L /var/opt/brave.com - - - - /usr/lib/brave.com' \
     | install -D -m 0644 /dev/stdin /usr/lib/tmpfiles.d/aevora-brave.conf
 rpm -qa --qf '%{NAME}-%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\n' | sort > /tmp/brave-nevra-after
 comm -23 /tmp/brave-nevra-before /tmp/brave-nevra-after > /tmp/brave-nevra-lost
@@ -945,7 +945,8 @@ grep -qx 'g nordvpn -' /usr/lib/sysusers.d/aevora-nordvpn.conf || { echo "nordvp
 # and the repository file goes again (Chrome updates with the image). /etc/default/google-chrome is
 # written first: the package's own script adds Google's repository only when that file is missing
 # or says repo_add_once="true". Chrome installs under /opt, a link to /var/opt on an image system,
-# so it moves to /usr/lib/google like nordvpn-gui and /opt/google is linked back at boot.
+# so it moves to /usr/lib/google like nordvpn-gui and /opt/google/chrome is linked back at boot
+# (the app folder only, so anything else Google puts in /var/opt/google is never replaced).
 printf '%s\n' 'repo_add_once="false"' 'repo_reenable_on_distupgrade="false"' > /etc/default/google-chrome
 cat > /etc/yum.repos.d/google-chrome.repo <<'EOF_REPO'
 [google-chrome]
@@ -968,6 +969,16 @@ rmdir /opt/google /opt || { echo "something besides Chrome installed under /opt"
 if [[ -n "${OPT_LINK}" ]]; then ln -s "${OPT_LINK}" /opt; else mkdir /opt; fi
 ln -sfn /usr/lib/google/chrome/google-chrome /usr/bin/google-chrome-stable
 sed -i 's#/opt/google/chrome#/usr/lib/google/chrome#g' /usr/share/applications/google-chrome*.desktop
+# Any other link or text file the package or /etc/alternatives has that names /opt/google/chrome
+# follows it too (the same walk as Brave's).
+while IFS= read -r path; do
+    if [[ -L "${path}" ]]; then
+        target="$(readlink "${path}")"
+        if [[ "${target}" == /opt/google/chrome/* ]]; then ln -sfn "/usr/lib/google/chrome/${target#/opt/google/chrome/}" "${path}"; fi
+    elif [[ "${path}" != /opt/* && -f "${path}" ]] && grep -qIF /opt/google/chrome "${path}"; then
+        sed -i 's#/opt/google/chrome#/usr/lib/google/chrome#g' "${path}"
+    fi
+done < <({ rpm -ql google-chrome-stable; find /usr/bin /etc/alternatives -maxdepth 1 -lname '/opt/google/chrome/*'; } | sort -u)
 # The repository-adding cron job and the repository itself stay off on every machine.
 rm -f /etc/cron.daily/google-chrome /etc/yum.repos.d/google-chrome.repo
 rpm -qa --qf '%{NAME}-%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\n' | sort > /tmp/nevra-after
@@ -978,7 +989,8 @@ if [[ -s /tmp/nevra-lost ]]; then
     exit 1
 fi
 rm -rf /tmp/nevra-* /run/dnf
-printf '%s\n' 'd /var/opt 0755 root root -' 'L+ /var/opt/google - - - - /usr/lib/google' > /usr/lib/tmpfiles.d/aevora-chrome.conf
+printf '%s\n' 'd /var/opt 0755 root root -' 'd /var/opt/google 0755 root root -' 'L /var/opt/google/chrome - - - - /usr/lib/google/chrome' \
+    > /usr/lib/tmpfiles.d/aevora-chrome.conf
 install -D -m 0644 /dev/stdin /usr/share/licenses/aevora/google-chrome.txt <<EOF_NOTE
 Google Chrome, from Google's RPM repository (https://dl.google.com/linux/chrome/rpm/stable), unmodified
 apart from its folder (/usr/lib/google/chrome): $(rpm -q --qf '%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}' google-chrome-stable).
@@ -1926,7 +1938,8 @@ PY
 ! grep -q '/opt/google' /usr/share/applications/google-chrome.desktop || { echo "Chrome's entry still names /opt" >&2; exit 1; }
 assert_line /usr/share/applications/google-chrome.desktop 'Name=Aevora Browser'
 assert_line /usr/share/applications/google-chrome.desktop 'Icon=org.aevora.browser'
-assert_line /usr/lib/tmpfiles.d/aevora-chrome.conf 'L+ /var/opt/google - - - - /usr/lib/google'
+assert_line /usr/lib/tmpfiles.d/aevora-chrome.conf 'd /var/opt/google 0755 root root -'
+assert_line /usr/lib/tmpfiles.d/aevora-chrome.conf 'L /var/opt/google/chrome - - - - /usr/lib/google/chrome'
 [[ ! -e /etc/yum.repos.d/google-chrome.repo && ! -e /etc/cron.daily/google-chrome ]] \
     || { echo "Google's Chrome repository or its cron job left enabled" >&2; exit 1; }
 assert_line /etc/default/google-chrome 'repo_add_once="false"'
@@ -1964,7 +1977,7 @@ test -x /usr/lib/brave.com/brave/brave || { echo "Brave binary missing from /usr
 test -s /usr/share/applications/brave-browser.desktop || { echo "Brave's Start menu entry missing" >&2; exit 1; }
 ! grep -qF /opt/brave.com /usr/share/applications/brave-browser.desktop \
     || { echo "brave-browser.desktop still names /opt/brave.com" >&2; exit 1; }
-assert_line /usr/lib/tmpfiles.d/aevora-brave.conf 'L+ /var/opt/brave.com - - - - /usr/lib/brave.com'
+assert_line /usr/lib/tmpfiles.d/aevora-brave.conf 'L /var/opt/brave.com - - - - /usr/lib/brave.com'
 python3 -I - /etc/brave/policies/managed /usr/share/aevora/brave/echo/update.xml /usr/lib/brave.com/brave/initial_preferences "${ECHO_ID}" <<'PY'
 import json, pathlib, sys
 managed, update, prefs, ext = sys.argv[1:]

@@ -135,8 +135,9 @@ Flatpak. Not yet seen on the Chuwi: install one page as an app and check it open
 ### The name "Aevora Browser" (the Chromium Flatpak launcher; R20)
 
 Since R20 this describes the old Chromium launcher: the default browser is Chrome, whose own
-`google-chrome.desktop` is renamed to "Aevora Browser" in the image by `build.sh`. The login
-unit below still copies the Chromium entry, for as long as the Chromium Flatpak is installed.
+`google-chrome.desktop` is renamed to "Aevora Browser" in the image by `build.sh`. The build no longer ships that Chromium entry, and the login
+unit now only removes its own unedited copy of it from the person's `~/.local/share/applications`; it writes nothing.
+The rest of this section describes how that copy worked before R20.
 
 Flatpak's exported launchers come before `/usr/share` in `XDG_DATA_DIRS`, so an entry in the
 image cannot replace or hide Chromium's; only the person's own `~/.local/share/applications`

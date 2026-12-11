@@ -160,7 +160,10 @@ cat > "${WORK}/web/bin/kdialog" <<'SH'
 echo asked >> "${WEB_LOG}"
 exit 1
 SH
-printf '#!/usr/bin/bash\necho "chrome $*" >> "${WEB_LOG}"\n' > "${WORK}/web/chrome-stub"
+cat > "${WORK}/web/chrome-stub" <<'SH'
+#!/usr/bin/bash
+echo "chrome $*" >> "${WEB_LOG}"
+SH
 chmod +x "${WORK}/web/bin/"* "${WORK}/web/chrome-stub"
 grep -qF 'exec google-chrome-stable' "${RT}/bin/aevora-open-web"
 result "R20: aevora-open-web runs Google Chrome first, before any Chromium handling" $?
@@ -525,8 +528,12 @@ builds "build.sh stops Google's script adding its repository" \
 builds "build.sh moves Chrome out of /opt" "mv /opt/google/chrome /usr/lib/google/chrome"
 builds "build.sh points the command at the moved Chrome" "ln -sfn /usr/lib/google/chrome/google-chrome /usr/bin/google-chrome-stable"
 builds "build.sh removes the cron job and the repository" "rm -f /etc/cron.daily/google-chrome /etc/yum.repos.d/google-chrome.repo"
-builds "build.sh links /opt/google back at boot" \
-    "printf '%s\n' 'd /var/opt 0755 root root -' 'L+ /var/opt/google - - - - /usr/lib/google' > /usr/lib/tmpfiles.d/aevora-chrome.conf"
+builds "build.sh links /opt/google/chrome back at boot, without replacing /var/opt/google" \
+    "printf '%s\n' 'd /var/opt 0755 root root -' 'd /var/opt/google 0755 root root -' 'L /var/opt/google/chrome - - - - /usr/lib/google/chrome' \\"
+! grep -qF 'L+ /var/opt/google' "${BUILD}"
+result "build.sh never uses L+ on /var/opt/google" $?
+builds "build.sh re-points Chrome's links and files that name /opt/google/chrome" \
+    "done < <({ rpm -ql google-chrome-stable; find /usr/bin /etc/alternatives -maxdepth 1 -lname '/opt/google/chrome/*'; } | sort -u)"
 builds "build.sh names Chrome's entry Aevora Browser" 'rename_app /usr/share/applications/google-chrome.desktop "Aevora Browser"'
 builds "build.sh installs the policies for Chrome" \
     "for f in managed/aevora-quiet.json managed/aevora-privacy.json managed/aevora-echo.json recommended/aevora.json; do"

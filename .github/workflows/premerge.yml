@@ -67,6 +67,9 @@ jobs:
       - name: Control Centre helper
         run: bash tools/tests/test-aevora-quick.sh
 
+      - name: Startup apps helper
+        run: bash tools/tests/test-aevora-startup.sh
+
       - name: Shield antivirus backend
         run: bash tools/tests/test-aevora-shield-av.sh
 
@@ -214,7 +217,7 @@ jobs:
           desktop/shell/runtime/libexec/aevora-usb-notify tools/tests/test-usb-notify.sh
           desktop/shell/runtime/bin/aevora-vpn desktop/shell/runtime/libexec/aevora-vpn-killswitch
           desktop/shell/runtime/networkmanager/61-aevora-vpn-untrusted tools/tests/test-aevora-vpn.sh
-          desktop/shell/runtime/bin/aevora-quick
+          desktop/shell/runtime/bin/aevora-quick desktop/shell/runtime/bin/aevora-startup tools/tests/test-aevora-startup.sh
           desktop/shell/runtime/bin/aevora-layout desktop/shell/runtime/bin/aevora-bundle
           desktop/shell/runtime/bin/aevora-welcome tools/tests/test-setup-screen.sh tools/tests/test-aevora-welcome.sh
           tools/tests/test-echo-native-launcher.sh

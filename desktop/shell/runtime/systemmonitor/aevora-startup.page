@@ -1,0 +1,29 @@
+# Task Manager's "Startup apps" page: the org.aevora.startupapps face, full size (as the
+# Applications and Processes pages hold theirs). Not in the default pageOrder, so the sidebar
+# lists it after the shipped pages, below Processes. Original Aevora work.
+
+[Face-7300000000001][Appearance]
+chartFace=org.aevora.startupapps
+showTitle=false
+
+[page]
+icon=system-run
+margin=0
+version=1
+Title=Startup apps
+
+[page][row-0]
+isTitle=false
+name=row-0
+Title=
+heightMode=balanced
+
+[page][row-0][column-0]
+name=column-0
+showBackground=false
+noMargins=true
+
+[page][row-0][column-0][section-0]
+face=Face-7300000000001
+isSeparator=false
+name=section-0

@@ -11,15 +11,20 @@
 #                                       (61-aevora-vpn-untrusted): a root-owned copy of one
 #                                       person's choice, so the dispatcher never reads a home folder
 #   autoconnect clear                   the dispatcher connects nothing
-# Never blocked: loopback (and the local resolver 127.0.0.53), VPN tunnels (wg*, tun*, nordlynx,
-# the Surfshark profiles' devices), the LAN, DHCP, Tailscale (tailscale0, 100.64.0.0/10, its own
-# marked connections), Waydroid (waydroid0), and the Surfshark profiles' WireGuard endpoints, so a
-# tunnel can come up. Endpoints are read here, as root, from NetworkManager's keyfiles; only the
-# endpoint and device lines are read, never a key.
-# Waydroid's apps are routed, not sent by this machine, so the output chain never sees them: a
-# forward chain drops what comes in from waydroid0 unless it leaves through a VPN tunnel or goes
-# to the LAN or Tailscale. Replies, and every other forwarded packet, pass as before, so Waydroid
-# keeps working while the VPN is up.
+# Never blocked: loopback (and the local resolver 127.0.0.53), VPN tunnels (wg*, tun*, nordlynx;
+# wg* covers the Surfshark devices wgssN and wgssauto), the LAN, DHCP, Tailscale (tailscale0,
+# 100.64.0.0/10, its own marked connections), Waydroid (waydroid0), and UDP 51820 to the WireGuard
+# endpoints of the Surfshark profiles whose device is wgssN or wgssauto, so a tunnel can come up.
+# Endpoints are read here, as root, from NetworkManager's keyfiles; only the endpoint and device
+# lines are read, never a key. A profile's device name never opens anything by itself.
+# DNS (TCP and UDP 53 and 853) to a LAN address is dropped unless it leaves through a tunnel, so
+# the router never sees a lookup; the local resolver on 127.0.0.53 keeps working.
+# Routed traffic (VMs, containers, Waydroid) is not sent by this machine, so the output chain never
+# sees it: the forward chain lets it out only through a VPN tunnel, Tailscale or to the LAN, and
+# lets replies back in, so Waydroid keeps working through the tunnel.
+# When nftables refuses the full rules, a closed set without any endpoint is loaded instead, so
+# the kill switch fails closed. /run/aevora-vpn/state says what is loaded: loaded, fallback
+# (closed, no endpoints) or off; "aevora-vpn status" reads it.
 # From a normal user every command goes through pkexec (polkit action org.aevora.vpn.manage):
 # active local administrators need no password for "on" and "autoconnect set", and their password
 # for "off" and "autoconnect clear".
@@ -37,7 +42,8 @@ FLAG="${STATE_DIR}/killswitch-on"
 AUTOCONNECT="${STATE_DIR}/autoconnect"
 NM_CONNECTIONS="${ROOT}/etc/NetworkManager/system-connections"
 RULESET="${ROOT}/run/aevora-vpn/killswitch.nft"
-TARGET_RE='^[A-Za-z0-9_.-]{1,64}$'
+LOADED="${ROOT}/run/aevora-vpn/state"
+TARGET_RE='^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$'
 
 usage() {
     echo "usage: aevora-vpn-killswitch on|off|restore" >&2
@@ -53,11 +59,12 @@ as_root() {  # run this whole command again as root through pkexec, unless alrea
 }
 
 # --- Surfshark profiles -----------------------------------------------------------------------
-surfshark_keyfile_values() {  # "device NAME" and "endpoint HOST:PORT" of each Surfshark profile
+surfshark_endpoints() {  # "HOST:PORT" of each peer of each Surfshark profile on a wgssN/wgssauto device
     local f
     for f in "${NM_CONNECTIONS}"/*.nmconnection; do
         [[ -f "${f}" ]] || continue
         # Only three keys of [connection] and the peers' endpoint= are read; nothing else is printed.
+        # A profile on any other device (a user's "Surfshark x" on wlp2s0) opens nothing.
         awk '
             /^\[/ { section = $0; next }
             section == "[connection]" && /^id=/ { id = substr($0, 4) }
@@ -65,39 +72,46 @@ surfshark_keyfile_values() {  # "device NAME" and "endpoint HOST:PORT" of each S
             section == "[connection]" && /^interface-name=/ { dev = substr($0, 16) }
             section ~ /^\[wireguard-peer\./ && /^endpoint=/ { ep[n++] = substr($0, 10) }
             END {
-                if (type != "wireguard" || id !~ /^Surfshark /) exit
-                if (dev != "") print "device " dev
-                for (i = 0; i < n; i++) print "endpoint " ep[i]
+                if (type != "wireguard" || id !~ /^Surfshark / || dev !~ /^wgss([0-9]+|auto)$/) exit
+                for (i = 0; i < n; i++) print ep[i]
             }' "${f}"
     done
 }
-valid_port() { [[ "$1" =~ ^[0-9]{1,5}$ ]] && (( 10#$1 >= 1 && 10#$1 <= 65535 )); }
-valid_ipv4() {
-    local IFS=. octet
-    [[ "$1" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] || return 1
-    for octet in $1; do (( 10#${octet} <= 255 )) || return 1; done
-}
+# Each "HOST:PORT" in, one line out: "ip daddr A" or "ip6 daddr A" for an IPv4 or bracketed IPv6
+# address on port 51820 (Python's ipaddress: no leading zeros, no zone, no short forms such as
+# [cafe]), else "bad".
+read -r -d '' ENDPOINT_PY <<'PY'
+import ipaddress, re, sys
+for line in sys.stdin:
+    v = line.rstrip("\n")
+    host, sep, port = v.rpartition(":")
+    out = "bad"
+    try:
+        if sep and port == "51820":
+            if re.fullmatch(r"\[[0-9A-Fa-f:]{2,39}\]", host):
+                out = "ip6 daddr " + str(ipaddress.IPv6Address(host[1:-1]))
+            elif re.fullmatch(r"[0-9.]{7,15}", host):
+                out = "ip daddr " + str(ipaddress.IPv4Address(host))
+    except ValueError:
+        pass
+    print(out, flush=True)
+PY
 
 # --- The table --------------------------------------------------------------------------------
-ruleset() {  # the whole nftables transaction: replace the table (create, delete, define) at once
-    local kind value addr port
-    local -a devices=() endpoints=()
+ruleset() {  # [closed]: the whole nftables transaction (create, delete, define); closed: no endpoints
+    local value rule
+    local -a endpoints=()
     local LAN4='10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 224.0.0.0/4, 255.255.255.255'
     local LAN6='fe80::/10, fc00::/7, ff02::/16'
-    while read -r kind value; do
-        case "${kind}" in
-            device) [[ "${value}" =~ ^[A-Za-z0-9_.-]{1,15}$ ]] && devices+=("${value}") ;;
-            endpoint)
-                addr="${value%:*}"; port="${value##*:}"
-                if [[ "${value}" == *:* ]] && valid_ipv4 "${addr}" && valid_port "${port}"; then
-                    endpoints+=("ip daddr ${addr} udp dport ${port}")
-                elif [[ "${addr}" =~ ^\[[0-9A-Fa-f:]+\]$ ]] && valid_port "${port}"; then
-                    addr="${addr#[}"; endpoints+=("ip6 daddr ${addr%]} udp dport ${port}")
-                else
-                    err "a Surfshark profile's endpoint (${value}) is not an IP address and port; it stays blocked"
-                fi ;;
-        esac
-    done < <(surfshark_keyfile_values)
+    if [[ "${1:-}" != closed ]]; then
+        while IFS= read -r value && IFS= read -r rule <&3; do
+            if [[ "${rule}" == "ip daddr "* || "${rule}" == "ip6 daddr "* ]]; then
+                endpoints+=("${rule} udp dport 51820")
+            else
+                err "a Surfshark profile's endpoint (${value}) is not an IP address on port 51820; it stays blocked"
+            fi
+        done < <(surfshark_endpoints) 3< <(surfshark_endpoints | python3 -I -c "${ENDPOINT_PY}")
+    fi
     cat <<EOF
 # Aevora VPN kill switch, written by "aevora-vpn-killswitch on". Removed by "off".
 table inet ${TABLE} {}
@@ -111,16 +125,13 @@ table inet ${TABLE} {
 		oifname "wg*" accept comment "VPN tunnel"
 		oifname "tun*" accept comment "VPN tunnel"
 		oifname "nordlynx" accept comment "VPN tunnel"
-EOF
-    for value in "${devices[@]}"; do
-        printf '\t\toifname "%s" accept comment "Surfshark"\n' "${value}"
-    done
-    cat <<EOF
 		oifname "tailscale0" accept comment "Tailscale"
 		ip daddr 100.64.0.0/10 accept comment "Tailscale"
 		ip6 daddr fd7a:115c:a1e0::/48 accept comment "Tailscale"
 		meta mark and 0x00ff0000 == 0x00080000 accept comment "Tailscale's own connections"
 		oifname "waydroid0" accept comment "Waydroid"
+		ip daddr { ${LAN4} } meta l4proto { tcp, udp } th dport { 53, 853 } drop comment "DNS outside the VPN"
+		ip6 daddr { ${LAN6} } meta l4proto { tcp, udp } th dport { 53, 853 } drop comment "DNS outside the VPN"
 		ip daddr { ${LAN4} } accept comment "LAN"
 		ip6 daddr { ${LAN6} } accept comment "LAN"
 		udp sport 68 udp dport 67 accept comment "DHCP"
@@ -132,38 +143,53 @@ EOF
     cat <<EOF
 	}
 	chain forward {
-		type filter hook forward priority filter; policy accept;
-		iifname "waydroid0" oifname "wg*" accept comment "Waydroid through a VPN tunnel"
-		iifname "waydroid0" oifname "tun*" accept comment "Waydroid through a VPN tunnel"
-		iifname "waydroid0" oifname "nordlynx" accept comment "Waydroid through a VPN tunnel"
-EOF
-    for value in "${devices[@]}"; do
-        printf '\t\tiifname "waydroid0" oifname "%s" accept comment "Waydroid through Surfshark"\n' "${value}"
-    done
-    cat <<EOF
-		iifname "waydroid0" oifname "tailscale0" accept comment "Waydroid to Tailscale"
-		iifname "waydroid0" ip daddr 100.64.0.0/10 accept comment "Waydroid to Tailscale"
-		iifname "waydroid0" ip6 daddr fd7a:115c:a1e0::/48 accept comment "Waydroid to Tailscale"
-		iifname "waydroid0" ip daddr { ${LAN4} } accept comment "Waydroid to the LAN"
-		iifname "waydroid0" ip6 daddr { ${LAN6} } accept comment "Waydroid to the LAN"
-		iifname "waydroid0" drop comment "Waydroid outside the VPN"
+		type filter hook forward priority filter; policy drop;
+		ct state established,related accept comment "replies"
+		oifname "wg*" accept comment "routed through a VPN tunnel"
+		oifname "tun*" accept comment "routed through a VPN tunnel"
+		oifname "nordlynx" accept comment "routed through a VPN tunnel"
+		oifname "tailscale0" accept comment "routed to Tailscale"
+		ip daddr { ${LAN4} } accept comment "routed to the LAN"
+		ip6 daddr { ${LAN6} } accept comment "routed to the LAN"
 	}
 }
 EOF
 }
-load() {  # write the ruleset and load it; nft applies it whole or not at all
+record() {  # loaded|fallback|off: what the table is now, for "aevora-vpn status" (no root needed)
     local dir tmp
+    dir="$(dirname "${LOADED}")"
+    { mkdir -p "${dir}" && tmp="$(mktemp "${dir}/.state.XXXXXX")"; } || { err "could not record the kill switch state"; return 0; }
+    { echo "$1" > "${tmp}" && chmod 0644 "${tmp}" && mv -f "${tmp}" "${LOADED}"; } \
+        || { rm -f "${tmp}"; err "could not record the kill switch state"; }
+    return 0
+}
+load() {  # write the ruleset and load it; nft applies it whole or not at all. Fails closed.
+    local dir tmp mode
     dir="$(dirname "${RULESET}")"
     mkdir -p "${dir}" || return 1
-    tmp="$(mktemp "${dir}/.killswitch.nft.XXXXXX")" || return 1
-    { ruleset > "${tmp}" && chmod 0644 "${tmp}" && mv -f "${tmp}" "${RULESET}"; } \
-        || { rm -f "${tmp}"; err "could not write ${RULESET}"; return 1; }
-    nft -f "${RULESET}" || { err "nftables refused the kill switch rules; nothing was changed"; return 1; }
+    for mode in full closed; do
+        tmp="$(mktemp "${dir}/.killswitch.nft.XXXXXX")" || return 1
+        { ruleset "${mode}" > "${tmp}" && chmod 0644 "${tmp}" && mv -f "${tmp}" "${RULESET}"; } \
+            || { rm -f "${tmp}"; err "could not write ${RULESET}"; continue; }
+        if nft -f "${RULESET}"; then
+            if [[ "${mode}" == full ]]; then record loaded; return 0; fi
+            record fallback
+            err "the kill switch is on but closed: every Surfshark server stays blocked until the rules load whole"
+            return 1
+        fi
+        [[ "${mode}" == full ]] && err "nftables refused the kill switch rules; loading them without any endpoint"
+    done
+    err "nftables refused the kill switch rules"
+    nft list table inet "${TABLE}" >/dev/null 2>&1 || record off
+    return 1
 }
-killswitch_on() {
-    load || return 1
+killswitch_on() {  # the flag is set even when only the closed rules load, so a restart retries
+    local rc=0
+    load || rc=1
+    [[ ${rc} -eq 0 || -e "${LOADED}" && "$(cat "${LOADED}")" == fallback ]] || return 1
     { mkdir -p "${STATE_DIR}" && : > "${FLAG}"; } \
         || { err "the kill switch is on, but could not be saved for the next start"; return 1; }
+    return "${rc}"
 }
 killswitch_off() {  # the flag goes first, so a restart clears the table even if deleting it fails
     rm -f "${FLAG}" || { err "could not remove ${FLAG}"; return 1; }
@@ -171,6 +197,7 @@ killswitch_off() {  # the flag goes first, so a restart clears the table even if
         nft delete table inet "${TABLE}" || { err "could not remove the kill switch table"; return 1; }
     fi
     ! nft list table inet "${TABLE}" >/dev/null 2>&1 || { err "the kill switch table is still there"; return 1; }
+    record off
 }
 
 # --- Open Wi-Fi choice ------------------------------------------------------------------------

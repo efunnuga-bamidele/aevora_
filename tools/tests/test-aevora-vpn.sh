@@ -42,8 +42,9 @@ case "$*" in
     "-t -f UUID,TYPE connection show") : ;;
     "-g "*" connection show "*) [[ -f "${STATE}/nm-conn-$5" ]] || exit 10
         sed -n "s/^$2://p" "${STATE}/nm-conn-$5" ;;
-    "connection up id "*) printf '%s:wireguard:activated\n' "$4" > "${STATE}/nm-active" ;;
-    "connection down id "*) : > "${STATE}/nm-active" ;;
+    "connection up id "*) { grep -vF "$4:" "${STATE}/nm-active"; printf '%s:wireguard:activated\n' "$4"; } > "${STATE}/nm-active.new" 2>/dev/null
+        mv "${STATE}/nm-active.new" "${STATE}/nm-active" ;;
+    "connection down id "*) grep -vF "$4:" "${STATE}/nm-active" > "${STATE}/nm-active.new"; mv "${STATE}/nm-active.new" "${STATE}/nm-active" ;;
     "connection import type wireguard file "*)
         if [[ -e "${STATE}/nm-import-fail" ]]; then echo "Error: invalid key $(grep -i privatekey "$6")"; exit 1; fi
         cp "$6" "${STATE}/imported.conf"
@@ -56,11 +57,14 @@ fake pkexec <<'BODY'
 shift; exec bash "${HELPER_SRC}" "$@"
 BODY
 fake getent <<'BODY'
-echo "203.0.113.9     STREAM $2"
+[[ -e "${STATE}/getent-fail" ]] && exit 2
+echo "$(cat "${STATE}/getent-addr" 2>/dev/null || echo 203.0.113.9)     STREAM $2"
 BODY
 fake nft <<'BODY'
 case "$1" in
-    -f) cp "$2" "${STATE}/nft-table" ;;
+    -f) [[ -e "${STATE}/nft-refuse" ]] && exit 1
+        [[ -e "${STATE}/nft-refuse-endpoints" ]] && grep -q 'Surfshark endpoint' "$2" && exit 1
+        cp "$2" "${STATE}/nft-table" ;;
     list) [[ -e "${STATE}/nft-table" ]] ;;
     delete) rm -f "${STATE}/nft-table" ;;
 esac
@@ -113,6 +117,18 @@ result "connecting Surfshark disconnects NordVPN first" $?
 [[ ${rc} -eq 0 && ! -s "${STATE}/nm-active" ]] && before 'nmcli connection down id Surfshark uk-lon' 'nordvpn connect Germany' \
     && grep -qx 'provider=nordvpn' <<< "$(run status)"
 result "connecting NordVPN disconnects Surfshark first" $?
+printf 'Surfshark uk-lon:wireguard\nSurfshark de-fra:wireguard\n' > "${STATE}/nm-profiles"
+echo 'Surfshark uk-lon:wireguard:activated' > "${STATE}/nm-active"
+: > "${LOG}"; run connect surfshark de-fra >/dev/null; rc=$?
+[[ ${rc} -eq 0 && "$(cat "${STATE}/nm-active")" == 'Surfshark de-fra:wireguard:activated' ]] \
+    && before 'nmcli connection down id Surfshark uk-lon' 'nmcli connection up id Surfshark de-fra'
+result "switching Surfshark locations brings the other profile down first: one tunnel at a time" $?
+printf 'Surfshark uk-lon:wireguard:activated\nSurfshark de-fra:wireguard:activated\n' > "${STATE}/nm-active"
+: > "${LOG}"; run disconnect >/dev/null; rc=$?
+[[ ${rc} -eq 0 && ! -s "${STATE}/nm-active" ]] && grep -qx 'nmcli connection down id Surfshark uk-lon' "${LOG}" \
+    && grep -qx 'nmcli connection down id Surfshark de-fra' "${LOG}"
+result "disconnect brings down every Surfshark profile that is up" $?
+echo 'Surfshark uk-lon:wireguard' > "${STATE}/nm-profiles"
 
 # --- Surfshark files --------------------------------------------------------------------------
 KEY='aGVsbG8gd29ybGQgdGhpcyBpcyBub3QgYSByZWFsIGs='
@@ -154,14 +170,25 @@ cat > "${STATE}/curl-body" <<JSON
  {"country":"Germany","countryCode":"DE","load":90,"type":"generic","location":"Berlin","connectionName":"de-ber-busy.prod.surfshark.com","pubKey":"YnVzeWJlcmxpbnNlcnZlcnB1YmxpY2tleW5vdHJlYWw=","tags":[]},
  {"country":"Canada","countryCode":"CA","load":10,"type":"obfuscated","location":"Toronto","connectionName":"ca-tor-mp001.prod.surfshark.com","tags":[]},
  {"country":"Albania","countryCode":"AL","load":24,"type":"generic","location":"Tirana","connectionName":"al-tia.prod.surfshark.com","pubKey":"${PUB_AL}","tags":["virtual"]},
+ {"country":"Evil","countryCode":"EV","load":1,"type":"generic","location":"Town","connectionName":"ev-tow.example.com","pubKey":"${PUB_AL}","tags":[]},
+ {"country":"Evil","countryCode":"EV","load":1,"type":"generic","location":"Suffix","connectionName":"x.surfshark.com.example.net","pubKey":"${PUB_AL}","tags":[]},
  {"country":"Germany","countryCode":"DE","load":12,"type":"generic","location":"Berlin","connectionName":"de-ber.prod.surfshark.com","pubKey":"${PUB_DE}","tags":["p2p"]}]
 JSON
 SSCACHE="${WORK}/home/.cache/aevora/vpn/surfshark-servers.json"
+echo 198.51.100.44 > "${STATE}/getent-addr"
 printf 'Surfshark uk-lon:wireguard\nSurfshark Auto:wireguard\n' > "${STATE}/nm-profiles"; : > "${STATE}/nm-active"
 : > "${LOG}"; out="$(run countries surfshark)"; rc=$?
 [[ ${rc} -eq 0 && "${out}" == "$(printf 'Albania – Tirana\nGermany – Berlin\nUnited States – New York\nuk-lon')" && -s "${SSCACHE}" ]] \
     && grep -qx 'curl -fsS --max-time 10 --max-filesize 8388608 --proto =https --proto-redir =https -o .* https://api.surfshark.com/v4/server/clusters/generic' "${LOG}"
 result "countries surfshark fetches the list once, then prints Country – City sorted and the imported profiles" $?
+! grep -qE 'example\.(com|net)' "${SSCACHE}" && ! grep -q '^Evil' <<< "${out}"
+result "a server name that is not under surfshark.com is dropped from the list" $?
+python3 -I - "${SSCACHE}" <<'CHECK' && grep -qx 'getent ahostsv4 de-ber.prod.surfshark.com' "${LOG}"
+import json, sys
+addrs = {s["connectionName"]: s["addr"] for s in json.load(open(sys.argv[1]))}
+sys.exit(0 if addrs and set(addrs.values()) == {"198.51.100.44"} else 1)
+CHECK
+result "surfshark sync looks up every server and caches its address" $?
 : > "${LOG}"; run countries surfshark >/dev/null; ! grep -q '^curl ' "${LOG}"
 result "countries surfshark uses a cached list younger than a day" $?
 cp "${SSCACHE}" "${WORK}/cache.before"; touch -d '2 days ago' "${SSCACHE}"; touch "${STATE}/curl-fail"
@@ -171,18 +198,22 @@ run surfshark sync >/dev/null 2>&1; rc3=$?; cp "${WORK}/body.good" "${STATE}/cur
 [[ ${rc1} -eq 0 && ${rc2} -eq 1 && ${rc3} -eq 1 ]] && grep -q '^curl ' "${LOG}" && cmp -s "${SSCACHE}" "${WORK}/cache.before" \
     && grep -qx 'Albania – Tirana' <<< "${out}" && [[ -z "$(find "${SSCACHE%/*}" -name '.servers-*')" ]]
 result "a failed or unreadable fetch keeps the old list, which countries still prints" $?
-echo "Status: Disconnected" > "${STATE}/nord-status"; rm -f "${STATE}/nord-ks"
-: > "${LOG}"; out="$(run connect surfshark 'Germany – Berlin' 2>&1)"; rc=$?
+echo "Status: Disconnected" > "${STATE}/nord-status"; rm -f "${STATE}/nord-ks"; touch "${STATE}/getent-fail"
+: > "${LOG}"; out="$(run connect surfshark 'Germany – Berlin' 2>&1)"; rc=$?; rm -f "${STATE}/getent-fail"
 [[ ${rc} -eq 0 ]] && grep -q 'Connected to Surfshark (Germany – Berlin)' <<< "${out}" && ! grep -qF "${KEY}" <<< "${out}" \
     && grep -qx "PrivateKey = ${KEY}" "${STATE}/imported.conf" && grep -qx "PublicKey = ${PUB_DE}" "${STATE}/imported.conf" \
-    && grep -qx 'Endpoint = 203.0.113.9:51820' "${STATE}/imported.conf" && grep -qx 'getent ahostsv4 de-ber.prod.surfshark.com' "${LOG}" \
+    && grep -qx 'Endpoint = 198.51.100.44:51820' "${STATE}/imported.conf" && ! grep -q '^getent ' "${LOG}" \
     && grep -qE "^nmcli connection import type wireguard file ${WORK}/run/aevora-vpn-auto\.[^/]+/wgssauto\.conf$" "${LOG}" \
     && grep -qE "^shred -u ${WORK}/run/aevora-vpn-auto\.[^/]+/wgssauto\.conf$" "${LOG}" \
     && [[ -z "$(find "${WORK}/run" -name 'aevora-vpn-auto.*')" ]] \
     && before 'nmcli connection delete id Surfshark Auto' 'nmcli connection modify 12345678-1234-1234-1234-123456789abc connection.id Surfshark Auto connection.autoconnect no' \
     && before 'nmcli connection modify 12345678-1234-1234-1234-123456789abc connection.id Surfshark Auto connection.autoconnect no' 'nmcli connection up id Surfshark Auto' \
     && ! grep -q 'pkexec' "${LOG}"
-result "connect to a list location rebuilds Surfshark Auto from a shredded temp file, never printing the key" $?
+result "connect to a list location rebuilds Surfshark Auto from the cached address (no lookup), never printing the key" $?
+cp "${SSCACHE}" "${WORK}/cache.addr"; sed -i 's/"addr": "[^"]*"/"addr": ""/' "${SSCACHE}"; touch "${STATE}/getent-fail"
+out="$(run connect surfshark 'Germany – Berlin' 2>&1)"; rc=$?; rm -f "${STATE}/getent-fail"; cp "${WORK}/cache.addr" "${SSCACHE}"
+[[ ${rc} -eq 1 ]] && grep -q 'turn the kill switch off once, or connect a saved location' <<< "${out}"
+result "with no cached address and no lookup, connect says to turn the kill switch off once or use a saved location" $?
 out="$(run status)"
 grep -qx 'server=Germany – Berlin' <<< "${out}" && grep -qx 'country=Germany' <<< "${out}" && grep -qx 'provider=surfshark' <<< "${out}"
 result "status names the list location Surfshark Auto is connected to" $?
@@ -211,15 +242,19 @@ printf '[connection]\nid=Surfshark uk-lon\ntype=wireguard\ninterface-name=wgss0\
 printf '[connection]\nid=Surfshark de-fra\ntype=wireguard\ninterface-name=wgss1\n\n[wireguard-peer.cHVj]\nendpoint=[2001:db8::1]:51820\n' > "${NMDIR}/de-fra.nmconnection"
 printf '[connection]\nid=Surfshark Auto\ntype=wireguard\ninterface-name=wgssauto\n\n[wireguard-peer.cHVl]\nendpoint=203.0.113.9:51820\n' > "${NMDIR}/auto.nmconnection"
 printf '[connection]\nid=Office\ntype=wireguard\ninterface-name=wg7\n\n[wireguard-peer.cHVk]\nendpoint=192.0.2.77:51820\n' > "${NMDIR}/office.nmconnection"
+printf '[connection]\nid=Surfshark x\ntype=wireguard\ninterface-name=wlp2s0\n\n[wireguard-peer.cHVm]\nendpoint=192.0.2.88:51820\n' > "${NMDIR}/x.nmconnection"
+printf '[connection]\nid=Surfshark port\ntype=wireguard\ninterface-name=wgss2\n\n[wireguard-peer.cHVn]\nendpoint=192.0.2.99:443\n' > "${NMDIR}/port.nmconnection"
+printf '[connection]\nid=Surfshark cafe\ntype=wireguard\ninterface-name=wgss3\n\n[wireguard-peer.cHVo]\nendpoint=[cafe]:51820\n' > "${NMDIR}/cafe.nmconnection"
 echo 'Surfshark uk-lon:wireguard:activated' > "${STATE}/nm-active"; echo "Status: Disconnected" > "${STATE}/nord-status"
-: > "${LOG}"; run killswitch on >/dev/null; rc=$?
+: > "${LOG}"; run killswitch on >/dev/null 2>"${WORK}/ks.err"; rc=$?
 RULESET="${R}/run/aevora-vpn/killswitch.nft"
 chain() {  # chain NAME: the rules of that chain in the rendered ruleset, without indentation
     awk -v c="$1" '$1 == "chain" && $2 == c { on = 1; next } on && $1 == "}" { exit } on { sub(/^[ \t]+/, ""); print }' "${RULESET}"
 }
 [[ ${rc} -eq 0 && -e "${R}/etc/aevora/vpn/killswitch-on" ]] && grep -qx 'pkexec /usr/libexec/aevora-vpn-killswitch on' "${LOG}" \
-    && cmp -s "${RULESET}" "${STATE}/nft-table"
-result "killswitch on (Surfshark up) goes through pkexec, loads the table and sets the boot flag" $?
+    && cmp -s "${RULESET}" "${STATE}/nft-table" && [[ "$(cat "${R}/run/aevora-vpn/state")" == loaded ]] \
+    && grep -qx 'killswitch=on' <<< "$(run status)"
+result "killswitch on (Surfshark up) goes through pkexec, loads the table, records it and sets the boot flag" $?
 OUT="$(chain output)"; ok=0
 for line in 'type filter hook output priority filter; policy drop;' \
     'oifname "lo" accept comment "loopback"' \
@@ -229,38 +264,65 @@ for line in 'type filter hook output priority filter; policy drop;' \
     'oifname "waydroid0" accept comment "Waydroid"' \
     'oifname "wg*" accept comment "VPN tunnel"' 'oifname "tun*" accept comment "VPN tunnel"' \
     'oifname "nordlynx" accept comment "VPN tunnel"' \
-    'oifname "wgss0" accept comment "Surfshark"' 'oifname "wgss1" accept comment "Surfshark"' \
     'ip daddr 203.0.113.5 udp dport 51820 accept comment "Surfshark endpoint"' \
     'ip6 daddr 2001:db8::1 udp dport 51820 accept comment "Surfshark endpoint"'; do
     grep -qxF -- "${line}" <<< "${OUT}" || { echo "    output chain lacks: ${line}"; ok=1; }
 done
 result "output chain drops by default and allows loopback, LAN, Tailscale, Waydroid, tunnels and endpoints" ${ok}
 grep -qxF 'ip daddr 203.0.113.9 udp dport 51820 accept comment "Surfshark endpoint"' <<< "${OUT}" \
-    && grep -qxF 'oifname "wgssauto" accept comment "Surfshark"' <<< "${OUT}"
-result "the kill switch allows the Surfshark Auto profile's endpoint and device" $?
+    && ! grep -q 'oifname "wgss' "${RULESET}"
+result "the kill switch allows the Surfshark Auto profile's endpoint; devices only through wg*" $?
+! grep -qF 'wlp2s0' "${RULESET}" && ! grep -qF '192.0.2.88' "${RULESET}" && ! grep -qF '192.0.2.99' "${RULESET}" \
+    && [[ "$(grep -c 'Surfshark endpoint' "${RULESET}")" -eq 3 ]] \
+    && ! grep 'Surfshark endpoint' "${RULESET}" | grep -vqE '^\s+ip6? daddr [0-9a-f.:]+ udp dport 51820 accept comment "Surfshark endpoint"$'
+result "a Surfshark profile on another device (wlp2s0) opens nothing; endpoints are UDP 51820 only" $?
+! grep -qi 'cafe' "${RULESET}" && grep -qF '([cafe]:51820) is not an IP address' "${WORK}/ks.err"
+result "an endpoint that is not a strict IPv6 address ([cafe]) is refused, not loaded" $?
+dns="$(grep -n 'th dport { 53, 853 } drop comment "DNS outside the VPN"' <<< "${OUT}" | head -n 1 | cut -d: -f1)"
+lan="$(grep -n 'accept comment "LAN"' <<< "${OUT}" | head -n 1 | cut -d: -f1)"
+[[ -n "${dns}" && -n "${lan}" && "${dns}" -lt "${lan}" ]] \
+    && grep -qxF 'ip daddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 224.0.0.0/4, 255.255.255.255 } meta l4proto { tcp, udp } th dport { 53, 853 } drop comment "DNS outside the VPN"' <<< "${OUT}" \
+    && grep -qxF 'ip6 daddr { fe80::/10, fc00::/7, ff02::/16 } meta l4proto { tcp, udp } th dport { 53, 853 } drop comment "DNS outside the VPN"' <<< "${OUT}" \
+    && [[ "$(grep -n 'oifname "wg\*" accept' <<< "${OUT}" | cut -d: -f1)" -lt "${dns}" ]] \
+    && grep -qxF 'ip daddr 127.0.0.53 udp dport 53 accept comment "local DNS resolver"' <<< "${OUT}"
+result "DNS to the LAN is dropped before the LAN is allowed, after the tunnels; 127.0.0.53 still works" $?
 ! grep -qF '192.0.2.77' "${RULESET}" && ! grep -qF 'wg7' "${RULESET}" && ! grep -qF "${KEY}" "${RULESET}"
 result "the ruleset holds only Surfshark profiles' endpoints, and never a key" $?
 FWD="$(chain forward)"; ok=0
-for line in 'type filter hook forward priority filter; policy accept;' \
-    'iifname "waydroid0" oifname "wg*" accept comment "Waydroid through a VPN tunnel"' \
-    'iifname "waydroid0" oifname "tun*" accept comment "Waydroid through a VPN tunnel"' \
-    'iifname "waydroid0" oifname "nordlynx" accept comment "Waydroid through a VPN tunnel"' \
-    'iifname "waydroid0" oifname "wgss0" accept comment "Waydroid through Surfshark"' \
-    'iifname "waydroid0" oifname "tailscale0" accept comment "Waydroid to Tailscale"' \
-    'iifname "waydroid0" ip daddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 224.0.0.0/4, 255.255.255.255 } accept comment "Waydroid to the LAN"'; do
+[[ "$(sed -n 1p <<< "${FWD}")" == 'type filter hook forward priority filter; policy drop;' ]] || { echo "    forward chain does not drop by default"; ok=1; }
+[[ "$(sed -n 2p <<< "${FWD}")" == 'ct state established,related accept comment "replies"' ]] || { echo "    forward chain does not let replies back first"; ok=1; }
+for line in 'oifname "wg*" accept comment "routed through a VPN tunnel"' \
+    'oifname "tun*" accept comment "routed through a VPN tunnel"' 'oifname "nordlynx" accept comment "routed through a VPN tunnel"' \
+    'oifname "tailscale0" accept comment "routed to Tailscale"' \
+    'ip daddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 224.0.0.0/4, 255.255.255.255 } accept comment "routed to the LAN"' \
+    'ip6 daddr { fe80::/10, fc00::/7, ff02::/16 } accept comment "routed to the LAN"'; do
     grep -qxF -- "${line}" <<< "${FWD}" || { echo "    forward chain lacks: ${line}"; ok=1; }
 done
-[[ "$(tail -n 1 <<< "${FWD}")" == 'iifname "waydroid0" drop comment "Waydroid outside the VPN"' ]] || { echo "    forward chain does not end by dropping Waydroid"; ok=1; }
-! sed 1d <<< "${FWD}" | grep -qv '^iifname "waydroid0" ' || { echo "    forward chain touches more than Waydroid"; ok=1; }
-result "forward chain: Waydroid only through a tunnel, to the LAN or Tailscale; other forwarding untouched" ${ok}
+[[ "$(sed 1,2d <<< "${FWD}" | grep -cv '^\(oifname "\(wg\*\|tun\*\|nordlynx\|tailscale0\)"\|ip6\? daddr { [^}]* }\) accept comment "routed ')" -eq 0 ]] \
+    || { echo "    forward chain lets something out another way"; ok=1; }
+result "forward chain: routed traffic (VMs, containers, Waydroid) leaves only through a tunnel, Tailscale or to the LAN" ${ok}
 : > "${LOG}"; run killswitch off; rc=$?
 [[ ${rc} -eq 0 && ! -e "${STATE}/nft-table" && ! -e "${R}/etc/aevora/vpn/killswitch-on" ]] \
     && grep -qx 'nft delete table inet aevora_killswitch' "${LOG}"
 result "killswitch off removes the table and the boot flag" $?
 helper restore; [[ ! -e "${STATE}/nft-table" ]]; result "restore does nothing without the boot flag" $?
 mkdir -p "${R}/etc/aevora/vpn"; : > "${R}/etc/aevora/vpn/killswitch-on"
-helper restore && [[ -e "${STATE}/nft-table" ]]; result "restore loads the table when the boot flag is set" $?
+helper restore 2>/dev/null && [[ -e "${STATE}/nft-table" ]]; result "restore loads the table when the boot flag is set" $?
 helper off
+touch "${STATE}/nft-refuse-endpoints"; helper on 2>"${WORK}/ks.err"; rc=$?
+[[ ${rc} -eq 1 && -e "${STATE}/nft-table" && -e "${R}/etc/aevora/vpn/killswitch-on" ]] \
+    && ! grep -q 'Surfshark endpoint' "${STATE}/nft-table" && grep -q 'policy drop;' "${STATE}/nft-table" \
+    && [[ "$(cat "${R}/run/aevora-vpn/state")" == fallback ]] && grep -q 'closed' "${WORK}/ks.err" \
+    && grep -qx 'killswitch=on' <<< "$(run status)"
+result "when nftables refuses the full rules, on loads the closed rules and records fallback" $?
+rm -f "${STATE}/nft-table"; helper restore 2>/dev/null; rc=$?
+[[ ${rc} -eq 1 && -e "${STATE}/nft-table" && "$(cat "${R}/run/aevora-vpn/state")" == fallback ]] && ! grep -q 'Surfshark endpoint' "${STATE}/nft-table"
+result "restore fails closed the same way" $?
+touch "${STATE}/nft-refuse"; rm -f "${STATE}/nft-table"; helper restore 2>/dev/null; rc=$?
+[[ ${rc} -eq 1 && "$(cat "${R}/run/aevora-vpn/state")" == off && -e "${R}/etc/aevora/vpn/killswitch-on" ]] \
+    && grep -qx 'killswitch=off' <<< "$(run status)"
+result "status says the kill switch is off when no table loaded, even with the boot flag set" $?
+rm -f "${STATE}/nft-refuse" "${STATE}/nft-refuse-endpoints"; helper off
 
 # --- polkit rule ------------------------------------------------------------------------------
 node - "${RUNTIME}/polkit/49-aevora-vpn.rules" <<'JS'
@@ -279,6 +341,8 @@ const want = [
     ["restore", undefined], ["autoconnect set surfshark", undefined], ["autoconnect set other x", undefined],
     ["autoconnect set nordvpn a b", undefined], ["autoconnect set surfshark uk;off", undefined],
     ["autoconnect set nordvpn " + "a".repeat(65), undefined], ["on now", undefined], ["off; on", undefined],
+    ["autoconnect set nordvpn --help", undefined], ["autoconnect set surfshark -x", undefined],
+    ["autoconnect set surfshark .x", undefined], ["autoconnect set nordvpn " + "a".repeat(64), "yes"],
 ];
 const bad = want.filter(([c, r]) => ask(X + c) !== r);
 if (ask("/usr/bin/evil on") !== undefined) bad.push(["another program", "-"]);
@@ -318,6 +382,8 @@ reset_vpns; dispatch u-open up; grep -qx 'nmcli connection up id Surfshark uk-lo
 result "dispatcher brings up the chosen Surfshark profile" $?
 printf 'provider=surfshark\ntarget=uk-lon;reboot\n' > "${R}/etc/aevora/vpn/autoconnect"
 reset_vpns; dispatch u-open up; ! connects; result "dispatcher refuses a target it cannot trust" $?
+printf 'provider=nordvpn\ntarget=--help\n' > "${R}/etc/aevora/vpn/autoconnect"
+reset_vpns; dispatch u-open up; ! connects; result "dispatcher refuses a target that starts with -" $?
 printf 'provider=other\ntarget=x\n' > "${R}/etc/aevora/vpn/autoconnect"
 reset_vpns; dispatch u-open up; ! connects; result "dispatcher refuses an unknown provider" $?
 helper autoconnect clear
@@ -331,7 +397,8 @@ helper autoconnect clear
 # --- helper arguments -------------------------------------------------------------------------
 all2=0
 for args in "" "bogus" "on now" "autoconnect" "autoconnect set" "autoconnect set surfshark" \
-            "autoconnect set other x" "autoconnect set nordvpn a;b" "autoconnect clear now"; do
+            "autoconnect set other x" "autoconnect set nordvpn a;b" "autoconnect clear now" \
+            "autoconnect set nordvpn --help" "autoconnect set surfshark -x" "autoconnect set surfshark .x"; do
     # shellcheck disable=SC2086  # word splitting of the case is intended
     helper ${args} >/dev/null 2>&1; [[ $? -eq 2 ]] || { echo "  helper '${args}' did not exit 2"; all2=1; }
 done

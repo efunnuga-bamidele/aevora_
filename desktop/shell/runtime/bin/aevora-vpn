@@ -47,10 +47,11 @@ PREFIX="Surfshark "
 ROOT=""
 if [[ -n "${AEVORA_VPN_TEST_ROOT:-}" && "${EUID}" -ne 0 ]]; then ROOT="${AEVORA_VPN_TEST_ROOT}"; fi
 KS_FLAG="${ROOT}/etc/aevora/vpn/killswitch-on"
+KS_STATE="${ROOT}/run/aevora-vpn/state"  # what the helper really loaded: loaded|fallback|off
 AUTOCONNECT="${ROOT}/etc/aevora/vpn/autoconnect"
 CONF="${XDG_CONFIG_HOME:-${HOME}/.config}/aevora/vpn.conf"
 RUNTIME="${XDG_RUNTIME_DIR:-/tmp}/aevora-vpn"
-TARGET_RE='^[A-Za-z0-9_.-]{1,64}$'
+TARGET_RE='^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$'
 SS_KEY="${XDG_DATA_HOME:-${HOME}/.local/share}/aevora/vpn/surfshark-key.conf"
 SS_CACHE="${XDG_CACHE_HOME:-${HOME}/.cache}/aevora/vpn/surfshark-servers.json"
 # Surfshark's public server list, as its own apps fetch it. Checked 11 Dec 2026: a JSON array of
@@ -155,10 +156,18 @@ surfshark_profiles() {  # the short names, one per line
     command -v nmcli >/dev/null 2>&1 || return 0
     ${T} nmcli -t -f NAME,TYPE connection show 2>/dev/null | sed -n "s/^${PREFIX}\(.*\):wireguard\$/\1/p"
 }
-surfshark_active() {  # "NAME STATE" of the Surfshark profile that is up, if any
+surfshark_active_all() {  # "NAME STATE" of every Surfshark profile that is up, one per line
     command -v nmcli >/dev/null 2>&1 || return 0
     ${T} nmcli -t -f NAME,TYPE,STATE connection show --active 2>/dev/null \
-        | sed -n "s/^${PREFIX}\(.*\):wireguard:\(.*\)\$/\1 \2/p" | head -n 1
+        | sed -n "s/^${PREFIX}\(.*\):wireguard:\(.*\)\$/\1 \2/p"
+}
+surfshark_active() { surfshark_active_all | head -n 1; }  # the first one, if any
+surfshark_down_all() {  # [KEEP]: every Surfshark profile that is up, but KEEP, goes down
+    local active
+    while IFS= read -r active; do
+        [[ -n "${1:-}" && "${active% *}" == "$1" ]] && continue
+        surfshark_down "${active% *}" || return 1
+    done < <(surfshark_active_all)
 }
 profile_name() {  # "uk-lon" or "Surfshark uk-lon": the short name, when that profile exists
     local want="${1#"${PREFIX}"}" p
@@ -277,14 +286,38 @@ surfshark_remove() {  # PROFILE
 }
 
 # --- Surfshark: every location from one key ----------------------------------------------------
-# Reads Surfshark's list (filter RAW OUT) or the cached copy (list CACHE). Only entries with a
-# WireGuard pubKey, a server name and a country and city are kept, one per "Country – City" (the
-# least loaded); list prints "NAME<TAB>SERVER<TAB>PUBKEY", sorted by name. Exit 1 on anything else.
+# Reads Surfshark's list (filter RAW OUT [OLD]) or the cached copy (list CACHE). Only entries with
+# a WireGuard pubKey, a server name under surfshark.com and a country and city are kept, one per
+# "Country – City" (the least loaded). filter looks every server name up (getent, IPv4 first) so a
+# kill switch that blocks DNS later still lets the location connect; when the first lookup fails
+# the network does not allow it, and the addresses of OLD (the previous cache) are kept instead.
+# list prints "NAME<TAB>SERVER<TAB>PUBKEY<TAB>ADDRESS" (address may be empty), sorted by name.
+# Exit 1 on anything else.
 read -r -d '' SS_PY <<'PY'
-import json, re, sys
-HOST = re.compile(r"[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?\Z")
+import ipaddress, json, re, subprocess, sys
+from concurrent.futures import ThreadPoolExecutor
+HOST = re.compile(r"[a-z0-9-]+(\.[a-z0-9-]+)*\.surfshark\.com\Z")
 KEY = re.compile(r"[A-Za-z0-9+/]{43}=\Z")
 TEXT = re.compile(r"[^\x00-\x1f\x7f]{1,64}\Z")
+def address(a):  # a plain IPv4 or IPv6 address, else ""
+    if not isinstance(a, str) or not re.fullmatch(r"[0-9A-Fa-f:.]{2,39}", a):
+        return ""
+    try:
+        ip = ipaddress.ip_address(a)
+    except ValueError:
+        return ""
+    return "" if ip.version == 6 and ip.ipv4_mapped else str(ip)
+def lookup(host):
+    for db in ("ahostsv4", "ahostsv6"):
+        try:
+            out = subprocess.run(["getent", db, host], capture_output=True, text=True, timeout=5).stdout
+        except Exception:
+            continue
+        for line in out.splitlines():
+            a = address(line.split()[0]) if line.split() else ""
+            if a:
+                return a
+    return ""
 def servers(path):
     with open(path, encoding="utf-8") as f:
         data = json.load(f)
@@ -305,18 +338,31 @@ def servers(path):
             load = 100
         name = c + " – " + l
         if name not in best or load < best[name]["load"]:
-            best[name] = {"country": c, "location": l, "connectionName": h, "pubKey": k, "load": load}
+            best[name] = {"country": c, "location": l, "connectionName": h, "pubKey": k, "load": load,
+                          "addr": address(e.get("addr"))}
     return sorted(best.items(), key=lambda s: (s[0].casefold(), s[0]))
 try:
     found = servers(sys.argv[2])
     if not found:
         sys.exit(1)
     if sys.argv[1] == "filter":
+        old = {}
+        try:
+            old = {s["connectionName"]: s["addr"] for _, s in servers(sys.argv[4]) if s["addr"]}
+        except Exception:
+            pass
+        hosts = sorted({s["connectionName"] for _, s in found})
+        found_addr = {hosts[0]: lookup(hosts[0])}
+        if found_addr[hosts[0]]:
+            with ThreadPoolExecutor(16) as pool:
+                found_addr.update(zip(hosts[1:], pool.map(lookup, hosts[1:])))
+        for _, s in found:
+            s["addr"] = found_addr.get(s["connectionName"]) or old.get(s["connectionName"], "")
         with open(sys.argv[3], "w", encoding="utf-8") as f:
             json.dump([s for _, s in found], f, ensure_ascii=False, indent=1)
     else:
         for name, s in found:
-            print(name + "\t" + s["connectionName"] + "\t" + s["pubKey"])
+            print(name + "\t" + s["connectionName"] + "\t" + s["pubKey"] + "\t" + s["addr"])
 except Exception:
     sys.exit(1)
 PY
@@ -354,7 +400,7 @@ surfshark_sync() {  # fetch the list; the cache is replaced only by a list that 
     # A plain GET of a public list: no account, cookie or header of this machine is sent.
     if curl -fsS --max-time 10 --max-filesize 8388608 --proto =https --proto-redir =https \
             -o "${raw}" "${SS_API}" 2>/dev/null \
-        && python3 -I -c "${SS_PY}" filter "${raw}" "${new}" 2>/dev/null \
+        && python3 -I -c "${SS_PY}" filter "${raw}" "${new}" "${SS_CACHE}" 2>/dev/null \
         && chmod 0644 "${new}" && mv -f "${new}" "${SS_CACHE}"; then
         rm -f "${raw}"
         n="$(python3 -I -c "${SS_PY}" list "${SS_CACHE}" 2>/dev/null | grep -c .)"
@@ -366,14 +412,14 @@ surfshark_sync() {  # fetch the list; the cache is replaced only by a list that 
     return 1
 }
 ss_fresh() { [[ -f "${SS_CACHE}" && -n "$(find "${SS_CACHE}" -maxdepth 0 -mmin -1440 2>/dev/null)" ]]; }
-ss_locations() {  # "NAME<TAB>SERVER<TAB>PUBKEY" of every list location, when a key is saved
+ss_locations() {  # "NAME<TAB>SERVER<TAB>PUBKEY<TAB>ADDRESS" of every list location, when a key is saved
     [[ -r "${SS_KEY}" && -r "${SS_CACHE}" ]] || return 0
     python3 -I -c "${SS_PY}" list "${SS_CACHE}" 2>/dev/null
 }
-ss_find() {  # NAME: "SERVER<TAB>PUBKEY" of that list location
-    local n h k
-    while IFS=$'\t' read -r n h k; do
-        [[ "${n}" == "$1" ]] && { printf '%s\t%s\n' "${h}" "${k}"; return 0; }
+ss_find() {  # NAME: "SERVER<TAB>PUBKEY<TAB>ADDRESS" of that list location
+    local n h k a
+    while IFS=$'\t' read -r n h k a; do
+        [[ "${n}" == "$1" ]] && { printf '%s\t%s\t%s\n' "${h}" "${k}" "${a}"; return 0; }
     done < <(ss_locations)
     return 1
 }
@@ -394,9 +440,14 @@ surfshark_countries() {  # the list locations, then the imported profiles not am
 surfshark_auto() {  # LOCATION: "Surfshark Auto" now reaches that list location (not started)
     local loc="$1" found host pub addr work out uuid
     found="$(ss_find "${loc}")" || { err "There is no Surfshark location named ${loc}."; return 1; }
-    host="${found%%$'\t'*}"; pub="${found#*$'\t'}"
-    addr="$(endpoint_addr "${host}")" \
-        || { err "Could not look up the Surfshark server ${host}. Check the internet connection and try again."; return 1; }
+    IFS=$'\t' read -r host pub addr <<< "${found}"
+    # The address saved by "surfshark sync": with the kill switch on, DNS is blocked until a tunnel
+    # is up, so a lookup now would fail. Only a list saved without one is looked up here.
+    if [[ -z "${addr}" ]] && ! addr="$(endpoint_addr "${host}")"; then
+        err "Could not look up the Surfshark server ${host}. If the kill switch is on it blocks this lookup: turn the kill switch off once, or connect a saved location, then try again."
+        return 1
+    fi
+    [[ "${addr}" == *:* ]] && addr="[${addr}]"
     # NetworkManager names the device after the file. The file holds the private key, so it is
     # written into a private folder and shredded afterwards.
     work="$(mktemp -d "${RUNTIME%/*}/aevora-vpn-auto.XXXXXX")" || return 1
@@ -441,6 +492,16 @@ surfshark_forget_key() {  # shred the saved key and remove the profile made from
 }
 
 # --- Status -----------------------------------------------------------------------------------
+ks_loaded() {  # the kill switch table is really in place (the boot flag only says it was asked for)
+    local state
+    nft list table inet aevora_killswitch >/dev/null 2>&1 && return 0
+    [[ "${EUID}" -eq 0 && -z "${ROOT}" ]] && command -v nft >/dev/null 2>&1 && return 1  # root: nft knows
+    # A normal user cannot list nftables: the helper, as root, records what it loaded.
+    [[ -f "${KS_STATE}" && ! -L "${KS_STATE}" ]] || return 1
+    [[ -n "${ROOT}" || "$(stat -c %u -- "${KS_STATE}")" == 0 ]] || return 1
+    read -r state < "${KS_STATE}" || return 1
+    [[ "${state}" == loaded || "${state}" == fallback ]]
+}
 status() {
     local state=disconnected provider=none server="" country="" ip="" since="" ks=off nord=missing
     local active name up auto
@@ -474,7 +535,7 @@ status() {
             fi
         fi
     fi
-    [[ -e "${KS_FLAG}" ]] && ks=on
+    ks_loaded && ks=on
     auto="$(conf_get autoconnect_untrusted)"; [[ "${auto}" == on ]] || auto=off
     echo "state=${state}"
     echo "provider=${provider}"
@@ -520,8 +581,7 @@ connect_nordvpn() {  # [COUNTRY]
         [[ "${country}" =~ ^[A-Za-z][A-Za-z0-9\ _.-]{0,63}$ ]] || { err "\"${country}\" is not a NordVPN country."; return 1; }
         country="${country// /_}"
     fi
-    active="$(surfshark_active)"
-    [[ -n "${active}" ]] && { surfshark_down "${active% *}" || return 1; }
+    surfshark_down_all || return 1
     # The Surfshark kill switch would block NordVPN: NordVPN's own one takes over first, so the
     # internet stays blocked in between.
     if [[ -e "${KS_FLAG}" ]]; then
@@ -558,19 +618,19 @@ connect_surfshark() {  # LOCATION|PROFILE
     if (( ks_moves )); then
         ${T} nordvpn set killswitch off >/dev/null 2>&1 || { err "Could not turn off NordVPN's kill switch, which blocks Surfshark."; return 1; }
     fi
+    surfshark_down_all "${name}" || return 1  # one tunnel at a time: the other locations go first
     ${LONG} nmcli connection up id "${PREFIX}${name}" >/dev/null 2>&1 || { err "Surfshark (${shown}) could not connect."; return 1; }
     mkdir -p "${RUNTIME}" && printf '%s %s\n' "${name}" "$(date +%s)" > "${RUNTIME}/surfshark-since"
     echo "Connected to Surfshark (${shown})."
     remember surfshark "${name}"
 }
 disconnect() {
-    local active done=0
+    local done=0
     if nord_up; then
         ${LONG} nordvpn disconnect >/dev/null 2>&1 || { err "Could not disconnect NordVPN."; return 1; }
         done=1
     fi
-    active="$(surfshark_active)"
-    if [[ -n "${active}" ]]; then surfshark_down "${active% *}" || return 1; done=1; fi
+    [[ -n "$(surfshark_active)" ]] && { surfshark_down_all || return 1; done=1; }
     if (( done )); then echo "Disconnected."; else echo "No VPN is connected."; fi
 }
 

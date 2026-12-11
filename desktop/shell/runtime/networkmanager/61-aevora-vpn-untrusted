@@ -13,7 +13,7 @@ set -uo pipefail
 ROOT=""  # tests only; a root process never honours it (see aevora-vpn-killswitch)
 if [[ -n "${AEVORA_VPN_TEST_ROOT:-}" && "${EUID}" -ne 0 ]]; then ROOT="${AEVORA_VPN_TEST_ROOT}"; fi
 CHOICE="${ROOT}/etc/aevora/vpn/autoconnect"
-TARGET_RE='^[A-Za-z0-9_.-]{1,64}$'
+TARGET_RE='^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$'
 
 [[ "${2:-}" == up && -n "${CONNECTION_UUID:-}" ]] || exit 0
 [[ -f "${CHOICE}" ]] || exit 0

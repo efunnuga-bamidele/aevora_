@@ -9,6 +9,9 @@
 #   usb status                          key=value: protection, enabled, rules
 #   usb on|off                          USBGuard with a policy of the devices plugged in now (any
 #                                       port) plus every keyboard and mouse, or off
+#   usb blocked                         one TSV line per blocked device: id, vendor:product, name,
+#                                       serial present (yes/no), port (no root: wheel may list)
+#   usb allow <id>                      allow a blocked device for good (usbguard allow-device -p)
 #   score                               key=value checks and score=<0-100>
 # Changes run as root: from a normal user they go through pkexec (polkit action
 # org.aevora.shield-net.manage; active local administrators need no password to strengthen
@@ -35,7 +38,7 @@ T="timeout 10"
 usage() {
     echo "usage: aevora-shield-net firewall status|mode home|public|open-wifi on|off" >&2
     echo "       aevora-shield-net dns status|strict|opportunistic|off" >&2
-    echo "       aevora-shield-net usb status|on|off" >&2
+    echo "       aevora-shield-net usb status|on|off|blocked|allow <id>" >&2
     echo "       aevora-shield-net score" >&2
     exit 2
 }
@@ -157,6 +160,33 @@ usb_on() {
         || { err "could not start usbguard"; return 1; }
 }
 
+# usbguard list-devices prints "<id>: <rule>" per device, e.g.
+#   12: block id 0781:5581 serial "4C53" name "Ultra" hash "..." via-port "1-2" with-interface 08:06:50 ...
+# The daemon lets wheel list devices and listen to events (Devices=list,listen in
+# /etc/usbguard/IPCAccessControl.d/:wheel, written by build.sh), not change them.
+rule_str() {  # rule_str ATTRIBUTE RULE: the quoted value of ATTRIBUTE, "" when absent
+    local re=" $1 \"([^\"]*)\""
+    [[ "$2" =~ ${re} ]] && printf '%s' "${BASH_REMATCH[1]}"
+}
+usb_blocked() {
+    local list line id rule vp name serial
+    list="$(${T} usbguard list-devices --blocked)" || { err "usbguard could not list the blocked USB devices"; return 1; }
+    while IFS= read -r line; do
+        [[ "${line}" =~ ^([0-9]+):\ (.*)$ ]] || continue
+        id="${BASH_REMATCH[1]}"; rule="${BASH_REMATCH[2]}"; vp=""
+        [[ "${rule}" =~ \ id\ ([0-9a-fA-F]{4}:[0-9a-fA-F]{4}) ]] && vp="${BASH_REMATCH[1]}"
+        name="$(rule_str name "${rule}")"; name="${name//$'\t'/ }"
+        serial=no; [[ -n "$(rule_str serial "${rule}")" ]] && serial=yes
+        printf '%s\t%s\t%s\t%s\t%s\n' "${id}" "${vp}" "${name}" "${serial}" "$(rule_str via-port "${rule}")"
+    done <<< "${list}"
+}
+usb_allow() {  # id: numeric, and blocked now; -p keeps the allow rule in rules.conf
+    local id="$1"
+    [[ "${id}" =~ ^[0-9]+$ ]] || { err "not a device id: ${id}"; return 2; }
+    usb_blocked | cut -f1 | grep -qx "${id}" || { err "USB device ${id} is not blocked"; return 1; }
+    usbguard allow-device -p "${id}" || { err "usbguard could not allow USB device ${id}"; return 1; }
+}
+
 # --- Score ------------------------------------------------------------------------------------
 hardening_applied() {  # every value in the Aevora sysctl file is in effect (unreadable ones skipped)
     local key value path checked=0
@@ -215,6 +245,9 @@ case "${1:-} ${2:-} ${3:-}" in
     "usb status ") usb_status ;;
     "usb on ") as_root "$@"; usb_on ;;
     "usb off ") as_root "$@"; systemctl disable --now usbguard.service ;;
+    "usb blocked ") usb_blocked ;;
+    "usb allow "*) [[ $# -eq 3 && "$3" =~ ^[0-9]+$ ]] || usage
+        as_root "$@"; usb_allow "$3" ;;
     "score  ") score ;;
     *) usage ;;
 esac

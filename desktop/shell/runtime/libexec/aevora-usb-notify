@@ -1,0 +1,61 @@
+#!/usr/bin/bash
+# aevora-usb-notify: when Aevora Shield's USB protection (USBGuard) blocks a device that was just
+# plugged in, a desktop notification names it and offers "Allow" (pkexec
+# /usr/libexec/aevora-shield-net usb allow <id>: the administrator's password, then the device is
+# allowed for good) or "Keep blocked". Runs as the person (user unit aevora-usb-notify.service);
+# reads events through "usbguard watch", which wheel may do (Devices=listen, see build.sh).
+# While usbguard is not running it waits quietly and checks again every ${WAIT} seconds.
+#
+# "usbguard watch" output, usbguard 1.1.x (src/CLI/IPCSignalWatcher.cpp, tag usbguard-1.1.3):
+#   [device] PresenceChanged: id=<id>      then " event=" (Present|Insert|Update|Remove),
+#                                           " target=", " device_rule="
+#   [device] PolicyApplied: id=<id>        then " target_new=" (allow|block|reject),
+#                                           " device_rule=", " rule_id="
+#   [device] PolicyChanged: id=<id>        then " target_old=", " target_new=", " device_rule=", " rule_id="
+#   [IPC] Connected / [IPC] Disconnected: ..., [property] ParameterChanged: ...
+# PolicyApplied is the outcome of the rules for a device; PresenceChanged's target can be the state
+# before the rules ran, and PolicyChanged follows a person's own allow/block. So one notification
+# per PolicyApplied with target_new=block, and nothing for anything else.
+# Original Aevora work.
+set -uo pipefail
+
+WAIT="${AEVORA_USB_NOTIFY_WAIT:-30}"
+ONCE="${AEVORA_USB_NOTIFY_ONCE:-}"  # tests: one pass, then exit
+
+offer() {  # offer ID NAME: in the background, so further events keep being read
+    local id="$1" name="$2" choice
+    name="${name//[<>&]/}"  # the body may be read as markup
+    [[ -n "${name}" ]] || name="A USB device"
+    (
+        choice="$(notify-send --app-name="Aevora Shield" --icon=aevora-shield-symbolic \
+            --action=allow=Allow --action=keep="Keep blocked" \
+            "USB device blocked" "${name} was blocked by Aevora Shield.")"
+        [[ "${choice}" == allow ]] && pkexec /usr/libexec/aevora-shield-net usb allow "${id}"
+    ) &
+}
+
+read_events() {  # usbguard watch lines on stdin
+    local line id="" target="" name="" re=' name "([^"]*)"'
+    while IFS= read -r line; do
+        case "${line}" in
+            "[device] PolicyApplied: id="*) id="${line#*id=}"; target="" ;;
+            " target_new="*) target="${line#*=}" ;;
+            " device_rule="*)
+                if [[ -n "${id}" && "${target}" == block && "${id}" =~ ^[0-9]+$ ]]; then
+                    name=""; [[ "${line}" =~ ${re} ]] && name="${BASH_REMATCH[1]}"
+                    offer "${id}" "${name}"
+                fi
+                id="" ;;
+            "["*) id="" ;;
+        esac
+    done
+    if [[ -n "${ONCE}" ]]; then wait; fi  # tests: let open notifications finish
+}
+
+while :; do
+    if systemctl is-active --quiet usbguard.service; then
+        usbguard watch | read_events
+    fi
+    sleep "${WAIT}"  # usbguard stopped, or not running: no busy loop
+    [[ -n "${ONCE}" ]] && exit 0
+done

@@ -364,6 +364,19 @@ UG_CONF=/etc/usbguard/usbguard-daemon.conf
 sed -i -e 's/^ImplicitPolicyTarget=.*/ImplicitPolicyTarget=block/' \
        -e 's/^PresentDevicePolicy=.*/PresentDevicePolicy=apply-policy/' "${UG_CONF}"
 systemctl disable usbguard.service
+# Blocked USB devices in Shield and a notification offering "Allow" (aevora-usb-notify, a user
+# unit): members of wheel may list USB devices and watch their events without root, through
+# usbguard's IPC access control file (usbguard-daemon.conf(5), IPC ACCESS CONTROL), and change
+# nothing; allowing one stays "pkexec aevora-shield-net usb allow <id>" with the password.
+# IPCAllowedGroups stays empty: a group listed there gets full IPC access (allow-device,
+# set-parameter), which would step around that password.
+sed -i -e 's|^IPCAllowedGroups=.*|IPCAllowedGroups=|' \
+       -e 's|^IPCAccessControlFiles=.*|IPCAccessControlFiles=/etc/usbguard/IPCAccessControl.d/|' "${UG_CONF}"
+grep -q '^IPCAccessControlFiles=' "${UG_CONF}" || echo 'IPCAccessControlFiles=/etc/usbguard/IPCAccessControl.d/' >> "${UG_CONF}"
+install -D -m 0600 "${RUNTIME}/usbguard/IPCAccessControl-wheel" /etc/usbguard/IPCAccessControl.d/:wheel
+put_exec "${RUNTIME}/libexec/aevora-usb-notify" /usr/libexec/aevora/aevora-usb-notify
+put "${RUNTIME}/systemd/aevora-usb-notify.service" /usr/lib/systemd/user/aevora-usb-notify.service
+systemctl --global enable aevora-usb-notify.service
 # Checks for the Shield (network) pieces.
 firewall-offline-cmd --check-config
 [[ "$(firewall-offline-cmd --get-default-zone)" == aevora-home ]] || { echo "aevora-home is not the default zone" >&2; exit 1; }
@@ -406,6 +419,14 @@ done
     || { echo "usbguard policy settings wrong" >&2; exit 1; }
 [[ "$(systemctl is-enabled usbguard.service 2>/dev/null)" != enabled ]] \
     || { echo "usbguard.service must not be enabled in the image" >&2; exit 1; }
+{ ! grep -qE '^IPCAllowedGroups=.*[^[:space:]]' "${UG_CONF}" \
+    && grep -qx 'IPCAccessControlFiles=/etc/usbguard/IPCAccessControl.d/' "${UG_CONF}" \
+    && [[ "$(cat /etc/usbguard/IPCAccessControl.d/:wheel)" == Devices=list,listen ]] \
+    && [[ "$(stat -c %a /etc/usbguard/IPCAccessControl.d/:wheel)" == 600 ]]; } \
+    || { echo "usbguard IPC access wrong: wheel may only list and listen to devices" >&2; exit 1; }
+[[ -x /usr/libexec/aevora/aevora-usb-notify ]] || { echo "aevora-usb-notify missing" >&2; exit 1; }
+test -L /etc/systemd/user/plasma-workspace.target.wants/aevora-usb-notify.service \
+    || { echo "USB blocked notifications not enabled" >&2; exit 1; }
 # --- end R15 Aevora Shield (network) ---------------------------------------------------------------
 
 # --- Step B: Aurora branding no longer default -----------------------------------
@@ -781,6 +802,31 @@ for unit in "${NORD_UNITS[@]}" aevora-nordvpn-group.service; do
     systemctl is-enabled "${unit}" >/dev/null || { echo "${unit} not enabled" >&2; exit 1; }
 done
 grep -qx 'g nordvpn -' /usr/lib/sysusers.d/aevora-nordvpn.conf || { echo "nordvpn group not made at boot" >&2; exit 1; }
+# --- R16: Aevora VPN (aevora-vpn, kill switch, open Wi-Fi) -------------------------------------
+# One command for NordVPN and Surfshark (Surfshark as NetworkManager WireGuard profiles made from
+# its website's files). NordVPN keeps its own kill switch; for Surfshark a root helper loads an
+# nftables table (inet aevora_killswitch) that drops what does not leave through a tunnel, and a
+# boot unit puts it back before the network starts. A dispatcher connects the chosen VPN when an
+# open Wi-Fi network comes up. Changes run through pkexec (polkit action org.aevora.vpn.manage).
+put_exec "${RUNTIME}/bin/aevora-vpn" /usr/bin/aevora-vpn
+put_exec "${RUNTIME}/libexec/aevora-vpn-killswitch" /usr/libexec/aevora-vpn-killswitch
+put_exec "${RUNTIME}/networkmanager/61-aevora-vpn-untrusted" /usr/lib/NetworkManager/dispatcher.d/61-aevora-vpn-untrusted
+put "${RUNTIME}/polkit/org.aevora.vpn.policy" /usr/share/polkit-1/actions/org.aevora.vpn.policy
+put "${RUNTIME}/polkit/49-aevora-vpn.rules" /usr/share/polkit-1/rules.d/49-aevora-vpn.rules
+put "${RUNTIME}/vpn/aevora-vpn-killswitch.service" /usr/lib/systemd/system/aevora-vpn-killswitch.service
+systemctl enable aevora-vpn-killswitch.service
+[[ -x /usr/bin/aevora-vpn ]] || { echo "aevora-vpn missing" >&2; exit 1; }
+[[ -x /usr/libexec/aevora-vpn-killswitch ]] || { echo "VPN kill switch helper missing" >&2; exit 1; }
+[[ -x /usr/lib/NetworkManager/dispatcher.d/61-aevora-vpn-untrusted ]] || { echo "open Wi-Fi VPN dispatcher missing" >&2; exit 1; }
+grep -q '<annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/aevora-vpn-killswitch</annotate>' \
+    /usr/share/polkit-1/actions/org.aevora.vpn.policy || { echo "VPN polkit action missing" >&2; exit 1; }
+grep -q '"org.aevora.vpn.manage"' /usr/share/polkit-1/rules.d/49-aevora-vpn.rules \
+    || { echo "VPN polkit rule missing" >&2; exit 1; }
+grep -qx 'ExecStart=/usr/libexec/aevora-vpn-killswitch restore' /usr/lib/systemd/system/aevora-vpn-killswitch.service \
+    || { echo "VPN kill switch unit wrong" >&2; exit 1; }
+systemctl is-enabled aevora-vpn-killswitch.service >/dev/null || { echo "aevora-vpn-killswitch.service not enabled" >&2; exit 1; }
+[[ -x /usr/sbin/nft ]] || { echo "nft missing (the VPN kill switch needs it)" >&2; exit 1; }
+# --- end R16 Aevora VPN --------------------------------------------------------------------------
 # --- R15: Aevora Shield antivirus (ClamAV) ----------------------------------------------------
 # Fedora's ClamAV: clamav (clamscan, clamdscan), clamav-freshclam (freshclam; Fedora renamed
 # clamav-update to it in 2023 and it still provides that name) and clamd. Installed like Waydroid:
@@ -1115,6 +1161,11 @@ put "${RUNTIME}/applications/org.aevora.storage.desktop" /usr/share/applications
 # the same view in its own window, so Shield is in Start under System.
 install_plasmoid org.aevora.shield
 put "${RUNTIME}/applications/org.aevora.shield.desktop" /usr/share/applications/org.aevora.shield.desktop
+# Aevora VPN: its tray entry (connect NordVPN or Surfshark, location, kill switch, auto-connect on
+# open Wi-Fi; runs aevora-vpn) and a desktop entry that opens the same view in its own window, so
+# Aevora VPN is in Start under System.
+install_plasmoid org.aevora.vpn
+put "${RUNTIME}/applications/org.aevora.vpn.desktop" /usr/share/applications/org.aevora.vpn.desktop
 # Aevora Snap Layouts (D10, D11): drag a window to the top middle to pick a layout, then fill
 # the rest from the open windows. A declarative KWin script, enabled in look/kwinrc.
 for f in metadata.json contents/ui/main.qml contents/ui/Picker.qml contents/ui/Assist.qml contents/code/layouts.js; do
@@ -1459,7 +1510,7 @@ grep -o 'import "\.\./code/[^"]*"' /usr/share/plasma/plasmoids/org.aevora.dock/c
     test -s "/usr/share/plasma/plasmoids/org.aevora.dock/contents/${js}" || { echo "dock main.qml imports ${js}, not installed" >&2; exit 1; }
 done
 for plasmoid in org.aevora.dock org.aevora.dockstrut org.aevora.home org.aevora.workspaces org.aevora.controlcentre org.aevora.files org.aevora.start \
-                org.aevora.storage org.aevora.shield org.aevora.today org.aevora.sysmon org.aevora.askecho; do
+                org.aevora.storage org.aevora.shield org.aevora.vpn org.aevora.today org.aevora.sysmon org.aevora.askecho; do
     [[ "$(cd "${RUNTIME}/plasmoids/${plasmoid}" && find . -type f | sort)" == "$(cd "/usr/share/plasma/plasmoids/${plasmoid}" && find . -type f | sort)" ]] \
         || { echo "installed ${plasmoid} differs from its source tree" >&2; exit 1; }
 done
@@ -1512,6 +1563,21 @@ grep -q '"Id": "org.aevora.shield"' /usr/share/plasma/plasmoids/org.aevora.shiel
 grep -q '"X-Plasma-NotificationArea": "true"' /usr/share/plasma/plasmoids/org.aevora.shield/metadata.json \
     || { echo "Aevora Shield (org.aevora.shield) is not a system tray entry" >&2; exit 1; }
 assert_line /usr/share/applications/org.aevora.shield.desktop 'Exec=plasmawindowed org.aevora.shield'
+# Shield's app kit (shared by copy with the VPN app): FullView imports "kit".
+for f in Backdrop ChoiceCard GlassCard HeroButton SectionHeader SidebarButton StatTile; do
+    test -s "/usr/share/plasma/plasmoids/org.aevora.shield/contents/ui/kit/${f}.qml" \
+        || { echo "Aevora Shield kit ${f}.qml is not installed" >&2; exit 1; }
+done
+grep -q '"Id": "org.aevora.vpn"' /usr/share/plasma/plasmoids/org.aevora.vpn/metadata.json \
+    || { echo "Aevora VPN metadata has the wrong id" >&2; exit 1; }
+grep -q '"X-Plasma-NotificationArea": "true"' /usr/share/plasma/plasmoids/org.aevora.vpn/metadata.json \
+    || { echo "Aevora VPN (org.aevora.vpn) is not a system tray entry" >&2; exit 1; }
+assert_line /usr/share/applications/org.aevora.vpn.desktop 'Exec=plasmawindowed org.aevora.vpn'
+# The VPN app's copy of the kit (identical to Shield's): its FullView imports "kit".
+for f in Backdrop ChoiceCard GlassCard HeroButton SectionHeader SidebarButton StatTile; do
+    test -s "/usr/share/plasma/plasmoids/org.aevora.vpn/contents/ui/kit/${f}.qml" \
+        || { echo "Aevora VPN kit ${f}.qml is not installed" >&2; exit 1; }
+done
 if ! command -v plasmawindowed >/dev/null || ! command -v gio >/dev/null; then
     echo "Aevora Files needs plasmawindowed and gio" >&2
     exit 1
@@ -1754,6 +1820,8 @@ grep -q 'org.aevora.storage' /usr/share/plasma/shells/org.kde.plasma.desktop/con
 grep -q '"EnabledByDefault": true' /usr/share/plasma/plasmoids/org.aevora.storage/metadata.json
 grep -q 'org.aevora.shield' /usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/aevora-2026-12-shield.js
 grep -q '"EnabledByDefault": true' /usr/share/plasma/plasmoids/org.aevora.shield/metadata.json
+grep -q 'org.aevora.vpn' /usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/aevora-2026-12-vpn.js
+grep -q '"EnabledByDefault": true' /usr/share/plasma/plasmoids/org.aevora.vpn/metadata.json
 test -s /usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/aevora-2026-12-clock-24h.js
 grep -q '"use24hFormat": 2' /usr/share/plasma/look-and-feel/org.aevora.dawn.desktop/contents/layouts/org.kde.plasma.desktop-layout.js \
     || { echo "top bar clock not 24-hour in the layout (R7-10)" >&2; exit 1; }

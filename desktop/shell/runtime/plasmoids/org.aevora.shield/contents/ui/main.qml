@@ -4,7 +4,8 @@
 // pkexec /usr/libexec/aevora-shield-net), which print key=value lines; this file runs them through
 // the wrappers av, net and netRoot only, and keeps the results. Status is read when the
 // plasmoid loads, when the popup opens and every 60 s while it is open; never while it is closed.
-// Opened on its own by `plasmawindowed org.aevora.shield` (org.aevora.shield.desktop).
+// Opened on its own by `plasmawindowed org.aevora.shield` (org.aevora.shield.desktop, or the popup's
+// Open Shield button, which runs it through openWindow); there it is a full app window.
 // Original Aevora work.
 import QtQuick
 import QtQuick.Layouts
@@ -19,10 +20,12 @@ PlasmoidItem {
     property var avStatus: ({})        // aevora-shield av-status
     property var quarantine: []        // [{id, date, threat, path}]
     property var scoreChecks: ({})     // aevora-shield-net score (without score=)
-    property int score: -1             // -1 until the first answer
+    property int score: -1             // -1 until the first answer, or when it had none
+    property bool scoreRead: false     // an answer came (with or without a score)
     property var firewall: ({})        // aevora-shield-net firewall status
     property var dns: ({})             // aevora-shield-net dns status
     property var usb: ({})             // aevora-shield-net usb status
+    property var usbBlocked: []        // aevora-shield-net usb blocked: [{id, product, name}]
     property string scanning: ""       // "quick" or "full" while a scan runs
     property string acting: ""         // a change in progress (its name), "" when none
     property string message: ""
@@ -60,10 +63,12 @@ PlasmoidItem {
         pending[source] = done;
         shell.connectSource(source);
     }
-    // The only three ways a command is run.
+    // The only ways a command is run: the three wrappers, and opening the window.
     function av(args, done) { run(["aevora-shield"].concat(args), done); }
     function net(args, done) { run(["aevora-shield-net"].concat(args), done); }
     function netRoot(args, done) { run(["pkexec", "/usr/libexec/aevora-shield-net"].concat(args), done); }
+    // The popup's Open Shield button: the same plasmoid in its own window.
+    function openWindow() { run(["plasmawindowed", "org.aevora.shield"], () => {}); }
 
     P5Support.DataSource {
         id: shell
@@ -89,6 +94,7 @@ PlasmoidItem {
         net(["score"], answer => {
             const kv = keyValues(answer.stdout);
             root.score = kv.score !== undefined ? parseInt(kv.score, 10) : -1;
+            root.scoreRead = true;
             delete kv.score;
             root.scoreChecks = kv;
         });
@@ -105,6 +111,12 @@ PlasmoidItem {
         net(["firewall", "status"], answer => root.firewall = keyValues(answer.stdout));
         net(["dns", "status"], answer => root.dns = keyValues(answer.stdout));
         net(["usb", "status"], answer => root.usb = keyValues(answer.stdout));
+        net(["usb", "blocked"], answer => {
+            root.usbBlocked = answer.code !== 0 ? [] : answer.stdout.split("\n").filter(l => l !== "").map(l => {
+                const f = l.split("\t");
+                return { id: f[0], product: f[1] || "", name: f[2] || "" };
+            });
+        });
     }
 
     // After a change: say how it went (pkexec cancelled is 126/127), then read everything again.
@@ -191,6 +203,12 @@ PlasmoidItem {
         else netRoot(["usb", "off"], done);
     }
 
+    // Allowing a blocked device asks for the administrator's password (polkit).
+    function allowUsb(id) {
+        if (!act("usb-allow")) return;
+        netRoot(["usb", "allow", id], finished(i18n("The USB device"), i18n("The USB device is allowed.")));
+    }
+
     // The failing checks of the score, in plain words; fix names what FullView offers.
     function failingChecks() {
         const c = scoreChecks, out = [];
@@ -232,9 +250,10 @@ PlasmoidItem {
 
     fullRepresentation: FullView {
         store: root
-        Layout.preferredWidth: Kirigami.Units.gridUnit * 24
-        Layout.preferredHeight: Kirigami.Units.gridUnit * 34
-        Layout.minimumWidth: Kirigami.Units.gridUnit * 20
-        Layout.minimumHeight: Kirigami.Units.gridUnit * 20
+        // In its own window: an app with a sidebar. In the tray: a compact popup.
+        Layout.preferredWidth: root.windowed ? Kirigami.Units.gridUnit * 54 : Kirigami.Units.gridUnit * 22
+        Layout.preferredHeight: root.windowed ? Kirigami.Units.gridUnit * 36 : Math.max(Kirigami.Units.gridUnit * 14, implicitHeight)
+        Layout.minimumWidth: root.windowed ? Kirigami.Units.gridUnit * 52 : Kirigami.Units.gridUnit * 18
+        Layout.minimumHeight: root.windowed ? Kirigami.Units.gridUnit * 34 : Kirigami.Units.gridUnit * 12
     }
 }

@@ -1,0 +1,21 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Aevora project"
+            }
+        ],
+        "Category": "Online Services",
+        "Description": "Aevora VPN: connect NordVPN or Surfshark, pick a location, and turn on the kill switch",
+        "Icon": "aevora-vpn-symbolic",
+        "Id": "org.aevora.vpn",
+        "License": "GPL-2.0-or-later",
+        "Name": "Aevora VPN",
+        "Version": "0.1",
+        "EnabledByDefault": true
+    },
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-NotificationArea": "true",
+    "X-Plasma-NotificationAreaCategory": "SystemServices"
+}

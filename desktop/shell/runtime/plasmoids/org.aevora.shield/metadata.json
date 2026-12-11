@@ -1,0 +1,21 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Aevora project"
+            }
+        ],
+        "Category": "System Information",
+        "Description": "Aevora Shield: your security score, virus scans, firewall, encrypted DNS and USB protection",
+        "Icon": "aevora-shield-symbolic",
+        "Id": "org.aevora.shield",
+        "License": "GPL-2.0-or-later",
+        "Name": "Aevora Shield",
+        "Version": "0.1",
+        "EnabledByDefault": true
+    },
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-NotificationArea": "true",
+    "X-Plasma-NotificationAreaCategory": "SystemServices"
+}

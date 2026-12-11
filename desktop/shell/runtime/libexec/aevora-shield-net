@@ -1,0 +1,220 @@
+#!/usr/bin/bash
+# aevora-shield-net: Aevora Shield's firewall, encrypted DNS, USB protection and security score.
+#   firewall status                     key=value: running, default_zone, active_zones, mode, open_wifi
+#   firewall mode home|public           default zone and the active wired/Wi-Fi/mobile connections'
+#                                       zone (nmcli connection.zone) become aevora-home or aevora-public
+#   firewall open-wifi on|off           open Wi-Fi networks join aevora-public automatically (default on)
+#   dns status                          key=value: mode, over_tls, servers
+#   dns strict|opportunistic|off        Quad9 over TLS always, when possible, or not at all
+#   usb status                          key=value: protection, enabled, rules
+#   usb on|off                          USBGuard with a policy of the devices plugged in now (any
+#                                       port) plus every keyboard and mouse, or off
+#   score                               key=value checks and score=<0-100>
+# Changes run as root: from a normal user they go through pkexec (polkit action
+# org.aevora.shield-net.manage; active local administrators need no password to strengthen
+# protection, and their password to weaken it).
+# Exit status: 0 done, 1 failed or refused, 2 unknown command.
+set -uo pipefail
+
+SELF=/usr/libexec/aevora-shield-net
+HOME_ZONE=aevora-home
+PUBLIC_ZONE=aevora-public
+# Tests point every file path into a temporary folder and act as root there. A root process never
+# honours this (pkexec clears the environment anyway), so it cannot redirect a root write.
+ROOT=""
+if [[ -n "${AEVORA_SHIELD_NET_TEST_ROOT:-}" && "${EUID}" -ne 0 ]]; then ROOT="${AEVORA_SHIELD_NET_TEST_ROOT}"; fi
+OPEN_WIFI_OFF="${ROOT}/etc/aevora/shield-net/open-wifi-public-off"
+DNS_NAME=60-aevora-dns.conf
+DNS_ETC="${ROOT}/etc/systemd/resolved.conf.d/${DNS_NAME}"
+DNS_USR="${ROOT}/usr/lib/systemd/resolved.conf.d/${DNS_NAME}"
+QUAD9="9.9.9.9#dns.quad9.net 149.112.112.112#dns.quad9.net 2620:fe::fe#dns.quad9.net 2620:fe::9#dns.quad9.net"
+USB_RULES="${ROOT}/etc/usbguard/rules.conf"
+HARDENING="${ROOT}/usr/lib/sysctl.d/60-aevora-hardening.conf"
+T="timeout 10"
+
+usage() {
+    echo "usage: aevora-shield-net firewall status|mode home|public|open-wifi on|off" >&2
+    echo "       aevora-shield-net dns status|strict|opportunistic|off" >&2
+    echo "       aevora-shield-net usb status|on|off" >&2
+    echo "       aevora-shield-net score" >&2
+    exit 2
+}
+err() { echo "aevora-shield-net: $*" >&2; }
+
+as_root() {  # run this whole command again as root through pkexec, unless already root (or a test)
+    [[ "${EUID}" -eq 0 || -n "${ROOT}" ]] && return 0
+    exec pkexec "${SELF}" "$@"
+}
+
+# --- Firewall ---------------------------------------------------------------------------------
+fw_running() { [[ "$(${T} firewall-cmd --state 2>/dev/null)" == running ]]; }
+fw_mode() {  # home, public, custom, or unknown when firewalld is not answering
+    case "$(${T} firewall-cmd --get-default-zone 2>/dev/null)" in
+        "${HOME_ZONE}") echo home ;;
+        "${PUBLIC_ZONE}") echo public ;;
+        "") echo unknown ;;
+        *) echo custom ;;
+    esac
+}
+firewall_status() {
+    local running=no open_wifi=on
+    fw_running && running=yes
+    [[ -e "${OPEN_WIFI_OFF}" ]] && open_wifi=off
+    echo "running=${running}"
+    echo "default_zone=$(${T} firewall-cmd --get-default-zone 2>/dev/null)"
+    # Zone names start a line; their interfaces and sources follow, indented.
+    echo "active_zones=$(${T} firewall-cmd --get-active-zones 2>/dev/null | awk '/^[^[:space:]]/ {print $1}' | paste -sd, -)"
+    echo "mode=$(fw_mode)"
+    echo "open_wifi=${open_wifi}"
+}
+firewall_mode() {  # zone: the default zone, then every active wired, Wi-Fi or mobile connection
+    local zone="$1" uuid type rc=0
+    firewall-cmd --set-default-zone="${zone}" || { err "could not make ${zone} the default zone"; return 1; }
+    # Bridges (Waydroid's waydroid0), tunnels, VPNs and loopback keep their own zones.
+    while IFS=: read -r uuid type; do
+        case "${type}" in 802-3-ethernet|802-11-wireless|gsm|cdma) ;; *) continue ;; esac
+        nmcli connection modify "${uuid}" connection.zone "${zone}" || { err "could not set the zone of connection ${uuid}"; rc=1; }
+    done < <(nmcli -t -f UUID,TYPE connection show --active)
+    return "${rc}"
+}
+firewall_open_wifi() {
+    if [[ "$1" == on ]]; then
+        rm -f "${OPEN_WIFI_OFF}"
+    else
+        mkdir -p "$(dirname "${OPEN_WIFI_OFF}")" && : > "${OPEN_WIFI_OFF}"
+    fi
+}
+
+# --- Encrypted DNS ----------------------------------------------------------------------------
+dns_mode() {  # from the drop-in in effect: /etc replaces /usr/lib (same file name)
+    local file="${DNS_USR}" value=""
+    [[ -e "${DNS_ETC}" ]] && file="${DNS_ETC}"
+    [[ -r "${file}" ]] && value="$(sed -n 's/^DNSOverTLS=//p' "${file}" | tail -n 1)"
+    case "${value}" in
+        yes|true|1) echo strict ;;
+        opportunistic) echo opportunistic ;;
+        *) echo off ;;
+    esac
+}
+dns_over_tls() {  # what systemd-resolved is doing now: yes, opportunistic, no, or unknown
+    local v
+    v="$(${T} resolvectl dnsovertls 2>/dev/null | sed -n 's/^Global: *//p' | head -n 1)"
+    echo "${v:-unknown}"
+}
+dns_domains() {  # systemd-resolved's global routing domains now
+    ${T} resolvectl domain 2>/dev/null | sed -n 's/^Global: *//p' | head -n 1
+}
+dns_status() {
+    echo "mode=$(dns_mode)"
+    echo "over_tls=$(dns_over_tls)"
+    echo "servers=$(${T} resolvectl dns 2>/dev/null | sed -n 's/^Global: *//p' | head -n 1)"
+}
+dns_set() {
+    local mode="$1" dir tmp
+    dir="$(dirname "${DNS_ETC}")"
+    mkdir -p "${dir}" || return 1
+    tmp="$(mktemp "${dir}/.${DNS_NAME}.XXXXXX")" || return 1
+    if ! {
+        echo "# Written by \"aevora-shield-net dns ${mode}\"; replaces /usr/lib/systemd/resolved.conf.d/${DNS_NAME}."
+        echo "[Resolve]"
+        case "${mode}" in
+            # Domains=~.: lookups with no more specific routing domain go to Quad9; a VPN's or
+            # Tailscale's own domains (~ts.net) still go to its DNS.
+            strict) echo "DNS=${QUAD9}"; echo "Domains=~."; echo "DNSOverTLS=yes"; echo "DNSSEC=allow-downgrade" ;;
+            opportunistic) echo "DNS=${QUAD9}"; echo "Domains=~."; echo "DNSOverTLS=opportunistic"; echo "DNSSEC=allow-downgrade" ;;
+            off) echo "DNSOverTLS=no" ;;  # the network's own DNS servers, unencrypted
+        esac
+    } > "${tmp}" || ! chmod 0644 "${tmp}" || ! mv -f "${tmp}" "${DNS_ETC}"; then
+        rm -f "${tmp}"; err "could not write ${DNS_ETC}"; return 1
+    fi
+    systemctl restart systemd-resolved.service || { err "could not restart systemd-resolved"; return 1; }
+}
+
+# --- USB protection ---------------------------------------------------------------------------
+# Never lock out the keyboard: every device with an HID interface (class 03: keyboards, mice) is
+# allowed on any port, ahead of the generated rules.
+HID_RULE='allow with-interface one-of { 03:*:* }'
+usb_status() {
+    local protection=off enabled=no rules=no
+    [[ "$(${T} systemctl is-active usbguard.service 2>/dev/null)" == active ]] && protection=on
+    [[ "$(${T} systemctl is-enabled usbguard.service 2>/dev/null)" == enabled ]] && enabled=yes
+    [[ -s "${USB_RULES}" ]] && rules=yes
+    echo "protection=${protection}"
+    echo "enabled=${enabled}"
+    echo "rules=${rules}"
+}
+usb_on() {
+    local policy dir tmp
+    # --no-ports-sn: a device without a serial number is not pinned to the port it is in now.
+    policy="$(usbguard generate-policy --no-ports-sn)" || { err "usbguard could not list the USB devices"; return 1; }
+    dir="$(dirname "${USB_RULES}")"
+    mkdir -p "${dir}" || return 1
+    tmp="$(mktemp "${dir}/.rules.conf.XXXXXX")" || return 1
+    { printf '%s\n%s\n' "${HID_RULE}" "${policy}" > "${tmp}" && chmod 0600 "${tmp}" && mv -f "${tmp}" "${USB_RULES}"; } \
+        || { rm -f "${tmp}"; err "could not write ${USB_RULES}"; return 1; }
+    # restart, not start: a second "usb on" loads the new rules.
+    { systemctl enable usbguard.service && systemctl restart usbguard.service; } \
+        || { err "could not start usbguard"; return 1; }
+}
+
+# --- Score ------------------------------------------------------------------------------------
+hardening_applied() {  # every value in the Aevora sysctl file is in effect (unreadable ones skipped)
+    local key value path checked=0
+    [[ -r "${HARDENING}" ]] || return 1
+    while IFS='=' read -r key value; do
+        key="${key//[[:space:]]/}"; value="${value//[[:space:]]/}"
+        [[ -z "${key}" || "${key}" == \#* ]] && continue
+        path="${ROOT}/proc/sys/${key//.//}"
+        [[ -r "${path}" ]] || continue
+        [[ "$(tr -d '[:space:]' < "${path}")" == "${value}" ]] || return 1
+        checked=$((checked + 1))
+    done < "${HARDENING}"
+    [[ "${checked}" -gt 0 ]]
+}
+secure_boot() {  # yes, no or unknown
+    local out
+    if command -v mokutil >/dev/null 2>&1 && out="$(${T} mokutil --sb-state 2>/dev/null)"; then
+        case "${out}" in *"SecureBoot enabled"*) echo yes; return ;; *"SecureBoot disabled"*) echo no; return ;; esac
+    fi
+    if command -v bootctl >/dev/null 2>&1 && out="$(${T} bootctl status 2>/dev/null)"; then
+        case "${out}" in *"Secure Boot: enabled"*) echo yes; return ;; *"Secure Boot: disabled"*) echo no; return ;; esac
+    fi
+    echo unknown
+}
+score() {  # weights add up to 100
+    local total=0 v mode tls selinux
+    v=no; fw_running && v=yes; echo "firewall=${v}"; [[ "${v}" == yes ]] && total=$((total + 20))
+    mode="$(fw_mode)"; echo "firewall_mode=${mode}"
+    [[ "${mode}" == home || "${mode}" == public ]] && total=$((total + 10))
+    # Strict: 15. Opportunistic counts (10) only with Domains=~., so lookups go to Quad9.
+    tls="$(dns_over_tls)"; v=no
+    if [[ "${tls}" == yes ]]; then
+        v=yes; total=$((total + 15))
+    elif [[ "${tls}" == opportunistic && " $(dns_domains) " == *" ~. "* ]]; then
+        v=yes; total=$((total + 10))
+    fi
+    echo "dns_encrypted=${v}"
+    v=no; [[ "$(${T} systemctl is-active usbguard.service 2>/dev/null)" == active ]] && v=yes
+    echo "usbguard=${v}"; [[ "${v}" == yes ]] && total=$((total + 10))
+    v=no; hardening_applied && v=yes; echo "hardening=${v}"; [[ "${v}" == yes ]] && total=$((total + 15))
+    selinux="$(${T} getenforce 2>/dev/null)"; v=no; [[ "${selinux}" == Enforcing ]] && v=yes
+    echo "selinux_enforcing=${v}"; [[ "${v}" == yes ]] && total=$((total + 15))
+    v="$(secure_boot)"; echo "secure_boot=${v}"; [[ "${v}" == yes ]] && total=$((total + 10))
+    v=no; [[ "$(${T} systemctl is-enabled uupd.timer 2>/dev/null)" == enabled ]] && v=yes
+    echo "auto_updates=${v}"; [[ "${v}" == yes ]] && total=$((total + 5))
+    echo "score=${total}"
+}
+
+case "${1:-} ${2:-} ${3:-}" in
+    "firewall status ") firewall_status ;;
+    "firewall mode home") as_root "$@"; firewall_mode "${HOME_ZONE}" ;;
+    "firewall mode public") as_root "$@"; firewall_mode "${PUBLIC_ZONE}" ;;
+    "firewall open-wifi on"|"firewall open-wifi off") as_root "$@"; firewall_open_wifi "$3" ;;
+    "dns status ") dns_status ;;
+    "dns strict "|"dns opportunistic "|"dns off ") as_root "$@"; dns_set "$2" ;;
+    "usb status ") usb_status ;;
+    "usb on ") as_root "$@"; usb_on ;;
+    "usb off ") as_root "$@"; systemctl disable --now usbguard.service ;;
+    "score  ") score ;;
+    *) usage ;;
+esac

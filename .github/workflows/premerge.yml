@@ -67,6 +67,12 @@ jobs:
       - name: Control Centre helper
         run: bash tools/tests/test-aevora-quick.sh
 
+      - name: Shield antivirus backend
+        run: bash tools/tests/test-aevora-shield-av.sh
+
+      - name: Shield network helper
+        run: bash tools/tests/test-aevora-shield-net.sh
+
       - name: Home launcher helper
         run: bash tools/tests/test-aevora-home.sh
 
@@ -80,6 +86,8 @@ jobs:
         run: bash tools/tests/test-aevora-storage.sh
       - name: Storage tray (Aevora Storage plasmoid; tray entry, confirmed cleanups only, theme colours, build wiring)
         run: bash tools/tests/test-storage-plasmoid.sh
+      - name: Aevora Shield tray plasmoid
+        run: bash tools/tests/test-shield-plasmoid.sh
       - name: Aevora Files (file operations, opening at a folder, build wiring)
         run: bash tools/tests/test-aevora-files.sh
 
@@ -184,13 +192,16 @@ jobs:
           tools/tests/test-check-parent-pin.sh tools/tests/test-validate-artwork.sh
           tools/tests/test-kvantum-themes.sh tools/tests/test-plasma-theme.sh tools/tests/test-padding.sh tools/tests/test-icons.sh
           tools/tests/test-run-exe.sh desktop/shell/runtime/bin/aevora-run-exe
+          desktop/shell/runtime/bin/aevora-shield tools/tests/test-aevora-shield-av.sh
           tools/tests/test-aevora-quick.sh tools/tests/test-aevora-home.sh tools/build-installer.sh tools/tests/test-snap-layouts.sh
           desktop/shell/runtime/bin/aevora-update tools/tests/test-aevora-update.sh tools/tests/test-boot-logo.sh
-          tools/tests/test-aevora-storage.sh tools/tests/test-storage-plasmoid.sh tools/tests/test-aevora-files.sh
+          tools/tests/test-aevora-storage.sh tools/tests/test-storage-plasmoid.sh tools/tests/test-shield-plasmoid.sh tools/tests/test-aevora-files.sh
           desktop/shell/runtime/libexec/aevora-theme-cache
           tools/tests/test-aevora-theme-cache.sh
           desktop/shell/runtime/libexec/aevora-user-updates tools/tests/test-user-updates.sh
           desktop/shell/runtime/vpn/aevora-nordvpn-group tools/tests/test-vpn-apps.sh
+          desktop/shell/runtime/libexec/aevora-shield-net desktop/shell/runtime/networkmanager/60-aevora-open-wifi
+          tools/tests/test-aevora-shield-net.sh
           desktop/shell/runtime/bin/aevora-quick
           desktop/shell/runtime/bin/aevora-layout desktop/shell/runtime/bin/aevora-bundle
           desktop/shell/runtime/bin/aevora-welcome tools/tests/test-setup-screen.sh tools/tests/test-aevora-welcome.sh

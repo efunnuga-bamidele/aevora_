@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<zone>
+  <short>Aevora Home</short>
+  <description>Aevora Shield's home and work networks, as open as the FedoraWorkstation zone it replaces: SSH, ports 1025-65535 (TCP and UDP, which covers KDE Connect), KDE Connect (Aevora Link), mDNS device discovery and DHCPv6. Waydroid's bridge (waydroid0) and Tailscale (tailscale0) are bound to the trusted zone, so they keep working in either Aevora mode.</description>
+  <service name="dhcpv6-client"/>
+  <service name="ssh"/>
+  <service name="mdns"/>
+  <service name="kdeconnect"/>
+  <port protocol="tcp" port="1025-65535"/>
+  <port protocol="udp" port="1025-65535"/>
+  <forward/>
+</zone>

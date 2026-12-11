@@ -311,6 +311,102 @@ put "${RUNTIME}/flatpak/aevora-surfshark.preinstall" /usr/share/flatpak/preinsta
 rename_app /usr/share/applications/org.kde.kdeconnect.app.desktop "Aevora Link"
 FW_ZONE="$(firewall-offline-cmd --get-default-zone)"
 firewall-offline-cmd --zone="${FW_ZONE}" --add-service=kdeconnect
+# --- R15 Aevora Shield (network): firewall zones, encrypted DNS, USB protection, hardening ---------
+# Two Aevora zones: aevora-home (the default; as open as the FedoraWorkstation zone it replaces, so
+# existing installs keep what they rely on: SSH, ports 1025-65535 TCP and UDP, KDE Connect, mDNS,
+# DHCPv6) and aevora-public (DHCPv6 only, everything else dropped). "aevora-shield-net firewall mode home|public" switches the default
+# zone and the zone of the active wired, Wi-Fi and mobile connections; a NetworkManager dispatcher
+# puts open Wi-Fi networks in aevora-public (default on). Waydroid's bridge and Tailscale stay in
+# the trusted zone in either mode: Fedora's waydroid-net.sh binds waydroid0 there when it starts,
+# and the permanent bindings keep both there should that ever be missed.
+for zone in aevora-home aevora-public; do
+    put "${RUNTIME}/firewalld/${zone}.xml" "/usr/lib/firewalld/zones/${zone}.xml"
+done
+firewall-offline-cmd --set-default-zone=aevora-home
+firewall-offline-cmd --zone=trusted --add-interface=waydroid0
+firewall-offline-cmd --zone=trusted --add-interface=tailscale0
+put_exec "${RUNTIME}/libexec/aevora-shield-net" /usr/libexec/aevora-shield-net
+ln -sf /usr/libexec/aevora-shield-net /usr/bin/aevora-shield-net
+put_exec "${RUNTIME}/networkmanager/60-aevora-open-wifi" /usr/lib/NetworkManager/dispatcher.d/60-aevora-open-wifi
+# Changes run as root through pkexec; active local administrators need no password to strengthen
+# protection and their password to weaken it, for the listed commands of
+# /usr/libexec/aevora-shield-net only.
+put "${RUNTIME}/polkit/org.aevora.shield-net.policy" /usr/share/polkit-1/actions/org.aevora.shield-net.policy
+put "${RUNTIME}/polkit/49-aevora-shield-net.rules" /usr/share/polkit-1/rules.d/49-aevora-shield-net.rules
+# Encrypted DNS: Quad9 over TLS when the network allows it (opportunistic, so captive portals keep
+# working), DNSSEC where the resolver supports it. Domains=~. routes lookups without a more
+# specific routing domain to Quad9; a VPN's or Tailscale's own domains keep their own DNS.
+put "${RUNTIME}/systemd/aevora-dns.resolved.conf" /usr/lib/systemd/resolved.conf.d/60-aevora-dns.conf
+# Kernel hardening; ip_forward is left alone (Waydroid and Tailscale forward).
+put "${RUNTIME}/systemd/aevora-hardening.sysctl.conf" /usr/lib/sysctl.d/60-aevora-hardening.conf
+# USB protection: Fedora's USBGuard, installed like Waydroid (nothing already in the image may
+# change) and never enabled here, so a fresh install cannot lock out its keyboard. "aevora-shield-net
+# usb on" writes a policy of the devices plugged in at that moment, then enables it.
+# App-by-app outbound control (OpenSnitch) is not offered: Fedora 45 does not package it.
+rpm -qa --qf '%{NAME}\n' | sort -u > /tmp/rpms-before
+rpm -qa --qf '%{NAME}-%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\n' | sort > /tmp/nevra-before
+printf '%s\n' usbguard | sort -u > /tmp/rpms-wanted
+UG_EXCLUDE="$(comm -23 /tmp/rpms-before /tmp/rpms-wanted | paste -sd,)"
+dnf -y install --setopt=install_weak_deps=False --setopt=exclude="${UG_EXCLUDE}" usbguard
+rpm -qa --qf '%{NAME}-%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\n' | sort > /tmp/nevra-after
+comm -23 /tmp/nevra-before /tmp/nevra-after > /tmp/nevra-lost
+if [[ -s /tmp/nevra-lost ]]; then
+    echo "installing usbguard changed packages that were already in the image:" >&2
+    cat /tmp/nevra-lost >&2
+    exit 1
+fi
+UG_NEVRA="$(rpm -q --qf '%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH} (%{LICENSE})' usbguard)"
+rm -rf /tmp/rpms-* /tmp/nevra-* /run/dnf
+install -D -m 0644 /dev/stdin /usr/share/licenses/aevora/usbguard.txt <<EOF_NOTE
+USBGuard (${UG_NEVRA}), https://usbguard.github.io, Fedora package, unmodified.
+EOF_NOTE
+UG_CONF=/etc/usbguard/usbguard-daemon.conf
+sed -i -e 's/^ImplicitPolicyTarget=.*/ImplicitPolicyTarget=block/' \
+       -e 's/^PresentDevicePolicy=.*/PresentDevicePolicy=apply-policy/' "${UG_CONF}"
+systemctl disable usbguard.service
+# Checks for the Shield (network) pieces.
+firewall-offline-cmd --check-config
+[[ "$(firewall-offline-cmd --get-default-zone)" == aevora-home ]] || { echo "aevora-home is not the default zone" >&2; exit 1; }
+for svc in dhcpv6-client ssh mdns kdeconnect; do
+    firewall-offline-cmd --zone=aevora-home --query-service="${svc}" >/dev/null \
+        || { echo "aevora-home does not allow ${svc}" >&2; exit 1; }
+done
+for port in 1025-65535/tcp 1025-65535/udp; do
+    firewall-offline-cmd --zone=aevora-home --query-port="${port}" >/dev/null \
+        || { echo "aevora-home does not open ${port} (FedoraWorkstation did)" >&2; exit 1; }
+done
+[[ -z "$(firewall-offline-cmd --zone=aevora-public --list-ports)" ]] \
+    || { echo "aevora-public opens ports" >&2; exit 1; }
+[[ "$(firewall-offline-cmd --zone=aevora-public --list-services)" == dhcpv6-client ]] \
+    || { echo "aevora-public allows more than dhcpv6-client" >&2; exit 1; }
+[[ "$(firewall-offline-cmd --zone=aevora-public --get-target)" == DROP ]] || { echo "aevora-public does not drop" >&2; exit 1; }
+for ifc in waydroid0 tailscale0; do
+    firewall-offline-cmd --zone=trusted --query-interface="${ifc}" >/dev/null \
+        || { echo "${ifc} is not in the trusted zone" >&2; exit 1; }
+done
+[[ -x /usr/libexec/aevora-shield-net && "$(readlink /usr/bin/aevora-shield-net)" == /usr/libexec/aevora-shield-net ]] \
+    || { echo "aevora-shield-net missing" >&2; exit 1; }
+[[ -x /usr/lib/NetworkManager/dispatcher.d/60-aevora-open-wifi ]] || { echo "open Wi-Fi dispatcher missing" >&2; exit 1; }
+grep -q '<annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/aevora-shield-net</annotate>' \
+    /usr/share/polkit-1/actions/org.aevora.shield-net.policy || { echo "shield-net polkit action missing" >&2; exit 1; }
+grep -q '"org.aevora.shield-net.manage"' /usr/share/polkit-1/rules.d/49-aevora-shield-net.rules \
+    || { echo "shield-net polkit rule missing" >&2; exit 1; }
+{ grep -qx 'DNSOverTLS=opportunistic' /usr/lib/systemd/resolved.conf.d/60-aevora-dns.conf \
+    && grep -qx 'Domains=~.' /usr/lib/systemd/resolved.conf.d/60-aevora-dns.conf \
+    && grep -qx 'DNSSEC=allow-downgrade' /usr/lib/systemd/resolved.conf.d/60-aevora-dns.conf \
+    && grep -q '^DNS=9.9.9.9#dns.quad9.net 149.112.112.112#dns.quad9.net ' /usr/lib/systemd/resolved.conf.d/60-aevora-dns.conf; } \
+    || { echo "encrypted DNS drop-in wrong" >&2; exit 1; }
+for line in 'kernel.kptr_restrict = 2' 'kernel.kexec_load_disabled = 1' 'net.ipv4.conf.all.rp_filter = 2'; do
+    grep -qx "${line}" /usr/lib/sysctl.d/60-aevora-hardening.conf || { echo "hardening lacks ${line}" >&2; exit 1; }
+done
+! grep -qE '^[[:space:]]*[^#[:space:]].*ip_forward' /usr/lib/sysctl.d/60-aevora-hardening.conf \
+    || { echo "hardening must not touch ip_forward" >&2; exit 1; }
+[[ -x /usr/bin/usbguard ]] || { echo "usbguard missing" >&2; exit 1; }
+{ grep -qx 'ImplicitPolicyTarget=block' "${UG_CONF}" && grep -qx 'PresentDevicePolicy=apply-policy' "${UG_CONF}"; } \
+    || { echo "usbguard policy settings wrong" >&2; exit 1; }
+[[ "$(systemctl is-enabled usbguard.service 2>/dev/null)" != enabled ]] \
+    || { echo "usbguard.service must not be enabled in the image" >&2; exit 1; }
+# --- end R15 Aevora Shield (network) ---------------------------------------------------------------
 
 # --- Step B: Aurora branding no longer default -----------------------------------
 rm -rf /usr/share/plasma/look-and-feel/dev.getaurora.aurora.desktop \
@@ -685,6 +781,46 @@ for unit in "${NORD_UNITS[@]}" aevora-nordvpn-group.service; do
     systemctl is-enabled "${unit}" >/dev/null || { echo "${unit} not enabled" >&2; exit 1; }
 done
 grep -qx 'g nordvpn -' /usr/lib/sysusers.d/aevora-nordvpn.conf || { echo "nordvpn group not made at boot" >&2; exit 1; }
+# --- R15: Aevora Shield antivirus (ClamAV) ----------------------------------------------------
+# Fedora's ClamAV: clamav (clamscan, clamdscan), clamav-freshclam (freshclam; Fedora renamed
+# clamav-update to it in 2023 and it still provides that name) and clamd. Installed like Waydroid:
+# nothing already in the image may change. No signatures are baked in: clamav-data is excluded
+# (clamav-freshclam satisfies data(clamav) with an empty set) and freshclam downloads them into
+# /var/lib/clamav after boot and then daily (clamav-freshclam-once.timer, plus a boot run).
+# clamd stays off: scans use clamscan unless someone starts clamd@scan.
+rpm -qa --qf '%{NAME}\n' | sort -u > /tmp/rpms-before
+rpm -qa --qf '%{NAME}-%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\n' | sort > /tmp/nevra-before
+printf '%s\n' clamav clamav-freshclam clamd | sort -u > /tmp/rpms-wanted
+CLAM_EXCLUDE="$(comm -23 /tmp/rpms-before /tmp/rpms-wanted | paste -sd,)"
+dnf -y install --setopt=install_weak_deps=False --setopt=exclude="${CLAM_EXCLUDE:+${CLAM_EXCLUDE},}clamav-data" \
+    clamav clamav-freshclam clamd
+rpm -qa --qf '%{NAME}-%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\n' | sort > /tmp/nevra-after
+comm -23 /tmp/nevra-before /tmp/nevra-after > /tmp/nevra-lost
+if [[ -s /tmp/nevra-lost ]]; then
+    echo "installing ClamAV changed packages that were already in the image:" >&2
+    cat /tmp/nevra-lost >&2
+    exit 1
+fi
+CLAM_NEVRA="$(rpm -q --qf '%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH} (%{LICENSE})\n' clamav clamav-freshclam clamd)"
+rm -rf /tmp/rpms-* /tmp/nevra-* /run/dnf
+install -D -m 0644 /dev/stdin /usr/share/licenses/aevora/clamav.txt <<EOF_NOTE
+ClamAV, Fedora packages, unmodified; virus signatures are downloaded by freshclam, not shipped:
+${CLAM_NEVRA}
+EOF_NOTE
+put "${RUNTIME}/systemd/aevora-clamav.tmpfiles.conf" /usr/lib/tmpfiles.d/aevora-clamav.conf
+put "${RUNTIME}/systemd/aevora-clamav-freshclam-once.timer.conf" \
+    /usr/lib/systemd/system/clamav-freshclam-once.timer.d/aevora.conf
+systemctl enable clamav-freshclam-once.timer
+# One updater only: the timer, not freshclam's resident daemon.
+systemctl disable clamav-freshclam.service
+# The Shield backend, its weekly quick scan (on for everyone) and real-time protection for
+# Downloads (a path unit, off until switched on with "aevora-shield realtime on").
+put_exec "${RUNTIME}/bin/aevora-shield" /usr/bin/aevora-shield
+for unit in aevora-shield-scan.service aevora-shield-scan.timer aevora-shield-realtime.service \
+    aevora-shield-realtime.path; do
+    put "${RUNTIME}/systemd/${unit}" "/usr/lib/systemd/user/${unit}"
+done
+systemctl --global enable aevora-shield-scan.timer
 # --- ECHO native, phase 1 (E5, docs/echo-native/ARCHITECTURE.md) ----------------------
 # The engine: llama.cpp's llama-server (MIT) built from a pinned release tag, CPU only. Every
 # x86-64 CPU variant is built and the best one for the computer is picked at run time (AVX2 on
@@ -974,6 +1110,11 @@ put_exec "${RUNTIME}/bin/aevora-storage" /usr/bin/aevora-storage
 # own window (plasmawindowed), so Storage is in Start under System.
 install_plasmoid org.aevora.storage
 put "${RUNTIME}/applications/org.aevora.storage.desktop" /usr/share/applications/org.aevora.storage.desktop
+# Aevora Shield: its tray entry (security score, virus scans and quarantine, firewall, encrypted
+# DNS, USB protection; runs aevora-shield and aevora-shield-net) and a desktop entry that opens
+# the same view in its own window, so Shield is in Start under System.
+install_plasmoid org.aevora.shield
+put "${RUNTIME}/applications/org.aevora.shield.desktop" /usr/share/applications/org.aevora.shield.desktop
 # Aevora Snap Layouts (D10, D11): drag a window to the top middle to pick a layout, then fill
 # the rest from the open windows. A declarative KWin script, enabled in look/kwinrc.
 for f in metadata.json contents/ui/main.qml contents/ui/Picker.qml contents/ui/Assist.qml contents/code/layouts.js; do
@@ -1318,7 +1459,7 @@ grep -o 'import "\.\./code/[^"]*"' /usr/share/plasma/plasmoids/org.aevora.dock/c
     test -s "/usr/share/plasma/plasmoids/org.aevora.dock/contents/${js}" || { echo "dock main.qml imports ${js}, not installed" >&2; exit 1; }
 done
 for plasmoid in org.aevora.dock org.aevora.dockstrut org.aevora.home org.aevora.workspaces org.aevora.controlcentre org.aevora.files org.aevora.start \
-                org.aevora.storage org.aevora.today org.aevora.sysmon org.aevora.askecho; do
+                org.aevora.storage org.aevora.shield org.aevora.today org.aevora.sysmon org.aevora.askecho; do
     [[ "$(cd "${RUNTIME}/plasmoids/${plasmoid}" && find . -type f | sort)" == "$(cd "/usr/share/plasma/plasmoids/${plasmoid}" && find . -type f | sort)" ]] \
         || { echo "installed ${plasmoid} differs from its source tree" >&2; exit 1; }
 done
@@ -1366,6 +1507,11 @@ grep -q '"Id": "org.aevora.storage"' /usr/share/plasma/plasmoids/org.aevora.stor
 grep -q '"X-Plasma-NotificationArea": "true"' /usr/share/plasma/plasmoids/org.aevora.storage/metadata.json \
     || { echo "Aevora Storage (org.aevora.storage) is not a system tray entry" >&2; exit 1; }
 assert_line /usr/share/applications/org.aevora.storage.desktop 'Exec=plasmawindowed org.aevora.storage'
+grep -q '"Id": "org.aevora.shield"' /usr/share/plasma/plasmoids/org.aevora.shield/metadata.json \
+    || { echo "Aevora Shield metadata has the wrong id" >&2; exit 1; }
+grep -q '"X-Plasma-NotificationArea": "true"' /usr/share/plasma/plasmoids/org.aevora.shield/metadata.json \
+    || { echo "Aevora Shield (org.aevora.shield) is not a system tray entry" >&2; exit 1; }
+assert_line /usr/share/applications/org.aevora.shield.desktop 'Exec=plasmawindowed org.aevora.shield'
 if ! command -v plasmawindowed >/dev/null || ! command -v gio >/dev/null; then
     echo "Aevora Files needs plasmawindowed and gio" >&2
     exit 1
@@ -1577,8 +1723,8 @@ if not (m.get("X-Plasma-NotificationArea") == "true" and m["KPlugin"].get("Enabl
     sys.exit("KDE Connect is no longer a default system tray entry")
 PY
 assert_line /usr/share/applications/org.kde.kdeconnect.app.desktop 'Name=Aevora Link'
-[[ "$(firewall-offline-cmd --get-default-zone)" == "${FW_ZONE}" ]] || { echo "firewall default zone changed" >&2; exit 1; }
-grep -qx yes <<<"$(firewall-offline-cmd --zone="${FW_ZONE}" --query-service=kdeconnect)" || { echo "kdeconnect not open in ${FW_ZONE}" >&2; exit 1; }
+[[ "$(firewall-offline-cmd --get-default-zone)" == aevora-home ]] || { echo "firewall default zone is not aevora-home" >&2; exit 1; }
+grep -qx yes <<<"$(firewall-offline-cmd --zone=aevora-home --query-service=kdeconnect)" || { echo "kdeconnect not open in aevora-home" >&2; exit 1; }
 grep -q 'ports: 1714-1764/tcp 1714-1764/udp' <<<"$(firewall-offline-cmd --info-service=kdeconnect)" || { echo "kdeconnect firewall service changed" >&2; exit 1; }
 grep -q 'aevora-quick phone' /usr/share/plasma/plasmoids/org.aevora.controlcentre/contents/ui/main.qml || { echo "Phone tile missing" >&2; exit 1; }
 # Aevora Agent: server and switch installed, the Control Centre tile present, the Python modules
@@ -1606,6 +1752,8 @@ test -s /usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/aevora-
 grep -q 'showPercentage' /usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/aevora-2026-12-battery.js
 grep -q 'org.aevora.storage' /usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/aevora-2026-12-storage.js
 grep -q '"EnabledByDefault": true' /usr/share/plasma/plasmoids/org.aevora.storage/metadata.json
+grep -q 'org.aevora.shield' /usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/aevora-2026-12-shield.js
+grep -q '"EnabledByDefault": true' /usr/share/plasma/plasmoids/org.aevora.shield/metadata.json
 test -s /usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/aevora-2026-12-clock-24h.js
 grep -q '"use24hFormat": 2' /usr/share/plasma/look-and-feel/org.aevora.dawn.desktop/contents/layouts/org.kde.plasma.desktop-layout.js \
     || { echo "top bar clock not 24-hour in the layout (R7-10)" >&2; exit 1; }
@@ -1654,4 +1802,24 @@ REGION_OWNERS="$(readlink -f /usr/share/applications/*.desktop /usr/share/kgloba
 [[ "${REGION_OWNERS}" == "${SPECTACLE}" ]] || { echo "Meta+Shift+S claimed by: ${REGION_OWNERS}" >&2; exit 1; }
 assert_line "${PROFILE}/spectaclerc" 'launchAction=TakeFullscreenScreenshot'
 assert_line /etc/locale.conf 'LANG=en_GB.UTF-8'
+# R15: Aevora Shield antivirus.
+for p in clamav clamav-freshclam clamd; do rpm -q "${p}" >/dev/null || { echo "${p} missing" >&2; exit 1; }; done
+! rpm -q clamav-data >/dev/null || { echo "clamav-data installed: signatures must not be baked into the image" >&2; exit 1; }
+for b in clamscan clamdscan freshclam; do command -v "${b}" >/dev/null || { echo "${b} missing" >&2; exit 1; }; done
+systemctl is-enabled clamav-freshclam-once.timer >/dev/null || { echo "freshclam timer not enabled" >&2; exit 1; }
+grep -qx 'OnBootSec=5min' /usr/lib/systemd/system/clamav-freshclam-once.timer.d/aevora.conf \
+    || { echo "freshclam does not run after boot" >&2; exit 1; }
+for unit in clamav-freshclam.service clamd@scan.service clamav-clamonacc.service; do
+    ! systemctl is-enabled "${unit}" >/dev/null 2>&1 || { echo "${unit} enabled: ClamAV must not stay resident" >&2; exit 1; }
+done
+grep -qx 'd /var/lib/clamav 0755 clamupdate clamupdate -' /usr/lib/tmpfiles.d/aevora-clamav.conf \
+    || { echo "/var/lib/clamav not made at boot" >&2; exit 1; }
+test -x /usr/bin/aevora-shield || { echo "aevora-shield not installed" >&2; exit 1; }
+bash -n /usr/bin/aevora-shield
+for unit in aevora-shield-scan.service aevora-shield-scan.timer aevora-shield-realtime.service aevora-shield-realtime.path; do
+    test -s "/usr/lib/systemd/user/${unit}" || { echo "${unit} missing" >&2; exit 1; }
+done
+test -L /etc/systemd/user/timers.target.wants/aevora-shield-scan.timer || { echo "weekly Shield scan not enabled" >&2; exit 1; }
+test ! -e /etc/systemd/user/default.target.wants/aevora-shield-realtime.path \
+    || { echo "Shield real-time protection must start off" >&2; exit 1; }
 echo "Aevora defaults verified"

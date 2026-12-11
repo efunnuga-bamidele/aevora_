@@ -1,0 +1,11 @@
+[Unit]
+Description=Aevora Shield real-time protection: watch Downloads for new files
+Documentation=file:///usr/bin/aevora-shield
+
+[Path]
+PathChanged=%h/Downloads
+MakeDirectory=yes
+Unit=aevora-shield-realtime.service
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Shield
+GenericName=Security
+Comment=Your security score, virus scans, firewall, encrypted DNS and USB protection
+Icon=security-high
+Exec=plasmawindowed org.aevora.shield
+Categories=System;
+Keywords=security;antivirus;virus;scan;firewall;dns;usb;quarantine;shield;
+StartupNotify=true

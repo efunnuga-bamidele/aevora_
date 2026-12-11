@@ -240,10 +240,8 @@ a real machine. Then:
 
 1. **Chromium becomes the default browser**: the dock's browser icon, links and web pages open
    it, and it replaces Firefox in Home's favourites. **R19: Firefox is no longer preinstalled.**
-   `flatpak preinstall` synchronises, so dropping it from the list alone would uninstall it from
-   machines that have it; `aevora-keep-flatpaks` (before `flatpak-preinstall.service`) lists it
-   again in `/etc/flatpak/preinstall.d/` on those machines, so new installs never get it and
-   existing ones keep it.
+   `flatpak preinstall` synchronises, so dropping it from the list also uninstalls it from
+   machines that have it, as the user chose (Elisa likewise; VLC plays music).
 2. **The name in menus is "Aevora Browser"** (round two), from a per-person copy of the entry
    under Chromium's id (above). About Chromium and the window title still say Chromium.
 3. **"Managed by your organisation"**: Chromium shows this line in its menu and on

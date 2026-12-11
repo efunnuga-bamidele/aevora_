@@ -175,7 +175,7 @@ in time, tell Dele and let him choose: wait, or ship without it.
     - **Start at login**: point Dele to System Settings > Autostart; nothing extra to build.
     - **Media players** (Dele said yes, 6 Dec): VLC (`org.videolan.VLC`) preinstalled on first
       start (`flatpak/aevora-media.preinstall`), the default for video and music in
-      `kde-mimeapps.list`. R19 removed Elisa (machines that have it keep it: `aevora-keep-flatpaks`).
+      `kde-mimeapps.list`. R19 removed Elisa (also from existing machines).
     - **Phone link** (Dele, 6 Dec): KDE Connect for his Android phones (POCO X7 and others):
       check it is in the image (`kdeconnectd`), firewall open for ports 1714-1764 TCP/UDP
       (`firewalld` service `kdeconnect`), shown in the tray, and a "Phone" tile in the

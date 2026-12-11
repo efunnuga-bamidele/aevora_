@@ -462,31 +462,11 @@ builds "build.sh asserts the link handler is the default" \
 grep -qF '"ECHO id differs between the CRX, the policies and the update manifest"' "${BUILD}"
 result "build.sh checks the installed ECHO policies" $?
 
-# --- R19: Firefox and Elisa no longer preinstalled, kept where already installed -----------------
-# flatpak preinstall uninstalls an app it installed once it drops off the lists, so
-# aevora-keep-flatpaks lists the ones a machine already has again in /etc before it runs.
-KEEP="${RT}/libexec/aevora-keep-flatpaks"
-keep() { AEVORA_KEEP_ROOT="$1" bash "${KEEP}"; }
-KEPT=etc/flatpak/preinstall.d/aevora-kept.preinstall
-mkdir -p "${WORK}/fresh/var/lib/flatpak/app/org.chromium.Chromium/current"
-keep "${WORK}/fresh"; st=$?
-[[ "${st}" -eq 0 && ! -e "${WORK}/fresh/${KEPT}" ]]; st=$?
-result "keep-flatpaks: a new install gets neither Firefox nor Elisa listed" "${st}"
-mkdir -p "${WORK}/old/var/lib/flatpak/app/org.mozilla.firefox/current" "${WORK}/old/var/lib/flatpak/app/org.kde.elisa/current"
-keep "${WORK}/old" && keep "${WORK}/old"; st=$?
-[[ "${st}" -eq 0 ]] && has "${WORK}/old/${KEPT}" '[Flatpak Preinstall org.mozilla.firefox]' \
-    && has "${WORK}/old/${KEPT}" '[Flatpak Preinstall org.kde.elisa]' \
-    && [[ "$(grep -c '^\[Flatpak Preinstall ' "${WORK}/old/${KEPT}")" -eq 2 \
-          && "$(grep -c '^Branch=stable$' "${WORK}/old/${KEPT}")" -eq 2 ]]; st=$?
-result "keep-flatpaks: a machine with Firefox and Elisa keeps both, listed once each" "${st}"
-mkdir -p "${WORK}/firefox/var/lib/flatpak/app/org.mozilla.firefox/current"
-keep "${WORK}/firefox"
-has "${WORK}/firefox/${KEPT}" '[Flatpak Preinstall org.mozilla.firefox]' && ! grep -q elisa "${WORK}/firefox/${KEPT}"
-result "keep-flatpaks: only the apps the machine has are listed" $?
-UNIT="${RT}/systemd/aevora-keep-flatpaks.service"
-has "${UNIT}" 'Before=flatpak-preinstall.service' && has "${UNIT}" 'ExecStart=/usr/libexec/aevora/aevora-keep-flatpaks'
-result "keep-flatpaks runs before flatpak preinstall" $?
-builds "build.sh enables keep-flatpaks" "systemctl enable aevora-keep-flatpaks.service"
+# --- R19: Firefox and Elisa no longer preinstalled, and removed from existing machines -----------
+# flatpak preinstall uninstalls an app it installed once it drops off the lists; the user chose
+# that, so nothing may list them again.
+[[ ! -e "${RT}/libexec/aevora-keep-flatpaks" ]] && ! grep -rq 'aevora-kept.preinstall' "${RT}" "${BUILD}"; st=$?
+result "Firefox and Elisa are not kept on existing machines (no keep step)" "${st}"
 builds "build.sh removes the apps Aevora does not ship" \
     "R19_REMOVE=(kwrite kfind kjournald filelight kde-partitionmanager plasma-welcome input-remapper)"
 builds "build.sh removes them with dnf, nothing else" "dnf -y remove --noautoremove \"\${R19_REMOVE[@]}\""

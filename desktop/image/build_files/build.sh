@@ -49,7 +49,8 @@ put_exec() {
 # Plasma Welcome. Nothing in the image requires any of them (rpm --whatrequires); plasma-workspace
 # only recommends plasma-welcome, and every install below skips weak dependencies, so none comes
 # back (the checks at the end prove it). Only these packages may go: their own dependencies stay.
-# Firefox and Elisa were Flatpak preinstalls, not packages: see aevora-keep-flatpaks.
+# Firefox and Elisa were Flatpak preinstalls, not packages: dropping them from the lists makes
+# flatpak preinstall uninstall them on existing machines too (the user chose this).
 R19_REMOVE=(kwrite kfind kjournald filelight kde-partitionmanager plasma-welcome input-remapper)
 rpm -qa --qf '%{NAME}\n' | sort -u > /tmp/rpms-before
 dnf -y remove --noautoremove "${R19_REMOVE[@]}"
@@ -231,9 +232,6 @@ put "${RUNTIME}/setup/aevora-plasma-setup.conf" /usr/lib/tmpfiles.d/aevora-plasm
 put "${RUNTIME}/flatpak/aevora-browser.preinstall" /usr/share/flatpak/preinstall.d/aevora-browser.preinstall
 # R19: Firefox and Elisa are no longer preinstalled. flatpak preinstall would uninstall them from
 # machines that have them; this runs first and lists them again there (see the script).
-put_exec "${RUNTIME}/libexec/aevora-keep-flatpaks" /usr/libexec/aevora/aevora-keep-flatpaks
-put "${RUNTIME}/systemd/aevora-keep-flatpaks.service" /usr/lib/systemd/system/aevora-keep-flatpaks.service
-systemctl enable aevora-keep-flatpaks.service
 # The Aevora browser (docs/AEVORA-BROWSER.md): Flathub's Chromium, unchanged, with Aevora's start
 # page and colour as recommended policies the person can change. Flatpak sees them as an
 # extension linked in from /var at every boot (the tmpfiles rule explains the path).
@@ -1652,9 +1650,8 @@ for id in org.mozilla.firefox org.kde.elisa; do
 done
 ! grep -rqE 'org\.mozilla\.firefox|org\.kde\.elisa' /etc/xdg/kde-mimeapps.list \
     || { echo "kde-mimeapps.list still names Firefox or Elisa" >&2; exit 1; }
-test -x /usr/libexec/aevora/aevora-keep-flatpaks
-systemctl is-enabled --quiet aevora-keep-flatpaks.service \
-    || { echo "aevora-keep-flatpaks is not enabled: updates would uninstall Firefox and Elisa" >&2; exit 1; }
+[[ ! -e /usr/libexec/aevora/aevora-keep-flatpaks && ! -e /etc/flatpak/preinstall.d/aevora-kept.preinstall ]] \
+    || { echo "Firefox/Elisa keep step shipped: they must be removed from existing machines" >&2; exit 1; }
 test -s /usr/share/aevora/chromium/start/index.html || { echo "browser start page missing" >&2; exit 1; }
 python3 - /usr/share/aevora/chromium/policies/recommended/aevora.json <<'PY'
 import json, sys

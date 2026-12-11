@@ -1563,6 +1563,11 @@ grep -q '"Id": "org.aevora.shield"' /usr/share/plasma/plasmoids/org.aevora.shiel
 grep -q '"X-Plasma-NotificationArea": "true"' /usr/share/plasma/plasmoids/org.aevora.shield/metadata.json \
     || { echo "Aevora Shield (org.aevora.shield) is not a system tray entry" >&2; exit 1; }
 assert_line /usr/share/applications/org.aevora.shield.desktop 'Exec=plasmawindowed org.aevora.shield'
+# Shield's app kit (shared by copy with the VPN app): FullView imports "kit".
+for f in Backdrop ChoiceCard GlassCard HeroButton SectionHeader SidebarButton StatTile; do
+    test -s "/usr/share/plasma/plasmoids/org.aevora.shield/contents/ui/kit/${f}.qml" \
+        || { echo "Aevora Shield kit ${f}.qml is not installed" >&2; exit 1; }
+done
 grep -q '"Id": "org.aevora.vpn"' /usr/share/plasma/plasmoids/org.aevora.vpn/metadata.json \
     || { echo "Aevora VPN metadata has the wrong id" >&2; exit 1; }
 grep -q '"X-Plasma-NotificationArea": "true"' /usr/share/plasma/plasmoids/org.aevora.vpn/metadata.json \

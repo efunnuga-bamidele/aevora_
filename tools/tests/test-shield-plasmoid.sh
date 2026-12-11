@@ -25,8 +25,9 @@ PY
 result "metadata: id org.aevora.shield, a system tray entry with the shield icon" $?
 
 # Commands: run() is called only by av(), net() and netRoot(), which prefix exactly
-# aevora-shield, aevora-shield-net and pkexec /usr/libexec/aevora-shield-net; every call of those
-# is one of the allowed command lines (ID: the quarantine entry's id).
+# aevora-shield, aevora-shield-net and pkexec /usr/libexec/aevora-shield-net, and by openWindow(),
+# which runs exactly plasmawindowed org.aevora.shield (the popup's Open Shield); every call of the
+# three wrappers is one of the allowed command lines (ID: the quarantine entry's id).
 python3 - "${UI}" <<'PY'
 import pathlib, re, sys
 ALLOWED = {
@@ -43,10 +44,11 @@ wrappers = {
     "av": 'function av(args, done) { run(["aevora-shield"].concat(args), done); }',
     "net": 'function net(args, done) { run(["aevora-shield-net"].concat(args), done); }',
     "netRoot": 'function netRoot(args, done) { run(["pkexec", "/usr/libexec/aevora-shield-net"].concat(args), done); }',
+    "openWindow": 'function openWindow() { run(["plasmawindowed", "org.aevora.shield"], () => {}); }',
 }
 for name, line in wrappers.items():
     if line not in src: bad.append(f"wrapper {name} changed")
-if len(re.findall(r"(?<!function )\brun\(", src)) != 3: bad.append("run( used outside the three wrappers")
+if len(re.findall(r"(?<!function )\brun\(", src)) != 4: bad.append("run( used outside the three wrappers and openWindow")
 if len(re.findall(r"\bconnectSource\(", src)) != 1: bad.append("connectSource used outside run()")
 calls = 0
 for m in re.finditer(r"\b(av|net|netRoot)\(\[([^\]]*)\]", src):
@@ -57,7 +59,7 @@ if re.search(r"\b(av|net|netRoot)\((?!\[|args)", src): bad.append("a wrapper cal
 for b in bad: print("   ", b)
 sys.exit(0 if calls >= 20 and not bad else 1)
 PY
-result "commands: only aevora-shield, aevora-shield-net and pkexec aevora-shield-net, allowed arguments only" $?
+result "commands: only aevora-shield, aevora-shield-net, pkexec aevora-shield-net (allowed arguments) and plasmawindowed org.aevora.shield" $?
 
 # Score colours, evaluated: green from 80, amber 50-79, red below 50, text colour while unknown.
 node - "${UI}/main.qml" <<'JS'
@@ -136,8 +138,32 @@ grep -q 'text: i18n("Blocks unknown USB devices")' "${UI}/FullView.qml" && ! gre
 result "wording: plain labels (no USBGuard in what the person reads)" $?
 grep -qF "Some VPNs' own DNS may stop resolving names." "${UI}/FullView.qml"
 result "wording: strict DNS warns that some VPNs' own DNS may stop resolving" $?
-! grep -nE '#[0-9a-fA-F]{3,8}\b|Qt\.(rgba?|hsla?|hsva?)\(|color:\s*"' "${UI}"/*.qml
-result "colours: no hard-coded colour literals" $?
+! grep -nE '#[0-9a-fA-F]{3,8}\b|Qt\.(rgba?|hsla?|hsva?)\(|color:\s*"' "${UI}"/*.qml "${UI}"/kit/*.qml
+result "colours: no hard-coded colour literals (the view and its kit)" $?
+
+# The app kit (contents/ui/kit): its parts are there, FullView uses it, and any other plasmoid
+# that keeps a copy (org.aevora.vpn) keeps it identical.
+KIT_FILES=(Backdrop ChoiceCard GlassCard HeroButton SectionHeader SidebarButton StatTile)
+ok=0
+for f in "${KIT_FILES[@]}"; do test -s "${UI}/kit/${f}.qml" || { echo "    missing kit/${f}.qml"; ok=1; }; done
+grep -qx 'import "kit" as Kit' "${UI}/FullView.qml" || ok=1
+result "kit: the shared components are in contents/ui/kit and FullView imports them" "${ok}"
+VPN_KIT="${RUNTIME}/plasmoids/org.aevora.vpn/contents/ui/kit"
+if [[ -d "${VPN_KIT}" ]]; then
+    diff -r "${UI}/kit" "${VPN_KIT}"
+    result "kit: org.aevora.vpn's copy is identical" $?
+else
+    echo "skip kit copy in org.aevora.vpn (none yet)"
+fi
+grep -q 'for f in Backdrop ChoiceCard GlassCard HeroButton SectionHeader SidebarButton StatTile; do' "${BUILD}" \
+    && grep -q 'org.aevora.shield/contents/ui/kit/' "${BUILD}"
+result "build.sh: asserts the kit is installed" $?
+
+# The window is an app, the tray popup compact; Open Shield only in the compact view.
+grep -qF 'Layout.preferredWidth: root.windowed ? Kirigami.Units.gridUnit * 54 : Kirigami.Units.gridUnit * 22' "${UI}/main.qml" \
+    && grep -qF 'readonly property bool appMode: store.windowed && width >= 720' "${UI}/FullView.qml" \
+    && grep -q 'view.store.openWindow()' "${UI}/FullView.qml"
+result "window: an app at 54 grid units wide, a compact popup in the tray with Open Shield" $?
 
 ok=0
 for t in Aevora AevoraDark; do
@@ -165,7 +191,7 @@ grep -qF "grep -q '\"Id\": \"org.aevora.shield\"' /usr/share/plasma/plasmoids/or
 result "build.sh: asserts the metadata id, the notification area key and the tray update" $?
 
 if command -v qmllint >/dev/null 2>&1; then
-    qmllint "${UI}"/*.qml >/dev/null 2>&1
+    qmllint "${UI}"/*.qml "${UI}"/kit/*.qml >/dev/null 2>&1
     result "qmllint" $?
 else
     echo "skip qmllint (not installed)"

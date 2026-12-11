@@ -1,0 +1,179 @@
+#!/usr/bin/bash
+# aevora-vpn-killswitch: Aevora VPN's root helper.
+#   on                                  kill switch for Surfshark profiles: an nftables table
+#                                       (inet aevora_killswitch) drops every outbound packet that
+#                                       does not leave through a VPN tunnel, now and at every boot
+#   off                                 remove the table and the boot flag
+#   restore                             at boot (aevora-vpn-killswitch.service, as root): put the
+#                                       table back when the flag is set
+#   autoconnect set nordvpn|surfshark [TARGET]
+#                                       the VPN that the open Wi-Fi dispatcher connects
+#                                       (61-aevora-vpn-untrusted): a root-owned copy of one
+#                                       person's choice, so the dispatcher never reads a home folder
+#   autoconnect clear                   the dispatcher connects nothing
+# Never blocked: loopback (and the local resolver 127.0.0.53), VPN tunnels (wg*, tun*, nordlynx,
+# the Surfshark profiles' devices), the LAN, DHCP, Tailscale (tailscale0, 100.64.0.0/10, its own
+# marked connections), Waydroid (waydroid0), and the Surfshark profiles' WireGuard endpoints, so a
+# tunnel can come up. Endpoints are read here, as root, from NetworkManager's keyfiles; only the
+# endpoint and device lines are read, never a key.
+# From a normal user every command goes through pkexec (polkit action org.aevora.vpn.manage):
+# active local administrators need no password for "on" and "autoconnect set", and their password
+# for "off" and "autoconnect clear".
+# Exit status: 0 done, 1 failed or refused, 2 unknown command.
+set -uo pipefail
+
+SELF=/usr/libexec/aevora-vpn-killswitch
+TABLE=aevora_killswitch
+# Tests point every file path into a temporary folder and act as root there. A root process never
+# honours this (pkexec clears the environment anyway), so it cannot redirect a root write.
+ROOT=""
+if [[ -n "${AEVORA_VPN_TEST_ROOT:-}" && "${EUID}" -ne 0 ]]; then ROOT="${AEVORA_VPN_TEST_ROOT}"; fi
+STATE_DIR="${ROOT}/etc/aevora/vpn"
+FLAG="${STATE_DIR}/killswitch-on"
+AUTOCONNECT="${STATE_DIR}/autoconnect"
+NM_CONNECTIONS="${ROOT}/etc/NetworkManager/system-connections"
+RULESET="${ROOT}/run/aevora-vpn/killswitch.nft"
+TARGET_RE='^[A-Za-z0-9_.-]{1,64}$'
+
+usage() {
+    echo "usage: aevora-vpn-killswitch on|off|restore" >&2
+    echo "       aevora-vpn-killswitch autoconnect set nordvpn|surfshark [TARGET]" >&2
+    echo "       aevora-vpn-killswitch autoconnect clear" >&2
+    exit 2
+}
+err() { echo "aevora-vpn-killswitch: $*" >&2; }
+
+as_root() {  # run this whole command again as root through pkexec, unless already root (or a test)
+    [[ "${EUID}" -eq 0 || -n "${ROOT}" ]] && return 0
+    exec pkexec "${SELF}" "$@"
+}
+
+# --- Surfshark profiles -----------------------------------------------------------------------
+surfshark_keyfile_values() {  # "device NAME" and "endpoint HOST:PORT" of each Surfshark profile
+    local f
+    for f in "${NM_CONNECTIONS}"/*.nmconnection; do
+        [[ -f "${f}" ]] || continue
+        # Only three keys of [connection] and the peers' endpoint= are read; nothing else is printed.
+        awk '
+            /^\[/ { section = $0; next }
+            section == "[connection]" && /^id=/ { id = substr($0, 4) }
+            section == "[connection]" && /^type=/ { type = substr($0, 6) }
+            section == "[connection]" && /^interface-name=/ { dev = substr($0, 16) }
+            section ~ /^\[wireguard-peer\./ && /^endpoint=/ { ep[n++] = substr($0, 10) }
+            END {
+                if (type != "wireguard" || id !~ /^Surfshark /) exit
+                if (dev != "") print "device " dev
+                for (i = 0; i < n; i++) print "endpoint " ep[i]
+            }' "${f}"
+    done
+}
+valid_port() { [[ "$1" =~ ^[0-9]{1,5}$ ]] && (( 10#$1 >= 1 && 10#$1 <= 65535 )); }
+valid_ipv4() {
+    local IFS=. octet
+    [[ "$1" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] || return 1
+    for octet in $1; do (( 10#${octet} <= 255 )) || return 1; done
+}
+
+# --- The table --------------------------------------------------------------------------------
+ruleset() {  # the whole nftables transaction: replace the table (create, delete, define) at once
+    local kind value addr port
+    local -a devices=() endpoints=()
+    while read -r kind value; do
+        case "${kind}" in
+            device) [[ "${value}" =~ ^[A-Za-z0-9_.-]{1,15}$ ]] && devices+=("${value}") ;;
+            endpoint)
+                addr="${value%:*}"; port="${value##*:}"
+                if [[ "${value}" == *:* ]] && valid_ipv4 "${addr}" && valid_port "${port}"; then
+                    endpoints+=("ip daddr ${addr} udp dport ${port}")
+                elif [[ "${addr}" =~ ^\[[0-9A-Fa-f:]+\]$ ]] && valid_port "${port}"; then
+                    addr="${addr#[}"; endpoints+=("ip6 daddr ${addr%]} udp dport ${port}")
+                else
+                    err "a Surfshark profile's endpoint (${value}) is not an IP address and port; it stays blocked"
+                fi ;;
+        esac
+    done < <(surfshark_keyfile_values)
+    cat <<EOF
+# Aevora VPN kill switch, written by "aevora-vpn-killswitch on". Removed by "off".
+table inet ${TABLE} {}
+delete table inet ${TABLE}
+table inet ${TABLE} {
+	chain output {
+		type filter hook output priority filter; policy drop;
+		oifname "lo" accept comment "loopback"
+		ip daddr 127.0.0.53 udp dport 53 accept comment "local DNS resolver"
+		ip daddr 127.0.0.53 tcp dport 53 accept comment "local DNS resolver"
+		oifname "wg*" accept comment "VPN tunnel"
+		oifname "tun*" accept comment "VPN tunnel"
+		oifname "nordlynx" accept comment "VPN tunnel"
+EOF
+    for value in "${devices[@]}"; do
+        printf '\t\toifname "%s" accept comment "Surfshark"\n' "${value}"
+    done
+    cat <<EOF
+		oifname "tailscale0" accept comment "Tailscale"
+		ip daddr 100.64.0.0/10 accept comment "Tailscale"
+		ip6 daddr fd7a:115c:a1e0::/48 accept comment "Tailscale"
+		meta mark and 0x00ff0000 == 0x00080000 accept comment "Tailscale's own connections"
+		oifname "waydroid0" accept comment "Waydroid"
+		ip daddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 224.0.0.0/4, 255.255.255.255 } accept comment "LAN"
+		ip6 daddr { fe80::/10, fc00::/7, ff02::/16 } accept comment "LAN"
+		udp sport 68 udp dport 67 accept comment "DHCP"
+		udp sport 546 udp dport 547 accept comment "DHCPv6"
+EOF
+    for value in "${endpoints[@]}"; do
+        printf '\t\t%s accept comment "Surfshark endpoint"\n' "${value}"
+    done
+    printf '\t}\n}\n'
+}
+load() {  # write the ruleset and load it; nft applies it whole or not at all
+    local dir tmp
+    dir="$(dirname "${RULESET}")"
+    mkdir -p "${dir}" || return 1
+    tmp="$(mktemp "${dir}/.killswitch.nft.XXXXXX")" || return 1
+    { ruleset > "${tmp}" && chmod 0644 "${tmp}" && mv -f "${tmp}" "${RULESET}"; } \
+        || { rm -f "${tmp}"; err "could not write ${RULESET}"; return 1; }
+    nft -f "${RULESET}" || { err "nftables refused the kill switch rules; nothing was changed"; return 1; }
+}
+killswitch_on() {
+    load || return 1
+    { mkdir -p "${STATE_DIR}" && : > "${FLAG}"; } \
+        || { err "the kill switch is on, but could not be saved for the next start"; return 1; }
+}
+killswitch_off() {  # the flag goes first, so a restart clears the table even if deleting it fails
+    rm -f "${FLAG}" || { err "could not remove ${FLAG}"; return 1; }
+    if nft list table inet "${TABLE}" >/dev/null 2>&1; then
+        nft delete table inet "${TABLE}" || { err "could not remove the kill switch table"; return 1; }
+    fi
+    ! nft list table inet "${TABLE}" >/dev/null 2>&1 || { err "the kill switch table is still there"; return 1; }
+}
+
+# --- Open Wi-Fi choice ------------------------------------------------------------------------
+autoconnect_set() {  # provider [target]
+    local tmp
+    mkdir -p "${STATE_DIR}" || return 1
+    tmp="$(mktemp "${STATE_DIR}/.autoconnect.XXXXXX")" || return 1
+    { printf 'provider=%s\ntarget=%s\n' "$1" "${2:-}" > "${tmp}" && chmod 0644 "${tmp}" && mv -f "${tmp}" "${AUTOCONNECT}"; } \
+        || { rm -f "${tmp}"; err "could not write ${AUTOCONNECT}"; return 1; }
+}
+
+case "${1:-}" in
+    on) [[ $# -eq 1 ]] || usage; as_root "$@"; killswitch_on ;;
+    off) [[ $# -eq 1 ]] || usage; as_root "$@"; killswitch_off ;;
+    restore)
+        [[ $# -eq 1 ]] || usage
+        [[ "${EUID}" -eq 0 || -n "${ROOT}" ]] || { err "restore runs as root at boot"; exit 1; }
+        [[ -e "${FLAG}" ]] || exit 0
+        load ;;
+    autoconnect)
+        case "${2:-}" in
+            set)
+                [[ $# -eq 3 || $# -eq 4 ]] || usage
+                [[ "$3" == nordvpn || "$3" == surfshark ]] || usage
+                [[ $# -eq 3 || "$4" =~ ${TARGET_RE} ]] || usage
+                [[ "$3" == nordvpn || $# -eq 4 ]] || usage  # a Surfshark choice names its profile
+                as_root "$@"; autoconnect_set "$3" "${4:-}" ;;
+            clear) [[ $# -eq 2 ]] || usage; as_root "$@"; rm -f "${AUTOCONNECT}" ;;
+            *) usage ;;
+        esac ;;
+    *) usage ;;
+esac

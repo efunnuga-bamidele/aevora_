@@ -1,9 +1,9 @@
 #!/usr/bin/bash
 # aevora-web-app NAME: open an AI assistant from a fixed list as a web app: its own window
 # without tabs or an address bar, in the Aevora browser's default profile so a sign-in is kept.
-# Chromium names such a window chrome-<host>_<path>-Default (the entries' StartupWMClass), so
-# the dock and task switcher show it as its own app. Without Chromium (it arrives through the
-# first-boot Flatpak preinstall) the page opens through aevora-open-web instead.
+# Chrome (R20: Google Chrome, in the image) names such a window chrome-<host>_<path>-Default (the
+# entries' StartupWMClass), so the dock and task switcher show it as its own app. Without Chrome
+# the page opens through aevora-open-web instead.
 set -euo pipefail
 
 usage() { echo "usage: aevora-web-app gemini|deepseek|copilot|perplexity" >&2; exit 2; }
@@ -16,7 +16,7 @@ case "$1" in
     *) usage ;;
 esac
 
-if flatpak info org.chromium.Chromium >/dev/null 2>&1; then
-    exec flatpak run org.chromium.Chromium --app="${url}"
+if command -v google-chrome-stable >/dev/null 2>&1; then
+    exec google-chrome-stable --app="${url}"
 fi
 exec aevora-open-web "${url}"

@@ -131,15 +131,15 @@ defaults="$(sed -n '/^\[Default Applications\]$/,/^\[/p' "${MIME}")"
 added="$(sed -n '/^\[Added Associations\]$/,$p' "${MIME}")"
 ok=0
 for t in text/html application/xhtml+xml x-scheme-handler/http x-scheme-handler/https; do
-    grep -qxF "${t}=org.chromium.Chromium.desktop;" <<<"${defaults}" || ok=1
-    grep -qxF "${t}=org.chromium.Chromium.desktop;" <<<"${added}" || ok=1
+    grep -qxF "${t}=google-chrome.desktop;" <<<"${defaults}" || ok=1
+    grep -qxF "${t}=google-chrome.desktop;" <<<"${added}" || ok=1
 done
-! grep -q 'org.mozilla.firefox' "${MIME}" || ok=1
-result "Chromium is the default for web pages and links, with no Firefox fallback" "${ok}"
+! grep -qE 'org\.mozilla\.firefox|org\.chromium\.Chromium' "${MIME}" || ok=1
+result "R20: Chrome is the default for web pages and links (both sections), with no Chromium or Firefox fallback" "${ok}"
 [[ ! -e "${RT}/applications/first-boot/org.chromium.Chromium.desktop" ]]; st=$?
 result "no first-start stand-in for the browser (aevora-open-web offers it until it has downloaded)" "${st}"
-grep -qF '"org.chromium.Chromium.desktop",' "${RT}/bin/aevora-home" && ! grep -q 'org.mozilla.firefox' "${RT}/bin/aevora-home"
-result "Home favourites show the Aevora browser" $?
+grep -qF '    "google-chrome.desktop",' "${RT}/bin/aevora-home" && ! grep -qE '"org\.mozilla\.firefox|"org\.chromium\.Chromium' "${RT}/bin/aevora-home"
+result "R20: Home favourites show the Aevora browser (Chrome)" $?
 has "${RT}/bundles/browser.list" 'org.chromium.Chromium|Aevora browser (Chromium): web browser' \
     && grep -qF -- '--install browser org.chromium.Chromium' "${RT}/bin/aevora-open-web"
 result "the AI launchers offer the Aevora browser when none is installed" $?
@@ -194,7 +194,7 @@ result "build.sh installs only the app store stand-in" "${st}"
 builds "build.sh asserts the preinstall" \
     "assert_line /usr/share/flatpak/preinstall.d/aevora-browser.preinstall '[Flatpak Preinstall org.chromium.Chromium]'"
 builds "build.sh asserts the default browser" \
-    "assert_line /etc/xdg/kde-mimeapps.list 'x-scheme-handler/https=org.chromium.Chromium.desktop;'"
+    "assert_line /etc/xdg/kde-mimeapps.list 'x-scheme-handler/https=google-chrome.desktop;'"
 grep -qF '"browser policies do not point at the Aevora start page and colour"' "${BUILD}"
 result "build.sh checks the installed policies" $?
 
@@ -514,6 +514,68 @@ builds "build.sh installs the R19 managed privacy policies" \
     "put \"\${RUNTIME}/browser/chromium/policies/managed/aevora-privacy.json\" /usr/share/aevora/chromium/policies/managed/aevora-privacy.json"
 grep -qF '"browser R19 privacy policies missing or changed"' "${BUILD}"
 result "build.sh checks the installed R19 policies and the single forcelist" $?
+
+# --- R20: Google Chrome, the Aevora browser -------------------------------------------------
+# Google's signed RPM from its own repository (gpgcheck on, key over HTTPS), moved out of /opt
+# (machine state on an image system) to /usr/lib/google/chrome, the repository and its cron job
+# off afterwards, and Aevora's policies copied to where Chrome reads them.
+builds "build.sh adds Google's repository with its signing key over HTTPS" "gpgkey=https://dl.google.com/linux/linux_signing_key.pub"
+builds "build.sh uses Google's own Chrome repository" "baseurl=https://dl.google.com/linux/chrome/rpm/stable/x86_64"
+[[ "$(sed -n '/^\[google-chrome\]$/,/^EOF_REPO$/p' "${BUILD}" | grep -cxE 'gpgcheck=1|enabled=1')" -eq 2 ]] \
+    && ! grep -qiE 'sslverify *= *(0|false)|(^|[^_])gpgcheck *= *0|--nogpgcheck|--no-check-certificate|--insecure' "${BUILD}"
+result "build.sh: Google's repository has gpgcheck=1 and nothing turns TLS or GPG checks off" $?
+builds "build.sh installs google-chrome-stable" \
+    "dnf -y install --setopt=install_weak_deps=False --setopt=exclude=\"\${CHROME_EXCLUDE}\" google-chrome-stable"
+builds "build.sh stops Google's script adding its repository" \
+    "printf '%s\n' 'repo_add_once=\"false\"' 'repo_reenable_on_distupgrade=\"false\"' > /etc/default/google-chrome"
+builds "build.sh moves Chrome out of /opt" "mv /opt/google/chrome /usr/lib/google/chrome"
+builds "build.sh points the command at the moved Chrome" "ln -sfn /usr/lib/google/chrome/google-chrome /usr/bin/google-chrome-stable"
+builds "build.sh removes the cron job and the repository" "rm -f /etc/cron.daily/google-chrome /etc/yum.repos.d/google-chrome.repo"
+builds "build.sh links /opt/google back at boot" \
+    "printf '%s\n' 'd /var/opt 0755 root root -' 'L+ /var/opt/google - - - - /usr/lib/google' > /usr/lib/tmpfiles.d/aevora-chrome.conf"
+builds "build.sh names Chrome's entry Aevora Browser" 'rename_app /usr/share/applications/google-chrome.desktop "Aevora Browser"'
+builds "build.sh installs the policies for Chrome" \
+    "for f in managed/aevora-quiet.json managed/aevora-privacy.json managed/aevora-echo.json recommended/aevora.json; do"
+st=0
+for msg in '"Chrome is not installed under /usr/lib/google/chrome"' "Chrome policies block Google sign-in, sync or passwords: {found}" \
+           "Chrome policies do not point at the host's Aevora folder" "Google's Chrome repository or its cron job left enabled" \
+           "assert_line /usr/share/applications/google-chrome.desktop 'Icon=org.aevora.browser'" \
+           "assert_line /etc/xdg/kde-mimeapps.list 'text/html=google-chrome.desktop;'"; do
+    grep -qF -- "${msg}" "${BUILD}" || { echo "     build.sh lacks: ${msg}"; st=1; }
+done
+result "build.sh asserts Chrome under /usr/lib/google/chrome, its policies, no sign-in block, the default" "${st}"
+# Chrome is the browser for Google-account sync of bookmarks and passwords (the user's choice):
+# no Aevora policy may block sign-in, sync or the password manager.
+python3 -I - "${RT}/browser/chromium/policies" <<'PY'
+import json, pathlib, sys
+BLOCKING = {"BrowserSignin", "SyncDisabled", "SyncTypesListDisabled", "PasswordManagerEnabled", "RestrictSigninToPattern"}
+found = []
+for f in sorted(pathlib.Path(sys.argv[1]).rglob("*.json")):
+    found += [f"{f.name}: {k}" for k in json.load(open(f, encoding="utf-8")) if k in BLOCKING]
+sys.exit(f"sign-in or sync blocked: {found}" if found else 0)
+PY
+result "R20: no policy blocks Google sign-in, sync or the password manager" $?
+# The policies Chrome gets, made with build.sh's own sed line, from this test's pack-echo run.
+mkdir -p "${WORK}/chrome/policies/managed" "${WORK}/chrome/policies/recommended" "${WORK}/chrome/out"
+cp "${POLICY}" "${WORK}/chrome/policies/recommended/"
+cp "${WORK}/chromium/policies/managed/aevora-echo.json" "${WORK}/chrome/policies/managed/"
+SANDBOX_AEVORA="$(sed -n 's/^SANDBOX_AEVORA=//p' "${BUILD}")"
+export SANDBOX_AEVORA  # read by the eval'd sed line below
+sed_args="$(grep -F "sed -e \"s#\${SANDBOX_AEVORA}#file:///usr/share/aevora/chromium/#g\"" "${BUILD}" | head -1 | sed 's/ \\$//; s/^ *sed //')"
+st=0
+for f in managed/aevora-echo.json recommended/aevora.json; do
+    eval "sed ${sed_args} \"\${WORK}/chrome/policies/${f}\"" > "${WORK}/chrome/out/${f##*/}" || st=1
+done
+python3 -I - "${WORK}/chrome/out" "${id}" <<'PY' || st=1
+import json, sys
+d, ext = sys.argv[1:]
+rec = json.load(open(f"{d}/aevora.json")); echo = json.load(open(f"{d}/aevora-echo.json"))
+start = "file:///usr/share/aevora/chromium/start/index.html"
+ok = rec["HomepageLocation"] == rec["NewTabPageLocation"] == start and rec["RestoreOnStartupURLs"] == [start] \
+    and echo["ExtensionInstallForcelist"][0] == f"{ext};file:///usr/share/aevora/chromium/echo/update-chrome.xml"
+sys.exit(0 if ok else "Chrome policies do not name the host's folder")
+PY
+result "Chrome's policies (build.sh's sed) name the start page and ECHO's manifest where the host has them" "${st}"
 
 echo "${pass} passed, ${fail} failed"
 [[ "${fail}" -eq 0 ]]

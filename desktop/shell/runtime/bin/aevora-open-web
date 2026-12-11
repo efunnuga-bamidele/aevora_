@@ -1,14 +1,19 @@
 #!/usr/bin/bash
-# Open a web address for the Aevora AI launchers. If no web browser is installed yet
-# (Chromium, the Aevora browser, arrives through the first-boot Flatpak preinstall), say so and offer to install it.
+# Open a web address for the Aevora AI launchers. Google Chrome (in the image) comes first, then
+# Chromium (the Flatpak fallback). If neither is installed, say so and offer to install Chromium,
+# the only bundle route, since Chrome is part of the image.
 set -euo pipefail
 
 url="${1:-}"
 [[ "${url}" =~ ^https://[A-Za-z0-9./_-]+$ ]] || { echo "usage: aevora-open-web https://..." >&2; exit 2; }
 
-# The default handler can be an app that is not there yet (Chromium before it has downloaded), so
+if command -v google-chrome-stable >/dev/null 2>&1; then
+    exec google-chrome-stable "${url}"
+fi
+
+# The default handler can be an app that is not there yet (Chromium before it has downloaded, or after it was removed), so
 # count only handlers whose launcher exists and whose TryExec (if it has one) is installed. The
-# login step writes Aevora's Chromium entry for everyone, so the file alone does not mean the
+# login step may have written Aevora's Chromium entry for everyone, so the file alone does not mean the
 # browser is there.
 runnable() {  # runnable LAUNCHER-FILE: its TryExec target can be run (no TryExec: yes)
     local try
@@ -33,7 +38,7 @@ fi
 
 if kdialog --icon aevora --title "Web browser needed" --yesno "No web browser is installed yet.
 
-Aevora installs its browser (Chromium) in the background shortly after the first start, when the computer is online. \
-Install it now instead? (About 200 MB from Flathub.)"; then
+Aevora's browser is Google Chrome, but it is not available here. \
+Install Chromium from Flathub instead? (About 200 MB.)"; then
     exec konsole --hold -e /usr/bin/aevora-bundle --install browser org.chromium.Chromium
 fi

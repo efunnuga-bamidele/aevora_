@@ -142,13 +142,13 @@ grep -qF '    "google-chrome.desktop",' "${RT}/bin/aevora-home" && ! grep -qE '"
 result "R20: Home favourites show the Aevora browser (Chrome)" $?
 has "${RT}/bundles/browser.list" 'org.chromium.Chromium|Aevora browser (Chromium): web browser' \
     && grep -qF -- '--install browser org.chromium.Chromium' "${RT}/bin/aevora-open-web"
-result "the AI launchers offer the Aevora browser when none is installed" $?
+result "the AI launchers offer Chromium (the fallback bundle) when no browser is installed" $?
 
 # aevora-open-web with no browser, or with Firefox only (R19: Firefox no longer counts): it offers
 # to install the Aevora browser and does not run xdg-open. A copy with the
 # system folders pointed away, so the machine running the test does not matter.
 mkdir -p "${WORK}/web/bin" "${WORK}/web/data/applications"
-sed -e 's# /var/lib/flatpak/exports/share# /nonexistent#' -e 's# /usr/local/share /usr/share; do# /nonexistent; do#' \
+sed -e 's#google-chrome-stable#web-test-chrome#g' -e 's# /var/lib/flatpak/exports/share# /nonexistent#' -e 's# /usr/local/share /usr/share; do# /nonexistent; do#' \
     "${RT}/bin/aevora-open-web" > "${WORK}/web/aevora-open-web"
 printf '#!/usr/bin/bash\necho org.chromium.Chromium.desktop\n' > "${WORK}/web/bin/xdg-mime"
 cat > "${WORK}/web/bin/xdg-open" <<'SH'
@@ -160,7 +160,10 @@ cat > "${WORK}/web/bin/kdialog" <<'SH'
 echo asked >> "${WEB_LOG}"
 exit 1
 SH
-chmod +x "${WORK}/web/bin/"*
+printf '#!/usr/bin/bash\necho "chrome $*" >> "${WEB_LOG}"\n' > "${WORK}/web/chrome-stub"
+chmod +x "${WORK}/web/bin/"* "${WORK}/web/chrome-stub"
+grep -qF 'exec google-chrome-stable' "${RT}/bin/aevora-open-web"
+result "R20: aevora-open-web runs Google Chrome first, before any Chromium handling" $?
 open_web() {  # open_web: run the copy with the stand-ins; prints what they were asked
     : > "${WORK}/web/log"
     env PATH="${WORK}/web/bin:${PATH}" HOME="${WORK}/home" XDG_DATA_HOME="${WORK}/web/data" WEB_LOG="${WORK}/web/log" \
@@ -182,6 +185,13 @@ mkdir -p "${WORK}/web/absent"; printf '#!/bin/sh\n' > "${WORK}/web/absent/org.ch
 [[ "${st}" -eq 0 && "$(open_web)" == "https://example.org/" ]]; st=$?
 rm -f "${WORK}/web/data/applications/org.chromium.Chromium.desktop"
 result "aevora-open-web: Aevora's browser entry without Chromium installed offers the install and does not run xdg-open" "${st}"
+
+# R20: with Chrome present, aevora-open-web runs it directly, never asks, and does not use the
+# default handler (even when that is Chromium); with Chromium only it still opens through xdg-open.
+cp "${WORK}/web/chrome-stub" "${WORK}/web/bin/web-test-chrome"
+[[ "$(open_web)" == "chrome https://example.org/" ]]; st=$?
+rm -f "${WORK}/web/bin/web-test-chrome"
+result "R20: aevora-open-web prefers Chrome when it is installed (no xdg-open, no install offer)" "${st}"
 
 builds "build.sh installs the policies" \
     "put \"\${RUNTIME}/browser/chromium/policies/recommended/aevora.json\" /usr/share/aevora/chromium/policies/recommended/aevora.json"

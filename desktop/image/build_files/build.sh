@@ -364,6 +364,19 @@ UG_CONF=/etc/usbguard/usbguard-daemon.conf
 sed -i -e 's/^ImplicitPolicyTarget=.*/ImplicitPolicyTarget=block/' \
        -e 's/^PresentDevicePolicy=.*/PresentDevicePolicy=apply-policy/' "${UG_CONF}"
 systemctl disable usbguard.service
+# Blocked USB devices in Shield and a notification offering "Allow" (aevora-usb-notify, a user
+# unit): members of wheel may list USB devices and watch their events without root, through
+# usbguard's IPC access control file (usbguard-daemon.conf(5), IPC ACCESS CONTROL), and change
+# nothing; allowing one stays "pkexec aevora-shield-net usb allow <id>" with the password.
+# IPCAllowedGroups stays empty: a group listed there gets full IPC access (allow-device,
+# set-parameter), which would step around that password.
+sed -i -e 's|^IPCAllowedGroups=.*|IPCAllowedGroups=|' \
+       -e 's|^IPCAccessControlFiles=.*|IPCAccessControlFiles=/etc/usbguard/IPCAccessControl.d/|' "${UG_CONF}"
+grep -q '^IPCAccessControlFiles=' "${UG_CONF}" || echo 'IPCAccessControlFiles=/etc/usbguard/IPCAccessControl.d/' >> "${UG_CONF}"
+install -D -m 0600 "${RUNTIME}/usbguard/IPCAccessControl-wheel" /etc/usbguard/IPCAccessControl.d/:wheel
+put_exec "${RUNTIME}/libexec/aevora-usb-notify" /usr/libexec/aevora/aevora-usb-notify
+put "${RUNTIME}/systemd/aevora-usb-notify.service" /usr/lib/systemd/user/aevora-usb-notify.service
+systemctl --global enable aevora-usb-notify.service
 # Checks for the Shield (network) pieces.
 firewall-offline-cmd --check-config
 [[ "$(firewall-offline-cmd --get-default-zone)" == aevora-home ]] || { echo "aevora-home is not the default zone" >&2; exit 1; }
@@ -406,6 +419,14 @@ done
     || { echo "usbguard policy settings wrong" >&2; exit 1; }
 [[ "$(systemctl is-enabled usbguard.service 2>/dev/null)" != enabled ]] \
     || { echo "usbguard.service must not be enabled in the image" >&2; exit 1; }
+{ ! grep -qE '^IPCAllowedGroups=.*[^[:space:]]' "${UG_CONF}" \
+    && grep -qx 'IPCAccessControlFiles=/etc/usbguard/IPCAccessControl.d/' "${UG_CONF}" \
+    && [[ "$(cat /etc/usbguard/IPCAccessControl.d/:wheel)" == Devices=list,listen ]] \
+    && [[ "$(stat -c %a /etc/usbguard/IPCAccessControl.d/:wheel)" == 600 ]]; } \
+    || { echo "usbguard IPC access wrong: wheel may only list and listen to devices" >&2; exit 1; }
+[[ -x /usr/libexec/aevora/aevora-usb-notify ]] || { echo "aevora-usb-notify missing" >&2; exit 1; }
+test -L /etc/systemd/user/plasma-workspace.target.wants/aevora-usb-notify.service \
+    || { echo "USB blocked notifications not enabled" >&2; exit 1; }
 # --- end R15 Aevora Shield (network) ---------------------------------------------------------------
 
 # --- Step B: Aurora branding no longer default -----------------------------------

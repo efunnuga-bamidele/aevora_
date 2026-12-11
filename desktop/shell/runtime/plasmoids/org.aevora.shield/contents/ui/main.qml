@@ -23,6 +23,7 @@ PlasmoidItem {
     property var firewall: ({})        // aevora-shield-net firewall status
     property var dns: ({})             // aevora-shield-net dns status
     property var usb: ({})             // aevora-shield-net usb status
+    property var usbBlocked: []        // aevora-shield-net usb blocked: [{id, product, name}]
     property string scanning: ""       // "quick" or "full" while a scan runs
     property string acting: ""         // a change in progress (its name), "" when none
     property string message: ""
@@ -105,6 +106,12 @@ PlasmoidItem {
         net(["firewall", "status"], answer => root.firewall = keyValues(answer.stdout));
         net(["dns", "status"], answer => root.dns = keyValues(answer.stdout));
         net(["usb", "status"], answer => root.usb = keyValues(answer.stdout));
+        net(["usb", "blocked"], answer => {
+            root.usbBlocked = answer.code !== 0 ? [] : answer.stdout.split("\n").filter(l => l !== "").map(l => {
+                const f = l.split("\t");
+                return { id: f[0], product: f[1] || "", name: f[2] || "" };
+            });
+        });
     }
 
     // After a change: say how it went (pkexec cancelled is 126/127), then read everything again.
@@ -189,6 +196,12 @@ PlasmoidItem {
                                                        : i18n("All USB devices are allowed again."));
         if (on) netRoot(["usb", "on"], done);
         else netRoot(["usb", "off"], done);
+    }
+
+    // Allowing a blocked device asks for the administrator's password (polkit).
+    function allowUsb(id) {
+        if (!act("usb-allow")) return;
+        netRoot(["usb", "allow", id], finished(i18n("The USB device"), i18n("The USB device is allowed.")));
     }
 
     // The failing checks of the score, in plain words; fix names what FullView offers.

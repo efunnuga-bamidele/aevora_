@@ -52,7 +52,11 @@ esac
 exit 0
 BODY
 fake usbguard <<'BODY'
-cat "${STATE}/policy"
+case "$1" in
+    list-devices) cat "${STATE}/blocked" 2>/dev/null ;;
+    allow-device) exit 0 ;;
+    *) cat "${STATE}/policy" ;;
+esac
 BODY
 fake getenforce <<'BODY'
 cat "${STATE}/selinux" 2>/dev/null
@@ -170,6 +174,32 @@ result "a second usb on reloads new rules, and keyboards stay allowed when the p
 : > "${LOG}"; run usb off
 grep -qx 'systemctl disable --now usbguard.service' "${LOG}"; result "usb off disables usbguard" $?
 
+# usb blocked / allow: recorded "usbguard list-devices --blocked" output ("<id>: <rule>").
+cat > "${STATE}/blocked" <<'EOF'
+7: block id 0781:5581 serial "4C530001" name "Ultra USB 3.0" hash "h7" parent-hash "h1" via-port "2-1" with-interface 08:06:50 with-connect-type "hotplug"
+12: block id 1a86:7523 serial "" name "USB2.0-Serial" hash "h12" parent-hash "h1" via-port "1-3" with-interface { ff:01:02 } with-connect-type "hotplug"
+EOF
+: > "${LOG}"
+out="$(bash "${SCRIPT}" usb blocked)"; rc=$?
+[[ ${rc} -eq 0 ]] && diff -q <(printf '7\t0781:5581\tUltra USB 3.0\tyes\t2-1\n12\t1a86:7523\tUSB2.0-Serial\tno\t1-3\n') <(printf '%s\n' "${out}") >/dev/null \
+    && grep -qx 'usbguard list-devices --blocked' "${LOG}" && ! grep -q '^pkexec' "${LOG}"
+result "usb blocked lists id, vendor:product, name, serial present and port, without pkexec" $?
+: > "${LOG}"; run usb allow 12; rc=$?
+[[ ${rc} -eq 0 ]] && grep -qx 'usbguard allow-device -p 12' "${LOG}"
+result "usb allow <blocked id> allows it for good (allow-device -p)" $?
+all=0
+for id in 'x7' '7;x' '-1' '7 ' '' '1e3'; do
+    : > "${LOG}"; run usb allow "${id}" >/dev/null 2>&1; rc=$?
+    if [[ ${rc} -eq 0 ]] || grep -q '^usbguard' "${LOG}"; then echo "  '${id}' accepted (exit ${rc})"; all=1; fi
+done
+result "usb allow rejects a non-numeric id before asking usbguard anything" ${all}
+: > "${LOG}"; run usb allow 9 >/dev/null 2>&1; rc=$?
+[[ ${rc} -eq 1 ]] && ! grep -q 'allow-device' "${LOG}"
+result "usb allow refuses a device that is not blocked" $?
+: > "${LOG}"; bash "${SCRIPT}" usb allow 12; rc=$?
+[[ ${rc} -eq 0 ]] && grep -qx 'pkexec /usr/libexec/aevora-shield-net usb allow 12' "${LOG}" && ! grep -q 'allow-device' "${LOG}"
+result "a normal user's usb allow goes through pkexec" $?
+
 # --- score ------------------------------------------------------------------------------------
 mkdir -p "${R}/usr/lib/sysctl.d"
 cp "${RUNTIME}/systemd/aevora-hardening.sysctl.conf" "${R}/usr/lib/sysctl.d/60-aevora-hardening.conf"
@@ -238,7 +268,10 @@ const want = [
     ["dns opportunistic", "yes"], ["usb on", "yes"],
     ["firewall mode home", "auth_admin_keep"], ["firewall open-wifi off", "auth_admin_keep"],
     ["dns off", "auth_admin_keep"], ["usb off", "auth_admin_keep"],
+    ["usb allow 7", "auth_admin_keep"], ["usb allow 123", "auth_admin_keep"],
     ["usb on now", undefined], ["firewall status", undefined], ["dns strict; usb off", undefined],
+    ["usb allow 7;x", undefined], ["usb allow -1", undefined], ["usb allow ", undefined],
+    ["usb allow x", undefined], ["usb allow 7 8", undefined], ["usb blocked", undefined],
 ];
 const bad = want.filter(([c, r]) => ask(X + c) !== r);
 if (ask("/usr/bin/evil usb on") !== undefined) bad.push(["another program", "-"]);
@@ -252,7 +285,7 @@ result "polkit: no password only to strengthen; weakening asks for the admin pas
 # --- unknown commands -------------------------------------------------------------------------
 all2=0
 for args in "" "bogus" "firewall" "firewall mode" "firewall mode office" "firewall apps on" "dns loud" \
-            "usb maybe" "usb on now" "score now" "dns status extra"; do
+            "usb maybe" "usb on now" "usb blocked now" "usb allow" "usb allow 7 8" "score now" "dns status extra"; do
     # shellcheck disable=SC2086  # word splitting of the case is intended
     run ${args} >/dev/null 2>&1; [[ $? -eq 2 ]] || { echo "  '${args}' did not exit 2"; all2=1; }
 done

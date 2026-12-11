@@ -372,6 +372,47 @@ PlasmaExtras.Representation {
                 }
             }
             Note { text: i18n("Devices plugged in when you turn this on keep working.") }
+            PC3.Label {
+                Layout.leftMargin: view.pad
+                visible: view.store.usb.protection === "on"
+                text: i18n("Blocked devices")
+                font.bold: true
+            }
+            Note {
+                visible: view.store.usb.protection === "on" && view.store.usbBlocked.length === 0
+                text: i18n("No blocked devices")
+            }
+            Repeater {
+                model: view.store.usb.protection === "on" ? view.store.usbBlocked : []
+                delegate: RowLayout {
+                    required property var modelData
+                    Layout.fillWidth: true
+                    Layout.leftMargin: view.pad
+                    Layout.rightMargin: view.pad
+                    spacing: Kirigami.Units.largeSpacing
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 0
+                        PC3.Label {
+                            Layout.fillWidth: true
+                            text: modelData.name !== "" ? modelData.name : i18n("Unnamed USB device")
+                            font.bold: true
+                            elide: Text.ElideRight
+                        }
+                        PC3.Label {
+                            Layout.fillWidth: true
+                            text: modelData.product
+                            color: view.dimText
+                            font: Kirigami.Theme.smallFont
+                        }
+                    }
+                    PC3.Button {
+                        text: i18n("Allow")
+                        enabled: !view.busy
+                        onClicked: view.store.allowUsb(modelData.id)
+                    }
+                }
+            }
             Item { Layout.preferredHeight: view.pad / 2 }
         }
     }

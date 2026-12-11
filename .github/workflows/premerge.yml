@@ -73,6 +73,9 @@ jobs:
       - name: Shield network helper
         run: bash tools/tests/test-aevora-shield-net.sh
 
+      - name: Shield USB blocked notifications
+        run: bash tools/tests/test-usb-notify.sh
+
       - name: Home launcher helper
         run: bash tools/tests/test-aevora-home.sh
 
@@ -205,6 +208,7 @@ jobs:
           desktop/shell/runtime/vpn/aevora-nordvpn-group tools/tests/test-vpn-apps.sh
           desktop/shell/runtime/libexec/aevora-shield-net desktop/shell/runtime/networkmanager/60-aevora-open-wifi
           tools/tests/test-aevora-shield-net.sh
+          desktop/shell/runtime/libexec/aevora-usb-notify tools/tests/test-usb-notify.sh
           desktop/shell/runtime/bin/aevora-quick
           desktop/shell/runtime/bin/aevora-layout desktop/shell/runtime/bin/aevora-bundle
           desktop/shell/runtime/bin/aevora-welcome tools/tests/test-setup-screen.sh tools/tests/test-aevora-welcome.sh

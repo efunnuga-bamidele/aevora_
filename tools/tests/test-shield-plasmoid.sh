@@ -32,10 +32,10 @@ import pathlib, re, sys
 ALLOWED = {
     "av": {("av-status",), ("scan", "quick"), ("scan", "full"), ("quarantine", "list"),
            ("quarantine", "restore", "ID"), ("quarantine", "delete", "ID"), ("realtime", "on"), ("realtime", "off")},
-    "net": {("score",), ("firewall", "status"), ("dns", "status"), ("usb", "status")},
+    "net": {("score",), ("firewall", "status"), ("dns", "status"), ("usb", "status"), ("usb", "blocked")},
     "netRoot": {("firewall", "mode", "home"), ("firewall", "mode", "public"), ("firewall", "open-wifi", "on"),
                 ("firewall", "open-wifi", "off"), ("dns", "strict"), ("dns", "opportunistic"), ("dns", "off"),
-                ("usb", "on"), ("usb", "off")},
+                ("usb", "on"), ("usb", "off"), ("usb", "allow", "ID")},
 }
 src = "\n".join(f.read_text(encoding="utf-8") for f in sorted(pathlib.Path(sys.argv[1]).glob("*.qml")))
 bad = []
@@ -115,6 +115,22 @@ ok = (len(timers) == 1 and "60 * 1000" in timers[0] and "running: root.viewOpen"
 sys.exit(0 if ok else 1)
 PY
 result "polling: every 60 s while open, nothing while closed" $?
+
+# Blocked USB devices: listed with the rest of the view while protection is on, each with Allow.
+python3 - "${UI}" <<'PY'
+import pathlib, re, sys
+main = (pathlib.Path(sys.argv[1]) / "main.qml").read_text(encoding="utf-8")
+full = (pathlib.Path(sys.argv[1]) / "FullView.qml").read_text(encoding="utf-8")
+refresh = re.search(r"function refreshAll\(\) \{(.*?)\n    \}", main, re.S).group(1)
+ok = 'net(["usb", "blocked"]' in refresh
+ok &= re.search(r'function allowUsb\(id\) \{[^}]*netRoot\(\["usb", "allow", id\]', main) is not None
+ok &= main.count('"usb", "allow"') == 1 and full.count("allowUsb(") == 1 and "allowUsb(modelData.id)" in full
+ok &= 'i18n("Blocked devices")' in full and 'i18n("No blocked devices")' in full and 'text: i18n("Allow")' in full
+usb = full[full.index('i18n("USB protection")'):]
+ok &= usb.count('view.store.usb.protection === "on"') >= 4 and "modelData.product" in usb
+sys.exit(0 if ok else 1)
+PY
+result "USB: blocked devices (name, vendor:product, Allow) shown while protection is on, refreshed with the view" $?
 
 grep -q 'text: i18n("Blocks unknown USB devices")' "${UI}/FullView.qml" && ! grep -n 'i18n("[^"]*USBGuard' "${UI}"/*.qml
 result "wording: plain labels (no USBGuard in what the person reads)" $?

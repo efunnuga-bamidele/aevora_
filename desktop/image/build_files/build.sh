@@ -173,7 +173,7 @@ put_exec "${RUNTIME}/bin/aevora-bundle" /usr/bin/aevora-bundle
 put_exec "${RUNTIME}/bin/aevora-open-web" /usr/bin/aevora-open-web
 # Gemini, DeepSeek and Microsoft Copilot open as web apps: their own Chromium window.
 put_exec "${RUNTIME}/bin/aevora-web-app" /usr/bin/aevora-web-app
-for bundle in ai engineering developer browser vscode; do
+for bundle in ai engineering developer vscode; do
     put "${RUNTIME}/bundles/${bundle}.list" "/usr/share/aevora/bundles/${bundle}.list"
 done
 put_exec "${RUNTIME}/bin/aevora-welcome" /usr/bin/aevora-welcome
@@ -227,16 +227,14 @@ gtk-update-icon-cache -f /usr/share/icons/hicolor 2>/dev/null || true
 # First-run setup (plasma-setup, H5): the Aevora wallpaper behind the setup screen instead of a
 # white window, linked into the setup user's own data folder (see the file for why).
 put "${RUNTIME}/setup/aevora-plasma-setup.conf" /usr/lib/tmpfiles.d/aevora-plasma-setup.conf
-# A web browser is needed for the cloud AI launchers; Aurora ships none in the image.
-# Installed on first boot by Aurora's own flatpak-preinstall service (proposal, see 041).
-put "${RUNTIME}/flatpak/aevora-browser.preinstall" /usr/share/flatpak/preinstall.d/aevora-browser.preinstall
 # R19: Firefox is no longer preinstalled; flatpak preinstall uninstalls it from machines that have it.
-# The Aevora browser (docs/AEVORA-BROWSER.md): Flathub's Chromium, unchanged, with Aevora's start
-# page and colour as recommended policies the person can change. Flatpak sees them as an
-# extension linked in from /var at every boot (the tmpfiles rule explains the path).
+# R21: the same for the Chromium Flatpak (Google Chrome, in the image, is the Aevora browser); its
+# profile data stays in ~/.var/app/org.chromium.Chromium (docs/AEVORA-BROWSER.md).
+# The Aevora browser (docs/AEVORA-BROWSER.md): Google Chrome, with Aevora's start page and colour
+# as recommended policies the person can change. The files below are the sources Chrome's and
+# Brave's policies are built from further down (paths rewritten there).
 put "${RUNTIME}/browser/chromium/policies/recommended/aevora.json" /usr/share/aevora/chromium/policies/recommended/aevora.json
 put "${RUNTIME}/browser/chromium/start/index.html" /usr/share/aevora/chromium/start/index.html
-put "${RUNTIME}/browser/aevora-chromium-policy.conf" /usr/lib/tmpfiles.d/aevora-chromium-policy.conf
 # The ECHO side panel: a small extension, signed here with a key made for this build and then
 # deleted (none is kept anywhere), force-installed from the same folder; the policies naming its
 # id are written next to it. Its aevora-echo: links go to "aevora-home ask-url".
@@ -251,7 +249,7 @@ put "${RUNTIME}/browser/chromium/policies/managed/aevora-quiet.json" /usr/share/
 # Managed: none of these can be recommended (no can_be_recommended in their definitions).
 put "${RUNTIME}/browser/chromium/policies/managed/aevora-privacy.json" /usr/share/aevora/chromium/policies/managed/aevora-privacy.json
 # R20: Chrome's entry is "Aevora Browser"; the login step takes back the per-person Chromium copy
-# that earlier releases wrote under that name, so Chromium shows as itself.
+# that earlier releases wrote under that name (people who updated from an older release still have it).
 put "${RUNTIME}/icons/Aevora/scalable/apps/org.aevora.browser.svg" /usr/share/icons/hicolor/scalable/apps/org.aevora.browser.svg
 put_exec "${RUNTIME}/libexec/aevora-browser-launcher" /usr/libexec/aevora/aevora-browser-launcher
 put "${RUNTIME}/systemd/aevora-browser-launcher.service" /usr/lib/systemd/user/aevora-browser-launcher.service
@@ -367,8 +365,7 @@ put_exec "${RUNTIME}/bin/aevora-run-exe" /usr/bin/aevora-run-exe
 put "${RUNTIME}/applications/org.aevora.windows-app.desktop" /usr/share/applications/org.aevora.windows-app.desktop
 put "${RUNTIME}/kde-mimeapps.list" /etc/xdg/kde-mimeapps.list
 # First start: the app store arrives from Flathub a few minutes after login. Until then its dock
-# icon would be blank; this stand-in shows the icon and says "still installing". (The browser has
-# none: until Chromium arrives, aevora-open-web offers to install it.)
+# icon would be blank; this stand-in shows the icon and says "still installing".
 # Flatpak's exports come earlier in XDG_DATA_DIRS (its environment generator), so the real
 # entries replace these as soon as they are installed.
 test -x /usr/lib/systemd/user-environment-generators/60-flatpak \
@@ -1837,9 +1834,18 @@ for theme in Aevora AevoraDark; do
 done
 test -x /usr/bin/aevora-run-exe
 test -s /usr/share/flatpak/preinstall.d/aevora-bottles.preinstall
-# The Aevora browser: preinstalled, the default for web pages, its policies valid and pointing at
-# the start page the sandbox sees, and the boot-time link into Flatpak's extension folder.
-assert_line /usr/share/flatpak/preinstall.d/aevora-browser.preinstall '[Flatpak Preinstall org.chromium.Chromium]'
+# The Aevora browser is Chrome, the default for web pages, its policies valid. R21: the Chromium
+# Flatpak is not preinstalled (flatpak preinstall removes it from machines that have it), and no
+# Chromium policy extension is linked into Flatpak.
+[[ ! -e /usr/share/flatpak/preinstall.d/aevora-browser.preinstall ]] \
+    || { echo "aevora-browser.preinstall is shipped: R21 removed the Chromium preinstall" >&2; exit 1; }
+! grep -rqF 'org.chromium.Chromium' /usr/share/flatpak/preinstall.d /etc/flatpak/preinstall.d 2>/dev/null \
+    || { echo "org.chromium.Chromium is still preinstalled: R21 removed it" >&2; exit 1; }
+[[ ! -e /usr/lib/tmpfiles.d/aevora-chromium-policy.conf ]] \
+    || { echo "the Chromium Flatpak policy extension rule is shipped: R21 removed it" >&2; exit 1; }
+! grep -rqF 'org.chromium.Chromium' /usr/lib/tmpfiles.d /etc/tmpfiles.d 2>/dev/null \
+    || { echo "a tmpfiles rule names org.chromium.Chromium: no Chromium policy extension may be installed" >&2; exit 1; }
+[[ ! -e /usr/share/aevora/bundles/browser.list ]] || { echo "the Chromium fallback bundle is shipped: R21 removed it" >&2; exit 1; }
 assert_line /etc/xdg/kde-mimeapps.list 'x-scheme-handler/https=google-chrome.desktop;'
 assert_line /etc/xdg/kde-mimeapps.list 'text/html=google-chrome.desktop;'
 # R19: the removed apps are gone and stay gone; Firefox is not preinstalled, and nothing keeps it
@@ -1869,8 +1875,6 @@ start = "file:///app/chromium/policies/aevora/start/index.html"
 if p.get("HomepageLocation") != start or p.get("NewTabPageLocation") != start or p.get("BrowserThemeColor") != "#2F6FEB":
     sys.exit("browser policies do not point at the Aevora start page and colour")
 PY
-assert_line /usr/lib/tmpfiles.d/aevora-chromium-policy.conf \
-    'L+ /var/lib/flatpak/extension/org.chromium.Chromium.Policy.aevora/x86_64/1 - - - - /usr/share/aevora/chromium'
 # The ECHO side panel: packed and signed, installed by policy from its own update manifest, its
 # links allowed from its own origin only, and the desktop handler for those links registered.
 # One check that can fail: the id the generator printed, the one in the policies and the one in

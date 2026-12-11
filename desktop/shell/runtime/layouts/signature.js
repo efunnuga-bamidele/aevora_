@@ -106,6 +106,8 @@ function aevoraTidyTray(tray) {
     inner.currentConfigGroup = ["General"];
     inner.writeConfig("shownItems", AEVORA_TRAY_SHOWN);
     inner.writeConfig("hiddenItems", AEVORA_TRAY_HIDDEN);
+    // At most four background-app icons; the rest behind the arrow (R19, aevora-tray-cap).
+    inner.writeConfig("aevoraAppIconLimit", 4);
     aevoraBatteryPercent(inner);
 }
 // The battery is always in the tray and shows its charge as a number (Dele, 7 Dec). The tray

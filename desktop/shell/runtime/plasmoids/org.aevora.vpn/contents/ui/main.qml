@@ -41,6 +41,9 @@ PlasmoidItem {
     readonly property string shownProvider: provider !== "" ? provider
         : vpnStatus.provider === "nordvpn" || vpnStatus.provider === "surfshark" ? vpnStatus.provider
         : providers.surfshark === "Ready" && providers.nordvpn !== "Ready" ? "surfshark" : "nordvpn"
+    // Whether Connect can go: NordVPN signed in, or a Surfshark config to connect with.
+    readonly property bool canConnect: shownProvider === "nordvpn" ? providers.nordvpn === "Ready"
+        : profiles.length > 0
 
     Plasmoid.icon: "aevora-vpn-symbolic"
     Plasmoid.status: blocked ? PlasmaCore.Types.NeedsAttentionStatus : PlasmaCore.Types.ActiveStatus
@@ -230,9 +233,45 @@ PlasmoidItem {
     onExpandedChanged: if (expanded) refreshAll()
     Component.onCompleted: refreshStatus()  // once, for the tray icon's colour
 
+    // The tray icon's right-click menu (the tray builds it from these, after emitting
+    // contextualActionsAboutToShow): open the window, Connect or Disconnect, and the kill switch.
+    // Connect goes where the view's Connect goes (connect(): the chosen or default provider and place).
+    Plasmoid.contextualActions: [
+        PlasmaCore.Action {
+            text: i18n("Open Aevora VPN")
+            icon.name: "aevora-vpn-symbolic"
+            onTriggered: root.openWindow()
+        },
+        PlasmaCore.Action {
+            text: root.vpnState === "disconnected" ? i18n("Connect") : i18n("Disconnect")
+            icon.name: root.vpnState === "disconnected" ? "network-connect-symbolic" : "network-disconnect-symbolic"
+            enabled: root.acting === "" && root.statusError === "" && (root.vpnState !== "disconnected" || root.canConnect)
+            onTriggered: root.vpnState === "disconnected" ? root.connect() : root.disconnect()
+        },
+        PlasmaCore.Action {
+            text: root.vpnStatus.killswitch === "on" ? i18n("Kill switch: On") : i18n("Kill switch: Off")
+            icon.name: "security-high-symbolic"
+            checkable: true
+            checked: root.vpnStatus.killswitch === "on"
+            enabled: root.acting === "" && root.statusRead && root.statusError === ""
+            onTriggered: root.setKillswitch(root.vpnStatus.killswitch !== "on")
+        }
+    ]
+    // Read what the popup reads when it opens, so Connect knows the provider and its places;
+    // the items update when the answers come.
+    Connections {
+        target: Plasmoid
+        function onContextualActionsAboutToShow() { root.refreshAll(); }
+    }
+
     compactRepresentation: MouseArea {
         hoverEnabled: true
         onClicked: root.expanded = !root.expanded
+        // A double click opens the app window; the first click's popup is closed again.
+        onDoubleClicked: {
+            root.expanded = false;
+            root.openWindow();
+        }
         Kirigami.Icon {
             anchors.fill: parent
             source: "aevora-vpn-symbolic"

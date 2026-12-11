@@ -26,8 +26,8 @@ update. Nobody at Aevora builds or signs a browser.
 | Piece | Where |
 |-------|-------|
 | Installed on first start (Flathub) | `desktop/shell/runtime/flatpak/aevora-browser.preinstall` |
-| Default for web pages and links, so the dock's browser icon (`preferred://browser`) opens it; each web type lists Chromium, then Firefox | `desktop/shell/runtime/kde-mimeapps.list` |
-| Until Chromium has downloaded | Firefox stays the default (second in each web type's list in `kde-mimeapps.list`); no stand-in launcher for the browser |
+| Default for web pages and links, so the dock's browser icon (`preferred://browser`) opens it; each web type lists Chromium only (R19: Firefox removed) | `desktop/shell/runtime/kde-mimeapps.list` |
+| Until Chromium has downloaded | `aevora-open-web` offers to install it; no stand-in launcher for the browser |
 | Home favourite, the AI launchers' "no browser yet" offer | `bin/aevora-home`, `bundles/browser.list`, `bin/aevora-open-web` |
 | Aevora settings (policies) | `desktop/shell/runtime/browser/chromium/policies/recommended/aevora.json` |
 | Start page (offline) | `desktop/shell/runtime/browser/chromium/start/index.html` |
@@ -144,10 +144,38 @@ browser in `kde-mimeapps.list`, the dock's `preferred://browser`, Home's favouri
 runs Flathub's own command line (`flatpak run ... --file-forwarding org.chromium.Chromium @@u %U @@`);
 Aevora adds **no command-line flags**: everything Aevora sets is a policy, which the person
 can see on `chrome://policy`, and a flag in the entry would not reach windows opened another way. `TryExec=/var/lib/flatpak/exports/bin/org.chromium.Chromium` hides
-it until Chromium has downloaded (Home honours `TryExec` too), so Firefox stays the default
-until then, as before. The copy carries `X-Aevora-Managed=browser`: it is refreshed after an image
+it until Chromium has downloaded (Home honours `TryExec` too). The copy carries `X-Aevora-Managed=browser`: it is refreshed after an image
 update; a file the person made themselves (no mark) or a link is never touched; if the person
 deletes it, it stays deleted (a stamp in `~/.local/state/aevora` remembers).
+
+## R19: more ad and tracker blocking; vertical tabs
+
+Checked against Flathub's Chromium 159.0.8154.58 (`flatpak info`, 11 Dec 2026).
+
+- **Managed policies, `policies/managed/aevora-privacy.json`.** None of them can be recommended
+  (no `can_be_recommended` in their `policy_definitions`, read 11 Dec), and each name is in the
+  159 binary:
+
+  | Policy | Value | Effect |
+  |--------|-------|--------|
+  | `AdsSettingForIntrusiveAdsSites` | 2 | Ads blocked on sites with intrusive ads (needs Safe Browsing, which stays on) |
+  | `PrivacySandboxAdTopicsEnabled`, `PrivacySandboxSiteEnabledAdsEnabled`, `PrivacySandboxAdMeasurementEnabled` | false | The Privacy Sandbox ad features are off |
+  | `PrivacySandboxPromptEnabled` | false | Its "ad privacy" prompt is not shown |
+  | `DnsOverHttpsMode` | `off` | Chromium's own DoH is off: lookups go to the system resolver, where Shield already sends them to Quad9 over TLS (`DNSOverTLS=opportunistic`, `aevora-dns.resolved.conf`). Chromium's DoH would go around Shield's DNS switch and a VPN's DNS. The person cannot pick a DoH provider in Chromium. |
+
+  `BlockThirdPartyCookies` stays recommended (round two).
+- **uBlock Origin Lite** is unchanged: still force-installed from `pack-echo.py`'s single
+  forcelist. The Web Store page for `ddkjiahejlhfcafbddmgiahcphecmpfh` was fetched again on
+  11 Dec and is titled "uBlock Origin Lite - Chrome Web Store". The person cannot remove it but
+  can pause it for a site from its panel. The new file names no forcelist, and build.sh and the
+  test check that only `aevora-echo.json` does.
+- **Vertical tabs are not set by Aevora.** Chromium 159 has them built in ("Show tabs vertically"
+  when you right-click the tab strip, and in Settings, Appearance). It has no enterprise policy for
+  them and no `chrome://flags` entry: its binary has the `VerticalTabs` feature and the profile
+  pref `vertical_tabs.enabled`, but no `vertical-tabs` flag name and no policy name, while other
+  flag names (`enable-parallel-downloading`) and policy names (`HttpsOnlyMode`) are found the
+  same way. A profile pref cannot be preset from the policy folder, so the person turns them on.
+  Aevora still adds no command-line flags.
 
 ## ECHO side panel
 
@@ -240,11 +268,9 @@ a real machine. Then:
 ## Decisions for Dele
 
 1. **Chromium becomes the default browser**: the dock's browser icon, links and web pages open
-   it, and it replaces Firefox in Home's favourites. **Firefox stays installed**, and is the
-   default while Chromium is still downloading, so an existing machine never has no browser: `flatpak
-   preinstall` synchronises, so removing Firefox from the list would uninstall it from the
-   Chuwi on the next start. Say if Firefox should go (new installs only is not possible with
-   preinstall alone).
+   it, and it replaces Firefox in Home's favourites. **R19: Firefox is no longer preinstalled.**
+   `flatpak preinstall` synchronises, so dropping it from the list also uninstalls it from
+   machines that have it, as the user chose.
 2. **The name in menus is "Aevora Browser"** (round two), from a per-person copy of the entry
    under Chromium's id (above). About Chromium and the window title still say Chromium.
 3. **"Managed by your organisation"**: Chromium shows this line in its menu and on

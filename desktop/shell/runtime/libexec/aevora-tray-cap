@@ -1,0 +1,206 @@
+#!/usr/bin/python3 -I
+"""aevora-tray-cap: keep at most a few background-app icons in the tray (R19), as Windows and macOS do.
+
+Plasma's tray has no "show at most N" setting, so this user service (aevora-tray-cap.service)
+watches the session bus for tray icons appearing, going away or changing status
+(StatusNotifierWatcher signals and StatusNotifierItem.NewStatus, through `busctl --user monitor`),
+lists the application icons (category ApplicationStatus or Communications) in the order they
+registered, and hands that list to /usr/lib/aevora/tray-cap.js, run inside plasmashell with
+evaluateScript. The script decides which go behind the arrow, against the tray's live settings,
+so the person's own "Always shown" and "Always hidden" choices are read fresh each time.
+
+Item ids are the ones Plasma uses (applets/systemtray/systemtraymodel.cpp, extractItemId,
+Plasma/6.8): the icon's Id, with dropbox-client-* as dropbox-client-PID and chrome_status_icon_*
+as <id>@<app>, <app> being the folder of the .asar the process runs, else /proc/<pid>/comm.
+
+  aevora-tray-cap          watch and apply until the session ends
+It also runs a pass when the tray's settings file (plasma-org.kde.plasma.desktop-appletsrc) changes,
+so a change the person makes in the tray's settings is taken up at once.
+
+  aevora-tray-cap               watch and apply until the session ends
+  aevora-tray-cap --once        apply once and exit (tests; AEVORA_TRAY_CAP_SCRIPT points at the script)
+  aevora-tray-cap --release-all take every icon the cap hid out of hiddenItems, leaving the person's
+                                own choices; run by the unit's ExecStopPost, so stopping or disabling
+                                the service (and so updating to an image without it, at the next
+                                logout) puts every icon back. An older image that never had the
+                                service cannot clean up after a session that ended uncleanly.
+"""
+import json
+import os
+import queue
+import shutil
+import subprocess
+import sys
+import threading
+import time
+
+SCRIPT = os.environ.get("AEVORA_TRAY_CAP_SCRIPT", "/usr/lib/aevora/tray-cap.js")
+APP_CATEGORIES = ("ApplicationStatus", "Communications")
+WATCHER = ("org.kde.StatusNotifierWatcher", "/StatusNotifierWatcher", "org.kde.StatusNotifierWatcher")
+MATCHES = ("type=signal,interface=org.kde.StatusNotifierWatcher",
+           "type=signal,interface=org.kde.StatusNotifierItem,member=NewStatus")
+SETTLE = 1.0    # seconds of quiet before applying (an app often registers then sets its status)
+MAX_WAIT = 2.0  # seconds at most from the first event to applying, however many events follow
+POLL = 1.0      # seconds between looks at the tray's settings file
+MAX_ID = 512    # characters; a longer item id is dropped so the shell's argument stays short
+CONFIG = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"),
+                      "plasma-org.kde.plasma.desktop-appletsrc")
+RETRY = 10.0    # seconds before trying again when plasmashell did not answer
+LATE = 30.0     # one more pass after start: the shell may still be loading its panels
+
+
+def busctl(*args):
+    """The data of `busctl --user --json=short ...`, or None."""
+    try:
+        out = subprocess.run(["busctl", "--user", "--json=short", *args], capture_output=True,
+                             text=True, timeout=5, check=False)
+        return json.loads(out.stdout)["data"] if out.returncode == 0 else None
+    except (OSError, subprocess.TimeoutExpired, ValueError, KeyError, TypeError):
+        return None
+
+
+def process_name(service):
+    """As Plasma's StatusNotifierItemSource::resolveProcessName."""
+    pid = busctl("call", "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
+                 "GetConnectionUnixProcessID", "s", service)
+    if not pid:
+        return ""
+    try:
+        with open(f"/proc/{pid[0]}/cmdline", "rb") as f:
+            for arg in f.read().split(b"\0"):
+                if arg.endswith(b".asar"):
+                    return os.path.basename(os.path.dirname(arg.decode("utf-8", "replace")))
+        with open(f"/proc/{pid[0]}/comm", encoding="utf-8", errors="replace") as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+def item_id(raw, service):
+    if raw.startswith("dropbox-client-"):
+        return "dropbox-client-PID"
+    if raw.startswith("chrome_status_icon_"):
+        name = process_name(service)
+        if name:
+            return f"{raw}@{name}"
+    return raw
+
+
+def app_items():
+    """[{"id", "status"}] of the application tray icons, in registration order; None if no watcher."""
+    registered = busctl("get-property", *WATCHER, "RegisteredStatusNotifierItems")
+    if registered is None:
+        return None
+    apps = []
+    for entry in registered:
+        service, slash, path = entry.partition("/")
+        props = busctl("call", service, "/" + path if slash else "/StatusNotifierItem",
+                       "org.freedesktop.DBus.Properties", "GetAll", "s", "org.kde.StatusNotifierItem")
+        if not props:
+            continue
+        get = lambda key: (props[0].get(key) or {}).get("data")  # noqa: E731
+        raw, category, status = get("Id"), get("Category"), get("Status")
+        if isinstance(raw, str) and raw and category in APP_CATEGORIES:
+            ident = item_id(raw, service)
+            if len(ident) > MAX_ID:
+                print(f"aevora-tray-cap: skipping {service}: its id is {len(ident)} characters long",
+                      file=sys.stderr)
+                continue
+            apps.append({"id": ident, "status": status if isinstance(status, str) else ""})
+    return apps
+
+
+def apply(release_all=False):
+    """Hand the list to the shell (with release_all, ask it to release everything); True when it answered."""
+    apps = [] if release_all else app_items()
+    if apps is None:
+        return False
+    head = f"var AEVORA_TRAY_APPS = {json.dumps(apps)};\n"
+    if release_all:
+        head += "var AEVORA_TRAY_RELEASE_ALL = true;\n"
+    qdbus = shutil.which("qdbus-qt6") or shutil.which("qdbus6") or shutil.which("qdbus")
+    try:
+        with open(SCRIPT, encoding="utf-8") as f:
+            body = f.read()
+        out = subprocess.run([qdbus, "org.kde.plasmashell", "/PlasmaShell",
+                              "org.kde.PlasmaShell.evaluateScript",
+                              head + body],
+                             capture_output=True, text=True, timeout=10, check=False)
+    except (OSError, TypeError, subprocess.TimeoutExpired):
+        return False
+    return out.returncode == 0 and "aevora-tray-cap: " in out.stdout
+
+
+def watch(events):
+    cmd = ["busctl", "--user", "monitor", "--json=short"] + [a for m in MATCHES for a in ("--match", m)]
+    try:
+        with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True) as proc:
+            for _ in proc.stdout:
+                events.put(True)
+    except OSError:
+        pass
+    events.put(None)  # the monitor ended: exit, and systemd starts the service again
+
+
+def stamp(path):
+    try:
+        st = os.stat(path)
+        return (st.st_mtime_ns, st.st_size)
+    except OSError:
+        return None
+
+
+def watch_config(events, path):
+    """An event each time the tray's settings file changes (Plasma sends no signal for it)."""
+    seen = stamp(path)
+    while True:
+        time.sleep(POLL)
+        now = stamp(path)
+        if now != seen:
+            seen = now
+            events.put(True)
+
+
+def main():
+    if sys.argv[1:] == ["--once"]:
+        return 0 if apply() else 1
+    if sys.argv[1:] == ["--release-all"]:
+        return 0 if apply(release_all=True) else 1
+    events = queue.Queue()
+    threading.Thread(target=watch, args=(events,), daemon=True).start()
+    threading.Thread(target=watch_config, args=(events, CONFIG), daemon=True).start()
+    due = time.monotonic()  # when the wait for the next pass began; None when none is due
+    late = True
+    while True:
+        if due is None:
+            wait = LATE if late else None
+        else:  # SETTLE of quiet, but no more than MAX_WAIT from the first event
+            wait = max(0.0, min(SETTLE, due + MAX_WAIT - time.monotonic()))
+        try:
+            event = events.get(timeout=wait)
+        except queue.Empty:
+            event = False
+        if event is None:
+            return 1
+        if due is None:
+            if not event:
+                late = False  # the one pass after start
+            due = time.monotonic()
+            continue
+        if event and time.monotonic() - due < MAX_WAIT:
+            continue
+        if apply():
+            due = None
+            continue
+        end = time.monotonic() + RETRY  # the shell did not answer: try again later
+        while (left := end - time.monotonic()) > 0:
+            try:
+                if events.get(timeout=left) is None:
+                    return 1
+            except queue.Empty:
+                break
+        due = time.monotonic() - MAX_WAIT
+
+
+if __name__ == "__main__":
+    sys.exit(main())

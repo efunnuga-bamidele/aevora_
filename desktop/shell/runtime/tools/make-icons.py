@@ -214,7 +214,6 @@ ICONS = {
     "apps/preferences-system.svg": lambda: tile("slate", APP_GLYPHS["settings"]),
     "apps/systemsettings.svg": lambda: tile("slate", APP_GLYPHS["settings"]),
     "apps/accessories-text-editor.svg": lambda: tile("amber", APP_GLYPHS["editor"]),
-    "apps/org.kde.kwrite.svg": lambda: tile("amber", APP_GLYPHS["editor"]),
     "apps/org.kde.kate.svg": lambda: tile("violet", APP_GLYPHS["editor"]),
     "apps/system-software-install.svg": lambda: tile("teal", APP_GLYPHS["store"]),
     "apps/io.github.kolunmi.Bazaar.svg": lambda: tile("teal", APP_GLYPHS["store"]),

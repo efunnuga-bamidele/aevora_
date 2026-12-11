@@ -235,9 +235,46 @@ PlasmoidItem {
     onExpandedChanged: if (expanded) refreshAll()
     Component.onCompleted: refreshScore()  // once, for the tray icon's colour
 
+    // The tray icon's right-click menu (the tray builds it from these, after emitting
+    // contextualActionsAboutToShow): open the window, a quick scan, and the firewall's state.
+    // The firewall item only reports (no on/off command exists; its mode is set in the window).
+    readonly property string firewallOn: firewall.running !== undefined ? firewall.running
+        : scoreChecks.firewall !== undefined ? scoreChecks.firewall : ""
+    Plasmoid.contextualActions: [
+        PlasmaCore.Action {
+            text: i18n("Open Shield")
+            icon.name: "aevora-shield-symbolic"
+            onTriggered: root.openWindow()
+        },
+        PlasmaCore.Action {
+            text: root.scanning !== "" ? i18n("Scanning…") : i18n("Quick scan")
+            icon.name: "system-search-symbolic"
+            enabled: root.scanning === ""
+            onTriggered: root.scan("quick")
+        },
+        PlasmaCore.Action {
+            text: root.firewallOn === "yes" ? i18n("Firewall: On")
+                : root.firewallOn === "no" ? i18n("Firewall: Off") : i18n("Firewall: checking…")
+            icon.name: "security-high-symbolic"
+            enabled: false
+        }
+    ]
+    // Read the firewall's state as the menu opens; the item updates when the answer comes.
+    Connections {
+        target: Plasmoid
+        function onContextualActionsAboutToShow() {
+            root.net(["firewall", "status"], answer => root.firewall = root.keyValues(answer.stdout));
+        }
+    }
+
     compactRepresentation: MouseArea {
         hoverEnabled: true
         onClicked: root.expanded = !root.expanded
+        // A double click opens the app window; the first click's popup is closed again.
+        onDoubleClicked: {
+            root.expanded = false;
+            root.openWindow();
+        }
         Kirigami.Icon {
             anchors.fill: parent
             source: "aevora-shield-symbolic"

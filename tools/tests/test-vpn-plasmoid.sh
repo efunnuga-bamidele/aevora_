@@ -221,5 +221,41 @@ grep -qF 'readonly property bool windowed: Plasmoid.formFactor === PlasmaCore.Ty
     "$(dirname "$0")/../../desktop/shell/runtime/plasmoids/org.aevora.vpn/contents/ui/main.qml"
 result "a plasmawindowed window (Application form factor) opens the full app, not the popup (R16-1)" $?
 
+# R19: the tray icon's right-click menu (Plasmoid.contextualActions, which the tray's menu lists)
+# and a double click on the tray icon opening the app window (the first click's popup closed again).
+# The actions run commands only through main.qml's functions, which the commands check above holds.
+python3 - "${UI}" <<'PY'
+import pathlib, re, sys
+src = (pathlib.Path(sys.argv[1]) / "main.qml").read_text(encoding="utf-8")
+full = (pathlib.Path(sys.argv[1]) / "FullView.qml").read_text(encoding="utf-8")
+WANT = [(("Open Aevora VPN",), "root.openWindow()"),
+        (("Connect", "Disconnect"), 'root.vpnState === "disconnected" ? root.connect() : root.disconnect()'),
+        (("Kill switch: On", "Kill switch: Off"), 'root.setKillswitch(root.vpnStatus.killswitch !== "on")')]
+bad = []
+m = re.search(r"\n    Plasmoid\.contextualActions: \[\n(.*?)\n    \]\n", src, re.S)
+actions = re.findall(r"PlasmaCore\.Action \{(.*?)\n        \}", m.group(1), re.S) if m else []
+if len(actions) != len(WANT): bad.append(f"{len(actions)} actions, want {len(WANT)}")
+for body, (texts, trigger) in zip(actions, WANT):
+    for t in texts:
+        if f'i18n("{t}")' not in body: bad.append(f"no text {t!r}")
+    got = re.search(r"onTriggered: (.*)", body)
+    if (got.group(1).strip() if got else None) != trigger: bad.append(f"{texts[0]}: onTriggered {got and got.group(1)!r}, want {trigger!r}")
+    if re.search(r"(?<![\w.-])(run|vpn)\(", body): bad.append(f"{texts[0]}: runs a command itself")
+# Connect goes only when the view's Connect could (one canConnect for both), after reading what
+# the popup reads when it opens (providers and places).
+if len(actions) == 3 and "root.canConnect" not in actions[1]: bad.append("Connect does not wait for canConnect")
+if "readonly property bool canConnect: store.canConnect" not in full: bad.append("the view and the menu do not share canConnect")
+if not re.search(r"function onContextualActionsAboutToShow\(\) \{ root\.refreshAll\(\); \}", src):
+    bad.append("nothing is read as the menu opens")
+c = re.search(r"compactRepresentation: MouseArea \{(.*?)\n    \}\n", src, re.S)
+c = c.group(1) if c else ""
+if "onClicked: root.expanded = !root.expanded" not in c: bad.append("a single click no longer toggles the popup")
+if not re.search(r"onDoubleClicked: \{\s*root\.expanded = false;\s*root\.openWindow\(\);\s*\}", c):
+    bad.append("onDoubleClicked does not close the popup and call openWindow()")
+for b in bad: print("   ", b)
+sys.exit(0 if not bad else 1)
+PY
+result "tray menu: Open Aevora VPN, Connect/Disconnect, Kill switch: On/Off; a double click opens the window (R19)" $?
+
 echo "${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]

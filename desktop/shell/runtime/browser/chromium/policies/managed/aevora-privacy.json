@@ -1,0 +1,8 @@
+{
+  "AdsSettingForIntrusiveAdsSites": 2,
+  "PrivacySandboxAdTopicsEnabled": false,
+  "PrivacySandboxSiteEnabledAdsEnabled": false,
+  "PrivacySandboxAdMeasurementEnabled": false,
+  "PrivacySandboxPromptEnabled": false,
+  "DnsOverHttpsMode": "off"
+}

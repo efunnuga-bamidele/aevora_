@@ -26,8 +26,7 @@ Item {
     readonly property bool connecting: store.vpnState === "connecting"
     readonly property string chosen: store.shownProvider
     readonly property string readiness: store.providers[chosen] || ""
-    readonly property bool canConnect: chosen === "nordvpn" ? readiness === "Ready"
-        : store.profiles.length > 0
+    readonly property bool canConnect: store.canConnect
     // The state's colour: green connected, amber connecting, the accent otherwise.
     readonly property color stateColor: connected ? Kirigami.Theme.positiveTextColor
         : connecting ? Kirigami.Theme.neutralTextColor : Kirigami.Theme.highlightColor

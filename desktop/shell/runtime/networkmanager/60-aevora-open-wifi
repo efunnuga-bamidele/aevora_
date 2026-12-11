@@ -1,0 +1,18 @@
+#!/usr/bin/bash
+# NetworkManager dispatcher (Aevora Shield): an open Wi-Fi network (no password, or Enhanced Open)
+# joins the strict aevora-public firewall zone when it comes up, unless a zone was already chosen
+# for it (aevora-shield-net firewall mode sets one). "aevora-shield-net firewall open-wifi off"
+# turns this off.
+set -uo pipefail
+ROOT=""  # tests only; a root process never honours it (see aevora-shield-net)
+if [[ -n "${AEVORA_SHIELD_NET_TEST_ROOT:-}" && "${EUID}" -ne 0 ]]; then ROOT="${AEVORA_SHIELD_NET_TEST_ROOT}"; fi
+
+[[ "${2:-}" == up && -n "${CONNECTION_UUID:-}" ]] || exit 0
+[[ -e "${ROOT}/etc/aevora/shield-net/open-wifi-public-off" ]] && exit 0
+props="$(nmcli -t connection show "${CONNECTION_UUID}" 2>/dev/null)" || exit 0
+[[ "$(sed -n 's/^connection\.type://p' <<< "${props}")" == 802-11-wireless ]] || exit 0
+[[ -z "$(sed -n 's/^connection\.zone://p' <<< "${props}")" ]] || exit 0
+case "$(sed -n 's/^802-11-wireless-security\.key-mgmt://p' <<< "${props}")" in
+    ""|owe) nmcli connection modify "${CONNECTION_UUID}" connection.zone aevora-public ;;
+esac
+exit 0

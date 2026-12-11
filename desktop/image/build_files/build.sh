@@ -311,6 +311,91 @@ put "${RUNTIME}/flatpak/aevora-surfshark.preinstall" /usr/share/flatpak/preinsta
 rename_app /usr/share/applications/org.kde.kdeconnect.app.desktop "Aevora Link"
 FW_ZONE="$(firewall-offline-cmd --get-default-zone)"
 firewall-offline-cmd --zone="${FW_ZONE}" --add-service=kdeconnect
+# --- R15 Aevora Shield (network): firewall zones, encrypted DNS, USB protection, hardening ---------
+# Two Aevora zones: aevora-home (the default: KDE Connect, mDNS, DHCPv6) and aevora-public (DHCPv6
+# only, everything else dropped). "aevora-shield-net firewall mode home|public" switches the default
+# zone and the zone of the active wired, Wi-Fi and mobile connections; a NetworkManager dispatcher
+# puts open Wi-Fi networks in aevora-public (default on). Waydroid's bridge and Tailscale stay in
+# the trusted zone in either mode: Fedora's waydroid-net.sh binds waydroid0 there when it starts,
+# and the permanent bindings keep both there should that ever be missed.
+for zone in aevora-home aevora-public; do
+    put "${RUNTIME}/firewalld/${zone}.xml" "/usr/lib/firewalld/zones/${zone}.xml"
+done
+firewall-offline-cmd --set-default-zone=aevora-home
+firewall-offline-cmd --zone=trusted --add-interface=waydroid0
+firewall-offline-cmd --zone=trusted --add-interface=tailscale0
+put_exec "${RUNTIME}/libexec/aevora-shield-net" /usr/libexec/aevora-shield-net
+ln -sf /usr/libexec/aevora-shield-net /usr/bin/aevora-shield-net
+put_exec "${RUNTIME}/networkmanager/60-aevora-open-wifi" /usr/lib/NetworkManager/dispatcher.d/60-aevora-open-wifi
+# Changes run as root through pkexec; active local administrators need no password, for the
+# listed commands of /usr/libexec/aevora-shield-net only.
+put "${RUNTIME}/polkit/org.aevora.shield-net.policy" /usr/share/polkit-1/actions/org.aevora.shield-net.policy
+put "${RUNTIME}/polkit/49-aevora-shield-net.rules" /usr/share/polkit-1/rules.d/49-aevora-shield-net.rules
+# Encrypted DNS: Quad9 over TLS when the network allows it (opportunistic, so captive portals and
+# a VPN's own DNS keep working), DNSSEC where the resolver supports it.
+put "${RUNTIME}/systemd/aevora-dns.resolved.conf" /usr/lib/systemd/resolved.conf.d/60-aevora-dns.conf
+# Kernel hardening; ip_forward is left alone (Waydroid and Tailscale forward).
+put "${RUNTIME}/systemd/aevora-hardening.sysctl.conf" /usr/lib/sysctl.d/60-aevora-hardening.conf
+# USB protection: Fedora's USBGuard, installed like Waydroid (nothing already in the image may
+# change) and never enabled here, so a fresh install cannot lock out its keyboard. "aevora-shield-net
+# usb on" writes a policy of the devices plugged in at that moment, then enables it.
+# App-by-app outbound control (OpenSnitch) is not offered: Fedora 45 does not package it.
+rpm -qa --qf '%{NAME}\n' | sort -u > /tmp/rpms-before
+rpm -qa --qf '%{NAME}-%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\n' | sort > /tmp/nevra-before
+printf '%s\n' usbguard | sort -u > /tmp/rpms-wanted
+UG_EXCLUDE="$(comm -23 /tmp/rpms-before /tmp/rpms-wanted | paste -sd,)"
+dnf -y install --setopt=install_weak_deps=False --setopt=exclude="${UG_EXCLUDE}" usbguard
+rpm -qa --qf '%{NAME}-%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\n' | sort > /tmp/nevra-after
+comm -23 /tmp/nevra-before /tmp/nevra-after > /tmp/nevra-lost
+if [[ -s /tmp/nevra-lost ]]; then
+    echo "installing usbguard changed packages that were already in the image:" >&2
+    cat /tmp/nevra-lost >&2
+    exit 1
+fi
+UG_NEVRA="$(rpm -q --qf '%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH} (%{LICENSE})' usbguard)"
+rm -rf /tmp/rpms-* /tmp/nevra-* /run/dnf
+install -D -m 0644 /dev/stdin /usr/share/licenses/aevora/usbguard.txt <<EOF_NOTE
+USBGuard (${UG_NEVRA}), https://usbguard.github.io, Fedora package, unmodified.
+EOF_NOTE
+UG_CONF=/etc/usbguard/usbguard-daemon.conf
+sed -i -e 's/^ImplicitPolicyTarget=.*/ImplicitPolicyTarget=block/' \
+       -e 's/^PresentDevicePolicy=.*/PresentDevicePolicy=apply-policy/' "${UG_CONF}"
+systemctl disable usbguard.service
+# Checks for the Shield (network) pieces.
+firewall-offline-cmd --check-config
+[[ "$(firewall-offline-cmd --get-default-zone)" == aevora-home ]] || { echo "aevora-home is not the default zone" >&2; exit 1; }
+for svc in dhcpv6-client mdns kdeconnect; do
+    firewall-offline-cmd --zone=aevora-home --query-service="${svc}" >/dev/null \
+        || { echo "aevora-home does not allow ${svc}" >&2; exit 1; }
+done
+[[ "$(firewall-offline-cmd --zone=aevora-public --list-services)" == dhcpv6-client ]] \
+    || { echo "aevora-public allows more than dhcpv6-client" >&2; exit 1; }
+[[ "$(firewall-offline-cmd --zone=aevora-public --get-target)" == DROP ]] || { echo "aevora-public does not drop" >&2; exit 1; }
+for ifc in waydroid0 tailscale0; do
+    firewall-offline-cmd --zone=trusted --query-interface="${ifc}" >/dev/null \
+        || { echo "${ifc} is not in the trusted zone" >&2; exit 1; }
+done
+[[ -x /usr/libexec/aevora-shield-net && "$(readlink /usr/bin/aevora-shield-net)" == /usr/libexec/aevora-shield-net ]] \
+    || { echo "aevora-shield-net missing" >&2; exit 1; }
+[[ -x /usr/lib/NetworkManager/dispatcher.d/60-aevora-open-wifi ]] || { echo "open Wi-Fi dispatcher missing" >&2; exit 1; }
+grep -q '<annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/aevora-shield-net</annotate>' \
+    /usr/share/polkit-1/actions/org.aevora.shield-net.policy || { echo "shield-net polkit action missing" >&2; exit 1; }
+grep -q '"org.aevora.shield-net.manage"' /usr/share/polkit-1/rules.d/49-aevora-shield-net.rules \
+    || { echo "shield-net polkit rule missing" >&2; exit 1; }
+{ grep -qx 'DNSOverTLS=opportunistic' /usr/lib/systemd/resolved.conf.d/60-aevora-dns.conf \
+    && grep -qx 'DNSSEC=allow-downgrade' /usr/lib/systemd/resolved.conf.d/60-aevora-dns.conf \
+    && grep -q '^DNS=9.9.9.9#dns.quad9.net 149.112.112.112#dns.quad9.net ' /usr/lib/systemd/resolved.conf.d/60-aevora-dns.conf; } \
+    || { echo "encrypted DNS drop-in wrong" >&2; exit 1; }
+for line in 'kernel.kptr_restrict = 2' 'kernel.kexec_load_disabled = 1' 'net.ipv4.conf.all.rp_filter = 2'; do
+    grep -qx "${line}" /usr/lib/sysctl.d/60-aevora-hardening.conf || { echo "hardening lacks ${line}" >&2; exit 1; }
+done
+! grep -q 'ip_forward' /usr/lib/sysctl.d/60-aevora-hardening.conf || { echo "hardening must not touch ip_forward" >&2; exit 1; }
+[[ -x /usr/bin/usbguard ]] || { echo "usbguard missing" >&2; exit 1; }
+{ grep -qx 'ImplicitPolicyTarget=block' "${UG_CONF}" && grep -qx 'PresentDevicePolicy=apply-policy' "${UG_CONF}"; } \
+    || { echo "usbguard policy settings wrong" >&2; exit 1; }
+[[ "$(systemctl is-enabled usbguard.service 2>/dev/null)" != enabled ]] \
+    || { echo "usbguard.service must not be enabled in the image" >&2; exit 1; }
+# --- end R15 Aevora Shield (network) ---------------------------------------------------------------
 
 # --- Step B: Aurora branding no longer default -----------------------------------
 rm -rf /usr/share/plasma/look-and-feel/dev.getaurora.aurora.desktop \

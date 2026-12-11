@@ -1,9 +1,9 @@
 "use strict";
 // The ECHO side panel (docs/AEVORA-BROWSER.md). Questions leave the browser only as an
 // aevora-echo: link built by echo-link.js; the desktop's handler (aevora-home ask-url) accepts the
-// "ask" action alone and hands the question to ECHO as data. Chromium opens the link without
+// "ask" action alone and hands the question to ECHO as data. Chrome (and Chromium) opens the link without
 // asking because policy allows aevora-echo from this extension's own origin only; web pages that
-// try it still get Chromium's prompt.
+// try it still get the browser's prompt.
 // Page text is read only when the person presses one of the page actions, from the tab in front,
 // through activeTab (granted when they click the ECHO button while that page is open) and
 // scripting. The extension has no site access otherwise; the function it runs returns text only.

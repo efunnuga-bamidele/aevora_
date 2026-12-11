@@ -228,7 +228,7 @@ ICONS = {
     "apps/org.aevora.ai.perplexity.svg": lambda: letter_tile("teal", "P"),
     "apps/org.aevora.ai.github-copilot.svg": lambda: letter_tile("ink", "GH"),
     "apps/org.aevora.ai.vscode.svg": lambda: letter_tile("sky", "VS"),
-    # The Aevora Browser (Flathub's Chromium under Aevora's name; docs/AEVORA-BROWSER.md)
+    # The Aevora Browser (Google Chrome's own entry under Aevora's name; docs/AEVORA-BROWSER.md)
     "apps/org.aevora.browser.svg": lambda: letter_tile("blue", "A"),
 }
 

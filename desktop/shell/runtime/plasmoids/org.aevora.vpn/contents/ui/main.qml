@@ -32,7 +32,7 @@ PlasmoidItem {
     property int runs: 0
     property double now: Date.now()
 
-    readonly property bool windowed: Plasmoid.formFactor === PlasmaCore.Types.Planar
+    readonly property bool windowed: Plasmoid.formFactor === PlasmaCore.Types.Planar || Plasmoid.formFactor === PlasmaCore.Types.Application
     readonly property bool viewOpen: expanded || windowed
     // While our own connect runs the backend may not say "connecting" yet.
     readonly property string vpnState: acting === "connect" && vpnStatus.state !== "connected" ? "connecting"

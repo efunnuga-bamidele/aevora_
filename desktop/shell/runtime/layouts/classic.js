@@ -43,6 +43,8 @@ aevoraBar.addWidget("org.kde.plasma.panelspacer");
     if (!inner) return;
     inner.currentConfigGroup = ["General"];
     inner.writeConfig("shownItems", ["org.kde.plasma.battery", "org.aevora.storage", "org.aevora.shield", "org.aevora.vpn"]);
+    // At most four background-app icons; the rest behind the arrow (R19, aevora-tray-cap).
+    inner.writeConfig("aevoraAppIconLimit", 4);
     var battery = inner.widgets("org.kde.plasma.battery")[0] || inner.addWidget("org.kde.plasma.battery");
     if (!battery) return;
     battery.currentConfigGroup = ["General"];

@@ -17,7 +17,13 @@ var aevoraTopTasks = aevoraTop.addWidget("org.kde.plasma.icontasks");
 aevoraTopTasks.currentConfigGroup = ["General"];
 aevoraTopTasks.writeConfig("launchers", aevoraSide ? [] : ["applications:org.kde.konsole.desktop", "preferred://filemanager"]);
 aevoraTopTasks.reloadConfig();
-aevoraTop.addWidget("org.kde.plasma.systemtray");
+// At most four background-app icons; the rest behind the arrow (R19, aevora-tray-cap).
+(function (tray) {
+    var inner = desktopById(tray.readConfig("SystrayContainmentId"));
+    if (!inner) return;
+    inner.currentConfigGroup = ["General"];
+    inner.writeConfig("aevoraAppIconLimit", 4);
+})(aevoraTop.addWidget("org.kde.plasma.systemtray"));
 aevoraTop.addWidget("org.kde.plasma.digitalclock");
 
 if (aevoraSide) {

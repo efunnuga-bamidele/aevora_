@@ -1,0 +1,14 @@
+[Unit]
+Description=Keep at most four background-app icons in the tray, the rest behind the arrow
+Documentation=file:///usr/libexec/aevora/aevora-tray-cap
+# Not in the first-run setup session (temporary user plasma-setup).
+ConditionUser=!plasma-setup
+After=plasma-plasmashell.service
+
+[Service]
+ExecStart=/usr/libexec/aevora/aevora-tray-cap
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=plasma-workspace.target

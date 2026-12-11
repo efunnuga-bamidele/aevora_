@@ -70,6 +70,9 @@ jobs:
       - name: Shield antivirus backend
         run: bash tools/tests/test-aevora-shield-av.sh
 
+      - name: Shield network helper
+        run: bash tools/tests/test-aevora-shield-net.sh
+
       - name: Home launcher helper
         run: bash tools/tests/test-aevora-home.sh
 
@@ -195,6 +198,8 @@ jobs:
           tools/tests/test-aevora-theme-cache.sh
           desktop/shell/runtime/libexec/aevora-user-updates tools/tests/test-user-updates.sh
           desktop/shell/runtime/vpn/aevora-nordvpn-group tools/tests/test-vpn-apps.sh
+          desktop/shell/runtime/libexec/aevora-shield-net desktop/shell/runtime/networkmanager/60-aevora-open-wifi
+          tools/tests/test-aevora-shield-net.sh
           desktop/shell/runtime/bin/aevora-quick
           desktop/shell/runtime/bin/aevora-layout desktop/shell/runtime/bin/aevora-bundle
           desktop/shell/runtime/bin/aevora-welcome tools/tests/test-setup-screen.sh tools/tests/test-aevora-welcome.sh

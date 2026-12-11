@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<zone>
+  <short>Aevora Home</short>
+  <description>Aevora Shield's home and work networks: incoming connections are refused except for KDE Connect (Aevora Link), mDNS device discovery and DHCPv6. Waydroid's bridge (waydroid0) and Tailscale (tailscale0) are bound to the trusted zone, so they keep working in either Aevora mode.</description>
+  <service name="dhcpv6-client"/>
+  <service name="mdns"/>
+  <service name="kdeconnect"/>
+  <forward/>
+</zone>

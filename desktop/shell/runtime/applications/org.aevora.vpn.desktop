@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Aevora VPN
+GenericName=VPN
+Comment=Connect NordVPN or Surfshark, pick a location, and turn on the kill switch
+Icon=network-vpn
+Exec=plasmawindowed org.aevora.vpn
+Categories=System;
+Keywords=vpn;nordvpn;surfshark;wireguard;kill switch;privacy;
+StartupNotify=true

@@ -1115,6 +1115,11 @@ put "${RUNTIME}/applications/org.aevora.storage.desktop" /usr/share/applications
 # the same view in its own window, so Shield is in Start under System.
 install_plasmoid org.aevora.shield
 put "${RUNTIME}/applications/org.aevora.shield.desktop" /usr/share/applications/org.aevora.shield.desktop
+# Aevora VPN: its tray entry (connect NordVPN or Surfshark, location, kill switch, auto-connect on
+# open Wi-Fi; runs aevora-vpn) and a desktop entry that opens the same view in its own window, so
+# Aevora VPN is in Start under System.
+install_plasmoid org.aevora.vpn
+put "${RUNTIME}/applications/org.aevora.vpn.desktop" /usr/share/applications/org.aevora.vpn.desktop
 # Aevora Snap Layouts (D10, D11): drag a window to the top middle to pick a layout, then fill
 # the rest from the open windows. A declarative KWin script, enabled in look/kwinrc.
 for f in metadata.json contents/ui/main.qml contents/ui/Picker.qml contents/ui/Assist.qml contents/code/layouts.js; do
@@ -1459,7 +1464,7 @@ grep -o 'import "\.\./code/[^"]*"' /usr/share/plasma/plasmoids/org.aevora.dock/c
     test -s "/usr/share/plasma/plasmoids/org.aevora.dock/contents/${js}" || { echo "dock main.qml imports ${js}, not installed" >&2; exit 1; }
 done
 for plasmoid in org.aevora.dock org.aevora.dockstrut org.aevora.home org.aevora.workspaces org.aevora.controlcentre org.aevora.files org.aevora.start \
-                org.aevora.storage org.aevora.shield org.aevora.today org.aevora.sysmon org.aevora.askecho; do
+                org.aevora.storage org.aevora.shield org.aevora.vpn org.aevora.today org.aevora.sysmon org.aevora.askecho; do
     [[ "$(cd "${RUNTIME}/plasmoids/${plasmoid}" && find . -type f | sort)" == "$(cd "/usr/share/plasma/plasmoids/${plasmoid}" && find . -type f | sort)" ]] \
         || { echo "installed ${plasmoid} differs from its source tree" >&2; exit 1; }
 done
@@ -1512,6 +1517,11 @@ grep -q '"Id": "org.aevora.shield"' /usr/share/plasma/plasmoids/org.aevora.shiel
 grep -q '"X-Plasma-NotificationArea": "true"' /usr/share/plasma/plasmoids/org.aevora.shield/metadata.json \
     || { echo "Aevora Shield (org.aevora.shield) is not a system tray entry" >&2; exit 1; }
 assert_line /usr/share/applications/org.aevora.shield.desktop 'Exec=plasmawindowed org.aevora.shield'
+grep -q '"Id": "org.aevora.vpn"' /usr/share/plasma/plasmoids/org.aevora.vpn/metadata.json \
+    || { echo "Aevora VPN metadata has the wrong id" >&2; exit 1; }
+grep -q '"X-Plasma-NotificationArea": "true"' /usr/share/plasma/plasmoids/org.aevora.vpn/metadata.json \
+    || { echo "Aevora VPN (org.aevora.vpn) is not a system tray entry" >&2; exit 1; }
+assert_line /usr/share/applications/org.aevora.vpn.desktop 'Exec=plasmawindowed org.aevora.vpn'
 if ! command -v plasmawindowed >/dev/null || ! command -v gio >/dev/null; then
     echo "Aevora Files needs plasmawindowed and gio" >&2
     exit 1
@@ -1754,6 +1764,8 @@ grep -q 'org.aevora.storage' /usr/share/plasma/shells/org.kde.plasma.desktop/con
 grep -q '"EnabledByDefault": true' /usr/share/plasma/plasmoids/org.aevora.storage/metadata.json
 grep -q 'org.aevora.shield' /usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/aevora-2026-12-shield.js
 grep -q '"EnabledByDefault": true' /usr/share/plasma/plasmoids/org.aevora.shield/metadata.json
+grep -q 'org.aevora.vpn' /usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/aevora-2026-12-vpn.js
+grep -q '"EnabledByDefault": true' /usr/share/plasma/plasmoids/org.aevora.vpn/metadata.json
 test -s /usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/aevora-2026-12-clock-24h.js
 grep -q '"use24hFormat": 2' /usr/share/plasma/look-and-feel/org.aevora.dawn.desktop/contents/layouts/org.kde.plasma.desktop-layout.js \
     || { echo "top bar clock not 24-hour in the layout (R7-10)" >&2; exit 1; }

@@ -94,7 +94,7 @@ aevoraTop.addWidget("org.kde.plasma.panelspacer");
 // while in use), like the microphone indicator; it hides itself otherwise.
 var AEVORA_TRAY_SHOWN = ["org.kde.kdeconnect", "org.kde.plasma.volume",
                          "org.kde.plasma.networkmanagement", "org.kde.plasma.battery",
-                         "org.aevora.storage", "org.aevora.shield"];
+                         "org.aevora.storage", "org.aevora.shield", "org.aevora.vpn"];
 var AEVORA_TRAY_HIDDEN = ["org.kde.plasma.clipboard", "org.kde.plasma.mediacontroller",
                           "org.kde.plasma.bluetooth", "org.kde.plasma.brightness",
                           "org.kde.plasma.keyboardindicator", "org.kde.plasma.keyboardlayout",

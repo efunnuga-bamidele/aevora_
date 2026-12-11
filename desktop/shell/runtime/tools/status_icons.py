@@ -1,6 +1,6 @@
 """Aevora status icons: the small monochrome icons in the top bar's tray (Wi-Fi, battery,
 Bluetooth, sound, microphone, brightness, night light, notifications, clipboard, media,
-phone). Imported by make-icons.py, which writes them into both icon themes.
+phone, and the Aevora Storage, Shield and VPN entries). Imported by make-icons.py, which writes them into both icon themes.
 
 One visual language, in the spirit of the system symbols on macOS: a 22 px grid, 1.6 px
 rounded strokes, no outlines doubled up, and levels shown by fading the unused parts to 30 %.
@@ -239,6 +239,12 @@ def shield():
     return svg(path("M11 3.5l6 2.2v4.6c0 3.9-2.5 6.6-6 8.2-3.5-1.6-6-4.3-6-8.2V5.7zM8.3 11l1.9 1.9 3.6-3.8"))
 
 
+def vpn():
+    """A padlock (Aevora VPN's tray icon; the plasmoid tints it by the connection state)."""
+    return svg(path("M7.5 10V7.5a3.5 3.5 0 0 1 7 0V10M7 10h8a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-5"
+                    "a2 2 0 0 1 2-2zM11 13.6v2"))
+
+
 # --- Name table: every icon written as <name>.svg and <name>-symbolic.svg. ------------------
 def _table():
     t = {}
@@ -317,6 +323,8 @@ def _table():
     t["drive-harddisk-symbolic"] = drive
     # Aevora Shield in the tray.
     both("aevora-shield", shield)
+    # Aevora VPN in the tray.
+    both("aevora-vpn", vpn)
     return t
 
 

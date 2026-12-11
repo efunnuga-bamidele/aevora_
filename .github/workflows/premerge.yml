@@ -88,6 +88,8 @@ jobs:
         run: bash tools/tests/test-storage-plasmoid.sh
       - name: Aevora Shield tray plasmoid
         run: bash tools/tests/test-shield-plasmoid.sh
+      - name: Aevora VPN tray plasmoid
+        run: bash tools/tests/test-vpn-plasmoid.sh
       - name: Aevora Files (file operations, opening at a folder, build wiring)
         run: bash tools/tests/test-aevora-files.sh
 
@@ -195,7 +197,8 @@ jobs:
           desktop/shell/runtime/bin/aevora-shield tools/tests/test-aevora-shield-av.sh
           tools/tests/test-aevora-quick.sh tools/tests/test-aevora-home.sh tools/build-installer.sh tools/tests/test-snap-layouts.sh
           desktop/shell/runtime/bin/aevora-update tools/tests/test-aevora-update.sh tools/tests/test-boot-logo.sh
-          tools/tests/test-aevora-storage.sh tools/tests/test-storage-plasmoid.sh tools/tests/test-shield-plasmoid.sh tools/tests/test-aevora-files.sh
+          tools/tests/test-aevora-storage.sh tools/tests/test-storage-plasmoid.sh tools/tests/test-shield-plasmoid.sh tools/tests/test-vpn-plasmoid.sh
+          tools/tests/test-aevora-files.sh
           desktop/shell/runtime/libexec/aevora-theme-cache
           tools/tests/test-aevora-theme-cache.sh
           desktop/shell/runtime/libexec/aevora-user-updates tools/tests/test-user-updates.sh

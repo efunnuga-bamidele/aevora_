@@ -30,6 +30,7 @@ for arg in "$@"; do
         fi
     done < <(find "${arg}" -type f -perm -u=r -print0)
 done
+[[ -f "${WORK}/extra-found" ]] && cat "${WORK}/extra-found"  # a verdict line a test plants
 printf "\n----------- SCAN SUMMARY -----------\nScanned files: %s\nInfected files: %s\n" "${n}" "${found}"
 (( found == 0 )) || exit 1
 BODY
@@ -205,6 +206,33 @@ sleep 1; printf '%s' "${EICAR}" >> "${HOME}/Downloads/new.exe"
 shield scan-new >/dev/null
 [[ ! -e "${HOME}/Downloads/new.exe" ]] && grep -q "clamscan .*${HOME}/Downloads/new.exe" "${LOG}"
 result "scan-new scans a restored file again once it is modified" $?
+
+# --- a crafted file name cannot get another file quarantined ----------------------------------
+# A folder named "x<line break>" holding <HOME>/Documents/thesis.pdf: the scanner's verdict on the
+# infected file there prints as "...x" then "<HOME>/Documents/thesis.pdf: ... FOUND".
+echo "my thesis" > "${HOME}/Documents/thesis.pdf"
+DROP="${WORK}/drop"
+mkdir -p "${DROP}/x"$'\n'"${HOME}/Documents"
+printf '%s' "${EICAR}" > "${DROP}/x"$'\n'"${HOME}/Documents/thesis.pdf"
+before="$(shield quarantine list | wc -l)"
+shield scan "${DROP}" "${HOME}/Documents" >/dev/null
+grep -qx "${HOME}/Documents/thesis.pdf: Eicar-Test-Signature FOUND" "${STATE}/last-scan.log"
+result "the stand-in scanner prints the crafted two-line verdict" $?
+[[ "$(cat "${HOME}/Documents/thesis.pdf")" == "my thesis" && "$(shield quarantine list | wc -l)" -eq "${before}" ]]
+result "a crafted name's second line does not quarantine the file it names" $?
+[[ -f "${DROP}/x"$'\n'"${HOME}/Documents/thesis.pdf" ]] && grep -q '^suspicious file name' "${STATE}/last-scan.log" \
+    && grep -qx 'suspicious_names=1' "${STATE}/last-scan"
+result "a name with a line break is reported as suspicious and not quarantined" $?
+rm -rf "${DROP}"
+
+printf '%s' "${EICAR}" > "${HOME}/Desktop/elsewhere.com"
+echo "${HOME}/Desktop/elsewhere.com: Eicar-Test-Signature FOUND" > "${WORK}/extra-found"
+before="$(shield quarantine list | wc -l)"
+shield scan "${HOME}/Documents" >/dev/null
+[[ -f "${HOME}/Desktop/elsewhere.com" && "$(shield quarantine list | wc -l)" -eq "${before}" ]] \
+    && grep -qx 'not_acted_on=1' "${STATE}/last-scan"
+result "a verdict on a file outside what was scanned is ignored" $?
+rm -f "${WORK}/extra-found" "${HOME}/Desktop/elsewhere.com"
 
 echo "${pass} passed, ${fail} failed"
 [[ "${fail}" -eq 0 ]]

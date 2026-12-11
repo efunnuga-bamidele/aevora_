@@ -18,6 +18,9 @@
 # A restored file is recorded in ~/.local/state/aevora-shield/allowlist (size, mtime, path, tab
 # separated); scan-new skips it while its size and mtime are unchanged, so real-time protection
 # does not quarantine it again.
+# Only a file the scanner names that is a regular file of this person, inside what was scanned, is
+# moved. A path with a line break in it is reported as suspicious and never quarantined: its name
+# spreads over several lines of the scanner's output, which could read as a verdict on another file.
 set -euo pipefail
 
 APP="Aevora Shield"
@@ -198,16 +201,53 @@ notify_threats() {  # notify_threats COUNT FIRST-NAME
         "Threat found" "${body}" >/dev/null 2>&1 || true
 }
 
+scanned_file() {  # scanned_file PATH: a regular file (no symlink) of this user inside REAL_TARGETS
+    local rp t
+    [[ -f "$1" && ! -L "$1" && -O "$1" ]] || return 1
+    rp="$(realpath -e -- "$1" 2>/dev/null)" || return 1
+    for t in "${REAL_TARGETS[@]}"; do
+        [[ "${rp}" == "${t}" || "${rp}" == "${t}/"* ]] && return 0
+    done
+    return 1
+}
+
+forged_line() {  # forged_line LINE: LINE may be part of a scanner line about a path with a line break
+    local p seg segs i
+    for p in "${ODD_PATHS[@]}"; do
+        mapfile -t segs <<< "${p}"
+        for (( i = 0; i < ${#segs[@]}; i++ )); do
+            seg="${segs[i]}"
+            [[ -n "${seg}" ]] || continue
+            if (( i < ${#segs[@]} - 1 )); then
+                [[ "${1}" == "${seg}" ]] && return 0       # a whole line from inside the name
+            else
+                [[ "${1}" == "${seg}: "* ]] && return 0       # the line with the verdict
+            fi
+        done
+    done
+    return 1
+}
+
 run_scan() {  # run_scan KIND SUMMARY-FILE LOG-FILE TARGET...: scan, quarantine, summarise
-    local kind="$1" summary="$2" log="$3" rc=0 engine line path threat id result
-    local found=0 quarantined=0 failed=0 scanned="" first=""
+    local kind="$1" summary="$2" log="$3" rc=0 engine line path threat id result p
+    local found=0 quarantined=0 failed=0 ignored=0 scanned="" first=""
     shift 3
     command -v clamscan >/dev/null 2>&1 || command -v clamdscan >/dev/null 2>&1 \
         || die "ClamAV is not installed"
     mkdir -p "${STATE_DIR}"
     low_priority
+    REAL_TARGETS=()
+    for p in "$@"; do
+        p="$(realpath -e -- "${p}" 2>/dev/null)" && REAL_TARGETS+=("${p}")
+    done
+    ODD_PATHS=()  # paths with a line break, found before the scan (find -H: like the scanners)
+    while IFS= read -r -d '' p; do ODD_PATHS+=("${p}"); done \
+        < <(find -H "$@" -path $'*\n*' ! -type d -print0 2>/dev/null || true)
     {
         echo "# ${kind} scan started $(iso_now)"
+        for p in "${ODD_PATHS[@]}"; do
+            printf 'suspicious file name (it has a line break), never quarantined: %q\n' "${p}"
+        done
         if clamd_running && command -v clamdscan >/dev/null 2>&1; then
             engine=clamdscan
             "${LOW[@]}" clamdscan --fdpass --infected -- "$@" 2>&1 || rc=$?
@@ -220,10 +260,20 @@ run_scan() {  # run_scan KIND SUMMARY-FILE LOG-FILE TARGET...: scan, quarantine,
     mv -f "${log}.new" "${log}"
     while IFS= read -r line; do
         [[ "${line}" == *": "*" FOUND" ]] || continue
+        found=$((found + 1))
+        if forged_line "${line}"; then
+            ignored=$((ignored + 1))
+            echo "not acted on (from a file name with a line break): ${line}" >> "${log}"
+            continue
+        fi
         line="${line% FOUND}"
         path="${line%: *}"
         threat="${line##*: }"
-        found=$((found + 1))
+        if ! scanned_file "${path}"; then
+            ignored=$((ignored + 1))
+            echo "not acted on (not a file of yours inside what was scanned): ${path} (${threat})" >> "${log}"
+            continue
+        fi
         if id="$(quarantine_file "${path}" "${threat}")"; then
             quarantined=$((quarantined + 1))
             echo "quarantined ${id} ${path} (${threat})" >> "${log}"
@@ -243,9 +293,9 @@ run_scan() {  # run_scan KIND SUMMARY-FILE LOG-FILE TARGET...: scan, quarantine,
     else
         result=error
     fi
-    printf 'time=%s\nkind=%s\nengine=%s\nresult=%s\nscanned=%s\ninfected=%s\nquarantined=%s\nquarantine_failed=%s\nlog=%s\n' \
-        "$(iso_now)" "${kind}" "${engine}" "${result}" "${scanned}" "${found}" "${quarantined}" "${failed}" "${log}" \
-        > "${summary}"
+    printf 'time=%s\nkind=%s\nengine=%s\nresult=%s\nscanned=%s\ninfected=%s\nquarantined=%s\nquarantine_failed=%s\nnot_acted_on=%s\nsuspicious_names=%s\nlog=%s\n' \
+        "$(iso_now)" "${kind}" "${engine}" "${result}" "${scanned}" "${found}" "${quarantined}" "${failed}" \
+        "${ignored}" "${#ODD_PATHS[@]}" "${log}" > "${summary}"
     cat "${summary}"
     (( quarantined == 0 )) || notify_threats "${quarantined}" "${first}"
     case "${result}" in

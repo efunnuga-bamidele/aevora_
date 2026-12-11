@@ -462,18 +462,19 @@ builds "build.sh asserts the link handler is the default" \
 grep -qF '"ECHO id differs between the CRX, the policies and the update manifest"' "${BUILD}"
 result "build.sh checks the installed ECHO policies" $?
 
-# --- R19: Firefox and Elisa no longer preinstalled, and removed from existing machines -----------
+# --- R19: Firefox no longer preinstalled, and removed from existing machines (Elisa stays) --------
 # flatpak preinstall uninstalls an app it installed once it drops off the lists; the user chose
-# that, so nothing may list them again.
-[[ ! -e "${RT}/libexec/aevora-keep-flatpaks" ]] && ! grep -rq 'aevora-kept.preinstall' "${RT}" "${BUILD}"; st=$?
-result "Firefox and Elisa are not kept on existing machines (no keep step)" "${st}"
+# that, so nothing may list it again.
+[[ ! -e "${RT}/libexec/aevora-keep-flatpaks" ]] \
+    && ! grep -qE '^(put|put_exec) .*aevora-keep-flatpaks|systemctl enable .*aevora-keep-flatpaks' "${BUILD}"; st=$?
+result "Firefox is not kept on existing machines (no keep step)" "${st}"
 builds "build.sh removes the apps Aevora does not ship" \
     "R19_REMOVE=(kwrite kfind kjournald filelight kde-partitionmanager plasma-welcome input-remapper)"
 builds "build.sh removes them with dnf, nothing else" "dnf -y remove --noautoremove \"\${R19_REMOVE[@]}\""
-grep -qF "for p in \"\${R19_REMOVE[@]}\" firefox elisa-player; do" "${BUILD}" \
-    && grep -qF "\"\${id} is still preinstalled: R19 removed it\"" "${BUILD}" \
+grep -qF "for p in \"\${R19_REMOVE[@]}\" firefox; do" "${BUILD}" \
+    && grep -qF "\"org.mozilla.firefox is still preinstalled: R19 removed it\"" "${BUILD}" \
     && grep -qF '"input-remapper autostart still shipped"' "${BUILD}"
-result "build.sh checks the removed packages, the Firefox and Elisa preinstalls and the autostart are gone" $?
+result "build.sh checks the removed packages, the Firefox preinstall and the autostart are gone" $?
 
 echo "${pass} passed, ${fail} failed"
 [[ "${fail}" -eq 0 ]]

@@ -10,9 +10,9 @@
       <default>aevora-launcher-symbolic</default>
     </entry>
     <!-- Pinned apps for a first start only, when the launcher favourites (shared with Kickoff and
-         Kicker) are empty: Files (Dolphin: Kicker has no preferred://filemanager), Browser, Store, Terminal, System Settings, ECHO, Text Editor. -->
+         Kicker) are empty: Files (Dolphin: Kicker has no preferred://filemanager), Browser, Store, Terminal, System Settings, ECHO, Kate (text editor). -->
     <entry name="favorites" type="StringList">
-      <default>org.kde.dolphin.desktop,preferred://browser,io.github.kolunmi.Bazaar.desktop,org.kde.konsole.desktop,systemsettings.desktop,org.aevora.echo.desktop,org.kde.kwrite.desktop</default>
+      <default>org.kde.dolphin.desktop,preferred://browser,io.github.kolunmi.Bazaar.desktop,org.kde.konsole.desktop,systemsettings.desktop,org.aevora.echo.desktop,org.kde.kate.desktop</default>
     </entry>
     <entry name="favoritesPortedToKAstats" type="Bool">
       <default>false</default>

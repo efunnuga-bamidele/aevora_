@@ -125,26 +125,27 @@ grep -qF '<div id="wordmark" aria-hidden="true">AEVORA</div>' "${START}" && grep
 result "start page: a quiet Aevora wordmark, shortcuts in a grid with a colour of their own" $?
 
 # --- Install, default browser, dock -------------------------------------------------------
-has "${PREINSTALL}" '[Flatpak Preinstall org.chromium.Chromium]' && has "${PREINSTALL}" '[Flatpak Preinstall org.mozilla.firefox]'
-result "Chromium preinstalls from Flathub; Firefox stays (preinstall removes what is dropped)" $?
+has "${PREINSTALL}" '[Flatpak Preinstall org.chromium.Chromium]' && ! grep -rq 'org.mozilla.firefox' "${RT}"/flatpak/*.preinstall
+result "Chromium preinstalls from Flathub; Firefox is no longer preinstalled (R19)" $?
 defaults="$(sed -n '/^\[Default Applications\]$/,/^\[/p' "${MIME}")"
 added="$(sed -n '/^\[Added Associations\]$/,$p' "${MIME}")"
 ok=0
 for t in text/html application/xhtml+xml x-scheme-handler/http x-scheme-handler/https; do
-    grep -qxF "${t}=org.chromium.Chromium.desktop;org.mozilla.firefox.desktop;" <<<"${defaults}" || ok=1
-    grep -qxF "${t}=org.chromium.Chromium.desktop;org.mozilla.firefox.desktop;" <<<"${added}" || ok=1
+    grep -qxF "${t}=org.chromium.Chromium.desktop;" <<<"${defaults}" || ok=1
+    grep -qxF "${t}=org.chromium.Chromium.desktop;" <<<"${added}" || ok=1
 done
-result "Chromium is the default for web pages and links, Firefox next while it is missing" "${ok}"
+! grep -q 'org.mozilla.firefox' "${MIME}" || ok=1
+result "Chromium is the default for web pages and links, with no Firefox fallback" "${ok}"
 [[ ! -e "${RT}/applications/first-boot/org.chromium.Chromium.desktop" ]]; st=$?
-result "no first-start stand-in for the browser (Firefox serves until Chromium has downloaded)" "${st}"
+result "no first-start stand-in for the browser (aevora-open-web offers it until it has downloaded)" "${st}"
 grep -qF '"org.chromium.Chromium.desktop",' "${RT}/bin/aevora-home" && ! grep -q 'org.mozilla.firefox' "${RT}/bin/aevora-home"
 result "Home favourites show the Aevora browser" $?
 has "${RT}/bundles/browser.list" 'org.chromium.Chromium|Aevora browser (Chromium): web browser' \
     && grep -qF -- '--install browser org.chromium.Chromium' "${RT}/bin/aevora-open-web"
 result "the AI launchers offer the Aevora browser when none is installed" $?
 
-# aevora-open-web with Firefox only: the default list names Chromium (missing) first, Firefox is
-# found and used; with neither installed it still offers to install the browser. A copy with the
+# aevora-open-web with no browser, or with Firefox only (R19: Firefox no longer counts): it offers
+# to install the Aevora browser and does not run xdg-open. A copy with the
 # system folders pointed away, so the machine running the test does not matter.
 ENTRY_SRC="${RT}/browser/org.chromium.Chromium.desktop"
 mkdir -p "${WORK}/web/bin" "${WORK}/web/data/applications"
@@ -170,10 +171,10 @@ open_web() {  # open_web: run the copy with the stand-ins; prints what they were
 [[ "$(grep -c '/nonexistent' "${WORK}/web/aevora-open-web")" -eq 2 ]]; st=$?
 [[ "${st}" -eq 0 && "$(open_web)" == asked ]]; st=$?
 touch "${WORK}/web/data/applications/org.mozilla.firefox.desktop"
-[[ "${st}" -eq 0 && "$(open_web)" == "https://example.org/" ]]; st=$?
-result "aevora-open-web offers the browser when none is installed and uses Firefox while Chromium is missing" "${st}"
-# The login step writes Aevora's Chromium entry for everyone: with Chromium (its TryExec) and
-# Firefox both absent that file must not count as a browser, so the offer shows and xdg-open stays unused.
+[[ "${st}" -eq 0 && "$(open_web)" == asked ]]; st=$?
+result "aevora-open-web offers the browser when none is installed, Firefox not counting" "${st}"
+# The login step writes Aevora's Chromium entry for everyone: with Chromium (its TryExec) absent
+# that file must not count as a browser, so the offer shows and xdg-open stays unused.
 rm -f "${WORK}/web/data/applications/org.mozilla.firefox.desktop"
 sed "s#^TryExec=.*#TryExec=${WORK}/web/absent/org.chromium.Chromium#" "${ENTRY_SRC}" > "${WORK}/web/data/applications/org.chromium.Chromium.desktop"
 [[ "$(open_web)" == asked ]]; st=$?
@@ -193,7 +194,7 @@ result "build.sh installs only the app store stand-in" "${st}"
 builds "build.sh asserts the preinstall" \
     "assert_line /usr/share/flatpak/preinstall.d/aevora-browser.preinstall '[Flatpak Preinstall org.chromium.Chromium]'"
 builds "build.sh asserts the default browser" \
-    "assert_line /etc/xdg/kde-mimeapps.list 'x-scheme-handler/https=org.chromium.Chromium.desktop;org.mozilla.firefox.desktop;'"
+    "assert_line /etc/xdg/kde-mimeapps.list 'x-scheme-handler/https=org.chromium.Chromium.desktop;'"
 grep -qF '"browser policies do not point at the Aevora start page and colour"' "${BUILD}"
 result "build.sh checks the installed policies" $?
 
@@ -460,6 +461,20 @@ builds "build.sh asserts the link handler is the default" \
     "assert_line /etc/xdg/kde-mimeapps.list 'x-scheme-handler/aevora-echo=org.aevora.echo-link.desktop'"
 grep -qF '"ECHO id differs between the CRX, the policies and the update manifest"' "${BUILD}"
 result "build.sh checks the installed ECHO policies" $?
+
+# --- R19: Firefox no longer preinstalled, and removed from existing machines (Elisa stays) --------
+# flatpak preinstall uninstalls an app it installed once it drops off the lists; the user chose
+# that, so nothing may list it again.
+[[ ! -e "${RT}/libexec/aevora-keep-flatpaks" ]] \
+    && ! grep -qE '^(put|put_exec) .*aevora-keep-flatpaks|systemctl enable .*aevora-keep-flatpaks' "${BUILD}"; st=$?
+result "Firefox is not kept on existing machines (no keep step)" "${st}"
+builds "build.sh removes the apps Aevora does not ship" \
+    "R19_REMOVE=(kwrite kfind kjournald filelight kde-partitionmanager plasma-welcome input-remapper)"
+builds "build.sh removes them with dnf, nothing else" "dnf -y remove --noautoremove \"\${R19_REMOVE[@]}\""
+grep -qF "for p in \"\${R19_REMOVE[@]}\" firefox; do" "${BUILD}" \
+    && grep -qF "\"org.mozilla.firefox is still preinstalled: R19 removed it\"" "${BUILD}" \
+    && grep -qF '"input-remapper autostart still shipped"' "${BUILD}"
+result "build.sh checks the removed packages, the Firefox preinstall and the autostart are gone" $?
 
 echo "${pass} passed, ${fail} failed"
 [[ "${fail}" -eq 0 ]]

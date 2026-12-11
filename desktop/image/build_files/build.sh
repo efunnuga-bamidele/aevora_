@@ -1723,8 +1723,8 @@ if not (m.get("X-Plasma-NotificationArea") == "true" and m["KPlugin"].get("Enabl
     sys.exit("KDE Connect is no longer a default system tray entry")
 PY
 assert_line /usr/share/applications/org.kde.kdeconnect.app.desktop 'Name=Aevora Link'
-[[ "$(firewall-offline-cmd --get-default-zone)" == "${FW_ZONE}" ]] || { echo "firewall default zone changed" >&2; exit 1; }
-grep -qx yes <<<"$(firewall-offline-cmd --zone="${FW_ZONE}" --query-service=kdeconnect)" || { echo "kdeconnect not open in ${FW_ZONE}" >&2; exit 1; }
+[[ "$(firewall-offline-cmd --get-default-zone)" == aevora-home ]] || { echo "firewall default zone is not aevora-home" >&2; exit 1; }
+grep -qx yes <<<"$(firewall-offline-cmd --zone=aevora-home --query-service=kdeconnect)" || { echo "kdeconnect not open in aevora-home" >&2; exit 1; }
 grep -q 'ports: 1714-1764/tcp 1714-1764/udp' <<<"$(firewall-offline-cmd --info-service=kdeconnect)" || { echo "kdeconnect firewall service changed" >&2; exit 1; }
 grep -q 'aevora-quick phone' /usr/share/plasma/plasmoids/org.aevora.controlcentre/contents/ui/main.qml || { echo "Phone tile missing" >&2; exit 1; }
 # Aevora Agent: server and switch installed, the Control Centre tile present, the Python modules

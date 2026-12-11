@@ -1573,6 +1573,11 @@ grep -q '"Id": "org.aevora.vpn"' /usr/share/plasma/plasmoids/org.aevora.vpn/meta
 grep -q '"X-Plasma-NotificationArea": "true"' /usr/share/plasma/plasmoids/org.aevora.vpn/metadata.json \
     || { echo "Aevora VPN (org.aevora.vpn) is not a system tray entry" >&2; exit 1; }
 assert_line /usr/share/applications/org.aevora.vpn.desktop 'Exec=plasmawindowed org.aevora.vpn'
+# The VPN app's copy of the kit (identical to Shield's): its FullView imports "kit".
+for f in Backdrop ChoiceCard GlassCard HeroButton SectionHeader SidebarButton StatTile; do
+    test -s "/usr/share/plasma/plasmoids/org.aevora.vpn/contents/ui/kit/${f}.qml" \
+        || { echo "Aevora VPN kit ${f}.qml is not installed" >&2; exit 1; }
+done
 if ! command -v plasmawindowed >/dev/null || ! command -v gio >/dev/null; then
     echo "Aevora Files needs plasmawindowed and gio" >&2
     exit 1

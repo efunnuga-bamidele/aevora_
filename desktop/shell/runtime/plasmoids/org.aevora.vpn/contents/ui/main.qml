@@ -4,7 +4,8 @@
 // it through the wrapper vpn only, and keeps the results. Status is read once when the plasmoid
 // loads (for the tray icon's colour), when the popup opens, and while it is open every 5 s when
 // connecting, otherwise every 30 s; never while it is closed.
-// Opened on its own by `plasmawindowed org.aevora.vpn` (org.aevora.vpn.desktop).
+// Opened on its own by `plasmawindowed org.aevora.vpn` (org.aevora.vpn.desktop, or the popup's
+// Open Aevora VPN button, which runs it through openWindow); there it is a full app window.
 // Original Aevora work.
 import QtQuick
 import QtQuick.Layouts
@@ -73,8 +74,10 @@ PlasmoidItem {
         pending[source] = done;
         shell.connectSource(source);
     }
-    // The only way a command is run.
+    // The only ways a command is run: the wrapper vpn, and opening the window.
     function vpn(args, done) { run(["aevora-vpn"].concat(args), done); }
+    // The popup's Open Aevora VPN button: the same plasmoid in its own window.
+    function openWindow() { run(["plasmawindowed", "org.aevora.vpn"], () => {}); }
 
     P5Support.DataSource {
         id: shell
@@ -242,9 +245,10 @@ PlasmoidItem {
 
     fullRepresentation: FullView {
         store: root
-        Layout.preferredWidth: Kirigami.Units.gridUnit * 24
-        Layout.preferredHeight: Kirigami.Units.gridUnit * 34
-        Layout.minimumWidth: Kirigami.Units.gridUnit * 20
-        Layout.minimumHeight: Kirigami.Units.gridUnit * 20
+        // In its own window: an app with a sidebar. In the tray: a compact popup.
+        Layout.preferredWidth: root.windowed ? Kirigami.Units.gridUnit * 54 : Kirigami.Units.gridUnit * 22
+        Layout.preferredHeight: root.windowed ? Kirigami.Units.gridUnit * 36 : Math.max(Kirigami.Units.gridUnit * 14, implicitHeight)
+        Layout.minimumWidth: root.windowed ? Kirigami.Units.gridUnit * 52 : Kirigami.Units.gridUnit * 18
+        Layout.minimumHeight: root.windowed ? Kirigami.Units.gridUnit * 34 : Kirigami.Units.gridUnit * 12
     }
 }

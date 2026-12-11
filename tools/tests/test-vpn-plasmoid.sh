@@ -26,7 +26,8 @@ sys.exit(0 if ok else 1)
 PY
 result "metadata: id org.aevora.vpn, a system tray entry with the VPN icon" $?
 
-# Commands: run() is called only by vpn(), which prefixes exactly aevora-vpn; every call of vpn()
+# Commands: run() is called only by vpn(), which prefixes exactly aevora-vpn, and by openWindow(),
+# which opens this plasmoid in its own window (the popup's Open Aevora VPN); every call of vpn()
 # is a command line of the aevora-vpn contract (COUNTRY, PROFILE, FILE: the values chosen), and
 # every command of the contract the view needs is used.
 python3 - "${UI}" <<'PY'
@@ -42,7 +43,8 @@ VARS = {"country": "COUNTRY", "profile": "PROFILE", "file": "FILE"}
 src = "\n".join(f.read_text(encoding="utf-8") for f in sorted(pathlib.Path(sys.argv[1]).glob("*.qml")))
 bad = []
 if 'function vpn(args, done) { run(["aevora-vpn"].concat(args), done); }' not in src: bad.append("wrapper vpn changed")
-if len(re.findall(r"(?<!function )\brun\(", src)) != 1: bad.append("run( used outside the vpn wrapper")
+if 'function openWindow() { run(["plasmawindowed", "org.aevora.vpn"], () => {}); }' not in src: bad.append("openWindow changed")
+if len(re.findall(r"(?<!function )\brun\(", src)) != 2: bad.append("run( used outside the vpn wrapper and openWindow")
 if len(re.findall(r"\bconnectSource\(", src)) != 1: bad.append("connectSource used outside run()")
 used = set()
 for m in re.finditer(r"\bvpn\(\[([^\]]*)\]", src):
@@ -54,7 +56,7 @@ for missing in sorted(CONTRACT - used): bad.append(f"never used: aevora-vpn {' '
 for b in bad: print("   ", b)
 sys.exit(0 if not bad else 1)
 PY
-result "commands: only aevora-vpn, every command line from its contract, all of the contract used" $?
+result "commands: only aevora-vpn (and plasmawindowed org.aevora.vpn), every command line from its contract, all of the contract used" $?
 
 # Tray icon colours, evaluated: positive connected, neutral connecting, negative when the kill
 # switch is on and the VPN down, the plain text colour when simply disconnected.
@@ -157,8 +159,26 @@ for m in missing: print("    missing", m)
 sys.exit(0 if not missing else 1)
 PY
 result "wording and controls: kill switch, auto-connect, provider actions, Surfshark how-to, *.conf, Fastest" $?
-! grep -nE '#[0-9a-fA-F]{3,8}\b|Qt\.(rgba?|hsla?|hsva?)\(|color:\s*"' "${UI}"/*.qml
-result "colours: no hard-coded colour literals" $?
+! grep -nE '#[0-9a-fA-F]{3,8}\b|Qt\.(rgba?|hsla?|hsva?)\(|color:\s*"' "${UI}"/*.qml "${UI}"/kit/*.qml
+result "colours: no hard-coded colour literals (the view and its kit)" $?
+
+# The app kit is Shield's, kept by copy: identical, imported by FullView, and installed.
+SHIELD_KIT="${RUNTIME}/plasmoids/org.aevora.shield/contents/ui/kit"
+diff -r "${SHIELD_KIT}" "${UI}/kit" && grep -qx 'import "kit" as Kit' "${UI}/FullView.qml"
+result "kit: identical to org.aevora.shield's, and FullView imports it" $?
+grep -q 'org.aevora.vpn/contents/ui/kit/' "${BUILD}"
+result "build.sh: asserts the VPN app's kit is installed" $?
+# The window is an app, the tray popup compact; Open Aevora VPN in the compact view.
+grep -q 'readonly property bool appMode: store.windowed && width >= 720' "${UI}/FullView.qml" \
+    && grep -q 'onClicked: {$' "${UI}/FullView.qml" && grep -q 'view.store.openWindow();' "${UI}/FullView.qml" \
+    && grep -q 'text: i18n("Open Aevora VPN")' "${UI}/FullView.qml" \
+    && grep -q 'Layout.minimumWidth: root.windowed ? Kirigami.Units.gridUnit \* 52' "${UI}/main.qml" \
+    && grep -q 'Layout.minimumHeight: root.windowed ? Kirigami.Units.gridUnit \* 34' "${UI}/main.qml"
+result "window: an app at 52x34 gridUnit at least; the popup opens it with Open Aevora VPN" $?
+# Remove applies only to profiles added by hand; list locations are "Country – City".
+grep -q 'visible: view.chosen === "surfshark" && !view.isListLocation(row.modelData)' "${UI}/FullView.qml" \
+    && grep -q 'function isListLocation(name) { return name.indexOf(" – ") >= 0; }' "${UI}/FullView.qml"
+result "locations: Remove only for Surfshark profiles added by hand" $?
 
 ok=0
 for t in Aevora AevoraDark; do
@@ -189,7 +209,7 @@ grep -qF "grep -q '\"Id\": \"org.aevora.vpn\"' /usr/share/plasma/plasmoids/org.a
 result "build.sh: asserts the metadata id, the notification area key, the tray update and the desktop entry" $?
 
 if command -v qmllint >/dev/null 2>&1; then
-    qmllint "${UI}"/*.qml >/dev/null 2>&1
+    qmllint "${UI}"/*.qml "${UI}"/kit/*.qml >/dev/null 2>&1
     result "qmllint" $?
 else
     echo "skip qmllint (not installed)"

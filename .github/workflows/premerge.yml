@@ -76,6 +76,9 @@ jobs:
       - name: Shield network helper
         run: bash tools/tests/test-aevora-shield-net.sh
 
+      - name: Battery care and clean-up (aevora-power, charge limit helper)
+        run: bash tools/tests/test-aevora-power.sh
+
       - name: Shield USB blocked notifications
         run: bash tools/tests/test-usb-notify.sh
 
@@ -215,6 +218,7 @@ jobs:
           desktop/shell/runtime/libexec/aevora-shield-net desktop/shell/runtime/networkmanager/60-aevora-open-wifi
           tools/tests/test-aevora-shield-net.sh
           desktop/shell/runtime/libexec/aevora-usb-notify tools/tests/test-usb-notify.sh
+          desktop/shell/runtime/bin/aevora-power desktop/shell/runtime/libexec/aevora-power-helper tools/tests/test-aevora-power.sh
           desktop/shell/runtime/bin/aevora-vpn desktop/shell/runtime/libexec/aevora-vpn-killswitch
           desktop/shell/runtime/networkmanager/61-aevora-vpn-untrusted tools/tests/test-aevora-vpn.sh
           desktop/shell/runtime/bin/aevora-quick desktop/shell/runtime/bin/aevora-startup tools/tests/test-aevora-startup.sh

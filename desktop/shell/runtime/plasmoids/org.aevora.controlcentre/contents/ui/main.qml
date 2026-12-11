@@ -32,6 +32,11 @@ PlasmoidItem {
     property string agent: ""
     // Why "aevora-agent on" failed (its message), shown on the tile until the next toggle.
     property string agentError: ""
+    // Battery care (aevora-power status): empty when the computer has no battery, or the battery
+    // no charge threshold; the profile is tuned-ppd's (power-saver, balanced, performance).
+    property string powerProfile: ""
+    property string powerBattery: ""
+    property string chargeLimit: ""
     // The six Aevora themes (design/tokens.json): surface colour and accent for the picker dots.
     readonly property var themes: [
         { id: "dawn", name: i18n("Dawn"), surface: "#F5F5F7", accent: "#2F6FEB" },
@@ -60,7 +65,7 @@ PlasmoidItem {
     switchHeight: Kirigami.Units.gridUnit * 18
     Plasmoid.icon: "preferences-system"
     toolTipMainText: i18n("Control Centre")
-    toolTipSubText: i18n("Wi-Fi, Bluetooth, theme, sound, brightness, phone, updates and Aevora Agent")
+    toolTipSubText: i18n("Wi-Fi, Bluetooth, theme, sound, brightness, phone, battery, updates and Aevora Agent")
 
     P5Support.DataSource {
         id: shell
@@ -70,6 +75,8 @@ PlasmoidItem {
                 root.read(data["stdout"] || "");
             } else if (source === "aevora-update status") {
                 root.readUpdates(data["stdout"] || "");
+            } else if (source === "aevora-power status") {
+                root.readPower(data["stdout"] || "");
             } else if (source === "aevora-agent status") {
                 const out = (data["stdout"] || "").trim();
                 root.agent = out.startsWith("agent=") ? out.slice(6) : "";
@@ -85,7 +92,25 @@ PlasmoidItem {
     }
 
     function run(command) { shell.connectSource(command); }
-    function refresh() { run("aevora-quick status"); run("aevora-update status"); run("aevora-agent status"); }
+    function refresh() { run("aevora-quick status"); run("aevora-update status"); run("aevora-agent status"); run("aevora-power status"); }
+    function readPower(text) {
+        const lines = text.split("\n");
+        for (let i = 0; i < lines.length; i++) {
+            const at = lines[i].indexOf("=");
+            if (at < 0) continue;
+            const key = lines[i].slice(0, at);
+            const value = lines[i].slice(at + 1);
+            if (key === "profile") powerProfile = value;
+            else if (key === "battery") powerBattery = value;
+            else if (key === "charge_limit") chargeLimit = value;
+        }
+    }
+    function profileLabel(id) {
+        if (id === "power-saver") return i18n("Power saver");
+        if (id === "performance") return i18n("Performance");
+        if (id === "balanced") return i18n("Balanced");
+        return id;
+    }
     function readUpdates(text) {
         const lines = text.split("\n");
         for (let i = 0; i < lines.length; i++) {
@@ -364,6 +389,21 @@ PlasmoidItem {
                     if (root.updStaged) root.run("systemctl reboot");
                     else if (!checking) { root.updRequested = true; root.run("aevora-update check"); }
                 }
+            }
+            // Power: battery care (stop charging at 80 %) and the current power profile. Laptops
+            // only; on a battery without a charge threshold the tile shows the profile alone.
+            Tile {
+                Layout.columnSpan: 2
+                Layout.fillWidth: true
+                visible: root.powerBattery !== ""
+                iconName: "battery-good-symbolic"
+                title: i18n("Limit charge to 80%")
+                onColor: root.tileColours.green
+                detail: [root.profileLabel(root.powerProfile), root.powerBattery + "%",
+                         root.chargeLimit === "" ? i18n("no charge limit on this battery") : ""]
+                        .filter(s => s !== "").join(" · ")
+                on: root.chargeLimit !== "" && parseInt(root.chargeLimit) <= 80
+                onToggled: if (root.chargeLimit !== "") root.run("aevora-power charge-limit " + (on ? "100" : "80"))
             }
             // Aevora Agent: lets Claude see and control the screen, for this session only. While on,
             // a red tray entry shows it; clicking that entry or this tile switches it off.

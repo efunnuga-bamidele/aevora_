@@ -1,0 +1,106 @@
+#!/usr/bin/bash
+# aevora-power: battery care, the power profile and a tidy-up of the person's own caches.
+#   aevora-power status                 key=value: profile, battery (%), charge_limit (%), ac (yes/no);
+#                                       a value is empty when the computer does not have it
+#   aevora-power charge-limit 50-100    stop charging at that level (80 keeps the battery healthier;
+#                                       100 is a full charge). Runs /usr/libexec/aevora-power-helper
+#                                       through pkexec; aevora-charge-limit.service re-applies it at boot
+#   aevora-power clean [--apply]        list (or, with --apply, do) the clean-up: thumbnails in
+#                                       ~/.cache/thumbnails older than 30 days, unused Flatpak runtimes
+#                                       of this person's own installation, and their journal beyond
+#                                       4 weeks. Nothing outside those is touched; nothing system-wide.
+# The profile itself (power-saver, balanced, performance) is tuned-ppd's: it already follows AC and
+# battery (battery_detection in /etc/tuned/ppd.conf) and Plasma's battery applet switches it.
+# Exit status: 0 done or nothing to do, 1 failed, 2 bad arguments.
+set -uo pipefail
+
+HELPER=/usr/libexec/aevora-power-helper
+ROOT=""
+if [[ -n "${AEVORA_POWER_TEST_ROOT:-}" && "${EUID}" -ne 0 ]]; then ROOT="${AEVORA_POWER_TEST_ROOT}"; fi
+SUPPLIES="${ROOT}/sys/class/power_supply"
+T="timeout 2"
+
+usage() { echo "usage: aevora-power status | charge-limit <50-100> | clean [--apply]" >&2; exit 2; }
+err() { echo "aevora-power: $*" >&2; }
+
+batteries() {  # system batteries (a wireless mouse's has scope Device)
+    local d
+    for d in "${SUPPLIES}"/*; do
+        [[ "$(cat "${d}/type" 2>/dev/null)" == Battery && "$(cat "${d}/scope" 2>/dev/null)" != Device ]] && echo "${d}"
+    done
+}
+profile() {  # power-profiles-daemon's API, here served by tuned-ppd
+    if command -v powerprofilesctl >/dev/null 2>&1; then
+        ${T} powerprofilesctl get 2>/dev/null
+    else
+        ${T} busctl --system get-property org.freedesktop.UPower.PowerProfiles /org/freedesktop/UPower/PowerProfiles \
+            org.freedesktop.UPower.PowerProfiles ActiveProfile 2>/dev/null | sed -n 's/^s "\(.*\)"$/\1/p'
+    fi
+}
+status() {
+    local bat battery="" limit="" ac="" d
+    bat="$(batteries | head -n 1)"
+    if [[ -n "${bat}" ]]; then
+        battery="$(cat "${bat}/capacity" 2>/dev/null)"
+        limit="$(cat "${bat}/charge_control_end_threshold" 2>/dev/null)"
+    fi
+    for d in "${SUPPLIES}"/*; do
+        [[ "$(cat "${d}/type" 2>/dev/null)" == Mains ]] || continue
+        if [[ "$(cat "${d}/online" 2>/dev/null)" == 1 ]]; then ac=yes; break; fi
+        ac=no
+    done
+    echo "profile=$(profile | head -n 1)"
+    echo "battery=${battery}"
+    echo "charge_limit=${limit}"
+    echo "ac=${ac}"
+}
+charge_limit() {
+    local bat
+    bat="$(batteries | head -n 1)"
+    if [[ -z "${bat}" ]]; then echo "aevora-power: no battery; nothing to do"; return 0; fi
+    if [[ ! -e "${bat}/charge_control_end_threshold" ]]; then
+        echo "aevora-power: this battery has no charge limit setting; nothing to do"; return 0
+    fi
+    # The helper checks the value (50-100) as root; root needs no pkexec.
+    if [[ "${EUID}" -eq 0 ]]; then exec "${HELPER}" charge-limit "$1"; fi
+    exec pkexec "${HELPER}" charge-limit "$1"
+}
+clean() {
+    local apply=no thumbs age=(-mtime +30) rc=0
+    case "$*" in "") ;; --apply) apply=yes ;; *) usage ;; esac
+    [[ "${HOME:-}" == /* ]] || { err "HOME is not set"; return 1; }
+    thumbs="${HOME}/.cache/thumbnails"
+    [[ "${apply}" == no ]] && echo "dry run: nothing is removed; \"aevora-power clean --apply\" does it"
+    # Files only, never following a link, on this file system only.
+    if [[ -d "${thumbs}" && ! -L "${thumbs}" ]]; then
+        if [[ "${apply}" == yes ]]; then
+            find "${thumbs}" -xdev -type f "${age[@]}" -printf 'removed %p\n' -delete || rc=1
+        else
+            find "${thumbs}" -xdev -type f "${age[@]}" -printf 'would remove %p\n'
+        fi
+    fi
+    if command -v flatpak >/dev/null 2>&1; then
+        if [[ "${apply}" == yes ]]; then
+            echo "running: flatpak uninstall --user --unused"
+            flatpak uninstall --user --unused --noninteractive || { err "flatpak could not remove unused runtimes"; rc=1; }
+        else
+            echo "would run: flatpak uninstall --user --unused"
+        fi
+    fi
+    if [[ "${apply}" == yes ]]; then
+        echo "running: journalctl --user --vacuum-time=4weeks"
+        # The journal's folder is root's; where journald does not let this person vacuum, its own
+        # limits (SystemMaxUse) still apply, so this is not counted as a failure.
+        journalctl --user --vacuum-time=4weeks || err "the journal was not vacuumed (journald's own size limits still apply)"
+    else
+        echo "would run: journalctl --user --vacuum-time=4weeks"
+    fi
+    return "${rc}"
+}
+
+case "${1:-}" in
+    status) [[ $# -eq 1 ]] || usage; status ;;
+    charge-limit) [[ $# -eq 2 ]] || usage; charge_limit "$2" ;;
+    clean) shift; clean "$@" ;;
+    *) usage ;;
+esac

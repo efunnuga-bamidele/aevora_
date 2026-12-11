@@ -1,0 +1,13 @@
+[Unit]
+Description=Re-apply the battery charge limit chosen in Aevora
+Documentation=file:///usr/bin/aevora-power
+# Only once a limit has been chosen ("aevora-power charge-limit"); without a battery threshold
+# the helper does nothing.
+ConditionPathExists=/etc/aevora/power/charge-limit
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/aevora-power-helper apply
+
+[Install]
+WantedBy=multi-user.target

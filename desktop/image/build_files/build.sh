@@ -428,6 +428,21 @@ done
 test -L /etc/systemd/user/plasma-workspace.target.wants/aevora-usb-notify.service \
     || { echo "USB blocked notifications not enabled" >&2; exit 1; }
 # --- end R15 Aevora Shield (network) ---------------------------------------------------------------
+# --- R18 resources: battery care, memory, storage -----------------------------------------------
+# Battery care: "aevora-power charge-limit 50-100" writes charge_control_end_threshold through
+# /usr/libexec/aevora-power-helper (pkexec, polkit action org.aevora.power.manage: no password for
+# the active session; the helper writes only a number from 50 to 100). aevora-charge-limit.service
+# re-applies the saved limit (/etc/aevora/power/charge-limit) at boot; without a battery threshold
+# it does nothing. Power profiles stay with tuned-ppd, which already follows AC and battery
+# (battery_detection=true in Fedora's /etc/tuned/ppd.conf); no second daemon.
+put_exec "${RUNTIME}/bin/aevora-power" /usr/bin/aevora-power
+put_exec "${RUNTIME}/libexec/aevora-power-helper" /usr/libexec/aevora-power-helper
+put "${RUNTIME}/polkit/org.aevora.power.policy" /usr/share/polkit-1/actions/org.aevora.power.policy
+put "${RUNTIME}/systemd/aevora-charge-limit.service" /usr/lib/systemd/system/aevora-charge-limit.service
+systemctl enable aevora-charge-limit.service
+# Memory: Fedora's zram swap and systemd-oomd stay as they are; swappiness and page-cluster are
+# tuned for swap that lives in RAM (reasons in the file). fstrim.timer is on by Fedora's preset.
+put "${RUNTIME}/systemd/aevora-memory.sysctl.conf" /usr/lib/sysctl.d/61-aevora-memory.conf
 
 # --- Step B: Aurora branding no longer default -----------------------------------
 rm -rf /usr/share/plasma/look-and-feel/dev.getaurora.aurora.desktop \
@@ -1913,4 +1928,22 @@ done
 test -L /etc/systemd/user/timers.target.wants/aevora-shield-scan.timer || { echo "weekly Shield scan not enabled" >&2; exit 1; }
 test ! -e /etc/systemd/user/default.target.wants/aevora-shield-realtime.path \
     || { echo "Shield real-time protection must start off" >&2; exit 1; }
+# R18: resources.
+{ test -x /usr/bin/aevora-power && test -x /usr/libexec/aevora-power-helper; } || { echo "aevora-power missing" >&2; exit 1; }
+bash -n /usr/bin/aevora-power && bash -n /usr/libexec/aevora-power-helper
+grep -q '<annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/aevora-power-helper</annotate>' \
+    /usr/share/polkit-1/actions/org.aevora.power.policy || { echo "power polkit action missing" >&2; exit 1; }
+assert_line /usr/share/polkit-1/actions/org.aevora.power.policy '      <allow_active>yes</allow_active>'
+assert_line /usr/lib/systemd/system/aevora-charge-limit.service 'ExecStart=/usr/libexec/aevora-power-helper apply'
+systemctl is-enabled aevora-charge-limit.service >/dev/null || { echo "aevora-charge-limit.service not enabled" >&2; exit 1; }
+assert_line /usr/lib/sysctl.d/61-aevora-memory.conf 'vm.swappiness = 180'
+assert_line /usr/lib/sysctl.d/61-aevora-memory.conf 'vm.page-cluster = 0'
+! grep -qE '^[[:space:]]*vm\.vfs_cache_pressure' /usr/lib/sysctl.d/61-aevora-memory.conf \
+    || { echo "vfs_cache_pressure must stay at the kernel default" >&2; exit 1; }
+# The Fedora defaults R18 relies on: swappiness 180 is only right with zram as the swap.
+test -s /usr/lib/systemd/zram-generator.conf || { echo "zram-generator defaults missing" >&2; exit 1; }
+for unit in systemd-oomd.service fstrim.timer tuned-ppd.service; do
+    systemctl is-enabled "${unit}" >/dev/null || { echo "${unit} not enabled" >&2; exit 1; }
+done
+assert_line /etc/tuned/ppd.conf 'battery_detection=true'
 echo "Aevora defaults verified"

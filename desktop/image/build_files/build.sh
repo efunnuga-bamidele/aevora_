@@ -1743,6 +1743,10 @@ done
 [[ ! -e /var/lib/flatpak/app/org.mozilla.firefox ]] || { echo "org.mozilla.firefox is in the image" >&2; exit 1; }
 ! grep -rqE 'org\.mozilla\.firefox' /etc/xdg/kde-mimeapps.list \
     || { echo "kde-mimeapps.list still names Firefox" >&2; exit 1; }
+# R20: the upstream menu favourites reach the browser through preferred://browser (Chrome); none may
+# name Chromium or Firefox by id.
+! grep -qiE 'chromium|firefox' "${PROFILE}/kicker-extra-favoritesrc" \
+    || { echo "kicker-extra-favoritesrc names Chromium or Firefox: use preferred://browser or google-chrome.desktop" >&2; exit 1; }
 [[ ! -e /usr/libexec/aevora/aevora-keep-flatpaks && ! -e /etc/flatpak/preinstall.d/aevora-kept.preinstall ]] \
     || { echo "Firefox keep step shipped: it must be removed from existing machines" >&2; exit 1; }
 test -s /usr/share/aevora/chromium/start/index.html || { echo "browser start page missing" >&2; exit 1; }

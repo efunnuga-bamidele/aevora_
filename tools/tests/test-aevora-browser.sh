@@ -205,6 +205,8 @@ builds "build.sh asserts the preinstall" \
     "assert_line /usr/share/flatpak/preinstall.d/aevora-browser.preinstall '[Flatpak Preinstall org.chromium.Chromium]'"
 builds "build.sh asserts the default browser" \
     "assert_line /etc/xdg/kde-mimeapps.list 'x-scheme-handler/https=google-chrome.desktop;'"
+grep -qF 'kicker-extra-favoritesrc names Chromium or Firefox' "${BUILD}"
+result "R20: build.sh checks the menu favourites name no Chromium or Firefox entry" $?
 grep -qF '"browser policies do not point at the Aevora start page and colour"' "${BUILD}"
 result "build.sh checks the installed policies" $?
 

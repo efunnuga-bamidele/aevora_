@@ -25,10 +25,10 @@ update. Nobody at Aevora builds or signs a browser.
 
 | Piece | Where |
 |-------|-------|
-| Installed on first start (Flathub) | `desktop/shell/runtime/flatpak/aevora-browser.preinstall` |
-| Default for web pages and links, so the dock's browser icon (`preferred://browser`) opens it; each web type lists Chromium only (R19: Firefox removed) | `desktop/shell/runtime/kde-mimeapps.list` |
-| Until Chromium has downloaded | `aevora-open-web` offers to install it; no stand-in launcher for the browser |
-| Home favourite, the AI launchers' "no browser yet" offer | `bin/aevora-home`, `bundles/browser.list`, `bin/aevora-open-web` |
+| Google Chrome (RPM `google-chrome-stable`, R20) is in the image; the Chromium Flatpak below stays for now so data can be moved, and a later release removes it | `desktop/image/build_files/build.sh`; Chromium: `desktop/shell/runtime/flatpak/aevora-browser.preinstall` |
+| Default for web pages and links, so the dock's browser icon (`preferred://browser`) opens it; each web type lists `google-chrome.desktop` only (R20; Firefox went in R19) | `desktop/shell/runtime/kde-mimeapps.list` |
+| Opening a link from the AI launchers | `aevora-open-web` runs `google-chrome-stable` first, then Chromium; with neither it offers to install Chromium (`aevora-bundle --install browser org.chromium.Chromium`, the only bundle route) |
+| Home favourite, the AI launchers' "no browser yet" offer | `bin/aevora-home`, `bundles/browser.list` (a Flatpak line, the fallback), `bin/aevora-open-web` |
 | Aevora settings (policies) | `desktop/shell/runtime/browser/chromium/policies/recommended/aevora.json` |
 | Start page (offline) | `desktop/shell/runtime/browser/chromium/start/index.html` |
 | How Flatpak finds them | `desktop/shell/runtime/browser/aevora-chromium-policy.conf` (tmpfiles rule) |
@@ -132,7 +132,11 @@ Flatpak. Not yet seen on the Chuwi: install one page as an app and check it open
   keeps a colour from the Aevora icon hues), and a quiet AEVORA wordmark at the foot. It still
   follows the system's light or dark setting (Dawn, Dusk) and loads nothing from the network.
 
-### The name "Aevora Browser"
+### The name "Aevora Browser" (the Chromium Flatpak launcher; R20)
+
+Since R20 this describes the old Chromium launcher: the default browser is Chrome, whose own
+`google-chrome.desktop` is renamed to "Aevora Browser" in the image by `build.sh`. The login
+unit below still copies the Chromium entry, for as long as the Chromium Flatpak is installed.
 
 Flatpak's exported launchers come before `/usr/share` in `XDG_DATA_DIRS`, so an entry in the
 image cannot replace or hide Chromium's; only the person's own `~/.local/share/applications`
@@ -302,7 +306,7 @@ a real machine. Then:
 
 ## Check on the Chuwi before merging
 
-After `bootc upgrade` and a restart: `flatpak info --show-metadata org.chromium.Chromium` still
+(Chromium Flatpak, kept until its removal.) After `bootc upgrade` and a restart: `flatpak info --show-metadata org.chromium.Chromium` still
 shows `[Extension org.chromium.Chromium.Policy]` with `version=1` (the tmpfiles rule links the
 policy folder in as version 1; build.sh cannot check this); `ls -l /var/lib/flatpak/extension/org.chromium.Chromium.Policy.aevora/x86_64/`
 shows the link; Chromium opens on the start page; `chrome://policy` lists the Aevora policies;
@@ -321,3 +325,31 @@ extensions menu; its panel's **Ask ECHO** opens ECHO with the question copied an
 Whether the desktop portal opens the link straight away or first asks which app to use (it
 can, the first time, for a link type) is only visible there. From a web page, an
 `aevora-echo:` link must still bring up Chromium's prompt.
+
+## R20: Google Chrome
+
+- **Chrome is the default** (`google-chrome-stable`, shown as "Aevora Browser"). The reason is Google
+  account sync: bookmarks, passwords, history and extensions follow the person across devices.
+- **Policies** are read from `/etc/opt/chrome/policies` (`managed/` and `recommended/`). `build.sh`
+  writes them from the same files Chromium reads, with the folder as the host sees it
+  (`/usr/share/aevora/chromium`). See `chrome://policy`.
+- **Sign-in, sync and the password manager are allowed.** No Aevora policy blocks them, and
+  `build.sh` fails the image if one does.
+- **Web apps are migrated** from Chromium to Chrome by `kconf_update/aevora-chrome-web-apps.py`.
+- **Brave is a second browser** (the `feat/r20-brave` branch adds it); Chrome stays the default.
+- **Chromium stays installed for now** (Flatpak `org.chromium.Chromium`) so data can be moved. A
+  later release removes it. `aevora-open-web` uses it only if Chrome is missing.
+- **Vertical tabs: no policy.** A search of Google's policy list
+  (`chromeenterprise.google/policies`, no match for "vertical" and "tab strip") and the web found no
+  Chrome policy for vertical tabs (Edge has `VerticalTabsAllowed`; Chrome has no equivalent
+  that could be confirmed). Aevora sets nothing; the person turns it on in Chrome itself.
+
+### Moving data from Chromium
+
+1. Try Chrome's Settings -> "Import bookmarks and settings" first. Chrome's import list may not
+   list Chromium (not confirmed: Google's help page does not name the browsers it offers), so if
+   Chromium is missing, use steps 2 and 3.
+2. Bookmarks: in Chromium, Bookmark manager (three-dot menu) -> Export bookmarks. In Chrome, import
+   the HTML file from the same menu.
+3. Passwords: in Chromium, `chrome://password-manager/settings` -> Export passwords. In Chrome, open
+   the same page and import the CSV. Then delete the CSV: it holds the passwords in plain text.

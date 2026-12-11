@@ -16,6 +16,10 @@ result() {  # result DESCRIPTION STATUS
 # From the base image (Aurora, KDE), not from this repository.
 BASE_IMAGE=(org.kde.konsole.desktop org.kde.dolphin.desktop systemsettings.desktop
             org.kde.plasma-systemmonitor.desktop org.kde.kate.desktop)
+# Packages build.sh installs itself (R20: Google Chrome, the Aevora browser), each entry with the
+# dnf line that brings it; build.sh asserts the entry exists in the image.
+declare -A IMAGE_PACKAGE=([google-chrome.desktop]=google-chrome-stable)
+BUILD="${HERE}/../../desktop/image/build_files/build.sh"
 # Icons installed from elsewhere: the Aevora mark (artwork), Bazaar's own (its Flatpak).
 OTHER_ICONS=(aevora io.github.kolunmi.Bazaar)
 
@@ -33,6 +37,9 @@ while IFS= read -r app; do
             && [[ " ${OTHER_ICONS[*]} " != *" ${icon} "* ]]; then
             echo "     ${app}: Icon=${icon} isn't shipped"; icons=1
         fi
+    elif [[ -n "${IMAGE_PACKAGE[${app}]:-}" ]]; then
+        grep -qE "^dnf -y install .* ${IMAGE_PACKAGE[${app}]}\$" "${BUILD}" \
+            || { echo "     ${app}: build.sh does not install ${IMAGE_PACKAGE[${app}]}"; missing=1; }
     elif ! grep -qxF "[Flatpak Preinstall ${app%.desktop}]" "${RT}"/flatpak/*.preinstall \
         && [[ " ${BASE_IMAGE[*]} " != *" ${app} "* ]]; then
         echo "     ${app}: not shipped, not a preinstalled Flatpak, not from the base image"; missing=1

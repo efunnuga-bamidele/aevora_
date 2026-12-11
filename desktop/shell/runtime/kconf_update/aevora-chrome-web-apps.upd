@@ -1,0 +1,5 @@
+# Aevora R20: web apps made with Chromium (--app=) open in Google Chrome. Runs once per user (kconf_update).
+Version=6
+
+Id=aevora-2026-12-chrome-web-apps
+Script=aevora-chrome-web-apps.py,python3

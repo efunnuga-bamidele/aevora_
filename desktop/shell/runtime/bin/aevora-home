@@ -32,7 +32,7 @@ import urllib.parse
 ECHO_ANDROID_PACKAGE = "org.aevora.pocket"
 DEFAULT_FAVOURITES = [
     "org.kde.dolphin.desktop",
-    "org.chromium.Chromium.desktop",
+    "google-chrome.desktop",
     "org.kde.konsole.desktop",
     "io.github.kolunmi.Bazaar.desktop",
     "org.aevora.echo.desktop",

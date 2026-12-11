@@ -245,14 +245,13 @@ put "${RUNTIME}/applications/org.aevora.echo-link.desktop" /usr/share/applicatio
 # Browser round two (docs/AEVORA-BROWSER.md): the privacy defaults are recommended policies (the
 # file above); the two Chromium will not take as recommended (promotions, sign-in interception)
 # are managed here; uBlock Origin Lite is force-installed from the Web Store (pack-echo.py's list).
-# The browser shows as "Aevora Browser": Flatpak's own entry outranks /usr/share, so the entry is
-# copied into each person's applications folder at login, under Chromium's own id.
 put "${RUNTIME}/browser/chromium/policies/managed/aevora-quiet.json" /usr/share/aevora/chromium/policies/managed/aevora-quiet.json
 # R19 (docs/AEVORA-BROWSER.md): intrusive-ad blocking, the Privacy Sandbox ad features and prompt
 # off, and Chromium's own DNS-over-HTTPS off so lookups go through Shield's Quad9-over-TLS resolver.
 # Managed: none of these can be recommended (no can_be_recommended in their definitions).
 put "${RUNTIME}/browser/chromium/policies/managed/aevora-privacy.json" /usr/share/aevora/chromium/policies/managed/aevora-privacy.json
-put "${RUNTIME}/browser/org.chromium.Chromium.desktop" /usr/share/aevora/browser/org.chromium.Chromium.desktop
+# R20: Chrome's entry is "Aevora Browser"; the login step takes back the per-person Chromium copy
+# that earlier releases wrote under that name, so Chromium shows as itself.
 put "${RUNTIME}/icons/Aevora/scalable/apps/org.aevora.browser.svg" /usr/share/icons/hicolor/scalable/apps/org.aevora.browser.svg
 put_exec "${RUNTIME}/libexec/aevora-browser-launcher" /usr/libexec/aevora/aevora-browser-launcher
 put "${RUNTIME}/systemd/aevora-browser-launcher.service" /usr/lib/systemd/user/aevora-browser-launcher.service
@@ -839,6 +838,67 @@ for unit in "${NORD_UNITS[@]}" aevora-nordvpn-group.service; do
     systemctl is-enabled "${unit}" >/dev/null || { echo "${unit} not enabled" >&2; exit 1; }
 done
 grep -qx 'g nordvpn -' /usr/lib/sysusers.d/aevora-nordvpn.conf || { echo "nordvpn group not made at boot" >&2; exit 1; }
+# --- R20: Google Chrome, the Aevora browser (docs/AEVORA-BROWSER.md; the user chose Chrome for
+# Google-account sync of bookmarks and passwords, which only Chrome has) --------------------------
+# Google's own signed RPM (google-chrome-stable) from Google's dnf repository, installed like
+# NordVPN: gpgcheck on, the key fetched over HTTPS by dnf, nothing already in the image may change,
+# and the repository file goes again (Chrome updates with the image). /etc/default/google-chrome is
+# written first: the package's own script adds Google's repository only when that file is missing
+# or says repo_add_once="true". Chrome installs under /opt, a link to /var/opt on an image system,
+# so it moves to /usr/lib/google like nordvpn-gui and /opt/google is linked back at boot.
+printf '%s\n' 'repo_add_once="false"' 'repo_reenable_on_distupgrade="false"' > /etc/default/google-chrome
+cat > /etc/yum.repos.d/google-chrome.repo <<'EOF_REPO'
+[google-chrome]
+name=Google Chrome
+baseurl=https://dl.google.com/linux/chrome/rpm/stable/x86_64
+enabled=1
+gpgcheck=1
+repo_gpgcheck=0
+gpgkey=https://dl.google.com/linux/linux_signing_key.pub
+EOF_REPO
+rpm -qa --qf '%{NAME}-%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\n' | sort > /tmp/nevra-before
+CHROME_EXCLUDE="$(rpm -qa --qf '%{NAME}\n' | sort -u | grep -vxF google-chrome-stable | paste -sd,)"
+OPT_LINK=""
+if [[ -L /opt ]]; then OPT_LINK="$(readlink /opt)"; rm /opt; mkdir /opt; fi
+dnf -y install --setopt=install_weak_deps=False --setopt=exclude="${CHROME_EXCLUDE}" google-chrome-stable
+[[ -x /opt/google/chrome/chrome ]] || { echo "Chrome did not install under /opt/google/chrome" >&2; exit 1; }
+mkdir -p /usr/lib/google
+mv /opt/google/chrome /usr/lib/google/chrome
+rmdir /opt/google /opt || { echo "something besides Chrome installed under /opt" >&2; ls -laR /opt >&2; exit 1; }
+if [[ -n "${OPT_LINK}" ]]; then ln -s "${OPT_LINK}" /opt; else mkdir /opt; fi
+ln -sfn /usr/lib/google/chrome/google-chrome /usr/bin/google-chrome-stable
+sed -i 's#/opt/google/chrome#/usr/lib/google/chrome#g' /usr/share/applications/google-chrome*.desktop
+# The repository-adding cron job and the repository itself stay off on every machine.
+rm -f /etc/cron.daily/google-chrome /etc/yum.repos.d/google-chrome.repo
+rpm -qa --qf '%{NAME}-%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\n' | sort > /tmp/nevra-after
+comm -23 /tmp/nevra-before /tmp/nevra-after > /tmp/nevra-lost
+if [[ -s /tmp/nevra-lost ]]; then
+    echo "installing Chrome changed packages that were already in the image:" >&2
+    cat /tmp/nevra-lost >&2
+    exit 1
+fi
+rm -rf /tmp/nevra-* /run/dnf
+printf '%s\n' 'd /var/opt 0755 root root -' 'L+ /var/opt/google - - - - /usr/lib/google' > /usr/lib/tmpfiles.d/aevora-chrome.conf
+install -D -m 0644 /dev/stdin /usr/share/licenses/aevora/google-chrome.txt <<EOF_NOTE
+Google Chrome, from Google's RPM repository (https://dl.google.com/linux/chrome/rpm/stable), unmodified
+apart from its folder (/usr/lib/google/chrome): $(rpm -q --qf '%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}' google-chrome-stable).
+Google Chrome Terms of Service: https://www.google.com/chrome/terms/
+EOF_NOTE
+# "Aevora Browser" in the menu, the dock and Home: Chrome's own entry, renamed, with Aevora's tile.
+rename_app /usr/share/applications/google-chrome.desktop "Aevora Browser"
+sed -i -e '/^\[Desktop Entry\]$/,/^\[/{s/^Icon=.*/Icon=org.aevora.browser/}' /usr/share/applications/google-chrome.desktop
+# Aevora's policies for Chrome: the same files Chromium reads (above), with the folder as the host
+# sees it (/usr/share/aevora/chromium, not the sandbox's /app/chromium/policies/aevora). ECHO's
+# update manifest names its CRX by path too, so Chrome gets its own copy pointing at the host path.
+CHROME_POLICIES=/etc/opt/chrome/policies
+SANDBOX_AEVORA=file:///app/chromium/policies/aevora/
+for f in managed/aevora-quiet.json managed/aevora-privacy.json managed/aevora-echo.json recommended/aevora.json; do
+    install -d "${CHROME_POLICIES}/${f%/*}"
+    sed -e "s#${SANDBOX_AEVORA}#file:///usr/share/aevora/chromium/#g" -e 's#/echo/update\.xml"#/echo/update-chrome.xml"#' \
+        "/usr/share/aevora/chromium/policies/${f}" > "${CHROME_POLICIES}/${f}"
+done
+sed "s#${SANDBOX_AEVORA}#file:///usr/share/aevora/chromium/#g" /usr/share/aevora/chromium/echo/update.xml \
+    > /usr/share/aevora/chromium/echo/update-chrome.xml
 # --- R16: Aevora VPN (aevora-vpn, kill switch, open Wi-Fi) -------------------------------------
 # One command for NordVPN and Surfshark (Surfshark as NetworkManager WireGuard profiles made from
 # its website's files). NordVPN keeps its own kill switch; for Surfshark a root helper loads an
@@ -1306,6 +1366,12 @@ put "${RUNTIME}/kconf_update/aevora-echo-native-launcher.py" /usr/share/kconf_up
 # (kconf_update/aevora-echo-android-cleanup.py). Native ECHO's own folders are not touched.
 put "${RUNTIME}/kconf_update/aevora-echo-android-cleanup.upd" /usr/share/kconf_update/aevora-echo-android-cleanup.upd
 put "${RUNTIME}/kconf_update/aevora-echo-android-cleanup.py" /usr/share/kconf_update/aevora-echo-android-cleanup.py
+# R20: launchers for sites in their own window made with Chromium (--app=) open in Google Chrome,
+# once per user (kconf_update/aevora-chrome-web-apps.py). Installed web apps (--app-id=) are kept.
+put "${RUNTIME}/kconf_update/aevora-chrome-web-apps.upd" /usr/share/kconf_update/aevora-chrome-web-apps.upd
+put "${RUNTIME}/kconf_update/aevora-chrome-web-apps.py" /usr/share/kconf_update/aevora-chrome-web-apps.py
+{ test -s /usr/share/kconf_update/aevora-chrome-web-apps.upd && test -s /usr/share/kconf_update/aevora-chrome-web-apps.py; } \
+    || { echo "one-time Chrome web-app update missing" >&2; exit 1; }
 # R8-8: KDE skips .upd files whose mtime is 0, as every file in the image is; run Aevora's at login.
 put_exec "${RUNTIME}/libexec/aevora-user-updates" /usr/libexec/aevora/aevora-user-updates
 put "${RUNTIME}/systemd/aevora-user-updates.service" /usr/lib/systemd/user/aevora-user-updates.service
@@ -1662,8 +1728,8 @@ test -s /usr/share/flatpak/preinstall.d/aevora-bottles.preinstall
 # The Aevora browser: preinstalled, the default for web pages, its policies valid and pointing at
 # the start page the sandbox sees, and the boot-time link into Flatpak's extension folder.
 assert_line /usr/share/flatpak/preinstall.d/aevora-browser.preinstall '[Flatpak Preinstall org.chromium.Chromium]'
-assert_line /etc/xdg/kde-mimeapps.list 'x-scheme-handler/https=org.chromium.Chromium.desktop;'
-assert_line /etc/xdg/kde-mimeapps.list 'text/html=org.chromium.Chromium.desktop;'
+assert_line /etc/xdg/kde-mimeapps.list 'x-scheme-handler/https=google-chrome.desktop;'
+assert_line /etc/xdg/kde-mimeapps.list 'text/html=google-chrome.desktop;'
 # R19: the removed apps are gone and stay gone; Firefox is not preinstalled, and nothing keeps it
 # on machines that already have it.
 for p in "${R19_REMOVE[@]}" firefox; do
@@ -1677,6 +1743,10 @@ done
 [[ ! -e /var/lib/flatpak/app/org.mozilla.firefox ]] || { echo "org.mozilla.firefox is in the image" >&2; exit 1; }
 ! grep -rqE 'org\.mozilla\.firefox' /etc/xdg/kde-mimeapps.list \
     || { echo "kde-mimeapps.list still names Firefox" >&2; exit 1; }
+# R20: the upstream menu favourites reach the browser through preferred://browser (Chrome); none may
+# name Chromium or Firefox by id.
+! grep -qiE 'chromium|firefox' "${PROFILE}/kicker-extra-favoritesrc" \
+    || { echo "kicker-extra-favoritesrc names Chromium or Firefox: use preferred://browser or google-chrome.desktop" >&2; exit 1; }
 [[ ! -e /usr/libexec/aevora/aevora-keep-flatpaks && ! -e /etc/flatpak/preinstall.d/aevora-kept.preinstall ]] \
     || { echo "Firefox keep step shipped: it must be removed from existing machines" >&2; exit 1; }
 test -s /usr/share/aevora/chromium/start/index.html || { echo "browser start page missing" >&2; exit 1; }
@@ -1747,8 +1817,41 @@ if p != {"AdsSettingForIntrusiveAdsSites": 2, "PrivacySandboxAdTopicsEnabled": F
          "PrivacySandboxPromptEnabled": False, "DnsOverHttpsMode": "off"} or lists != ["aevora-echo.json"]:
     sys.exit("browser R19 privacy policies missing or changed")
 PY
-assert_line /usr/share/aevora/browser/org.chromium.Chromium.desktop 'Name=Aevora Browser'
-assert_line /usr/share/aevora/browser/org.chromium.Chromium.desktop 'X-Aevora-Managed=browser'
+# R20: Chrome is the Aevora browser: its program under /usr/lib/google/chrome (not /opt, which is
+# machine state), the command and entry pointing there, Google's repository and its cron job off,
+# Aevora's policies where Chrome reads them, none of them blocking Google sign-in, sync or the
+# password manager, and Chrome the default for web pages.
+[[ -x /usr/lib/google/chrome/chrome && "$(readlink -f /usr/bin/google-chrome-stable)" == /usr/lib/google/chrome/* ]] \
+    || { echo "Chrome is not installed under /usr/lib/google/chrome" >&2; exit 1; }
+! grep -q '/opt/google' /usr/share/applications/google-chrome.desktop || { echo "Chrome's entry still names /opt" >&2; exit 1; }
+assert_line /usr/share/applications/google-chrome.desktop 'Name=Aevora Browser'
+assert_line /usr/share/applications/google-chrome.desktop 'Icon=org.aevora.browser'
+assert_line /usr/lib/tmpfiles.d/aevora-chrome.conf 'L+ /var/opt/google - - - - /usr/lib/google'
+[[ ! -e /etc/yum.repos.d/google-chrome.repo && ! -e /etc/cron.daily/google-chrome ]] \
+    || { echo "Google's Chrome repository or its cron job left enabled" >&2; exit 1; }
+assert_line /etc/default/google-chrome 'repo_add_once="false"'
+rpm -q gpg-pubkey --qf '%{SUMMARY}\n' | grep -qi google || { echo "Google's signing key not imported" >&2; exit 1; }
+python3 - /etc/opt/chrome/policies <<'PY'
+import json, pathlib, sys
+d = pathlib.Path(sys.argv[1])
+want = {"managed/aevora-quiet.json", "managed/aevora-privacy.json", "managed/aevora-echo.json", "recommended/aevora.json"}
+have = {f.relative_to(d).as_posix() for f in d.rglob("*.json")}
+if have != want:
+    sys.exit(f"Chrome policies: {sorted(have)}")
+p = {f: json.load(open(d / f, encoding="utf-8")) for f in want}
+text = "".join(json.dumps(v) for v in p.values())
+start = "file:///usr/share/aevora/chromium/start/index.html"
+if "/app/chromium" in text or p["recommended/aevora.json"].get("HomepageLocation") != start \
+        or p["managed/aevora-privacy.json"].get("DnsOverHttpsMode") != "off" \
+        or not p["managed/aevora-echo.json"]["ExtensionInstallForcelist"][0].endswith(";file:///usr/share/aevora/chromium/echo/update-chrome.xml"):
+    sys.exit("Chrome policies do not point at the host's Aevora folder")
+BLOCKING = {"BrowserSignin", "SyncDisabled", "SyncTypesListDisabled", "PasswordManagerEnabled", "RestrictSigninToPattern"}
+found = sorted(k for v in p.values() for k in v if k in BLOCKING)
+if found:
+    sys.exit(f"Chrome policies block Google sign-in, sync or passwords: {found}")
+PY
+grep -qF "codebase='file:///usr/share/aevora/chromium/echo/echo.crx'" /usr/share/aevora/chromium/echo/update-chrome.xml \
+    || { echo "Chrome's ECHO update manifest does not name the CRX on the host" >&2; exit 1; }
 test -s /usr/share/icons/hicolor/scalable/apps/org.aevora.browser.svg || { echo "Aevora Browser icon missing" >&2; exit 1; }
 test -x /usr/libexec/aevora/aevora-browser-launcher || { echo "aevora-browser-launcher not installed" >&2; exit 1; }
 test -L /etc/systemd/user/plasma-workspace.target.wants/aevora-browser-launcher.service \

@@ -32,18 +32,20 @@ fake() {  # fake NAME < body: a stand-in that logs its arguments on one line, th
 }
 
 # --- aevora-web-app -------------------------------------------------------------------
-fake flatpak <<'BODY'
-[[ "$1" == info ]] && exit "${CHROMIUM_MISSING:-0}"
+# R20: Google Chrome (in the image) opens the web apps. A second folder holds only the fallback,
+# for the run without Chrome.
+fake google-chrome-stable <<'BODY'
 exit 0
 BODY
 fake aevora-open-web <<'BODY'
 exit 0
 BODY
+mkdir -p "${WORK}/nochrome"; cp "${WORK}/bin/aevora-open-web" "${WORK}/nochrome/"
 web_app() {  # web_app [ENV...] -- ARGS...
     local envs=()
     while [[ "$1" != -- ]]; do envs+=("$1"); shift; done; shift
     : > "${CALLS}"
-    env -i HOME="${WORK}" PATH="${WORK}/bin:/usr/bin:/bin" CALLS="${CALLS}" "${envs[@]}" \
+    env -i HOME="${WORK}" PATH="${BIN:-${WORK}/bin}:/usr/bin:/bin" CALLS="${CALLS}" "${envs[@]}" \
         "${BASH_BIN}" "${WEBAPP}" "$@" > "${WORK}/out" 2>&1
 }
 
@@ -59,19 +61,20 @@ web_app --; st=$?
 result "aevora-web-app refuses unknown names and odd input (exit 2, runs nothing)" "${odd}"
 
 declare -A URL=([gemini]=https://gemini.google.com/ [deepseek]=https://chat.deepseek.com/ [copilot]=https://copilot.microsoft.com/ [perplexity]=https://www.perplexity.ai/)
-chromium=0; fallback=0; class=0
+chrome=0; fallback=0; class=0
 for name in gemini deepseek copilot perplexity; do
-    web_app -- "${name}" || chromium=1
-    has "${CALLS}" "flatpak run org.chromium.Chromium --app=${URL[${name}]}" || chromium=1
-    grep -q '^aevora-open-web' "${CALLS}" && chromium=1
+    web_app -- "${name}" || chrome=1
+    has "${CALLS}" "google-chrome-stable --app=${URL[${name}]}" || chrome=1
+    grep -q '^aevora-open-web' "${CALLS}" && chrome=1
     grep -q -- '--class' "${CALLS}" && class=1
-    web_app CHROMIUM_MISSING=1 -- "${name}" || fallback=1
+    BIN="${WORK}/nochrome" web_app -- "${name}" || fallback=1
     has "${CALLS}" "aevora-open-web ${URL[${name}]}" || fallback=1
-    grep -q '^flatpak run' "${CALLS}" && fallback=1
+    grep -q '^google-chrome-stable' "${CALLS}" && fallback=1
     grep -q -- '--class' "${CALLS}" && class=1
 done
-result "aevora-web-app opens Chromium's --app window for gemini, deepseek, copilot and perplexity" "${chromium}"
-result "aevora-web-app falls back to aevora-open-web when Chromium is missing" "${fallback}"
+result "aevora-web-app opens Chrome's --app window for gemini, deepseek, copilot and perplexity" "${chrome}"
+command -v google-chrome-stable >/dev/null 2>&1 && echo "     note: this machine has google-chrome-stable in /usr/bin"
+result "aevora-web-app falls back to aevora-open-web when Chrome is missing" "${fallback}"
 ! grep -q -- '--class' "${WEBAPP}" && [[ "${class}" -eq 0 ]]
 result "aevora-web-app never passes --class" $?
 
@@ -82,7 +85,7 @@ for pair in "gemini gemini.google.com_" "deepseek chat.deepseek.com_" "copilot c
     has "${e}" "Exec=aevora-web-app ${name}" && has "${e}" "StartupWMClass=chrome-${app_id}_-Default" \
         && has "${e}" "Icon=org.aevora.ai.${name}" && has "${e}" 'GenericName=AI assistant' || entries=1
 done
-result "web app entries: aevora-web-app, Chromium's window class, Aevora icon, generic name" "${entries}"
+result "web app entries: aevora-web-app, Chrome's window class, Aevora icon, generic name" "${entries}"
 builds "build.sh installs aevora-web-app" "put_exec \"\${RUNTIME}/bin/aevora-web-app\" /usr/bin/aevora-web-app"
 builds "build.sh asserts the Gemini entry" "assert_line /usr/share/applications/org.aevora.ai.gemini.desktop 'Exec=aevora-web-app gemini'"
 builds "build.sh asserts the Perplexity entry" "assert_line /usr/share/applications/org.aevora.ai.perplexity.desktop 'Exec=aevora-web-app perplexity'"

@@ -181,6 +181,8 @@ jobs:
         run: bash tools/tests/test-aevora-theme-cache.sh
       - name: Once-per-person updates run at login (KDE skips image files with mtime 0)
         run: bash tools/tests/test-user-updates.sh
+      - name: "R20: Chromium --app launchers open in Chrome, once per person"
+        run: bash tools/tests/test-chrome-web-apps.sh
       - name: VPN apps (Surfshark from Flathub, NordVPN from its signed repository, its group at boot)
         run: bash tools/tests/test-vpn-apps.sh
 
@@ -231,7 +233,7 @@ jobs:
           tools/tests/test-everyday-tools.sh desktop/shell/runtime/bin/aevora-claude-code
           desktop/shell/runtime/bin/aevora-claude-desktop tools/tests/test-claude-desktop.sh
           tools/tests/test-aevora-browser.sh desktop/shell/runtime/bin/aevora-open-web
-          desktop/shell/runtime/libexec/aevora-browser-launcher
+          desktop/shell/runtime/libexec/aevora-browser-launcher tools/tests/test-chrome-web-apps.sh
           desktop/installer/aevora-disk-guard tools/installer-config.sh tools/tests/test-installer-guard.sh tools/vm-test-installer-guard.sh
           tools/tests/test-aevora-agent.sh tools/tests/test-pinned-apps.sh tools/tests/test-start-menu.sh
           desktop/shell/runtime/lib/aevora/distrobox-app.sh desktop/shell/runtime/bin/aevora-chatgpt-desktop tools/tests/test-chatgpt-desktop.sh

@@ -1366,6 +1366,12 @@ put "${RUNTIME}/kconf_update/aevora-echo-native-launcher.py" /usr/share/kconf_up
 # (kconf_update/aevora-echo-android-cleanup.py). Native ECHO's own folders are not touched.
 put "${RUNTIME}/kconf_update/aevora-echo-android-cleanup.upd" /usr/share/kconf_update/aevora-echo-android-cleanup.upd
 put "${RUNTIME}/kconf_update/aevora-echo-android-cleanup.py" /usr/share/kconf_update/aevora-echo-android-cleanup.py
+# R20: launchers for sites in their own window made with Chromium (--app=) open in Google Chrome,
+# once per user (kconf_update/aevora-chrome-web-apps.py). Installed web apps (--app-id=) are kept.
+put "${RUNTIME}/kconf_update/aevora-chrome-web-apps.upd" /usr/share/kconf_update/aevora-chrome-web-apps.upd
+put "${RUNTIME}/kconf_update/aevora-chrome-web-apps.py" /usr/share/kconf_update/aevora-chrome-web-apps.py
+{ test -s /usr/share/kconf_update/aevora-chrome-web-apps.upd && test -s /usr/share/kconf_update/aevora-chrome-web-apps.py; } \
+    || { echo "one-time Chrome web-app update missing" >&2; exit 1; }
 # R8-8: KDE skips .upd files whose mtime is 0, as every file in the image is; run Aevora's at login.
 put_exec "${RUNTIME}/libexec/aevora-user-updates" /usr/libexec/aevora/aevora-user-updates
 put "${RUNTIME}/systemd/aevora-user-updates.service" /usr/lib/systemd/user/aevora-user-updates.service

@@ -14,7 +14,16 @@ Plasma/6.8): the icon's Id, with dropbox-client-* as dropbox-client-PID and chro
 as <id>@<app>, <app> being the folder of the .asar the process runs, else /proc/<pid>/comm.
 
   aevora-tray-cap          watch and apply until the session ends
-  aevora-tray-cap --once   apply once and exit (tests; AEVORA_TRAY_CAP_SCRIPT points at the script)
+It also runs a pass when the tray's settings file (plasma-org.kde.plasma.desktop-appletsrc) changes,
+so a change the person makes in the tray's settings is taken up at once.
+
+  aevora-tray-cap               watch and apply until the session ends
+  aevora-tray-cap --once        apply once and exit (tests; AEVORA_TRAY_CAP_SCRIPT points at the script)
+  aevora-tray-cap --release-all take every icon the cap hid out of hiddenItems, leaving the person's
+                                own choices; run by the unit's ExecStopPost, so stopping or disabling
+                                the service (and so updating to an image without it, at the next
+                                logout) puts every icon back. An older image that never had the
+                                service cannot clean up after a session that ended uncleanly.
 """
 import json
 import os
@@ -23,6 +32,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import time
 
 SCRIPT = os.environ.get("AEVORA_TRAY_CAP_SCRIPT", "/usr/lib/aevora/tray-cap.js")
 APP_CATEGORIES = ("ApplicationStatus", "Communications")
@@ -30,6 +40,11 @@ WATCHER = ("org.kde.StatusNotifierWatcher", "/StatusNotifierWatcher", "org.kde.S
 MATCHES = ("type=signal,interface=org.kde.StatusNotifierWatcher",
            "type=signal,interface=org.kde.StatusNotifierItem,member=NewStatus")
 SETTLE = 1.0    # seconds of quiet before applying (an app often registers then sets its status)
+MAX_WAIT = 2.0  # seconds at most from the first event to applying, however many events follow
+POLL = 1.0      # seconds between looks at the tray's settings file
+MAX_ID = 512    # characters; a longer item id is dropped so the shell's argument stays short
+CONFIG = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"),
+                      "plasma-org.kde.plasma.desktop-appletsrc")
 RETRY = 10.0    # seconds before trying again when plasmashell did not answer
 LATE = 30.0     # one more pass after start: the shell may still be loading its panels
 
@@ -86,22 +101,30 @@ def app_items():
         get = lambda key: (props[0].get(key) or {}).get("data")  # noqa: E731
         raw, category, status = get("Id"), get("Category"), get("Status")
         if isinstance(raw, str) and raw and category in APP_CATEGORIES:
-            apps.append({"id": item_id(raw, service), "status": status if isinstance(status, str) else ""})
+            ident = item_id(raw, service)
+            if len(ident) > MAX_ID:
+                print(f"aevora-tray-cap: skipping {service}: its id is {len(ident)} characters long",
+                      file=sys.stderr)
+                continue
+            apps.append({"id": ident, "status": status if isinstance(status, str) else ""})
     return apps
 
 
-def apply():
-    """Hand the list to the shell; True when it answered."""
-    apps = app_items()
+def apply(release_all=False):
+    """Hand the list to the shell (with release_all, ask it to release everything); True when it answered."""
+    apps = [] if release_all else app_items()
     if apps is None:
         return False
+    head = f"var AEVORA_TRAY_APPS = {json.dumps(apps)};\n"
+    if release_all:
+        head += "var AEVORA_TRAY_RELEASE_ALL = true;\n"
     qdbus = shutil.which("qdbus-qt6") or shutil.which("qdbus6") or shutil.which("qdbus")
     try:
         with open(SCRIPT, encoding="utf-8") as f:
             body = f.read()
         out = subprocess.run([qdbus, "org.kde.plasmashell", "/PlasmaShell",
                               "org.kde.PlasmaShell.evaluateScript",
-                              f"var AEVORA_TRAY_APPS = {json.dumps(apps)};\n{body}"],
+                              head + body],
                              capture_output=True, text=True, timeout=10, check=False)
     except (OSError, TypeError, subprocess.TimeoutExpired):
         return False
@@ -119,31 +142,64 @@ def watch(events):
     events.put(None)  # the monitor ended: exit, and systemd starts the service again
 
 
+def stamp(path):
+    try:
+        st = os.stat(path)
+        return (st.st_mtime_ns, st.st_size)
+    except OSError:
+        return None
+
+
+def watch_config(events, path):
+    """An event each time the tray's settings file changes (Plasma sends no signal for it)."""
+    seen = stamp(path)
+    while True:
+        time.sleep(POLL)
+        now = stamp(path)
+        if now != seen:
+            seen = now
+            events.put(True)
+
+
 def main():
     if sys.argv[1:] == ["--once"]:
         return 0 if apply() else 1
+    if sys.argv[1:] == ["--release-all"]:
+        return 0 if apply(release_all=True) else 1
     events = queue.Queue()
     threading.Thread(target=watch, args=(events,), daemon=True).start()
-    pending, late = True, True
+    threading.Thread(target=watch_config, args=(events, CONFIG), daemon=True).start()
+    due = time.monotonic()  # when the wait for the next pass began; None when none is due
+    late = True
     while True:
+        if due is None:
+            wait = LATE if late else None
+        else:  # SETTLE of quiet, but no more than MAX_WAIT from the first event
+            wait = max(0.0, min(SETTLE, due + MAX_WAIT - time.monotonic()))
         try:
-            if events.get(timeout=SETTLE if pending else (LATE if late else None)) is None:
-                return 1
-            pending = True
-            continue
+            event = events.get(timeout=wait)
         except queue.Empty:
-            pass
-        if pending:
-            pending = not apply()
-            if pending:
-                try:
-                    if events.get(timeout=RETRY) is None:
-                        return 1
-                except queue.Empty:
-                    pass
-        elif late:
-            late = False
-            pending = True
+            event = False
+        if event is None:
+            return 1
+        if due is None:
+            if not event:
+                late = False  # the one pass after start
+            due = time.monotonic()
+            continue
+        if event and time.monotonic() - due < MAX_WAIT:
+            continue
+        if apply():
+            due = None
+            continue
+        end = time.monotonic() + RETRY  # the shell did not answer: try again later
+        while (left := end - time.monotonic()) > 0:
+            try:
+                if events.get(timeout=left) is None:
+                    return 1
+            except queue.Empty:
+                break
+        due = time.monotonic() - MAX_WAIT
 
 
 if __name__ == "__main__":

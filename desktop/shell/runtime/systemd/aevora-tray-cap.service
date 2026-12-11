@@ -4,11 +4,18 @@ Documentation=file:///usr/libexec/aevora/aevora-tray-cap
 # Not in the first-run setup session (temporary user plasma-setup).
 ConditionUser=!plasma-setup
 After=plasma-plasmashell.service
+# Give up after five failed starts in five minutes (busctl monitor not starting) rather than
+# restarting every ten seconds for ever.
+StartLimitIntervalSec=300
+StartLimitBurst=5
 
 [Service]
 ExecStart=/usr/libexec/aevora/aevora-tray-cap
 Restart=on-failure
 RestartSec=10
+# Stopping or disabling the service puts back every icon it hid (an image without the service,
+# rolled back to, cannot: this hook is the way out, run at the logout before the update).
+ExecStopPost=-/usr/libexec/aevora/aevora-tray-cap --release-all
 
 [Install]
 WantedBy=plasma-workspace.target

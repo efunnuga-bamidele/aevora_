@@ -191,5 +191,20 @@ grep -q '^nice -n 19 ionice -c3 clamscan ' "${LOG}"; result "scan-new scans at l
 shield scan-new >/dev/null
 ! grep -q 'clamscan' "${LOG}"; result "scan-new with nothing new runs no scan" $?
 
+# --- a restored file is not quarantined again by real-time protection -------------------------
+rid="$(shield quarantine list | awk -F'\t' -v p="${HOME}/Downloads/new.exe" '$4 == p {print $1}')"
+shield quarantine restore "${rid}" >/dev/null
+grep -qP "^\d+\t\d+\t${HOME}/Downloads/new.exe$" "${STATE}/allowlist"
+result "restore records the path, size and mtime in the allowlist" $?
+: > "${LOG}"
+shield scan-new >/dev/null
+[[ -f "${HOME}/Downloads/new.exe" ]] && ! grep -q 'clamscan' "${LOG}"
+result "scan-new skips a restored file while its size and mtime are unchanged" $?
+sleep 1; printf '%s' "${EICAR}" >> "${HOME}/Downloads/new.exe"
+: > "${LOG}"
+shield scan-new >/dev/null
+[[ ! -e "${HOME}/Downloads/new.exe" ]] && grep -q "clamscan .*${HOME}/Downloads/new.exe" "${LOG}"
+result "scan-new scans a restored file again once it is modified" $?
+
 echo "${pass} passed, ${fail} failed"
 [[ "${fail}" -eq 0 ]]

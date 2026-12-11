@@ -15,6 +15,9 @@
 # clamdscan is used when clamd@scan is running, clamscan otherwise. A scan's log and summary
 # are in ~/.local/state/aevora-shield; quarantined files are in
 # ~/.local/share/aevora-shield/quarantine (0700), renamed and stored with mode 000.
+# A restored file is recorded in ~/.local/state/aevora-shield/allowlist (size, mtime, path, tab
+# separated); scan-new skips it while its size and mtime are unchanged, so real-time protection
+# does not quarantine it again.
 set -euo pipefail
 
 APP="Aevora Shield"
@@ -25,6 +28,7 @@ REALTIME_UNIT=aevora-shield-realtime.path
 SCHEDULE_UNIT=aevora-shield-scan.timer
 CLAMD_UNIT=clamd@scan.service
 WATCH_DIR="${HOME}/Downloads"
+ALLOWLIST="${STATE_DIR}/allowlist"
 
 usage() {
     sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//' >&2
@@ -145,7 +149,27 @@ quarantine_restore() {
     chmod "${mode:-600}" "${QDIR}/${id}.quarantined"
     mv -- "${QDIR}/${id}.quarantined" "${path}"
     rm -f -- "${QDIR}/${id}.meta"
+    allow "${path}"
     echo "restored ${path}"
+}
+
+allow() {  # allow PATH: scan-new skips PATH while its size and mtime stay as they are now
+    local path="$1" kept=""
+    [[ "${path}" != *$'\n'* && "${path}" != *$'\t'* ]] || return 0
+    mkdir -p "${STATE_DIR}"
+    [[ -f "${ALLOWLIST}" ]] && kept="$(P="${path}" awk -F'\t' '$3 != ENVIRON["P"]' "${ALLOWLIST}")"
+    { [[ -z "${kept}" ]] || printf '%s\n' "${kept}"
+      printf '%s\t%s\t%s\n' "$(stat -c %s -- "${path}")" "$(stat -c %Y -- "${path}")" "${path}"
+    } > "${ALLOWLIST}.new" && mv -f "${ALLOWLIST}.new" "${ALLOWLIST}"
+}
+
+allowed() {  # allowed PATH: PATH was restored and its size and mtime have not changed since
+    [[ -f "${ALLOWLIST}" ]] || return 1
+    local want
+    want="$(stat --printf '%s\t%Y' -- "$1" 2>/dev/null)" || return 1
+    # Paths go in through the environment: awk -v would expand backslashes in them.
+    P="$1" W="${want}" awk -F'\t' '$3 == ENVIRON["P"] && ($1 "\t" $2) == ENVIRON["W"] { found = 1 }
+        END { exit !found }' "${ALLOWLIST}"
 }
 
 quarantine_delete() {
@@ -269,6 +293,9 @@ scan_new() {  # files in ~/Downloads changed since the last real-time scan (part
         while IFS= read -r -d '' f; do files+=("${f}"); done < <(find "${WATCH_DIR}" -type f -mmin -10 \
             ! -name '*.part' ! -name '*.crdownload' ! -name '*.download' ! -name '.*' -print0)
     fi
+    local to_scan=()  # restored files still as they were are skipped
+    for f in "${files[@]}"; do allowed "${f}" || to_scan+=("${f}"); done
+    files=("${to_scan[@]}")
     if (( ${#files[@]} )); then
         run_scan realtime "${STATE_DIR}/last-realtime" "${STATE_DIR}/realtime.log" "${files[@]}" || rc=$?
     fi

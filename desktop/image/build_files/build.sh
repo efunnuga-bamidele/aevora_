@@ -245,14 +245,13 @@ put "${RUNTIME}/applications/org.aevora.echo-link.desktop" /usr/share/applicatio
 # Browser round two (docs/AEVORA-BROWSER.md): the privacy defaults are recommended policies (the
 # file above); the two Chromium will not take as recommended (promotions, sign-in interception)
 # are managed here; uBlock Origin Lite is force-installed from the Web Store (pack-echo.py's list).
-# The browser shows as "Aevora Browser": Flatpak's own entry outranks /usr/share, so the entry is
-# copied into each person's applications folder at login, under Chromium's own id.
 put "${RUNTIME}/browser/chromium/policies/managed/aevora-quiet.json" /usr/share/aevora/chromium/policies/managed/aevora-quiet.json
 # R19 (docs/AEVORA-BROWSER.md): intrusive-ad blocking, the Privacy Sandbox ad features and prompt
 # off, and Chromium's own DNS-over-HTTPS off so lookups go through Shield's Quad9-over-TLS resolver.
 # Managed: none of these can be recommended (no can_be_recommended in their definitions).
 put "${RUNTIME}/browser/chromium/policies/managed/aevora-privacy.json" /usr/share/aevora/chromium/policies/managed/aevora-privacy.json
-put "${RUNTIME}/browser/org.chromium.Chromium.desktop" /usr/share/aevora/browser/org.chromium.Chromium.desktop
+# R20: Chrome's entry is "Aevora Browser"; the login step takes back the per-person Chromium copy
+# that earlier releases wrote under that name, so Chromium shows as itself.
 put "${RUNTIME}/icons/Aevora/scalable/apps/org.aevora.browser.svg" /usr/share/icons/hicolor/scalable/apps/org.aevora.browser.svg
 put_exec "${RUNTIME}/libexec/aevora-browser-launcher" /usr/libexec/aevora/aevora-browser-launcher
 put "${RUNTIME}/systemd/aevora-browser-launcher.service" /usr/lib/systemd/user/aevora-browser-launcher.service
@@ -1843,8 +1842,6 @@ if found:
 PY
 grep -qF "codebase='file:///usr/share/aevora/chromium/echo/echo.crx'" /usr/share/aevora/chromium/echo/update-chrome.xml \
     || { echo "Chrome's ECHO update manifest does not name the CRX on the host" >&2; exit 1; }
-assert_line /usr/share/aevora/browser/org.chromium.Chromium.desktop 'Name=Aevora Browser'
-assert_line /usr/share/aevora/browser/org.chromium.Chromium.desktop 'X-Aevora-Managed=browser'
 test -s /usr/share/icons/hicolor/scalable/apps/org.aevora.browser.svg || { echo "Aevora Browser icon missing" >&2; exit 1; }
 test -x /usr/libexec/aevora/aevora-browser-launcher || { echo "aevora-browser-launcher not installed" >&2; exit 1; }
 test -L /etc/systemd/user/plasma-workspace.target.wants/aevora-browser-launcher.service \

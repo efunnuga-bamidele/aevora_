@@ -147,7 +147,6 @@ result "the AI launchers offer the Aevora browser when none is installed" $?
 # aevora-open-web with no browser, or with Firefox only (R19: Firefox no longer counts): it offers
 # to install the Aevora browser and does not run xdg-open. A copy with the
 # system folders pointed away, so the machine running the test does not matter.
-ENTRY_SRC="${RT}/browser/org.chromium.Chromium.desktop"
 mkdir -p "${WORK}/web/bin" "${WORK}/web/data/applications"
 sed -e 's# /var/lib/flatpak/exports/share# /nonexistent#' -e 's# /usr/local/share /usr/share; do# /nonexistent; do#' \
     "${RT}/bin/aevora-open-web" > "${WORK}/web/aevora-open-web"
@@ -173,10 +172,11 @@ open_web() {  # open_web: run the copy with the stand-ins; prints what they were
 touch "${WORK}/web/data/applications/org.mozilla.firefox.desktop"
 [[ "${st}" -eq 0 && "$(open_web)" == asked ]]; st=$?
 result "aevora-open-web offers the browser when none is installed, Firefox not counting" "${st}"
-# The login step writes Aevora's Chromium entry for everyone: with Chromium (its TryExec) absent
-# that file must not count as a browser, so the offer shows and xdg-open stays unused.
+# An entry whose TryExec is absent (an old Aevora copy of Chromium's, with Chromium removed) does
+# not count as a browser, so the offer shows and xdg-open stays unused.
 rm -f "${WORK}/web/data/applications/org.mozilla.firefox.desktop"
-sed "s#^TryExec=.*#TryExec=${WORK}/web/absent/org.chromium.Chromium#" "${ENTRY_SRC}" > "${WORK}/web/data/applications/org.chromium.Chromium.desktop"
+printf '[Desktop Entry]\nType=Application\nName=Aevora Browser\nExec=chromium %%U\nTryExec=%s\n' "${WORK}/web/absent/org.chromium.Chromium" \
+    > "${WORK}/web/data/applications/org.chromium.Chromium.desktop"
 [[ "$(open_web)" == asked ]]; st=$?
 mkdir -p "${WORK}/web/absent"; printf '#!/bin/sh\n' > "${WORK}/web/absent/org.chromium.Chromium"; chmod +x "${WORK}/web/absent/org.chromium.Chromium"
 [[ "${st}" -eq 0 && "$(open_web)" == "https://example.org/" ]]; st=$?
@@ -199,56 +199,38 @@ grep -qF '"browser policies do not point at the Aevora start page and colour"' "
 result "build.sh checks the installed policies" $?
 
 # --- Aevora Browser: the name and icon in the menu, dock and Home -----------------------------
-ENTRY="${RT}/browser/org.chromium.Chromium.desktop"
+# R20: Chrome's own entry is Aevora Browser (renamed in the image); the login step no longer writes
+# a Chromium copy under that name and takes back its own unedited one, so Chromium shows as itself.
 LAUNCHER="${RT}/libexec/aevora-browser-launcher"
-FLATHUB_EXEC='/usr/bin/flatpak run --branch=stable --arch=x86_64 --command=/app/bin/chromium --file-forwarding org.chromium.Chromium @@u %U @@'
-ok=0
-for line in 'Name=Aevora Browser' 'Icon=org.aevora.browser' "Exec=${FLATHUB_EXEC}" \
-            'TryExec=/var/lib/flatpak/exports/bin/org.chromium.Chromium' 'StartupWMClass=chromium-browser' \
-            'Categories=Network;WebBrowser;' 'X-Flatpak=org.chromium.Chromium' 'X-Aevora-Managed=browser'; do
-    has "${ENTRY}" "${line}" || { ok=1; echo "     missing: ${line}"; }
-done
-mimes="$(sed -n 's/^MimeType=//p' "${ENTRY}")"
-for t in text/html application/xhtml+xml x-scheme-handler/http x-scheme-handler/https; do
-    [[ ";${mimes}" == *";${t};"* ]] || { ok=1; echo "     MimeType lacks ${t}"; }
-done
-result "Aevora Browser entry: Chromium's id, Aevora name and icon, Flathub's own command, hidden until installed" "${ok}"
+[[ ! -e "${RT}/browser/org.chromium.Chromium.desktop" ]] && ! grep -qF 'org.chromium.Chromium.desktop" /usr/share/aevora/browser' "${BUILD}" \
+    && ! grep -qF '/usr/share/aevora/browser/org.chromium.Chromium.desktop' "${BUILD}"
+result "R20: the image ships no Chromium entry named Aevora Browser" $?
 [[ -s "${RT}/icons/Aevora/scalable/apps/org.aevora.browser.svg" && -s "${RT}/icons/AevoraDark/scalable/apps/org.aevora.browser.svg" ]] \
     && grep -qF '"apps/org.aevora.browser.svg": lambda: letter_tile(' "${RT}/tools/make-icons.py"
 result "Aevora Browser has its own letter-tile icon in both icon themes" $?
-# The login step, run against a scratch home: written once, refreshed while it is Aevora's copy,
-# never over the person's own file or a link, and not brought back after the person deletes it.
+# The login step, run against a scratch home.
 launch() {  # launch: run the login step with a scratch home
-    env HOME="${WORK}/lh" XDG_DATA_HOME="${WORK}/lh/data" XDG_STATE_HOME="${WORK}/lh/state" \
-        AEVORA_BROWSER_ENTRY="${WORK}/entry.desktop" bash "${LAUNCHER}"
+    env HOME="${WORK}/lh" XDG_DATA_HOME="${WORK}/lh/data" XDG_STATE_HOME="${WORK}/lh/state" bash "${LAUNCHER}"
 }
-mkdir -p "${WORK}/lh"
-cp "${ENTRY}" "${WORK}/entry.desktop"
 dest="${WORK}/lh/data/applications/org.chromium.Chromium.desktop"
-st=0
-launch && cmp -s "${ENTRY}" "${dest}" || st=1
-echo 'Comment=newer image' >> "${WORK}/entry.desktop"
-launch && cmp -s "${WORK}/entry.desktop" "${dest}" || st=1
-rm -f "${dest}"; launch && [[ ! -e "${dest}" ]] || st=1
-printf '[Desktop Entry]\nName=Mine\n' > "${dest}"; launch && [[ "$(cat "${dest}")" == $'[Desktop Entry]\nName=Mine' ]] || st=1
-rm -f "${dest}"; rm -rf "${WORK}/lh/state"; printf 'X-Aevora-Managed=browser\n' > "${WORK}/target"
-ln -s "${WORK}/target" "${dest}"; launch && [[ -L "${dest}" && "$(cat "${WORK}/target")" == X-Aevora-Managed=browser ]] || st=1
-result "login step writes the entry once, refreshes Aevora's copy, never touches the person's own file or a link" "${st}"
-# A person's edit survives later logins even though the mark stays (the KDE menu editor keeps it).
-rm -f "${dest}"; rm -rf "${WORK}/lh/state"; cp "${ENTRY}" "${WORK}/entry.desktop"
-launch; echo 'Name=My browser' >> "${dest}"; cp "${dest}" "${WORK}/edited"
-echo 'Comment=image changed again' >> "${WORK}/entry.desktop"
-launch; launch
-cmp -s "${WORK}/edited" "${dest}"; result "edited Aevora copy is kept across logins" $?
-# And an untouched copy still follows the image.
-rm -f "${dest}"; rm -rf "${WORK}/lh/state"; cp "${ENTRY}" "${WORK}/entry.desktop"
-launch; launch
-echo 'Comment=image v2' >> "${WORK}/entry.desktop"
-launch; cmp -s "${WORK}/entry.desktop" "${dest}"; st=$?
-echo 'Comment=image v3' >> "${WORK}/entry.desktop"
-launch; [[ "${st}" -eq 0 ]] && cmp -s "${WORK}/entry.desktop" "${dest}"; result "untouched copy is refreshed when the image's version changes" $?
-builds "build.sh installs the Aevora Browser entry" \
-    "put \"\${RUNTIME}/browser/org.chromium.Chromium.desktop\" /usr/share/aevora/browser/org.chromium.Chromium.desktop"
+stamp="${WORK}/lh/state/aevora/browser-launcher-written"
+written() {  # written: Aevora's copy and its stamp, as the pre-R20 login step left them
+    rm -rf "${WORK}/lh"; mkdir -p "${WORK}/lh/data/applications" "${WORK}/lh/state/aevora"
+    printf '[Desktop Entry]\nName=Aevora Browser\nExec=/usr/bin/flatpak run org.chromium.Chromium\nX-Aevora-Managed=browser\n' > "${dest}"
+    sha256sum < "${dest}" | cut -d' ' -f1 > "${stamp}"
+}
+written; launch && [[ ! -e "${dest}" ]]; result "login step removes its own unedited Chromium copy" $?
+written; launch; launch && [[ ! -e "${dest}" ]]; result "login step does not write the copy again" $?
+rm -rf "${WORK}/lh"; launch && [[ ! -e "${dest}" && ! -e "${WORK}/lh/data/applications" ]]
+result "login step writes nothing for a new person" $?
+written; echo 'Name=My browser' >> "${dest}"; cp "${dest}" "${WORK}/edited"; launch && cmp -s "${WORK}/edited" "${dest}"
+result "a copy the person edited is kept" $?
+written; rm -f "${stamp}"; cp "${dest}" "${WORK}/nostamp"; launch && cmp -s "${WORK}/nostamp" "${dest}"
+result "a marked copy with no record of what was written is kept" $?
+written; printf '[Desktop Entry]\nName=Mine\n' > "${dest}"; sha256sum < "${dest}" | cut -d' ' -f1 > "${stamp}"
+launch && [[ "$(cat "${dest}")" == $'[Desktop Entry]\nName=Mine' ]]; result "the person's own file (no mark) is kept" $?
+written; mv "${dest}" "${WORK}/target"; ln -s "${WORK}/target" "${dest}"
+launch && [[ -L "${dest}" && -s "${WORK}/target" ]]; result "a link is kept" $?
 builds "build.sh installs the login step" \
     "put_exec \"\${RUNTIME}/libexec/aevora-browser-launcher\" /usr/libexec/aevora/aevora-browser-launcher"
 builds "build.sh enables the login step" "systemctl --global enable aevora-browser-launcher.service"

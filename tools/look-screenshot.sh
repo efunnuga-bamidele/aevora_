@@ -55,7 +55,7 @@ SHARE=${ROOT}/share
 SESSION=${ROOT}/session
 # Only this script's own scratch tree under the gitignored .scratch is replaced.
 rm -rf "${SHARE}" "${SESSION}" "${ROOT}/inner.sh" "${ROOT}/host.sh" "${ROOT}/bus.conf" "${ROOT}/pids.top" \
-    "${ROOT}/pids.tree" "${ROOT}/app.cmd"
+    "${ROOT}/pids.tree" "${ROOT}/app.cmd" "${ROOT:?}/bin"
 
 # --- the look's runtime pieces, where build.sh puts them under /usr/share ----------------------
 mkdir -p "${SHARE}/plasma/look-and-feel" "${SHARE}/plasma/desktoptheme" "${SHARE}/plasma/plasmoids" \
@@ -66,6 +66,12 @@ cp "${RUNTIME}/color-schemes/"*.colors "${SHARE}/color-schemes/"
 cp "${RUNTIME}/layouts/signature.js" "${RUNTIME}/layouts/classic.js" "${RUNTIME}/layouts/developer.js" \
     "${SHARE}/aevora/layouts/"
 cp -r "${RUNTIME}/icons/." "${SHARE}/icons/"
+# Task Manager's Startup apps page and its face (build.sh: /usr/share/ksysguard/sensorfaces and
+# /usr/share/plasma-systemmonitor), and the helper the face runs, first on the session's PATH.
+mkdir -p "${SHARE}/ksysguard/sensorfaces" "${SHARE}/plasma-systemmonitor" "${ROOT}/bin"
+cp -r "${RUNTIME}/sensorfaces/." "${SHARE}/ksysguard/sensorfaces/"
+cp "${RUNTIME}/systemmonitor/"*.page "${SHARE}/plasma-systemmonitor/"
+cp "${RUNTIME}/bin/aevora-startup" "${ROOT}/bin/"
 for wp in "${ART}"/wallpapers/*/; do
     wp=$(basename "${wp}")
     mkdir -p "${SHARE}/wallpapers/${wp}/contents/images" "${SHARE}/wallpapers/${wp}/contents/images_dark"
@@ -211,7 +217,7 @@ cat > "${ROOT}/host.sh" <<'EOF_HOST'
 S=$1 LNF=$2 OUT=$3 OPEN=$4 DATA=$5 BUS=$6 RUN=$7 QUICK=$8
 echo $$ > "$S/pids.top"
 X=$S/session
-exec timeout -k 10 300 env -i PATH=/usr/bin:/bin LANG=C.UTF-8 DBUS_SESSION_BUS_ADDRESS="$BUS" \
+exec timeout -k 10 300 env -i PATH="$S/bin:/usr/bin:/bin" LANG=C.UTF-8 DBUS_SESSION_BUS_ADDRESS="$BUS" \
     HOME="$X/home" XDG_CONFIG_HOME="$X/config" XDG_DATA_HOME="$X/data" XDG_CACHE_HOME="$X/cache" \
     XDG_STATE_HOME="$X/state" XDG_RUNTIME_DIR="$RUN" XDG_DATA_DIRS="$DATA" \
     XDG_CONFIG_DIRS="$X/config/kdedefaults:/etc/xdg" \

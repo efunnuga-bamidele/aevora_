@@ -1,0 +1,17 @@
+{
+    "KPackageStructure": "KSysguard/SensorFace",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Aevora project"
+            }
+        ],
+        "Description": "The apps and services that start when you sign in, each with a switch",
+        "Icon": "system-run",
+        "Id": "org.aevora.startupapps",
+        "License": "GPL-2.0-or-later",
+        "Name": "Startup Apps",
+        "Version": "0.1"
+    },
+    "X-KDE-ParentApp": "org.kde.plasmashell"
+}

@@ -30,7 +30,7 @@ PlasmoidItem {
     property var pending: ({})
     property int runs: 0
 
-    readonly property bool windowed: Plasmoid.formFactor === PlasmaCore.Types.Planar
+    readonly property bool windowed: Plasmoid.formFactor === PlasmaCore.Types.Planar || Plasmoid.formFactor === PlasmaCore.Types.Application
     readonly property bool anyFull: drives.some(d => d.percent > 90)
     readonly property var systemDrive: drives.find(d => d.role === "system") || drives[0] || null
 

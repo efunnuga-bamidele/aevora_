@@ -1170,6 +1170,15 @@ put_exec "${RUNTIME}/bin/aevora-storage" /usr/bin/aevora-storage
 # Aevora Storage: its tray entry (Hardware) and a desktop entry that opens the same view in its
 # own window (plasmawindowed), so Storage is in Start under System.
 install_plasmoid org.aevora.storage
+# Task Manager's "Startup apps" page (R17): the apps and services that start at sign-in, each
+# with a switch. aevora-startup lists and toggles the user's own login items (XDG autostart
+# overrides with Hidden=true, systemctl --user enable/disable); never as root. The face is a
+# KSysguard/SensorFace package; the page is listed after the shipped pages (below Processes).
+put_exec "${RUNTIME}/bin/aevora-startup" /usr/bin/aevora-startup
+while IFS= read -r -d '' src; do
+    put "${src}" "/usr/share/ksysguard/sensorfaces/org.aevora.startupapps/${src#"${RUNTIME}/sensorfaces/org.aevora.startupapps/"}"
+done < <(find "${RUNTIME}/sensorfaces/org.aevora.startupapps" -type f -print0)
+put "${RUNTIME}/systemmonitor/aevora-startup.page" /usr/share/plasma-systemmonitor/aevora-startup.page
 put "${RUNTIME}/applications/org.aevora.storage.desktop" /usr/share/applications/org.aevora.storage.desktop
 # Aevora Shield: its tray entry (security score, virus scans and quarantine, firewall, encrypted
 # DNS, USB protection; runs aevora-shield and aevora-shield-net) and a desktop entry that opens
@@ -1703,6 +1712,20 @@ test -L /etc/systemd/user/default.target.wants/aevora-style-sync.path
 test -L /etc/systemd/user/timers.target.wants/aevora-update-notify.timer
 test -x /usr/bin/aevora-update
 test -s /usr/share/polkit-1/rules.d/49-aevora-updates.rules
+test -x /usr/bin/aevora-startup
+head -n 1 /usr/bin/aevora-startup | grep -qx '#!/usr/bin/env bash'
+bash -n /usr/bin/aevora-startup
+[[ "$(cd "${RUNTIME}/sensorfaces/org.aevora.startupapps" && find . -type f | sort)" \
+    == "$(cd /usr/share/ksysguard/sensorfaces/org.aevora.startupapps && find . -type f | sort)" ]] \
+    || { echo "Startup apps face not installed in full" >&2; exit 1; }
+{ grep -q '"KPackageStructure": "KSysguard/SensorFace"' /usr/share/ksysguard/sensorfaces/org.aevora.startupapps/metadata.json \
+    && grep -q '"Id": "org.aevora.startupapps"' /usr/share/ksysguard/sensorfaces/org.aevora.startupapps/metadata.json; } \
+    || { echo "Startup apps face metadata is wrong" >&2; exit 1; }
+grep -q 'aevora-startup ' /usr/share/ksysguard/sensorfaces/org.aevora.startupapps/contents/ui/FullRepresentation.qml \
+    || { echo "Startup apps face does not run aevora-startup" >&2; exit 1; }
+assert_line /usr/share/plasma-systemmonitor/aevora-startup.page 'Title=Startup apps'
+assert_line /usr/share/plasma-systemmonitor/aevora-startup.page 'chartFace=org.aevora.startupapps'
+test -s /usr/share/plasma-systemmonitor/processes.page || { echo "Task Manager pages moved: check the Startup apps page" >&2; exit 1; }
 command -v notify-send >/dev/null || { echo "notify-send missing" >&2; exit 1; }
 grep -qx -- '- with-fingerprint' <<< "$(authselect current)" || { echo "fingerprint sign-in not enabled" >&2; exit 1; }
 grep -q pam_fprintd /etc/pam.d/fingerprint-auth || { echo "fingerprint PAM missing" >&2; exit 1; }

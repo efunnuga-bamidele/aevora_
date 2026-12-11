@@ -149,6 +149,8 @@ jobs:
 
       - name: Aevora browser (Chromium policies, offline start page, default browser, ECHO side panel and its link handler)
         run: bash tools/tests/test-aevora-browser.sh
+      - name: Brave (second browser, managed policies, ECHO, vertical tabs, signed repository removed after install)
+        run: bash tools/tests/test-brave.sh
       - name: Installer disk choice (no disk chosen in advance, ERASE WINDOWS for a Windows disk)
         run: bash tools/tests/test-installer-guard.sh
       - name: Aevora Agent (screen control for Claude, off by default)
@@ -230,7 +232,7 @@ jobs:
           tools/tests/test-echo-native-launcher.sh
           tools/tests/test-everyday-tools.sh desktop/shell/runtime/bin/aevora-claude-code
           desktop/shell/runtime/bin/aevora-claude-desktop tools/tests/test-claude-desktop.sh
-          tools/tests/test-aevora-browser.sh desktop/shell/runtime/bin/aevora-open-web
+          tools/tests/test-aevora-browser.sh tools/tests/test-brave.sh desktop/shell/runtime/bin/aevora-open-web
           desktop/shell/runtime/libexec/aevora-browser-launcher
           desktop/installer/aevora-disk-guard tools/installer-config.sh tools/tests/test-installer-guard.sh tools/vm-test-installer-guard.sh
           tools/tests/test-aevora-agent.sh tools/tests/test-pinned-apps.sh tools/tests/test-start-menu.sh

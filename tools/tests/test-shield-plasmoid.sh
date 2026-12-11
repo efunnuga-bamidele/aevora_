@@ -203,5 +203,38 @@ grep -qF 'readonly property bool windowed: Plasmoid.formFactor === PlasmaCore.Ty
     "$(dirname "$0")/../../desktop/shell/runtime/plasmoids/org.aevora.shield/contents/ui/main.qml"
 result "a plasmawindowed window (Application form factor) opens the full app, not the popup (R16-1)" $?
 
+# R19: the tray icon's right-click menu (Plasmoid.contextualActions, which the tray's menu lists)
+# and a double click on the tray icon opening the app window (the first click's popup closed again).
+# The actions run commands only through main.qml's functions, which the commands check above holds.
+python3 - "${UI}/main.qml" <<'PY'
+import re, sys
+src = open(sys.argv[1], encoding="utf-8").read()
+WANT = [(("Open Shield",), "root.openWindow()"), (("Quick scan",), 'root.scan("quick")'),
+        (("Firewall: On", "Firewall: Off"), None)]
+bad = []
+m = re.search(r"\n    Plasmoid\.contextualActions: \[\n(.*?)\n    \]\n", src, re.S)
+actions = re.findall(r"PlasmaCore\.Action \{(.*?)\n        \}", m.group(1), re.S) if m else []
+if len(actions) != len(WANT): bad.append(f"{len(actions)} actions, want {len(WANT)}")
+for body, (texts, trigger) in zip(actions, WANT):
+    for t in texts:
+        if f'i18n("{t}")' not in body: bad.append(f"no text {t!r}")
+    got = re.search(r"onTriggered: (.*)", body)
+    if (got.group(1).strip() if got else None) != trigger: bad.append(f"{texts[0]}: onTriggered {got and got.group(1)!r}, want {trigger!r}")
+    if re.search(r"\b(run|av|net|netRoot)\(", body): bad.append(f"{texts[0]}: runs a command itself")
+# The firewall item only reports the state (no on/off command in the contract): it cannot be chosen,
+# and the state is read (aevora-shield-net firewall status) as the menu opens.
+if len(actions) == 3 and "enabled: false" not in actions[2]: bad.append("the firewall item can be chosen")
+if not re.search(r'function onContextualActionsAboutToShow\(\) \{\s*root\.net\(\["firewall", "status"\]', src):
+    bad.append("the firewall state is not read as the menu opens")
+c = re.search(r"compactRepresentation: MouseArea \{(.*?)\n    \}\n", src, re.S)
+c = c.group(1) if c else ""
+if "onClicked: root.expanded = !root.expanded" not in c: bad.append("a single click no longer toggles the popup")
+if not re.search(r"onDoubleClicked: \{\s*root\.expanded = false;\s*root\.openWindow\(\);\s*\}", c):
+    bad.append("onDoubleClicked does not close the popup and call openWindow()")
+for b in bad: print("   ", b)
+sys.exit(0 if not bad else 1)
+PY
+result "tray menu: Open Shield, Quick scan, Firewall: On/Off (reported); a double click opens the window (R19)" $?
+
 echo "${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]

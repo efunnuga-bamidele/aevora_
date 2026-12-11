@@ -102,6 +102,8 @@ jobs:
         run: bash tools/tests/test-shield-plasmoid.sh
       - name: Aevora VPN tray plasmoid
         run: bash tools/tests/test-vpn-plasmoid.sh
+      - name: Tray cap (at most four background-app icons, the rest behind the arrow)
+        run: bash tools/tests/test-tray-cap.sh
       - name: Aevora Files (file operations, opening at a folder, build wiring)
         run: bash tools/tests/test-aevora-files.sh
 
@@ -219,6 +221,7 @@ jobs:
           tools/tests/test-aevora-shield-net.sh
           desktop/shell/runtime/libexec/aevora-usb-notify tools/tests/test-usb-notify.sh
           desktop/shell/runtime/bin/aevora-power desktop/shell/runtime/libexec/aevora-power-helper tools/tests/test-aevora-power.sh
+          tools/tests/test-tray-cap.sh
           desktop/shell/runtime/bin/aevora-vpn desktop/shell/runtime/libexec/aevora-vpn-killswitch
           desktop/shell/runtime/networkmanager/61-aevora-vpn-untrusted tools/tests/test-aevora-vpn.sh
           desktop/shell/runtime/bin/aevora-quick desktop/shell/runtime/bin/aevora-startup tools/tests/test-aevora-startup.sh

@@ -312,8 +312,9 @@ rename_app /usr/share/applications/org.kde.kdeconnect.app.desktop "Aevora Link"
 FW_ZONE="$(firewall-offline-cmd --get-default-zone)"
 firewall-offline-cmd --zone="${FW_ZONE}" --add-service=kdeconnect
 # --- R15 Aevora Shield (network): firewall zones, encrypted DNS, USB protection, hardening ---------
-# Two Aevora zones: aevora-home (the default: KDE Connect, mDNS, DHCPv6) and aevora-public (DHCPv6
-# only, everything else dropped). "aevora-shield-net firewall mode home|public" switches the default
+# Two Aevora zones: aevora-home (the default; as open as the FedoraWorkstation zone it replaces, so
+# existing installs keep what they rely on: SSH, ports 1025-65535 TCP and UDP, KDE Connect, mDNS,
+# DHCPv6) and aevora-public (DHCPv6 only, everything else dropped). "aevora-shield-net firewall mode home|public" switches the default
 # zone and the zone of the active wired, Wi-Fi and mobile connections; a NetworkManager dispatcher
 # puts open Wi-Fi networks in aevora-public (default on). Waydroid's bridge and Tailscale stay in
 # the trusted zone in either mode: Fedora's waydroid-net.sh binds waydroid0 there when it starts,
@@ -327,12 +328,14 @@ firewall-offline-cmd --zone=trusted --add-interface=tailscale0
 put_exec "${RUNTIME}/libexec/aevora-shield-net" /usr/libexec/aevora-shield-net
 ln -sf /usr/libexec/aevora-shield-net /usr/bin/aevora-shield-net
 put_exec "${RUNTIME}/networkmanager/60-aevora-open-wifi" /usr/lib/NetworkManager/dispatcher.d/60-aevora-open-wifi
-# Changes run as root through pkexec; active local administrators need no password, for the
-# listed commands of /usr/libexec/aevora-shield-net only.
+# Changes run as root through pkexec; active local administrators need no password to strengthen
+# protection and their password to weaken it, for the listed commands of
+# /usr/libexec/aevora-shield-net only.
 put "${RUNTIME}/polkit/org.aevora.shield-net.policy" /usr/share/polkit-1/actions/org.aevora.shield-net.policy
 put "${RUNTIME}/polkit/49-aevora-shield-net.rules" /usr/share/polkit-1/rules.d/49-aevora-shield-net.rules
-# Encrypted DNS: Quad9 over TLS when the network allows it (opportunistic, so captive portals and
-# a VPN's own DNS keep working), DNSSEC where the resolver supports it.
+# Encrypted DNS: Quad9 over TLS when the network allows it (opportunistic, so captive portals keep
+# working), DNSSEC where the resolver supports it. Domains=~. routes lookups without a more
+# specific routing domain to Quad9; a VPN's or Tailscale's own domains keep their own DNS.
 put "${RUNTIME}/systemd/aevora-dns.resolved.conf" /usr/lib/systemd/resolved.conf.d/60-aevora-dns.conf
 # Kernel hardening; ip_forward is left alone (Waydroid and Tailscale forward).
 put "${RUNTIME}/systemd/aevora-hardening.sysctl.conf" /usr/lib/sysctl.d/60-aevora-hardening.conf
@@ -364,10 +367,16 @@ systemctl disable usbguard.service
 # Checks for the Shield (network) pieces.
 firewall-offline-cmd --check-config
 [[ "$(firewall-offline-cmd --get-default-zone)" == aevora-home ]] || { echo "aevora-home is not the default zone" >&2; exit 1; }
-for svc in dhcpv6-client mdns kdeconnect; do
+for svc in dhcpv6-client ssh mdns kdeconnect; do
     firewall-offline-cmd --zone=aevora-home --query-service="${svc}" >/dev/null \
         || { echo "aevora-home does not allow ${svc}" >&2; exit 1; }
 done
+for port in 1025-65535/tcp 1025-65535/udp; do
+    firewall-offline-cmd --zone=aevora-home --query-port="${port}" >/dev/null \
+        || { echo "aevora-home does not open ${port} (FedoraWorkstation did)" >&2; exit 1; }
+done
+[[ -z "$(firewall-offline-cmd --zone=aevora-public --list-ports)" ]] \
+    || { echo "aevora-public opens ports" >&2; exit 1; }
 [[ "$(firewall-offline-cmd --zone=aevora-public --list-services)" == dhcpv6-client ]] \
     || { echo "aevora-public allows more than dhcpv6-client" >&2; exit 1; }
 [[ "$(firewall-offline-cmd --zone=aevora-public --get-target)" == DROP ]] || { echo "aevora-public does not drop" >&2; exit 1; }
@@ -383,6 +392,7 @@ grep -q '<annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/aevora
 grep -q '"org.aevora.shield-net.manage"' /usr/share/polkit-1/rules.d/49-aevora-shield-net.rules \
     || { echo "shield-net polkit rule missing" >&2; exit 1; }
 { grep -qx 'DNSOverTLS=opportunistic' /usr/lib/systemd/resolved.conf.d/60-aevora-dns.conf \
+    && grep -qx 'Domains=~.' /usr/lib/systemd/resolved.conf.d/60-aevora-dns.conf \
     && grep -qx 'DNSSEC=allow-downgrade' /usr/lib/systemd/resolved.conf.d/60-aevora-dns.conf \
     && grep -q '^DNS=9.9.9.9#dns.quad9.net 149.112.112.112#dns.quad9.net ' /usr/lib/systemd/resolved.conf.d/60-aevora-dns.conf; } \
     || { echo "encrypted DNS drop-in wrong" >&2; exit 1; }

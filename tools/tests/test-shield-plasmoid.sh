@@ -118,6 +118,8 @@ result "polling: every 60 s while open, nothing while closed" $?
 
 grep -q 'text: i18n("Blocks unknown USB devices")' "${UI}/FullView.qml" && ! grep -n 'i18n("[^"]*USBGuard' "${UI}"/*.qml
 result "wording: plain labels (no USBGuard in what the person reads)" $?
+grep -qF "Some VPNs' own DNS may stop resolving names." "${UI}/FullView.qml"
+result "wording: strict DNS warns that some VPNs' own DNS may stop resolving" $?
 ! grep -nE '#[0-9a-fA-F]{3,8}\b|Qt\.(rgba?|hsla?|hsva?)\(|color:\s*"' "${UI}"/*.qml
 result "colours: no hard-coded colour literals" $?
 

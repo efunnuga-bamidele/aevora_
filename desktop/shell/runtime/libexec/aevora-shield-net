@@ -7,10 +7,12 @@
 #   dns status                          key=value: mode, over_tls, servers
 #   dns strict|opportunistic|off        Quad9 over TLS always, when possible, or not at all
 #   usb status                          key=value: protection, enabled, rules
-#   usb on|off                          USBGuard with a policy of the devices plugged in now, or off
+#   usb on|off                          USBGuard with a policy of the devices plugged in now (any
+#                                       port) plus every keyboard and mouse, or off
 #   score                               key=value checks and score=<0-100>
 # Changes run as root: from a normal user they go through pkexec (polkit action
-# org.aevora.shield-net.manage; active local administrators need no password).
+# org.aevora.shield-net.manage; active local administrators need no password to strengthen
+# protection, and their password to weaken it).
 # Exit status: 0 done, 1 failed or refused, 2 unknown command.
 set -uo pipefail
 
@@ -27,7 +29,6 @@ DNS_ETC="${ROOT}/etc/systemd/resolved.conf.d/${DNS_NAME}"
 DNS_USR="${ROOT}/usr/lib/systemd/resolved.conf.d/${DNS_NAME}"
 QUAD9="9.9.9.9#dns.quad9.net 149.112.112.112#dns.quad9.net 2620:fe::fe#dns.quad9.net 2620:fe::9#dns.quad9.net"
 USB_RULES="${ROOT}/etc/usbguard/rules.conf"
-USB_SYS="${ROOT}/sys/bus/usb/devices"
 HARDENING="${ROOT}/usr/lib/sysctl.d/60-aevora-hardening.conf"
 T="timeout 10"
 
@@ -100,6 +101,9 @@ dns_over_tls() {  # what systemd-resolved is doing now: yes, opportunistic, no, 
     v="$(${T} resolvectl dnsovertls 2>/dev/null | sed -n 's/^Global: *//p' | head -n 1)"
     echo "${v:-unknown}"
 }
+dns_domains() {  # systemd-resolved's global routing domains now
+    ${T} resolvectl domain 2>/dev/null | sed -n 's/^Global: *//p' | head -n 1
+}
 dns_status() {
     echo "mode=$(dns_mode)"
     echo "over_tls=$(dns_over_tls)"
@@ -114,8 +118,10 @@ dns_set() {
         echo "# Written by \"aevora-shield-net dns ${mode}\"; replaces /usr/lib/systemd/resolved.conf.d/${DNS_NAME}."
         echo "[Resolve]"
         case "${mode}" in
-            strict) echo "DNS=${QUAD9}"; echo "DNSOverTLS=yes"; echo "DNSSEC=allow-downgrade" ;;
-            opportunistic) echo "DNS=${QUAD9}"; echo "DNSOverTLS=opportunistic"; echo "DNSSEC=allow-downgrade" ;;
+            # Domains=~.: lookups with no more specific routing domain go to Quad9; a VPN's or
+            # Tailscale's own domains (~ts.net) still go to its DNS.
+            strict) echo "DNS=${QUAD9}"; echo "Domains=~."; echo "DNSOverTLS=yes"; echo "DNSSEC=allow-downgrade" ;;
+            opportunistic) echo "DNS=${QUAD9}"; echo "Domains=~."; echo "DNSOverTLS=opportunistic"; echo "DNSSEC=allow-downgrade" ;;
             off) echo "DNSOverTLS=no" ;;  # the network's own DNS servers, unencrypted
         esac
     } > "${tmp}" || ! chmod 0644 "${tmp}" || ! mv -f "${tmp}" "${DNS_ETC}"; then
@@ -125,16 +131,9 @@ dns_set() {
 }
 
 # --- USB protection ---------------------------------------------------------------------------
-hid_present() {  # a USB keyboard, mouse or other HID interface (class 03) is plugged in now
-    local f
-    for f in "${USB_SYS}"/*/bInterfaceClass; do
-        [[ -r "${f}" && "$(<"${f}")" == 03 ]] && return 0
-    done
-    return 1
-}
-policy_has_hid() {  # stdin: a USBGuard policy; true when it allows a device with an HID interface
-    grep -E '^allow ' | sed -E 's/.* with-interface //' | grep -Eq '(^|[{ ])03:[0-9a-fA-F]{2}:[0-9a-fA-F]{2}'
-}
+# Never lock out the keyboard: every device with an HID interface (class 03: keyboards, mice) is
+# allowed on any port, ahead of the generated rules.
+HID_RULE='allow with-interface one-of { 03:*:* }'
 usb_status() {
     local protection=off enabled=no rules=no
     [[ "$(${T} systemctl is-active usbguard.service 2>/dev/null)" == active ]] && protection=on
@@ -146,18 +145,16 @@ usb_status() {
 }
 usb_on() {
     local policy dir tmp
-    policy="$(usbguard generate-policy)" || { err "usbguard could not list the USB devices"; return 1; }
-    # Never lock out the keyboard: a policy that would block every HID device present is refused.
-    if hid_present && ! policy_has_hid <<< "${policy}"; then
-        err "refusing to turn USB protection on: the policy would block the keyboard and mouse plugged in now"
-        return 1
-    fi
+    # --no-ports-sn: a device without a serial number is not pinned to the port it is in now.
+    policy="$(usbguard generate-policy --no-ports-sn)" || { err "usbguard could not list the USB devices"; return 1; }
     dir="$(dirname "${USB_RULES}")"
     mkdir -p "${dir}" || return 1
     tmp="$(mktemp "${dir}/.rules.conf.XXXXXX")" || return 1
-    { printf '%s\n' "${policy}" > "${tmp}" && chmod 0600 "${tmp}" && mv -f "${tmp}" "${USB_RULES}"; } \
+    { printf '%s\n%s\n' "${HID_RULE}" "${policy}" > "${tmp}" && chmod 0600 "${tmp}" && mv -f "${tmp}" "${USB_RULES}"; } \
         || { rm -f "${tmp}"; err "could not write ${USB_RULES}"; return 1; }
-    systemctl enable --now usbguard.service || { err "could not start usbguard"; return 1; }
+    # restart, not start: a second "usb on" loads the new rules.
+    { systemctl enable usbguard.service && systemctl restart usbguard.service; } \
+        || { err "could not start usbguard"; return 1; }
 }
 
 # --- Score ------------------------------------------------------------------------------------
@@ -189,8 +186,14 @@ score() {  # weights add up to 100
     v=no; fw_running && v=yes; echo "firewall=${v}"; [[ "${v}" == yes ]] && total=$((total + 20))
     mode="$(fw_mode)"; echo "firewall_mode=${mode}"
     [[ "${mode}" == home || "${mode}" == public ]] && total=$((total + 10))
-    tls="$(dns_over_tls)"; v=no; [[ "${tls}" == yes || "${tls}" == opportunistic ]] && v=yes
-    echo "dns_encrypted=${v}"; [[ "${v}" == yes ]] && total=$((total + 15))
+    # Strict: 15. Opportunistic counts (10) only with Domains=~., so lookups go to Quad9.
+    tls="$(dns_over_tls)"; v=no
+    if [[ "${tls}" == yes ]]; then
+        v=yes; total=$((total + 15))
+    elif [[ "${tls}" == opportunistic && " $(dns_domains) " == *" ~. "* ]]; then
+        v=yes; total=$((total + 10))
+    fi
+    echo "dns_encrypted=${v}"
     v=no; [[ "$(${T} systemctl is-active usbguard.service 2>/dev/null)" == active ]] && v=yes
     echo "usbguard=${v}"; [[ "${v}" == yes ]] && total=$((total + 10))
     v=no; hardening_applied && v=yes; echo "hardening=${v}"; [[ "${v}" == yes ]] && total=$((total + 15))

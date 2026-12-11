@@ -9,10 +9,15 @@ if [[ -n "${AEVORA_SHIELD_NET_TEST_ROOT:-}" && "${EUID}" -ne 0 ]]; then ROOT="${
 
 [[ "${2:-}" == up && -n "${CONNECTION_UUID:-}" ]] || exit 0
 [[ -e "${ROOT}/etc/aevora/shield-net/open-wifi-public-off" ]] && exit 0
-props="$(nmcli -t connection show "${CONNECTION_UUID}" 2>/dev/null)" || exit 0
-[[ "$(sed -n 's/^connection\.type://p' <<< "${props}")" == 802-11-wireless ]] || exit 0
-[[ -z "$(sed -n 's/^connection\.zone://p' <<< "${props}")" ]] || exit 0
-case "$(sed -n 's/^802-11-wireless-security\.key-mgmt://p' <<< "${props}")" in
+# One property per nmcli call (-g prints its value only), so no other field of the connection,
+# such as a name with a line break in it, can be read as one of these.
+prop() { nmcli -g "$1" connection show "${CONNECTION_UUID}" 2>/dev/null; }
+type="$(prop connection.type)" || exit 0
+[[ "${type}" == 802-11-wireless ]] || exit 0
+zone="$(prop connection.zone)" || exit 0
+[[ -z "${zone}" ]] || exit 0
+key_mgmt="$(prop 802-11-wireless-security.key-mgmt)" || exit 0
+case "${key_mgmt}" in
     ""|owe) nmcli connection modify "${CONNECTION_UUID}" connection.zone aevora-public ;;
 esac
 exit 0

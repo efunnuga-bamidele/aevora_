@@ -5,6 +5,7 @@
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 RUNTIME="${HERE}/../../desktop/shell/runtime"
+BUILD="${HERE}/../../desktop/image/build_files/build.sh"
 SCRIPT="${1:-${RUNTIME}/libexec/aevora-shield-net}"
 DISPATCHER="${2:-${RUNTIME}/networkmanager/60-aevora-open-wifi}"
 WORK="$(mktemp -d)"
@@ -31,12 +32,17 @@ BODY
 fake nmcli <<'BODY'
 case "$*" in
     "-t -f UUID,TYPE connection show --active") cat "${STATE}/nm-active" 2>/dev/null ;;
-    "-t connection show "*) cat "${STATE}/nm-conn-$4" 2>/dev/null ;;
+    "-g "*" connection show "*) [[ -f "${STATE}/nm-conn-$5" ]] || exit 10
+        sed -n "s/^$2://p" "${STATE}/nm-conn-$5" ;;
     "connection modify "*) exit 0 ;;
 esac
 BODY
 fake resolvectl <<'BODY'
-case "$1" in dnsovertls) cat "${STATE}/dot" 2>/dev/null ;; dns) echo "Global: 9.9.9.9#dns.quad9.net" ;; esac
+case "$1" in
+    dnsovertls) cat "${STATE}/dot" 2>/dev/null ;;
+    dns) echo "Global: 9.9.9.9#dns.quad9.net" ;;
+    domain) cat "${STATE}/domains" 2>/dev/null ;;
+esac
 BODY
 fake systemctl <<'BODY'
 case "$1" in
@@ -115,6 +121,9 @@ run firewall open-wifi off; : > "${LOG}"; dispatch u-open up
 result "open-wifi off stops the dispatcher and shows in status" $?
 run firewall open-wifi on; : > "${LOG}"; dispatch u-open up
 grep -q 'connection modify u-open' "${LOG}"; result "open-wifi on turns it back on" $?
+: > "${LOG}"; dispatch u-wpa up
+[[ "$(grep -c '^nmcli -g ' "${LOG}")" -eq 3 ]] && ! grep -E '^nmcli ' "${LOG}" | grep -vqE '^nmcli -g [^ ,]+ connection show u-wpa$'
+result "dispatcher reads one property per nmcli -g call, never the full terse output" $?
 
 # --- DNS --------------------------------------------------------------------------------------
 mkdir -p "${R}/usr/lib/systemd/resolved.conf.d"
@@ -124,37 +133,40 @@ result "dns status reads the image default as opportunistic" $?
 : > "${LOG}"
 run dns strict; rc=$?
 DROPIN="${R}/etc/systemd/resolved.conf.d/60-aevora-dns.conf"
-[[ ${rc} -eq 0 ]] && grep -qx '\[Resolve\]' "${DROPIN}" \
+[[ ${rc} -eq 0 ]] && grep -qx '\[Resolve\]' "${DROPIN}" && grep -qx 'Domains=~.' "${DROPIN}" \
     && grep -qx 'DNS=9.9.9.9#dns.quad9.net 149.112.112.112#dns.quad9.net 2620:fe::fe#dns.quad9.net 2620:fe::9#dns.quad9.net' "${DROPIN}" \
     && grep -qx 'DNSOverTLS=yes' "${DROPIN}" && grep -qx 'DNSSEC=allow-downgrade' "${DROPIN}" \
     && [[ "$(grep -c '^DNSOverTLS=' "${DROPIN}")" -eq 1 ]] && grep -qx 'systemctl restart systemd-resolved.service' "${LOG}"
 result "dns strict writes Quad9 over TLS (always) and restarts resolved" $?
 [[ "$(run dns status | grep '^mode=')" == mode=strict ]]; result "dns status reads strict from /etc" $?
+run dns opportunistic
+grep -qx 'DNSOverTLS=opportunistic' "${DROPIN}" && grep -qx 'Domains=~.' "${DROPIN}" \
+    && grep -qx 'Domains=~.' "${RUNTIME}/systemd/aevora-dns.resolved.conf"
+result "dns opportunistic and the image default route every lookup without its own domain (~.) to Quad9" $?
 run dns off
 grep -qx 'DNSOverTLS=no' "${DROPIN}" && ! grep -q '^DNS=' "${DROPIN}"
 result "dns off leaves the network's own DNS, unencrypted" $?
 [[ -z "$(find "${R}/etc/systemd/resolved.conf.d" -name '.*')" ]]; result "no temporary files are left behind" $?
 
 # --- USB --------------------------------------------------------------------------------------
-mkdir -p "${R}/sys/bus/usb/devices/1-1:1.0" "${R}/sys/bus/usb/devices/usb1"
-echo 03 > "${R}/sys/bus/usb/devices/1-1:1.0/bInterfaceClass"
 HUB='allow id 1d6b:0002 serial "0000:00:14.0" name "xHCI Host Controller" hash "h1" with-interface 09:00:00 with-connect-type ""'
 KBD='allow id 046d:c52b serial "" name "USB Receiver" hash "h2" parent-hash "h1" with-interface { 03:01:01 03:01:02 03:00:00 } with-connect-type "hotplug"'
-printf '%s\n' "${HUB}" > "${STATE}/policy"
-: > "${LOG}"
-run usb on 2>/dev/null; rc=$?
-[[ ${rc} -eq 1 && ! -e "${R}/etc/usbguard/rules.conf" ]] && ! grep -q 'systemctl enable' "${LOG}"
-result "usb on refuses when the policy has no HID rule while a keyboard is plugged in" $?
+HID='allow with-interface one-of { 03:*:* }'
 printf '%s\n%s\n' "${HUB}" "${KBD}" > "${STATE}/policy"
 : > "${LOG}"
 run usb on; rc=$?
 [[ ${rc} -eq 0 && "$(stat -c %a "${R}/etc/usbguard/rules.conf")" == 600 ]] \
-    && diff -q "${STATE}/policy" "${R}/etc/usbguard/rules.conf" >/dev/null \
-    && grep -qx 'systemctl enable --now usbguard.service' "${LOG}"
-result "usb on writes the generated policy with mode 0600, then enables usbguard" $?
-rm -rf "${R}/sys/bus/usb/devices/1-1:1.0" "${R}/etc/usbguard"; printf '%s\n' "${HUB}" > "${STATE}/policy"
-run usb on; [[ $? -eq 0 && -s "${R}/etc/usbguard/rules.conf" ]]
-result "usb on with no HID device plugged in is allowed" $?
+    && diff -q <(printf '%s\n' "${HID}"; cat "${STATE}/policy") "${R}/etc/usbguard/rules.conf" >/dev/null
+result "usb on writes an allow-every-HID-device rule, then the generated policy, mode 0600" $?
+grep -qx 'usbguard generate-policy --no-ports-sn' "${LOG}"
+result "usb on does not pin devices without a serial number to their port (--no-ports-sn)" $?
+grep -qx 'systemctl enable usbguard.service' "${LOG}" && grep -qx 'systemctl restart usbguard.service' "${LOG}"
+result "usb on enables usbguard and restarts it" $?
+printf '%s\n' "${HUB}" > "${STATE}/policy"; : > "${LOG}"
+run usb on; rc=$?
+[[ ${rc} -eq 0 && "$(head -n 1 "${R}/etc/usbguard/rules.conf")" == "${HID}" ]] \
+    && ! grep -q 'USB Receiver' "${R}/etc/usbguard/rules.conf" && grep -qx 'systemctl restart usbguard.service' "${LOG}"
+result "a second usb on reloads new rules, and keyboards stay allowed when the policy lists none" $?
 : > "${LOG}"; run usb off
 grep -qx 'systemctl disable --now usbguard.service' "${LOG}"; result "usb off disables usbguard" $?
 
@@ -166,12 +178,22 @@ while IFS='=' read -r key value; do
     [[ -z "${key}" || "${key}" == \#* ]] && continue
     mkdir -p "$(dirname "${R}/proc/sys/${key//.//}")"; echo "${value}" > "${R}/proc/sys/${key//.//}"
 done < "${R}/usr/lib/sysctl.d/60-aevora-hardening.conf"
-echo running > "${STATE}/fw-state"; echo aevora-home > "${STATE}/fw-default"; echo 'Global: opportunistic' > "${STATE}/dot"
+echo running > "${STATE}/fw-state"; echo aevora-home > "${STATE}/fw-default"; echo 'Global: yes' > "${STATE}/dot"
+echo 'Global: ~.' > "${STATE}/domains"
 echo active > "${STATE}/active-usbguard.service"; echo Enforcing > "${STATE}/selinux"
 echo 'SecureBoot enabled' > "${STATE}/sb"; echo enabled > "${STATE}/enabled-uupd.timer"
 out="$(run score)"
 [[ "$(grep -c '=yes$' <<< "${out}")" -eq 7 ]] && grep -qx 'firewall_mode=home' <<< "${out}" && grep -qx 'score=100' <<< "${out}"
-result "score is 100 when every check passes" $?
+result "score is 100 when every check passes (strict DNS: 15)" $?
+echo 'Global: opportunistic' > "${STATE}/dot"
+out="$(run score)"
+grep -qx 'dns_encrypted=yes' <<< "${out}" && grep -qx 'score=95' <<< "${out}"
+result "opportunistic DNS with Domains=~. scores 10 of 15" $?
+: > "${STATE}/domains"
+out="$(run score)"
+grep -qx 'dns_encrypted=no' <<< "${out}" && grep -qx 'score=85' <<< "${out}"
+result "opportunistic DNS without Domains=~. scores nothing" $?
+echo 'Global: yes' > "${STATE}/dot"; echo 'Global: ~.' > "${STATE}/domains"
 echo 1 > "${R}/proc/sys/kernel/kptr_restrict"; rm "${STATE}/active-usbguard.service"; echo 'SecureBoot disabled' > "${STATE}/sb"
 out="$(run score)"
 grep -qx 'hardening=no' <<< "${out}" && grep -qx 'usbguard=no' <<< "${out}" && grep -qx 'secure_boot=no' <<< "${out}" \
@@ -182,6 +204,50 @@ rm "${STATE}/sb" "${STATE}/enabled-uupd.timer"
 out="$(run score)"
 grep -qx 'firewall_mode=unknown' <<< "${out}" && grep -qx 'secure_boot=unknown' <<< "${out}" && grep -qx 'score=0' <<< "${out}"
 result "score is 0 when nothing passes" $?
+
+# --- firewall zones ---------------------------------------------------------------------------
+python3 - "${RUNTIME}/firewalld" <<'PY'
+import sys, xml.etree.ElementTree as ET
+home = ET.parse(f"{sys.argv[1]}/aevora-home.xml").getroot()
+pub = ET.parse(f"{sys.argv[1]}/aevora-public.xml").getroot()
+ports = lambda z: {(p.get("port"), p.get("protocol")) for p in z.findall("port")}
+services = lambda z: {s.get("name") for s in z.findall("service")}
+ok = ({("1025-65535", "tcp"), ("1025-65535", "udp")} <= ports(home)
+      and {"ssh", "dhcpv6-client", "mdns", "kdeconnect"} <= services(home)
+      and not ports(pub) and services(pub) == {"dhcpv6-client"} and pub.get("target") == "DROP")
+sys.exit(0 if ok else 1)
+PY
+result "aevora-home opens what FedoraWorkstation did (1025-65535 tcp/udp, ssh); aevora-public stays strict" $?
+grep -q 'for port in 1025-65535/tcp 1025-65535/udp; do' "${BUILD}" && grep -qF "query-port=\"\${port}\"" "${BUILD}" \
+    && grep -q 'for svc in dhcpv6-client ssh mdns kdeconnect; do' "${BUILD}" \
+    && grep -q 'zone=aevora-public --list-ports' "${BUILD}" && grep -qF "grep -qx 'Domains=~.' /usr/lib/systemd/resolved.conf.d/60-aevora-dns.conf" "${BUILD}"
+result "build.sh asserts the home zone's ports and ssh, no public ports, and Domains=~." $?
+
+# --- polkit rule ------------------------------------------------------------------------------
+node - "${RUNTIME}/polkit/49-aevora-shield-net.rules" <<'JS'
+const src = require("fs").readFileSync(process.argv[2], "utf8");
+let rule;
+const polkit = { addRule: f => { rule = f; }, Result: { YES: "yes", AUTH_ADMIN_KEEP: "auth_admin_keep" } };
+new Function("polkit", src)(polkit);
+const admin = { local: true, active: true, isInGroup: g => g === "wheel" };
+const ask = (cmd, subject = admin, id = "org.aevora.shield-net.manage") =>
+    rule({ id, lookup: k => (k === "command_line" ? cmd : undefined) }, subject);
+const X = "/usr/libexec/aevora-shield-net ";
+const want = [
+    ["firewall mode public", "yes"], ["firewall open-wifi on", "yes"], ["dns strict", "yes"],
+    ["dns opportunistic", "yes"], ["usb on", "yes"],
+    ["firewall mode home", "auth_admin_keep"], ["firewall open-wifi off", "auth_admin_keep"],
+    ["dns off", "auth_admin_keep"], ["usb off", "auth_admin_keep"],
+    ["usb on now", undefined], ["firewall status", undefined], ["dns strict; usb off", undefined],
+];
+const bad = want.filter(([c, r]) => ask(X + c) !== r);
+if (ask("/usr/bin/evil usb on") !== undefined) bad.push(["another program", "-"]);
+if (ask(X + "usb on", { ...admin, active: false }) !== undefined) bad.push(["inactive session", "-"]);
+if (ask(X + "usb on", admin, "org.other") !== undefined) bad.push(["another action", "-"]);
+bad.forEach(([c, r]) => console.log(`    ${c}: ${ask(X + c)}, want ${r}`));
+process.exit(bad.length ? 1 : 0);
+JS
+result "polkit: no password only to strengthen; weakening asks for the admin password" $?
 
 # --- unknown commands -------------------------------------------------------------------------
 all2=0

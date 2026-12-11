@@ -349,7 +349,7 @@ PlasmaExtras.Representation {
             }
             Note {
                 text: view.store.dns.mode === "strict"
-                    ? i18n("Website lookups are always private. If the private service cannot be reached, websites will not load.")
+                    ? i18n("Website lookups are always private. If the private service cannot be reached, websites will not load. Some VPNs' own DNS may stop resolving names.")
                     : view.store.dns.mode === "opportunistic"
                         ? i18n("Website lookups are private whenever the network allows it.")
                         : i18n("Your network can see which websites you look up.")

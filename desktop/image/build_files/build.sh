@@ -230,6 +230,10 @@ put "${RUNTIME}/applications/org.aevora.echo-link.desktop" /usr/share/applicatio
 # The browser shows as "Aevora Browser": Flatpak's own entry outranks /usr/share, so the entry is
 # copied into each person's applications folder at login, under Chromium's own id.
 put "${RUNTIME}/browser/chromium/policies/managed/aevora-quiet.json" /usr/share/aevora/chromium/policies/managed/aevora-quiet.json
+# R19 (docs/AEVORA-BROWSER.md): intrusive-ad blocking, the Privacy Sandbox ad features and prompt
+# off, and Chromium's own DNS-over-HTTPS off so lookups go through Shield's Quad9-over-TLS resolver.
+# Managed: none of these can be recommended (no can_be_recommended in their definitions).
+put "${RUNTIME}/browser/chromium/policies/managed/aevora-privacy.json" /usr/share/aevora/chromium/policies/managed/aevora-privacy.json
 put "${RUNTIME}/browser/org.chromium.Chromium.desktop" /usr/share/aevora/browser/org.chromium.Chromium.desktop
 put "${RUNTIME}/icons/Aevora/scalable/apps/org.aevora.browser.svg" /usr/share/icons/hicolor/scalable/apps/org.aevora.browser.svg
 put_exec "${RUNTIME}/libexec/aevora-browser-launcher" /usr/libexec/aevora/aevora-browser-launcher
@@ -1673,6 +1677,18 @@ if rec.get("BlockThirdPartyCookies") is not True or rec.get("HttpsOnlyMode") != 
         or rec.get("SafeBrowsingProtectionLevel") != 1 \
         or quiet != {"PromotionsEnabled": False, "SigninInterceptionEnabled": False}:
     sys.exit("browser privacy policies missing or changed")
+PY
+# R19: the managed privacy policies, and one file only naming the forcelist (Chromium takes each
+# policy from one file, so a second forcelist would drop ECHO or uBlock Origin Lite).
+python3 - /usr/share/aevora/chromium/policies/managed <<'PY'
+import json, pathlib, sys
+d = pathlib.Path(sys.argv[1])
+p = json.load(open(d / "aevora-privacy.json", encoding="utf-8"))
+lists = [f.name for f in d.glob("*.json") if "ExtensionInstallForcelist" in json.load(open(f, encoding="utf-8"))]
+if p != {"AdsSettingForIntrusiveAdsSites": 2, "PrivacySandboxAdTopicsEnabled": False,
+         "PrivacySandboxSiteEnabledAdsEnabled": False, "PrivacySandboxAdMeasurementEnabled": False,
+         "PrivacySandboxPromptEnabled": False, "DnsOverHttpsMode": "off"} or lists != ["aevora-echo.json"]:
+    sys.exit("browser R19 privacy policies missing or changed")
 PY
 assert_line /usr/share/aevora/browser/org.chromium.Chromium.desktop 'Name=Aevora Browser'
 assert_line /usr/share/aevora/browser/org.chromium.Chromium.desktop 'X-Aevora-Managed=browser'

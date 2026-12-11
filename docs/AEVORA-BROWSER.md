@@ -149,6 +149,35 @@ until then, as before. The copy carries `X-Aevora-Managed=browser`: it is refres
 update; a file the person made themselves (no mark) or a link is never touched; if the person
 deletes it, it stays deleted (a stamp in `~/.local/state/aevora` remembers).
 
+## R19: more ad and tracker blocking; vertical tabs
+
+Checked against Flathub's Chromium 159.0.8154.58 (`flatpak info`, 11 Dec 2026).
+
+- **Managed policies, `policies/managed/aevora-privacy.json`.** None of them can be recommended
+  (no `can_be_recommended` in their `policy_definitions`, read 11 Dec), and each name is in the
+  159 binary:
+
+  | Policy | Value | Effect |
+  |--------|-------|--------|
+  | `AdsSettingForIntrusiveAdsSites` | 2 | Ads blocked on sites with intrusive ads (needs Safe Browsing, which stays on) |
+  | `PrivacySandboxAdTopicsEnabled`, `PrivacySandboxSiteEnabledAdsEnabled`, `PrivacySandboxAdMeasurementEnabled` | false | The Privacy Sandbox ad features are off |
+  | `PrivacySandboxPromptEnabled` | false | Its "ad privacy" prompt is not shown |
+  | `DnsOverHttpsMode` | `off` | Chromium's own DoH is off: lookups go to the system resolver, where Shield already sends them to Quad9 over TLS (`DNSOverTLS=opportunistic`, `aevora-dns.resolved.conf`). Chromium's DoH would go around Shield's DNS switch and a VPN's DNS. The person cannot pick a DoH provider in Chromium. |
+
+  `BlockThirdPartyCookies` stays recommended (round two).
+- **uBlock Origin Lite** is unchanged: still force-installed from `pack-echo.py`'s single
+  forcelist. The Web Store page for `ddkjiahejlhfcafbddmgiahcphecmpfh` was fetched again on
+  11 Dec and is titled "uBlock Origin Lite - Chrome Web Store". The person cannot remove it but
+  can pause it for a site from its panel. The new file names no forcelist, and build.sh and the
+  test check that only `aevora-echo.json` does.
+- **Vertical tabs are not set by Aevora.** Chromium 159 has them built in ("Show tabs vertically"
+  when you right-click the tab strip, and in Settings, Appearance). It has no enterprise policy for
+  them and no `chrome://flags` entry: its binary has the `VerticalTabs` feature and the profile
+  pref `vertical_tabs.enabled`, but no `vertical-tabs` flag name and no policy name, while other
+  flag names (`enable-parallel-downloading`) and policy names (`HttpsOnlyMode`) are found the
+  same way. A profile pref cannot be preset from the policy folder, so the person turns them on.
+  Aevora still adds no command-line flags.
+
 ## ECHO side panel
 
 The panel does not talk to ECHO directly: it hands the question to the native ECHO app

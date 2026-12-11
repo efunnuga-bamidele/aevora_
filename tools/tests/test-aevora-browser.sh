@@ -89,8 +89,8 @@ except (OSError, ValueError) as e:
     sys.exit(f"quiet policies unreadable: {e}")
 sys.exit(0 if p == {"PromotionsEnabled": False, "SigninInterceptionEnabled": False} else f"unexpected: {p}")
 PY
-st=$?; [[ "${st}" -eq 0 && "${managed}" == aevora-quiet.json ]]; st=$?
-result "managed in the repository: only no promotions or welcome pages, no sign-in interception (cannot be recommended)" "${st}"
+st=$?; [[ "${st}" -eq 0 && "${managed}" == $'aevora-privacy.json\naevora-quiet.json' ]]; st=$?  # R19 adds aevora-privacy.json
+result "managed in the repository: the quiet pair (no promotions, no sign-in interception) and the R19 privacy file only" "${st}"
 
 # The start page address must be where the sandbox sees the shipped file: the extension named
 # org.chromium.Chromium.Policy.aevora is mounted at /app/chromium/policies/aevora.
@@ -460,6 +460,46 @@ builds "build.sh asserts the link handler is the default" \
     "assert_line /etc/xdg/kde-mimeapps.list 'x-scheme-handler/aevora-echo=org.aevora.echo-link.desktop'"
 grep -qF '"ECHO id differs between the CRX, the policies and the update manifest"' "${BUILD}"
 result "build.sh checks the installed ECHO policies" $?
+
+
+# --- R19: ad and tracker blocking, Privacy Sandbox, DNS ---------------------------------------
+# Managed because none can be recommended (no can_be_recommended in Chromium's policy_definitions);
+# each name is in Flathub's Chromium 159 binary. DnsOverHttpsMode off: Shield's systemd-resolved
+# already sends DNS to Quad9 over TLS, and Chromium's own DoH would go around it.
+python3 -I - "${RT}/browser/chromium/policies/managed/aevora-privacy.json" "${POLICY}" <<'PY'
+import json, sys
+try:
+    p = json.load(open(sys.argv[1], encoding="utf-8"))
+    rec = json.load(open(sys.argv[2], encoding="utf-8"))
+except (OSError, ValueError) as e:
+    sys.exit(f"R19 policies unreadable: {e}")
+want = {
+    "AdsSettingForIntrusiveAdsSites": 2,          # 2 = BlockAds on sites with intrusive ads
+    "PrivacySandboxAdTopicsEnabled": False,
+    "PrivacySandboxSiteEnabledAdsEnabled": False,
+    "PrivacySandboxAdMeasurementEnabled": False,
+    "PrivacySandboxPromptEnabled": False,
+    "DnsOverHttpsMode": "off",
+}
+if p != want:
+    sys.exit(f"unexpected: {p}")
+if set(p) & set(rec):
+    sys.exit(f"also recommended: {set(p) & set(rec)}")
+PY
+result "R19 managed: intrusive ads blocked, Privacy Sandbox ads and prompt off, Chromium DoH off (Shield's DoT)" $?
+python3 -I - "${RT}/browser/chromium/policies/managed" "${WORK}/chromium/policies/managed/aevora-echo.json" <<'PY'
+import json, pathlib, sys
+repo = [f.name for f in pathlib.Path(sys.argv[1]).glob("*.json")
+        if "ExtensionInstallForcelist" in json.load(open(f, encoding="utf-8"))]
+forcelist = json.load(open(sys.argv[2], encoding="utf-8"))["ExtensionInstallForcelist"]
+ublock = "ddkjiahejlhfcafbddmgiahcphecmpfh;https://clients2.google.com/service/update2/crx"
+sys.exit(0 if not repo and forcelist.count(ublock) == 1 else f"forcelist in {repo}, uBlock x{forcelist.count(ublock)}")
+PY
+result "R19: uBlock Origin Lite (Web Store id checked 11 Dec) stays in the one forcelist; no other managed file names one" $?
+builds "build.sh installs the R19 managed privacy policies" \
+    "put \"\${RUNTIME}/browser/chromium/policies/managed/aevora-privacy.json\" /usr/share/aevora/chromium/policies/managed/aevora-privacy.json"
+grep -qF '"browser R19 privacy policies missing or changed"' "${BUILD}"
+result "build.sh checks the installed R19 policies and the single forcelist" $?
 
 echo "${pass} passed, ${fail} failed"
 [[ "${fail}" -eq 0 ]]

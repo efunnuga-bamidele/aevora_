@@ -1,0 +1,157 @@
+#!/usr/bin/env bash
+# Static checks for the Aevora Shield tray plasmoid (org.aevora.shield): its metadata, the only
+# commands it runs, the score colours of the tray icon, the Delete and USB confirmations, polling
+# only while open, theme colours, its desktop entry, the tray, and build.sh. qmllint when present.
+# Usage: bash tools/tests/test-shield-plasmoid.sh
+set -uo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+RUNTIME="${HERE}/../../desktop/shell/runtime"
+BUILD="${HERE}/../../desktop/image/build_files/build.sh"
+PLASMOID="${RUNTIME}/plasmoids/org.aevora.shield"
+UI="${PLASMOID}/contents/ui"
+DESKTOP="${RUNTIME}/applications/org.aevora.shield.desktop"
+pass=0; fail=0
+result() {  # result DESCRIPTION STATUS
+    if [[ "$2" -eq 0 ]]; then echo "ok   $1"; pass=$((pass+1)); else echo "FAIL $1"; fail=$((fail+1)); fi
+}
+
+python3 - "${PLASMOID}/metadata.json" <<'PY'
+import json, sys
+m = json.load(open(sys.argv[1], encoding="utf-8"))
+ok = (m["KPlugin"]["Id"] == "org.aevora.shield" and m.get("X-Plasma-NotificationArea") == "true"
+      and m.get("KPackageStructure") == "Plasma/Applet" and m["KPlugin"]["Icon"] == "aevora-shield-symbolic")
+sys.exit(0 if ok else 1)
+PY
+result "metadata: id org.aevora.shield, a system tray entry with the shield icon" $?
+
+# Commands: run() is called only by av(), net() and netRoot(), which prefix exactly
+# aevora-shield, aevora-shield-net and pkexec /usr/libexec/aevora-shield-net; every call of those
+# is one of the allowed command lines (ID: the quarantine entry's id).
+python3 - "${UI}" <<'PY'
+import pathlib, re, sys
+ALLOWED = {
+    "av": {("av-status",), ("scan", "quick"), ("scan", "full"), ("quarantine", "list"),
+           ("quarantine", "restore", "ID"), ("quarantine", "delete", "ID"), ("realtime", "on"), ("realtime", "off")},
+    "net": {("score",), ("firewall", "status"), ("dns", "status"), ("usb", "status")},
+    "netRoot": {("firewall", "mode", "home"), ("firewall", "mode", "public"), ("firewall", "open-wifi", "on"),
+                ("firewall", "open-wifi", "off"), ("dns", "strict"), ("dns", "opportunistic"), ("dns", "off"),
+                ("usb", "on"), ("usb", "off")},
+}
+src = "\n".join(f.read_text(encoding="utf-8") for f in sorted(pathlib.Path(sys.argv[1]).glob("*.qml")))
+bad = []
+wrappers = {
+    "av": 'function av(args, done) { run(["aevora-shield"].concat(args), done); }',
+    "net": 'function net(args, done) { run(["aevora-shield-net"].concat(args), done); }',
+    "netRoot": 'function netRoot(args, done) { run(["pkexec", "/usr/libexec/aevora-shield-net"].concat(args), done); }',
+}
+for name, line in wrappers.items():
+    if line not in src: bad.append(f"wrapper {name} changed")
+if len(re.findall(r"(?<!function )\brun\(", src)) != 3: bad.append("run( used outside the three wrappers")
+if len(re.findall(r"\bconnectSource\(", src)) != 1: bad.append("connectSource used outside run()")
+calls = 0
+for m in re.finditer(r"\b(av|net|netRoot)\(\[([^\]]*)\]", src):
+    calls += 1
+    args = tuple("ID" if a.strip() == "id" else a.strip().strip('"') for a in m.group(2).split(","))
+    if args not in ALLOWED[m.group(1)]: bad.append(f"{m.group(1)}{args}")
+if re.search(r"\b(av|net|netRoot)\((?!\[|args)", src): bad.append("a wrapper called without a literal list")
+for b in bad: print("   ", b)
+sys.exit(0 if calls >= 20 and not bad else 1)
+PY
+result "commands: only aevora-shield, aevora-shield-net and pkexec aevora-shield-net, allowed arguments only" $?
+
+# Score colours, evaluated: green from 80, amber 50-79, red below 50, text colour while unknown.
+node - "${UI}/main.qml" <<'JS'
+const src = require("fs").readFileSync(process.argv[2], "utf8");
+const body = src.match(/function scoreColor\(value\) \{[\s\S]*?\n    \}/)[0];
+const Kirigami = { Theme: { textColor: "text", positiveTextColor: "green", neutralTextColor: "amber", negativeTextColor: "red" } };
+const scoreColor = new Function("Kirigami", body + "; return scoreColor;")(Kirigami);
+const want = [[-1, "text"], [0, "red"], [49, "red"], [50, "amber"], [79, "amber"], [80, "green"], [100, "green"]];
+const bad = want.filter(([v, c]) => scoreColor(v) !== c);
+bad.forEach(([v, c]) => console.log(`    ${v}: ${scoreColor(v)}, want ${c}`));
+process.exit(bad.length ? 1 : 0);
+JS
+result "score colours: green from 80, amber 50 to 79, red below 50" $?
+grep -q 'isMask: true' "${UI}/main.qml" && grep -q 'color: root.scoreColor(root.score)' "${UI}/main.qml" \
+    && grep -q 'strokeColor: view.store.scoreColor(view.store.score)' "${UI}/FullView.qml"
+result "the tray icon and the ring take the score's colour" $?
+
+# Deleting a quarantined file and turning USB protection on start only from their dialogs.
+python3 - "${UI}" <<'PY'
+import pathlib, re, sys
+def block_after(src, start):
+    i = src.index("{", start); depth = 0
+    for j in range(i, len(src)):
+        depth += {"{": 1, "}": -1}.get(src[j], 0)
+        if depth == 0: return i, j
+def accepted(src, dialog):
+    m = re.search(r"\bid:\s*%s\b" % dialog, src)
+    if not m: return None
+    head = src.rfind("Kirigami.PromptDialog {", 0, m.start())
+    d0, d1 = block_after(src, head)
+    acc = src.find("onAccepted:", d0, d1)
+    return src[acc:src.find("\n    }", acc)] if acc >= 0 else None
+main = (pathlib.Path(sys.argv[1]) / "main.qml").read_text(encoding="utf-8")
+full = (pathlib.Path(sys.argv[1]) / "FullView.qml").read_text(encoding="utf-8")
+ok = True
+dele, usb = accepted(full, "confirmDelete"), accepted(full, "confirmUsb")
+ok &= bool(dele) and "deleteForGood(" in dele and full.count("deleteForGood(") == 1
+ok &= "deleteForGood(" not in main.replace("function deleteForGood(", "")
+ok &= main.count('"quarantine", "delete"') == 1 and re.search(r'function deleteForGood\(id\) \{[^}]*"quarantine", "delete"', main) is not None
+ok &= bool(usb) and "setUsb(true)" in usb and full.count("setUsb(true)") == 1 and "setUsb(true)" not in main
+ok &= "Only USB devices plugged in now will be allowed. Plug in your keyboard, mouse and other devices first." in full
+ok &= "This cannot be undone." in full and 'text: i18n("Delete")' in full
+sys.exit(0 if ok else 1)
+PY
+result "confirmations: Delete and USB-on run only from their dialogs, with the agreed USB warning" $?
+
+# Polling: one 60 s timer that runs only while the view is open; a refresh when it opens.
+python3 - "${UI}/main.qml" <<'PY'
+import re, sys
+src = open(sys.argv[1], encoding="utf-8").read()
+timers = re.findall(r"Timer \{(.*?)\n    \}", src, re.S)
+ok = (len(timers) == 1 and "60 * 1000" in timers[0] and "running: root.viewOpen" in timers[0]
+      and "readonly property bool viewOpen: expanded || windowed" in src
+      and "onExpandedChanged: if (expanded) refreshAll()" in src)
+sys.exit(0 if ok else 1)
+PY
+result "polling: every 60 s while open, nothing while closed" $?
+
+grep -q 'text: i18n("Blocks unknown USB devices")' "${UI}/FullView.qml" && ! grep -n 'i18n("[^"]*USBGuard' "${UI}"/*.qml
+result "wording: plain labels (no USBGuard in what the person reads)" $?
+! grep -nE '#[0-9a-fA-F]{3,8}\b|Qt\.(rgba?|hsla?|hsva?)\(|color:\s*"' "${UI}"/*.qml
+result "colours: no hard-coded colour literals" $?
+
+ok=0
+for t in Aevora AevoraDark; do
+    grep -q 'class="ColorScheme-Text"' "${RUNTIME}/icons/${t}/scalable/status/aevora-shield-symbolic.svg" 2>/dev/null || ok=1
+done
+result "the tray icon is a recolourable symbolic shield in both icon themes" "${ok}"
+
+grep -qx 'Exec=plasmawindowed org.aevora.shield' "${DESKTOP}" && grep -qx 'Categories=System;' "${DESKTOP}"
+result "desktop entry: opens plasmawindowed org.aevora.shield" $?
+
+# Tray on new desktops (both layouts) and existing ones (the one-time update).
+grep -q '"org.aevora.shield"' "${RUNTIME}/layouts/signature.js" && grep -q '"org.aevora.shield"' "${RUNTIME}/layouts/classic.js" \
+    && grep -q 'org.aevora.shield' "${RUNTIME}/plasma-updates/aevora-2026-12-shield.js"
+result "tray: shown on new desktops and added for existing users" $?
+
+grep -qx 'install_plasmoid org.aevora.shield' "${BUILD}"
+result "build.sh: install_plasmoid org.aevora.shield" $?
+sed -n '/^for plasmoid in org.aevora.dock /,/; do$/p' "${BUILD}" | grep -qw 'org.aevora.shield'
+result "build.sh: in the installed-tree comparison loop" $?
+grep -qF "put \"\${RUNTIME}/applications/org.aevora.shield.desktop\" /usr/share/applications/org.aevora.shield.desktop" "${BUILD}"
+result "build.sh: installs org.aevora.shield.desktop" $?
+grep -qF "grep -q '\"Id\": \"org.aevora.shield\"' /usr/share/plasma/plasmoids/org.aevora.shield/metadata.json" "${BUILD}" \
+    && grep -q "X-Plasma-NotificationArea.*org.aevora.shield/metadata.json" "${BUILD}" \
+    && grep -q 'org.aevora.shield.*updates/aevora-2026-12-shield.js' "${BUILD}"
+result "build.sh: asserts the metadata id, the notification area key and the tray update" $?
+
+if command -v qmllint >/dev/null 2>&1; then
+    qmllint "${UI}"/*.qml >/dev/null 2>&1
+    result "qmllint" $?
+else
+    echo "skip qmllint (not installed)"
+fi
+
+echo "${pass} passed, ${fail} failed"
+[[ ${fail} -eq 0 ]]

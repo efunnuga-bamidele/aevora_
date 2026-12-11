@@ -234,6 +234,11 @@ def drive():
                + el("circle", {"cx": "15.5", "cy": "11", "r": "1.1"}, style=FILL))
 
 
+def shield():
+    """A shield with a tick (Aevora Shield's tray icon; the plasmoid tints it by the score)."""
+    return svg(path("M11 3.5l6 2.2v4.6c0 3.9-2.5 6.6-6 8.2-3.5-1.6-6-4.3-6-8.2V5.7zM8.3 11l1.9 1.9 3.6-3.8"))
+
+
 # --- Name table: every icon written as <name>.svg and <name>-symbolic.svg. ------------------
 def _table():
     t = {}
@@ -310,6 +315,8 @@ def _table():
     # drive-harddisk stays the places icon, so only the -symbolic name is written for it).
     both("aevora-storage", drive)
     t["drive-harddisk-symbolic"] = drive
+    # Aevora Shield in the tray.
+    both("aevora-shield", shield)
     return t
 
 

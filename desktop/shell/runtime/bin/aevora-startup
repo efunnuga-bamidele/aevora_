@@ -1,0 +1,189 @@
+#!/usr/bin/env bash
+# aevora-startup: the apps and services that start when you sign in, for Task Manager's
+# "Startup apps" page (face org.aevora.startupapps). Only the user's own login items are
+# changed, so it never needs root.
+#   aevora-startup list           TSV lines: id, kind (autostart|service), name, enabled (yes|no),
+#                                 icon, command (services: description), source (user|system)
+#   aevora-startup enable <id>    start it at the next sign-in
+#   aevora-startup disable <id>   do not start it at the next sign-in
+#   aevora-startup impact         id<TAB>seconds for services, from systemd-analyze --user blame
+# Apps are XDG autostart entries ($XDG_CONFIG_HOME/autostart and each $XDG_CONFIG_DIRS/autostart).
+# A user file of the same name overrides a system one, and turning an app off writes Hidden=true
+# into the user's copy (the XDG Autostart spec); system files are never edited. Services are the
+# user's own units in $XDG_CONFIG_HOME/systemd/user that are installed into default.target or
+# graphical-session.target; the OS's units in /usr/lib/systemd/user are not listed.
+# source=system marks KDE's and Aevora's own session pieces: they are listed but not changed.
+# Exit codes: 2 unknown id or bad usage, 3 a system item.
+set -euo pipefail
+
+CONFIG_HOME=${XDG_CONFIG_HOME:-${HOME}/.config}
+USER_AUTOSTART=${CONFIG_HOME}/autostart
+USER_UNITS=${CONFIG_HOME}/systemd/user
+
+die() { echo "aevora-startup: $2" >&2; exit "$1"; }
+clean() { printf '%s' "${1//$'\t'/ }"; }   # no tabs inside a TSV field
+
+# Key=value lines of a desktop file's [Desktop Entry] group (unlocalised keys only).
+entry_keys() {
+    awk '/^\[/ { in_entry = ($0 == "[Desktop Entry]"); next }
+         in_entry && /^[A-Za-z0-9-]+[ \t]*=/ { sub(/[ \t]*=[ \t]*/, "="); print }' "$1"
+}
+key() {  # key <lines> <name>: the first value of that key
+    awk -v k="$2" 'index($0, k "=") == 1 { print substr($0, length(k) + 2); exit }' <<< "$1"
+}
+in_list() {  # in_list "KDE;GNOME;" KDE
+    [[ ";$1;" == *";$2;"* ]]
+}
+
+# KDE's and Aevora's session pieces, and other entries the session needs to work.
+critical() {  # critical <id> <is-system-file>
+    case $1 in
+        org.kde.*|*polkit*|xdg-user-dirs|at-spi-dbus-bus|pam_kwallet_init|kaccess|powerdevil|\
+        xembedsniproxy|gmenudbusmenuproxy|baloo_file|plasma*|kde*|ksmserver*|kwalletd*) return 0 ;;
+        aevora-*|org.aevora.*) [[ $2 == yes ]] ;;
+        *) return 1 ;;
+    esac
+}
+
+system_dirs() {  # each $XDG_CONFIG_DIRS/autostart, in order
+    local dir
+    IFS=: read -ra dirs <<< "${XDG_CONFIG_DIRS:-/etc/xdg}"
+    for dir in "${dirs[@]}"; do
+        [[ -n ${dir} ]] && printf '%s\n' "${dir}/autostart"
+    done
+}
+
+# The file that wins for an autostart id (user first, then the system dirs in order), and
+# whether a system dir has it.
+effective_file() {
+    local dir
+    if [[ -f ${USER_AUTOSTART}/$1.desktop ]]; then
+        printf '%s\n' "${USER_AUTOSTART}/$1.desktop"
+        return
+    fi
+    while IFS= read -r dir; do
+        [[ -f ${dir}/$1.desktop ]] && { printf '%s\n' "${dir}/$1.desktop"; return; }
+    done < <(system_dirs)
+}
+has_system_file() {
+    local dir
+    while IFS= read -r dir; do
+        [[ -f ${dir}/$1.desktop ]] && return 0
+    done < <(system_dirs)
+    return 1
+}
+
+list_autostart() {
+    local f dir id seen=" " file keys name icon exec enabled source is_user is_system files=()
+    files=("${USER_AUTOSTART}"/*.desktop)
+    while IFS= read -r dir; do files+=("${dir}"/*.desktop); done < <(system_dirs)
+    for f in "${files[@]}"; do
+        [[ -f ${f} ]] || continue
+        id=$(basename "${f}" .desktop)
+        [[ ${seen} == *" ${id} "* ]] && continue
+        seen+="${id} "
+        file=$(effective_file "${id}")
+        keys=$(entry_keys "${file}")
+        [[ ${file} == "${USER_AUTOSTART}"/* ]] && is_user=yes || is_user=no
+        has_system_file "${id}" && is_system=yes || is_system=no
+        [[ $(key "${keys}" Type) == Application || -z $(key "${keys}" Type) ]] || continue
+        [[ ${is_user} == yes || $(key "${keys}" NoDisplay) != true ]] || continue
+        local only not_in
+        only=$(key "${keys}" OnlyShowIn); not_in=$(key "${keys}" NotShowIn)
+        [[ -z ${only} ]] || in_list "${only}" KDE || continue
+        [[ -z ${not_in} ]] || ! in_list "${not_in}" KDE || continue
+        name=$(key "${keys}" Name); [[ -n ${name} ]] || name=${id}
+        icon=$(key "${keys}" Icon); [[ -n ${icon} ]] || icon=application-x-executable
+        exec=$(key "${keys}" Exec)
+        [[ $(key "${keys}" Hidden) == true ]] && enabled=no || enabled=yes
+        critical "${id}" "${is_system}" && source=system || source=user
+        printf '%s\tautostart\t%s\t%s\t%s\t%s\t%s\n' "${id}" "$(clean "${name}")" "${enabled}" \
+            "$(clean "${icon}")" "$(clean "${exec}")" "${source}"
+    done
+}
+
+# The user's own units that start with the session ([Install] WantedBy= one of the targets).
+session_units() {
+    local f
+    for f in "${USER_UNITS}"/*.service "${USER_UNITS}"/*.timer "${USER_UNITS}"/*.socket "${USER_UNITS}"/*.path; do
+        [[ -f ${f} ]] || continue   # also skips units masked by a link to /dev/null
+        awk '/^\[/ { install = ($0 == "[Install]"); next }
+             install && /^WantedBy[ \t]*=/ { sub(/^WantedBy[ \t]*=/, ""); print }' "${f}" \
+            | tr -s '[:blank:]' '\n' | grep -qxE 'default\.target|graphical-session\.target' || continue
+        basename "${f}"
+    done
+}
+
+list_services() {
+    local unit desc state
+    while IFS= read -r unit; do
+        desc=$(awk '/^\[/ { u = ($0 == "[Unit]"); next }
+                    u && /^Description[ \t]*=/ { sub(/^Description[ \t]*=[ \t]*/, ""); print; exit }' \
+            "${USER_UNITS}/${unit}")
+        state=$(systemctl --user is-enabled "${unit}" 2>/dev/null || true)
+        printf '%s\tservice\t%s\t%s\tsystem-run\t%s\tuser\n' "${unit}" "${unit%.*}" \
+            "$([[ ${state} == enabled ]] && echo yes || echo no)" "$(clean "${desc}")"
+    done < <(session_units)
+}
+
+list() {
+    { list_autostart; list_services; } | sort -t $'\t' -k3,3f
+}
+
+# Hidden=true in the user's copy (made from the winning system file first if there is none).
+set_hidden() {  # set_hidden <id> true|remove
+    local user=${USER_AUTOSTART}/$1.desktop src tmp
+    if [[ ! -f ${user} ]]; then
+        [[ $2 == remove ]] && return 0   # no override: already on
+        src=$(effective_file "$1")
+        mkdir -p "${USER_AUTOSTART}"
+        cp -- "${src}" "${user}"
+    fi
+    tmp=$(mktemp "${user}.XXXXXX")
+    awk -v mode="$2" '
+        /^\[/ { if (in_entry && mode == "true" && !done) { print "Hidden=true"; done = 1 }
+                in_entry = ($0 == "[Desktop Entry]"); print; next }
+        in_entry && /^Hidden[ \t]*=/ { if (mode == "true" && !done) { print "Hidden=true"; done = 1 }; next }
+        { print }
+        END { if (in_entry && mode == "true" && !done) print "Hidden=true" }' "${user}" > "${tmp}"
+    mv -- "${tmp}" "${user}"
+}
+
+toggle() {  # toggle enable|disable <id>
+    local row kind name source
+    row=$(list | awk -F '\t' -v id="$2" '$1 == id { print; exit }')
+    [[ -n ${row} ]] || die 2 "no startup item '$2' (see: aevora-startup list)"
+    IFS=$'\t' read -r _ kind name _ _ _ source <<< "${row}"
+    [[ ${source} != system ]] || die 3 "${name} is part of Aevora and is not changed here"
+    if [[ ${kind} == autostart ]]; then
+        if [[ $1 == enable ]]; then set_hidden "$2" remove; else set_hidden "$2" true; fi
+        echo "${name} will $([[ $1 == enable ]] || echo "not ")start the next time you sign in."
+    else
+        systemctl --user "$1" "$2"
+        if [[ $1 == enable ]]; then
+            echo "${name} will start the next time you sign in."
+        else
+            echo "${name} will not start the next time you sign in. It keeps running until then."
+        fi
+    fi
+}
+
+impact() {
+    command -v systemd-analyze >/dev/null || return 0
+    local units
+    units=$(session_units)
+    timeout 5 systemd-analyze --user blame 2>/dev/null | awk -v units="${units}" '
+        BEGIN { n = split(units, u, "\n"); for (i = 1; i <= n; i++) want[u[i]] = 1 }
+        $NF in want { t = 0
+            for (i = 1; i < NF; i++) {
+                if ($i ~ /ms$/) t += $i / 1000; else if ($i ~ /min$/) t += $i * 60; else if ($i ~ /s$/) t += $i + 0
+            }
+            printf "%s\t%.3f\n", $NF, t }' || true
+}
+
+case ${1:-} in
+    list) list ;;
+    enable|disable) [[ $# -eq 2 ]] || die 2 "usage: aevora-startup $1 <id>"; toggle "$1" "$2" ;;
+    impact) impact ;;
+    *) die 2 "usage: aevora-startup list | enable <id> | disable <id> | impact" ;;
+esac

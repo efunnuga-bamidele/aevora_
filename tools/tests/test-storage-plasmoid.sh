@@ -157,5 +157,11 @@ grep -q 'source: "aevora-storage-symbolic"' "${PLASMOID}/contents/ui/main.qml" |
 grep -q '"Icon": "aevora-storage-symbolic"' "${PLASMOID}/metadata.json" || ok=1
 result "the tray icon is Aevora's recolourable symbolic drive, in both icon themes" "${ok}"
 
+# R16-1: plasmawindowed puts the applet in an Application-form-factor containment (formfactor=4 in
+# ~/.config/plasmawindowed-appletsrc), so a window must count as windowed there, not only on Planar.
+grep -qF 'readonly property bool windowed: Plasmoid.formFactor === PlasmaCore.Types.Planar || Plasmoid.formFactor === PlasmaCore.Types.Application' \
+    "$(dirname "$0")/../../desktop/shell/runtime/plasmoids/org.aevora.storage/contents/ui/main.qml"
+result "a plasmawindowed window (Application form factor) opens the full app, not the popup (R16-1)" $?
+
 echo "${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]

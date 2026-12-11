@@ -33,7 +33,7 @@ PlasmoidItem {
     property var pending: ({})         // source name -> function(answer)
     property int runs: 0
 
-    readonly property bool windowed: Plasmoid.formFactor === PlasmaCore.Types.Planar
+    readonly property bool windowed: Plasmoid.formFactor === PlasmaCore.Types.Planar || Plasmoid.formFactor === PlasmaCore.Types.Application
     readonly property bool viewOpen: expanded || windowed
 
     Plasmoid.icon: "aevora-shield-symbolic"

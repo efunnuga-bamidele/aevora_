@@ -389,7 +389,8 @@ grep -q '"org.aevora.shield-net.manage"' /usr/share/polkit-1/rules.d/49-aevora-s
 for line in 'kernel.kptr_restrict = 2' 'kernel.kexec_load_disabled = 1' 'net.ipv4.conf.all.rp_filter = 2'; do
     grep -qx "${line}" /usr/lib/sysctl.d/60-aevora-hardening.conf || { echo "hardening lacks ${line}" >&2; exit 1; }
 done
-! grep -q 'ip_forward' /usr/lib/sysctl.d/60-aevora-hardening.conf || { echo "hardening must not touch ip_forward" >&2; exit 1; }
+! grep -qE '^[[:space:]]*[^#[:space:]].*ip_forward' /usr/lib/sysctl.d/60-aevora-hardening.conf \
+    || { echo "hardening must not touch ip_forward" >&2; exit 1; }
 [[ -x /usr/bin/usbguard ]] || { echo "usbguard missing" >&2; exit 1; }
 { grep -qx 'ImplicitPolicyTarget=block' "${UG_CONF}" && grep -qx 'PresentDevicePolicy=apply-policy' "${UG_CONF}"; } \
     || { echo "usbguard policy settings wrong" >&2; exit 1; }

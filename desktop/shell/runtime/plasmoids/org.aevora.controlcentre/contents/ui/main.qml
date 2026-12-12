@@ -431,8 +431,15 @@ PlasmoidItem {
                 detail: i18n("Dock zoom and bounce are off. Tap to turn animations on")
                 onToggled: root.run("aevora-quick animations on")
             }
+            // R22: which tray icons sit on the bar and which behind the arrow (aevora-tray edit).
             Tile {
-                Layout.columnSpan: 2
+                Layout.fillWidth: true
+                implicitHeight: Kirigami.Units.gridUnit * 2.4
+                iconName: "view-more-horizontal-symbolic"
+                title: i18n("Edit tray icons…")
+                onToggled: { root.expanded = false; root.run("aevora-tray edit"); }
+            }
+            Tile {
                 Layout.fillWidth: true
                 implicitHeight: Kirigami.Units.gridUnit * 2.4
                 iconName: "configure-symbolic"

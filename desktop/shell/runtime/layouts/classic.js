@@ -42,12 +42,17 @@ aevoraSet(aevoraBar.addWidget("org.aevora.stack"), ["General"], {"folder": "xdg:
 aevoraBar.addWidget("org.kde.plasma.panelspacer");
 // The battery is always shown in the tray, with its charge as a number (Dele, 7 Dec).
 (function (tray) {
-    var inner = desktopById(tray.readConfig("SystrayContainmentId"));
-    if (!inner) return;
+    // Plasma 6.8 keeps the tray's settings in the tray itself; older Plasma in a separate
+    // containment named by SystrayContainmentId (R22). desktopById(undefined) is an Error, not null.
+    var trayId = tray.readConfig("SystrayContainmentId"), inner = trayId ? desktopById(trayId) : null;
+    if (!inner || typeof inner.readConfig !== "function") inner = tray;
     inner.currentConfigGroup = ["General"];
     inner.writeConfig("shownItems", ["org.kde.plasma.battery", "org.aevora.storage", "org.aevora.shield", "org.aevora.vpn"]);
-    // At most four background-app icons; the rest behind the arrow (R19, aevora-tray-cap).
-    inner.writeConfig("aevoraAppIconLimit", 4);
+    // At most six background-app icons; the rest behind the arrow (R19, R22: aevora-tray-cap).
+    inner.writeConfig("aevoraAppIconLimit", 6);
+    // Plasma 6.8: the tray script object lists no widgets; its battery is set up by
+    // plasma-updates/aevora-2026-12-tray-r22.js once the tray has made it.
+    if (typeof inner.widgets !== "function") return;
     var battery = inner.widgets("org.kde.plasma.battery")[0] || inner.addWidget("org.kde.plasma.battery");
     if (!battery) return;
     battery.currentConfigGroup = ["General"];

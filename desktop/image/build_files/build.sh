@@ -1316,15 +1316,18 @@ AEVORA_DOCK_FILES=(metadata.json contents/config/main.xml contents/config/config
 put_exec "${RUNTIME}/bin/aevora-dock" /usr/bin/aevora-dock
 # R8-4: the dock's settings page sizes its panels through `aevora-dock apply` and this script.
 put "${RUNTIME}/lib/aevora/dock-apply.js" /usr/lib/aevora/dock-apply.js
-# R19: at most four background-app icons in the tray, the rest behind the arrow. The layouts and
-# plasma-updates/aevora-2026-12-tray-cap.js mark each tray with the limit; this service keeps it.
+# R19, R22: at most six background-app icons in the tray, the rest behind the arrow. The layouts and
+# plasma-updates/aevora-2026-12-tray-cap.js and (Plasma 6.8) -tray-r22.js mark each tray with the limit; this service keeps
+# it. `aevora-tray edit` opens the tray's settings, where each icon is set to show or go behind the arrow.
 put "${RUNTIME}/lib/aevora/tray-cap.js" /usr/lib/aevora/tray-cap.js
 put_exec "${RUNTIME}/libexec/aevora-tray-cap" /usr/libexec/aevora/aevora-tray-cap
 put "${RUNTIME}/systemd/aevora-tray-cap.service" /usr/lib/systemd/user/aevora-tray-cap.service
+put_exec "${RUNTIME}/bin/aevora-tray" /usr/bin/aevora-tray
 systemctl --global enable aevora-tray-cap.service
 python3 -I -c 'import ast, sys; ast.parse(open(sys.argv[1]).read())' /usr/libexec/aevora/aevora-tray-cap
 { grep -q 'aevora-tray-cap: ' /usr/lib/aevora/tray-cap.js && test -x /usr/libexec/aevora/aevora-tray-cap \
     && test -s "${PLASMA_UPDATES}/aevora-2026-12-tray-cap.js" \
+    && test -s "${PLASMA_UPDATES}/aevora-2026-12-tray-r22.js" && test -x /usr/bin/aevora-tray \
     && test -L /etc/systemd/user/plasma-workspace.target.wants/aevora-tray-cap.service; } \
     || { echo "tray cap (aevora-tray-cap) not installed or not enabled" >&2; exit 1; }
 # Claude Desktop (decision 3A) and ChatGPT: each vendor's app runs in its own Ubuntu Distrobox

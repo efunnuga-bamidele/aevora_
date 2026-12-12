@@ -119,18 +119,23 @@ var AEVORA_TRAY_HIDDEN = ["org.kde.plasma.clipboard", "org.kde.plasma.mediacontr
                           "org.kde.plasma.manage-inputmethod", "org.kde.plasma.devicenotifier",
                           "org.kde.plasma.printmanager"];
 function aevoraTidyTray(tray) {
-    var inner = desktopById(tray.readConfig("SystrayContainmentId"));
-    if (!inner) return;
+    // Plasma 6.8 keeps the tray's settings in the tray itself; older Plasma in a separate
+    // containment named by SystrayContainmentId (R22). desktopById(undefined) is an Error, not null.
+    var trayId = tray.readConfig("SystrayContainmentId"), inner = trayId ? desktopById(trayId) : null;
+    if (!inner || typeof inner.readConfig !== "function") inner = tray;
     inner.currentConfigGroup = ["General"];
     inner.writeConfig("shownItems", AEVORA_TRAY_SHOWN);
     inner.writeConfig("hiddenItems", AEVORA_TRAY_HIDDEN);
-    // At most four background-app icons; the rest behind the arrow (R19, aevora-tray-cap).
-    inner.writeConfig("aevoraAppIconLimit", 4);
+    // At most six background-app icons; the rest behind the arrow (R19, R22: aevora-tray-cap).
+    inner.writeConfig("aevoraAppIconLimit", 6);
     aevoraBatteryPercent(inner);
 }
 // The battery is always in the tray and shows its charge as a number (Dele, 7 Dec). The tray
 // reuses a battery widget already in its containment, so it is added here with the setting.
 function aevoraBatteryPercent(inner) {
+    // Plasma 6.8: the tray script object lists no widgets; its battery is set up by
+    // plasma-updates/aevora-2026-12-tray-r22.js once the tray has made it.
+    if (typeof inner.widgets !== "function") return;
     var battery = inner.widgets("org.kde.plasma.battery")[0] || inner.addWidget("org.kde.plasma.battery");
     if (!battery) return;
     battery.currentConfigGroup = ["General"];

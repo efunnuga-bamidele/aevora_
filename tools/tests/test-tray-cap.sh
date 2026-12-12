@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Acceptance cases for the tray cap (R19): at most four background-app icons in the tray, the rest
-# behind the arrow. tray-cap.js and the layouts run against stand-in trays (node, no Plasma);
+# Acceptance cases for the tray cap (R19; six from R22): at most six background-app icons in the tray,
+# the rest behind the arrow. The cap itself is run at whatever limit a tray carries (four in the
+# R19 cases). tray-cap.js and the layouts run against stand-in trays (node, no Plasma);
 # aevora-tray-cap runs once against stand-in busctl and qdbus; the unit and build.sh lines are read.
 # Usage: bash tools/tests/test-tray-cap.sh
 set -uo pipefail
@@ -30,7 +31,11 @@ function widget(type, groups) {
     const g = (w) => (cfg[(w.currentConfigGroup || []).join("/")] ||= {});
     return { type, cfg, currentConfigGroup: [], reloads: 0,
         readConfig(k, d) { const c = g(this); return k in c ? c[k] : d; },
-        writeConfig(k, v) { g(this)[k] = v; }, reloadConfig() { this.reloads++; } };
+        writeConfig(k, v) { g(this)[k] = v; }, reloadConfig() { this.reloads++; },
+        get configGroups() {  // the subgroups of the current group, as the scripting API's configGroups
+            const p = (this.currentConfigGroup || []).join("/"), out = new Set();
+            for (const k of Object.keys(cfg)) if (p && k.startsWith(p + "/")) out.add(k.slice(p.length + 1).split("/")[0]);
+            return [...out]; } };
 }
 function inner(general) {
     const c = widget("org.kde.plasma.private.systemtray", { General: general || {} });
@@ -47,8 +52,20 @@ function cap(trays, apps, releaseAll) {  // runs tray-cap.js over these tray con
         { panels: () => trays.map((_, i) => panel(i + 1)), desktopById: (id) => trays[id - 1], print: (s) => { out += s; } });
     return out;
 }
+// Plasma 6.8 (R22): no separate tray containment. The tray widget keeps its own [General] and
+// [Applets]; desktopById(undefined) gives an Error object (scriptengine_v1.cpp), not null.
+const scriptError = (id) => id === undefined ? new Error("desktopById required an id") : undefined;
+function capNested(trays, apps) {
+    let out = "";
+    vm.runInNewContext(`var AEVORA_TRAY_APPS = ${JSON.stringify(apps)};\n${CAP}`,
+        { panels: () => trays.map((t) => ({ widgets: (w) => w === "org.kde.plasma.systemtray" ? [t] : [] })),
+          desktopById: scriptError, print: (s) => { out += s; } });
+    return out;
+}
+const nested = (general, more) => widget("org.kde.plasma.systemtray", Object.assign({ General: general || {} }, more || {}));
 const app = (id, status) => ({ id, status: status || "Active" });
 const six = ["drive", "surfshark", "discord", "steam", "slack", "zoom"].map((id) => app(id));
+const eight = six.concat([app("teams"), app("notion")]);
 const G = (t) => t.cfg.General;
 
 // New desktops: each layout's tray carries the limit, and six apps leave four shown.
@@ -70,12 +87,55 @@ function runLayout(file) {
 for (const file of ["layouts/signature.js", "layouts/classic.js", "layouts/developer.js"]) {
     const t = runLayout(file)[0];
     const keep = (G(t).hiddenItems || []).slice();
-    cap([t], six);
-    check(`${file}: six background apps leave four in the tray, two behind the arrow`,
-          G(t).hiddenItems, keep.concat(["slack", "zoom"]));
+    cap([t], eight);
+    check(`${file}: eight background apps leave six in the tray, two behind the arrow`,
+          G(t).hiddenItems, keep.concat(["teams", "notion"]));
 }
+// The layouts on Plasma 6.8: the tray they add is itself the containment, with no SystrayContainmentId.
+function runLayoutNested(file) {
+    const made = [];
+    function Panel() {
+        const p = { list: [], addWidget(t) { const w = t === "org.kde.plasma.systemtray" ? nested() : widget(t); this.list.push(w); return w; },
+            widgets(t) { return this.list.filter((w) => !t || w.type === t); } };
+        made.push(p); return p;
+    }
+    vm.runInNewContext(fs.readFileSync(path.join(RT, file), "utf8"),
+        { Panel, panels: () => made.slice(), desktopById: scriptError, gridUnit: 18, print() {},
+          screenGeometry: () => ({ width: 1920, height: 1080 }), desktopsForActivity: () => [], currentActivity: () => "a" });
+    return made.map((p) => p.widgets("org.kde.plasma.systemtray")[0]).filter(Boolean);
+}
+for (const file of ["layouts/signature.js", "layouts/classic.js", "layouts/developer.js"]) {
+    const t = runLayoutNested(file)[0];
+    check(`${file} on 6.8 (nested tray): the limit of six is in the tray's own General`, G(t).aevoraAppIconLimit, 6);
+    const keep = (G(t).hiddenItems || []).slice();
+    capNested([t], eight);
+    check(`${file} on 6.8 (nested tray): eight apps leave six shown`, G(t).hiddenItems, keep.concat(["teams", "notion"]));
+}
+check("signature on 6.8: the tidy tray lands in the tray's own General",
+      [G(runLayoutNested("layouts/signature.js")[0]).shownItems.length, G(runLayoutNested("layouts/signature.js")[0]).hiddenItems.length], [7, 9]);
+
+// The cap at six, and the person's own choices (R22).
+let t;
+t = inner({ aevoraAppIconLimit: 6 });
+cap([t], eight);
+check("limit six: eight apps leave six shown, the last two behind the arrow", G(t).hiddenItems, ["teams", "notion"]);
+const pinned = eight.map((a) => a.id);
+t = inner({ aevoraAppIconLimit: 6, shownItems: pinned });
+cap([t], eight.concat([app("spotify")]));
+check("the person pinned eight (Always show): all eight stay on the bar; only the unpinned ninth goes behind",
+      [G(t).hiddenItems, G(t).aevoraCappedItems], [["spotify"], ["spotify"]]);
+t = inner({ aevoraAppIconLimit: 6, hiddenItems: ["discord"] });
+cap([t], eight);
+check("the person hid one of the first six (Show only in popup): it stays behind, the next app fills its place",
+      [G(t).hiddenItems, G(t).aevoraCappedItems], [["discord", "notion"], ["notion"]]);
+t = nested({ aevoraAppIconLimit: 6, extraItems: ["org.kde.plasma.battery"], knownItems: ["org.kde.plasma.battery"] });
+check("nested 6.8 tray: the cap finds it and says so", capNested([t], eight), "aevora-tray-cap: 1 trays, 2 hidden");
+check("nested 6.8 tray: the capped apps go into the tray's own hiddenItems, and the tray is told",
+      [G(t).hiddenItems, t.reloads], [["teams", "notion"], 1]);
+t = nested({});
+check("nested 6.8 tray without a limit is left alone", [capNested([t], eight), G(t).hiddenItems], ["aevora-tray-cap: 0 trays, 0 hidden", undefined]);
 // The cap itself, on a tray limited to four.
-let t = inner({ aevoraAppIconLimit: 4, shownItems: ["org.kde.plasma.volume"], hiddenItems: ["org.kde.plasma.clipboard"] });
+t = inner({ aevoraAppIconLimit: 4, shownItems: ["org.kde.plasma.volume"], hiddenItems: ["org.kde.plasma.clipboard"] });
 check("prints what it did", cap([t], six), "aevora-tray-cap: 1 trays, 2 hidden");
 check("first four stay, the rest go behind the arrow; the person's own hidden widgets kept",
       [G(t).hiddenItems, G(t).aevoraCappedItems], [["org.kde.plasma.clipboard", "slack", "zoom"], ["slack", "zoom"]]);
@@ -186,6 +246,37 @@ check("update: limit 4 on an existing tray; its other settings kept", G(fresh), 
 check("update: a tray's own limit is kept", G(set).aevoraAppIconLimit, 2);
 cap([fresh], six);
 check("update: six apps on an updated tray leave four shown", G(fresh).hiddenItems, ["slack", "zoom"]);
+
+// R22: the one update that redoes the earlier tray updates on Plasma 6.8's nested tray.
+const r22 = fs.readFileSync(path.join(RT, "plasma-updates/aevora-2026-12-tray-r22.js"), "utf8");
+function runR22(panelsList, byId) {
+    let out = "";
+    vm.runInNewContext(r22, { panels: () => panelsList, desktopById: byId || scriptError, print: (s) => { out += s; } });
+    return out;
+}
+const topPanel = (tray) => ({ location: "top", widgets: (w) => w === "org.aevora.home" ? [{}] : w === "org.kde.plasma.systemtray" ? [tray] : [] });
+const live = nested({ extraItems: ["org.kde.plasma.battery", "org.kde.plasma.clipboard"], knownItems: ["org.kde.plasma.battery"] },
+                    { "Applets/41": { plugin: "org.kde.plasma.clipboard" }, "Applets/42": { plugin: "org.kde.plasma.battery" } });
+check("r22 update: prints what it found and did on the live 6.8 shape", runR22([topPanel(live)]),
+      "aevora-tray-r22: top bar tray, nested (6.8): limit 6, tidy top bar, shown 7, hidden 9, battery percentage");
+check("r22 update: limit six, the tidy top bar, Storage, Shield and VPN added to extraItems",
+      [G(live).aevoraAppIconLimit, G(live).shownItems, G(live).hiddenItems.includes("org.kde.plasma.clipboard"),
+       ["org.aevora.storage", "org.aevora.shield", "org.aevora.vpn"].every((id) => G(live).extraItems.includes(id))],
+      [6, ["org.kde.kdeconnect", "org.kde.plasma.volume", "org.kde.plasma.networkmanagement", "org.kde.plasma.battery",
+           "org.aevora.storage", "org.aevora.shield", "org.aevora.vpn"], true, true]);
+check("r22 update: the battery in the tray's own Applets shows its charge", live.cfg["Applets/42/Configuration/General"], { showPercentage: true });
+check("r22 update: the tray is told", live.reloads, 1);
+const chosen = nested({ shownItems: ["discord"], hiddenItems: ["org.aevora.vpn", "org.kde.plasma.cameraindicator"], aevoraAppIconLimit: 2 });
+runR22([topPanel(chosen)]);
+check("r22 update: the person's own choices and limit are kept; the camera indicator leaves the arrow",
+      [G(chosen).shownItems, G(chosen).hiddenItems, G(chosen).aevoraAppIconLimit],
+      [["discord", "org.kde.plasma.battery", "org.aevora.storage", "org.aevora.shield", "org.aevora.vpn"], [], 2]);
+const old4 = inner({ aevoraAppIconLimit: 4 });
+check("r22 update: an older Plasma's separate containment is found too, and four becomes six",
+      [runR22([{ location: "bottom", widgets: (w) => w === "org.kde.plasma.systemtray" ? [widget(w, { "": { SystrayContainmentId: 1 } })] : [] }],
+              (id) => id === undefined ? scriptError(id) : [old4][id - 1]), G(old4).aevoraAppIconLimit],
+      ["aevora-tray-r22: panel tray, separate containment 1: limit 6, shown 4, hidden 0", 6]);
+check("r22 update: no panels, says so", runR22([]), "aevora-tray-r22: no tray found");
 process.exit(fail ? 1 : 0);
 EOF_JS
 node "${WORK}/cap.js" "${RUNTIME}"

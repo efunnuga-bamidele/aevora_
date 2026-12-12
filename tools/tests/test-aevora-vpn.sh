@@ -29,7 +29,8 @@ case "$1" in
     connect) printf 'Status: Connected\nCountry: %s\n' "${2:-Germany}" > "${STATE}/nord-status"; echo "You are connected" ;;
     disconnect) echo "Status: Disconnected" > "${STATE}/nord-status" ;;
     set) [[ "$2" == killswitch ]] && echo "$3" > "${STATE}/nord-ks" ;;
-    settings) if [[ "$(cat "${STATE}/nord-ks" 2>/dev/null)" == on ]]; then echo "Kill Switch: enabled"; else echo "Kill Switch: disabled"; fi ;;
+    settings) [[ -e "${STATE}/nord-settings-timeout" ]] && exit 124  # what timeout 10 gives a slow nordvpnd
+        if [[ "$(cat "${STATE}/nord-ks" 2>/dev/null)" == on ]]; then echo "Kill Switch: enabled"; else echo "Kill Switch: disabled"; fi ;;
     account) echo "Email Address: someone@example.com" ;;
     countries) echo "Germany, United_Kingdom" ;;
 esac
@@ -436,6 +437,10 @@ ks_off; touch "${STATE}/nft-table"; reset_vpns; dispatch u-open up; [[ "$(ups)" 
 result "kill switch on (nftables table loaded): connects on up behind a portal, as before" $?
 ks_off; echo on > "${STATE}/nord-ks"; reset_vpns; dispatch u-open up; [[ "$(ups)" -eq 1 && ! -e "${PENDING}" ]]
 result "kill switch on (NordVPN's own): connects on up behind a portal, as before" $?
+ks_off; touch "${STATE}/nord-settings-timeout"; reset_vpns; dispatch u-open up
+[[ "$(ups)" -eq 1 && ! -e "${PENDING}" ]] && grep -qx 'nordvpn settings' "${LOG}" && ! grep -q '^nmcli networking' "${LOG}"
+result "nordvpn settings times out (kill switch unknown): connects on up behind a portal, as before" $?
+rm -f "${STATE}/nord-settings-timeout"
 ks_off; rm -f "${STATE}/nm-connectivity" "${PENDING}"
 helper autoconnect clear
 

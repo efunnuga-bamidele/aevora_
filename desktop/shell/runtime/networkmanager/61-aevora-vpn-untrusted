@@ -8,16 +8,20 @@
 # - Nothing is done when a VPN is already up: NordVPN connected (or connecting), or an active
 #   WireGuard profile named "Surfshark ...".
 # - NordVPN: "nordvpn connect [country]"; Surfshark: "nmcli connection up id 'Surfshark <name>'".
-#   Each gets 15 seconds, so a slow network never holds up NetworkManager's other scripts.
+# - Timing: the "already up" and kill switch questions get 10 seconds each, the connectivity check
+#   and the connect 15 each, so at worst an "up" takes about a minute (3 x 10 + 15 + 15 s), during
+#   which NetworkManager's later dispatcher scripts wait their turn.
 # - Captive portals: with the kill switch off, the VPN is connected only once NetworkManager
-#   reports full connectivity ("nmcli networking connectivity check"). On portal, limited or none,
-#   the network is noted in /run/aevora-vpn/autoconnect-pending and the VPN is connected once, on
-#   the first "connectivity-change" to FULL. Its "down" event drops the note. "unknown" means
-#   NetworkManager's connectivity checking is off, so no change will ever come: the VPN connects
-#   at once, as it did before.
+#   reports full connectivity ("nmcli networking connectivity check"). On portal, limited, none or
+#   no answer in 15 seconds, the network is noted in /run/aevora-vpn/autoconnect-pending and the
+#   VPN is connected once, on the first "connectivity-change" to FULL. Its "down" event drops the
+#   note. "unknown" means NetworkManager's connectivity checking is off, so no change will ever
+#   come: the VPN connects at once, as it did before.
 # - With the kill switch on (the boot flag, the nftables table or NordVPN's own), nothing waits:
 #   the VPN connects on "up" as before. The kill switch blocks the connectivity check itself, so
-#   full would never come. Nothing here changes what the kill switch lets through.
+#   full would never come. When nordvpn cannot say (it fails, or gives no answer in 10 seconds, as
+#   a slow nordvpnd does), its kill switch may be on: nothing waits then either. Nothing here
+#   changes what the kill switch lets through.
 # - It runs after 60-aevora-open-wifi, which has already put the network in aevora-public.
 set -uo pipefail
 ROOT=""  # tests only; a root process never honours it (see aevora-vpn-killswitch)
@@ -69,12 +73,13 @@ if timeout 10 nmcli -t -f NAME,TYPE connection show --active 2>/dev/null | grep 
     exit 0
 fi
 
-killswitch_on() {
+killswitch_on() {  # on, or not known to be off
     [[ -e "${KS_FLAG}" ]] && return 0
     nft list table inet aevora_killswitch >/dev/null 2>&1 && return 0
-    command -v nordvpn >/dev/null 2>&1 \
-        && timeout 10 nordvpn settings 2>/dev/null | sed -e 's/.*\r//' -e 's/^[-\\|/[:space:]]*//' \
-            | grep -qiE '^kill ?switch: *enabled'
+    command -v nordvpn >/dev/null 2>&1 || return 1
+    local settings
+    settings="$(timeout 10 nordvpn settings 2>/dev/null)" || return 0  # failed or timed out: unknown
+    sed -e 's/.*\r//' -e 's/^[-\\|/[:space:]]*//' <<< "${settings}" | grep -qiE '^kill ?switch: *enabled'
 }
 # On "up" with the kill switch off, wait for full connectivity (a captive portal passed).
 if [[ "${2}" == up ]] && ! killswitch_on; then

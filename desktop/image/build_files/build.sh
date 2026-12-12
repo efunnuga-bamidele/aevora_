@@ -1412,8 +1412,9 @@ put "${RUNTIME}/applications/org.aevora.shield.desktop" /usr/share/applications/
 # Aevora VPN is in Start under System.
 install_plasmoid org.aevora.vpn
 put "${RUNTIME}/applications/org.aevora.vpn.desktop" /usr/share/applications/org.aevora.vpn.desktop
-# R21: Shield's and VPN's windows (plasmawindowed, class org.kde.plasmawindowed) get their own
-# entries in the dock and task switcher through KWin's desktop-file rule, matched by exact title.
+# R21: Shield's, VPN's, Storage's and Files' windows (plasmawindowed, class org.kde.plasmawindowed)
+# get their own entries in the dock and task switcher through KWin's desktop-file rule, matched by
+# exact title.
 put "${RUNTIME}/kwinrulesrc" /etc/xdg/kwinrulesrc
 # Aevora Snap Layouts (D10, D11): drag a window to the top middle to pick a layout, then fill
 # the rest from the open windows. A declarative KWin script, enabled in look/kwinrc.
@@ -1838,12 +1839,12 @@ grep -q '"X-Plasma-NotificationArea": "true"' /usr/share/plasma/plasmoids/org.ae
 assert_line /usr/share/applications/org.aevora.vpn.desktop 'Exec=plasmawindowed org.aevora.vpn'
 # R21: each window's rule names the class exactly, the title the plasmoid's name exactly, and the
 # entry the window opens from, which is installed.
-python3 - /etc/xdg/kwinrulesrc <<'PY_RULES' || { echo "Shield's or VPN's window would show as Plasma Windowed in the dock" >&2; exit 1; }
+python3 - /etc/xdg/kwinrulesrc <<'PY_RULES' || { echo "Shield's, VPN's, Storage's or Files' window would show as Plasma Windowed in the dock" >&2; exit 1; }
 import configparser, json, pathlib, sys
 c = configparser.ConfigParser(interpolation=None)
 c.optionxform = str
 c.read(sys.argv[1])
-for app in ("shield", "vpn"):
+for app in ("shield", "vpn", "storage", "files"):
     name = json.loads(pathlib.Path(f"/usr/share/plasma/plasmoids/org.aevora.{app}/metadata.json").read_text())["KPlugin"]["Name"]
     want = {"wmclass": "org.kde.plasmawindowed", "wmclassmatch": "1", "title": name, "titlematch": "1",
             "desktopfile": f"org.aevora.{app}", "desktopfilerule": "2"}

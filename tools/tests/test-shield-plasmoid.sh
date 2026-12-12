@@ -260,7 +260,7 @@ result "R21: KWin gives the plasmawindowed window titled with the plasmoid's nam
 ! grep -qE 'Plasmoid\.title|^\s*title:' "${UI}/main.qml"
 result "R21: main.qml leaves the window title at the plasmoid's name, which the KWin rule matches" $?
 grep -qxF "put \"\${RUNTIME}/kwinrulesrc\" /etc/xdg/kwinrulesrc" "${BUILD}" \
-    && grep -qF "Shield's or VPN's window would show as Plasma Windowed in the dock" "${BUILD}"
+    && grep -qF "Shield's, VPN's, Storage's or Files' window would show as Plasma Windowed in the dock" "${BUILD}"
 result "R21: build.sh installs the window rules as /etc/xdg/kwinrulesrc and checks them" $?
 
 echo "${pass} passed, ${fail} failed"

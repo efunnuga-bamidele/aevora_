@@ -55,7 +55,7 @@ aevoraBar.addWidget("org.kde.plasma.panelspacer");
 })(aevoraBar.addWidget("org.kde.plasma.systemtray"));
 aevoraSet(aevoraBar.addWidget("org.kde.plasma.digitalclock"), ["Appearance"],
           {"dateFormat": "custom", "customDateFormat": "dd/MM/yyyy", "dateDisplayFormat": "BelowTime",
-           "showDate": true, "use24hFormat": 2});
+           "showDate": true, "use24hFormat": 0});
 // --- Aevora desktop widgets (Releases thirteen and twenty-one; the same block in layouts/signature.js,
 // layouts/classic.js and plasma-updates/aevora-2026-12-weather-power.js; test-widgets.sh checks that.
 // plasma-updates/aevora-2026-12-widgets.js keeps the Release thirteen block: Plasma has already run

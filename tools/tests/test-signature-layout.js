@@ -57,9 +57,9 @@ check("a new desktop: Aevora's clock (Inter 7 Regular, date beside the time)",
     [fresh.clock.fontFamily, fresh.clock.fontSize, fresh.clock.fontStyleName, fresh.clock.fontWeight,
      fresh.clock.dateDisplayFormat],
     ["Inter", 7, "Regular", 400, "BesideTime"]);
-// R7-10: Plasma 6.8.3's top bar clock showed 12-hour time on an en_GB session; Aevora's is always
-// 24-hour (Digital Clock's use24hFormat: 0 12-hour, 1 region default, 2 24-hour).
-check("a new desktop: the top bar clock is 24-hour (use24hFormat=2)", fresh.clock.use24hFormat, 2);
+// R22: Aevora's top bar clock is 12-hour (Digital Clock's use24hFormat: 0 12-hour, 1 region default,
+// 2 24-hour); no update switches existing desktops to 24-hour any more.
+check("a new desktop: the top bar clock is 12-hour (use24hFormat=0)", fresh.clock.use24hFormat, 0);
 
 // Dele's desktop: ECHO and System Monitor removed, Konsole moved first; 12-hour clock.
 const MINE = ["applications:org.kde.konsole.desktop", "preferred://filemanager", "preferred://browser",

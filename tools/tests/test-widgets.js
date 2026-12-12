@@ -1,13 +1,16 @@
-// The Aevora desktop widgets (Today, System, Ask ECHO; Release thirteen) are placed on the main
-// screen's desktop by layouts/signature.js and layouts/classic.js (new desktops) and by the
-// one-time plasma-updates/aevora-2026-12-widgets.js (desktops that already exist). Runs each
-// against stand-in panels and desktops (node, no Plasma).
+// The Aevora desktop widgets (Today, System, Ask ECHO; Release thirteen; Weather, Battery and
+// Devices: Release twenty-one) are placed on the main screen's desktop by layouts/signature.js and
+// layouts/classic.js (new desktops) and by the one-time plasma-updates/aevora-2026-12-widgets.js
+// (thirteen) and aevora-2026-12-weather-power.js (twenty-one) on desktops that already exist. Runs
+// each against stand-in panels and desktops (node, no Plasma).
 //  - Stacked at the right, 340 px wide (410, 230, 170 tall), 12 px apart, 24 px from the edge.
 //  - addWidget's x and y count from the desktop's available area (the screen less the panels'
 //    struts), so the stack starts 24 px below it, whatever the top bar's height.
 //  - A widget that would not fit above the bottom panel (the dock's strut, Classic's taskbar) is
 //    left out; so is one this image does not have (knownWidgetTypes).
 //  - A desktop that already has any of the three is left alone, so a second run changes nothing.
+//  - The twenty-one cards go under the thirteen ones or, where they would reach the bottom panel,
+//    in a column to their left; a desktop with either keeps what it has, and nothing is moved.
 // Usage: node tools/tests/test-widgets.js
 "use strict";
 const fs = require("fs"), path = require("path"), vm = require("vm");
@@ -33,9 +36,14 @@ function panel(location, height, types) {
 }
 // A desktop containment: addWidget(type, x, y, width, height) is recorded as [type, x, y, w, h].
 function desktop(screen, types) {
-    return { screen, list: (types || []).map((t) => ({ type: t })), placed: [],
+    return { screen, list: (types || []).map(existing), placed: [],
         widgets(t) { return this.list.filter((w) => !t || w.type === t); },
         addWidget(t, x, y, w, h) { this.list.push({ type: t }); this.placed.push([t, x, y, w, h]); return widget(t); } };
+}
+// A widget already on a desktop records any property the script sets on it (it must not move it).
+const moved = [];
+function existing(t) {
+    return new Proxy({ type: t }, { set(o, k, v) { moved.push([t, k]); o[k] = v; return true; } });
 }
 // desks: { activity id: [desktops] }; the current activity is "work".
 function context(desks, geometry, known, extra) {
@@ -103,6 +111,53 @@ check("update: an existing desktop without them gets all three",
 check("update: a second run changes nothing",
       [runUpdate({ work: [fresh] }), fresh.placed.length, fresh.widgets().length],
       [["aevora-widgets: 0"], 3, 4]);
+
+// --- Release twenty-one: Weather and Battery and Devices --------------------------------------
+const NEW = ["org.aevora.weather", "org.aevora.power-widget"];
+const KNOWN = ALL.concat(NEW, ["org.kde.plasma.digitalclock"]);
+// 1920x1080 leaves no room under the three: a column to their left, 352 px further in.
+const column = (x, ys) => [["org.aevora.weather", x, ys[0], 340, 190], ["org.aevora.power-widget", x, ys[1], 340, 150]];
+main = desktop(0);
+runLayout("layouts/signature.js", { work: [main] }, FULL_HD, KNOWN);
+check("signature: weather and battery in a column left of the three, from the top",
+      main.placed, stack(1556, [24, 446, 688]).concat(column(1204, [24, 226])));
+main = desktop(0);
+runLayout("layouts/classic.js", { work: [main] }, FULL_HD, KNOWN);
+check("classic: weather and battery in a column left of the three, from the top",
+      main.placed, stack(1556, [24, 446, 688]).concat(column(1204, [24, 226])));
+// A taller screen: they fit under the three.
+main = desktop(0);
+runLayout("layouts/classic.js", { work: [main] }, [{ x: 0, y: 0, width: 2560, height: 1440 }], KNOWN);
+check("classic 2560x1440: weather and battery under the three",
+      main.placed, stack(2196, [24, 446, 688]).concat(column(2196, [870, 1072])));
+main = desktop(0, ["org.aevora.today", "org.aevora.weather"]);
+runLayout("layouts/signature.js", { work: [main] }, FULL_HD, KNOWN);
+check("signature: a desktop with a card of each set is left alone", main.placed, []);
+
+const upd21 = fs.readFileSync(path.join(RT, "plasma-updates/aevora-2026-12-weather-power.js"), "utf8");
+function runUpdate21(desks) {
+    const out = [];
+    vm.runInNewContext(upd21, context(desks, FULL_HD, KNOWN, { panels: () => signaturePanels.slice(),
+                                                               print: (s) => out.push(s) }));
+    return out;
+}
+moved.length = 0;
+const r13 = desktop(0, ALL.concat(["org.kde.plasma.notes"]));
+check("weather-power update: a desktop with the three gets weather and battery beside them",
+      [runUpdate21({ work: [r13] }), r13.placed], [["aevora-weather-power: 2"], column(1204, [24, 226])]);
+check("weather-power update: a second run adds nothing",
+      [runUpdate21({ work: [r13] }), r13.placed.length, r13.widgets("org.aevora.weather").length, r13.widgets().length],
+      [["aevora-weather-power: 0"], 2, 1, 6]);
+check("weather-power update: nothing already on the desktop is moved", moved, []);
+const hasWeather = desktop(0, ALL.concat(["org.aevora.weather"])), hasPower = desktop(0, ["org.aevora.power-widget"]);
+check("weather-power update: a desktop with either card keeps what it has",
+      [runUpdate21({ work: [hasWeather] }), hasWeather.placed, runUpdate21({ work: [hasPower] }), hasPower.placed],
+      [["aevora-weather-power: 0"], [], ["aevora-weather-power: 0"], []]);
+const bare = desktop(0, ["org.kde.plasma.notes"]);
+check("weather-power update: Today, System and Ask ECHO a person removed are not put back",
+      [runUpdate21({ work: [bare] }), bare.placed], [["aevora-weather-power: 2"], column(1204, [24, 226])]);
+const oldUpd = runUpdate({ work: [desktop(0, ["org.kde.plasma.notes"])] });
+check("the Release thirteen update still adds only its three", oldUpd, ["aevora-widgets: 3"]);
 
 console.log(`widgets: ${fail ? fail + " failed" : "all passed"}`);
 process.exit(fail ? 1 : 0);

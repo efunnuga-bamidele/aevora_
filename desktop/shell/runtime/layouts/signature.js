@@ -161,9 +161,10 @@ aevoraStrut.floating = false;
 aevoraStrut.lengthMode = "fit";
 aevoraStrut.alignment = "left";
 aevoraStrut.addWidget("org.aevora.dockstrut");
-// --- Aevora desktop widgets (Release thirteen; the same block in layouts/signature.js,
-// layouts/classic.js, plasma-updates/aevora-2026-12-widgets.js and
-// plasma-updates/aevora-2026-12-weather-power.js; test-widgets.sh checks that) ---
+// --- Aevora desktop widgets (Releases thirteen and twenty-one; the same block in layouts/signature.js,
+// layouts/classic.js and plasma-updates/aevora-2026-12-weather-power.js; test-widgets.sh checks that.
+// plasma-updates/aevora-2026-12-widgets.js keeps the Release thirteen block: Plasma has already run
+// it on existing installs, so the twenty-one cards reach those only through the new script) ---
 // Today, System and Ask ECHO (Release thirteen), then Weather and Battery and Devices (Release
 // twenty-one), stacked at the right of the main screen's desktop, 340 px wide, clear of the top bar
 // and of the bottom panel that keeps windows clear (the dock's strut, or Classic's taskbar). A card

@@ -54,7 +54,7 @@ PlasmoidItem {
         : pluggedIn ? i18n("Plugged in, not charging")
         : remaining > 0 ? i18n("%1 left", duration(remaining)) : i18n("On battery")
 
-    Plasmoid.icon: hasBattery ? batteryIcon(percent, chargeState === "Charging") : "battery-ac-adapter"
+    Plasmoid.icon: hasBattery ? batteryIcon(percent, chargeState === "Charging") : "ac-adapter"
     toolTipMainText: hasBattery ? i18n("Battery %1%", percent) : i18n("Battery and Devices")
     toolTipSubText: status
     preferredRepresentation: Plasmoid.formFactor === PlasmaCore.Types.Planar ? fullRepresentation : compactRepresentation

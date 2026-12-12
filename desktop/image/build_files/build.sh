@@ -1293,6 +1293,11 @@ install_plasmoid org.aevora.start
 install_plasmoid org.aevora.today
 install_plasmoid org.aevora.sysmon
 install_plasmoid org.aevora.askecho
+# Release twenty-one: Weather (Open-Meteo, no key; Lagos until the person sets a city) and Battery and
+# Devices (Plasma's powermanagement engine). The layouts place them for new desktops and
+# plasma-updates/aevora-2026-12-weather-power.js for existing ones.
+install_plasmoid org.aevora.weather
+install_plasmoid org.aevora.power-widget
 AEVORA_DOCK_FILES=(metadata.json contents/config/main.xml contents/config/config.qml contents/code/magnify.js
                    contents/code/dock.js contents/code/reorder.js contents/ui/main.qml contents/ui/DockIcon.qml
                    contents/ui/configDock.qml)
@@ -1743,7 +1748,7 @@ grep -o 'import "\.\./code/[^"]*"' /usr/share/plasma/plasmoids/org.aevora.dock/c
     test -s "/usr/share/plasma/plasmoids/org.aevora.dock/contents/${js}" || { echo "dock main.qml imports ${js}, not installed" >&2; exit 1; }
 done
 for plasmoid in org.aevora.dock org.aevora.dockstrut org.aevora.home org.aevora.workspaces org.aevora.controlcentre org.aevora.files org.aevora.start \
-                org.aevora.storage org.aevora.shield org.aevora.vpn org.aevora.today org.aevora.sysmon org.aevora.askecho; do
+                org.aevora.storage org.aevora.shield org.aevora.vpn org.aevora.today org.aevora.sysmon org.aevora.askecho org.aevora.weather org.aevora.power-widget; do
     [[ "$(cd "${RUNTIME}/plasmoids/${plasmoid}" && find . -type f | sort)" == "$(cd "/usr/share/plasma/plasmoids/${plasmoid}" && find . -type f | sort)" ]] \
         || { echo "installed ${plasmoid} differs from its source tree" >&2; exit 1; }
 done
@@ -1753,17 +1758,20 @@ done
 grep -q '"Id": "org.aevora.dock"' /usr/share/plasma/plasmoids/org.aevora.dock/metadata.json \
     || { echo "Aevora Dock metadata has the wrong id" >&2; exit 1; }
 # Aevora desktop widgets: right ids, and the layouts and the one-time update place them.
-for plasmoid in org.aevora.today org.aevora.sysmon org.aevora.askecho; do
+for plasmoid in org.aevora.today org.aevora.sysmon org.aevora.askecho org.aevora.weather org.aevora.power-widget; do
     { test -s "/usr/share/plasma/plasmoids/${plasmoid}/contents/ui/main.qml" \
         && grep -q "\"Id\": \"${plasmoid}\"" "/usr/share/plasma/plasmoids/${plasmoid}/metadata.json"; } \
         || { echo "${plasmoid} missing or has the wrong id" >&2; exit 1; }
 done
 for lnf in org.aevora.dawn.desktop org.aevora.eleven.desktop; do
-    grep -q '\["org.aevora.sysmon", 230\]' "/usr/share/plasma/look-and-feel/${lnf}/contents/layouts/org.kde.plasma.desktop-layout.js" \
+    { grep -q '\["org.aevora.sysmon", 230, 13\]' "/usr/share/plasma/look-and-feel/${lnf}/contents/layouts/org.kde.plasma.desktop-layout.js" \
+        && grep -q '\["org.aevora.weather", 190, 21\]' "/usr/share/plasma/look-and-feel/${lnf}/contents/layouts/org.kde.plasma.desktop-layout.js"; } \
         || { echo "${lnf} layout does not place the Aevora desktop widgets" >&2; exit 1; }
 done
 grep -q '^print("aevora-widgets: " + aevoraAddDesktopWidgets());' "${PLASMA_UPDATES}/aevora-2026-12-widgets.js" \
     || { echo "Aevora desktop widgets update script missing" >&2; exit 1; }
+grep -q '^print("aevora-weather-power: " + aevoraAddDesktopWidgets(21));' "${PLASMA_UPDATES}/aevora-2026-12-weather-power.js" \
+    || { echo "Aevora Weather and Battery update script missing" >&2; exit 1; }
 { test -s /usr/lib/aevora/dock-apply.js && grep -q 'aevora-dock: apply' /usr/lib/aevora/dock-apply.js; } \
     || { echo "aevora-dock apply script missing" >&2; exit 1; }
 { test -x /usr/bin/aevora-dock && test -s "${PLASMA_UPDATES}/aevora-2026-12-dock.js"; } \

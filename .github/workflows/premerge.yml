@@ -176,8 +176,10 @@ jobs:
 
       - name: Aevora Start (category browsing, every AI app in the AI menu, Recommended)
         run: bash tools/tests/test-start-menu.sh
-      - name: Aevora desktop widgets (Today, System, Ask ECHO; metadata, theme colours only, build.sh, one placement block)
+      - name: Aevora desktop widgets (Today, System, Ask ECHO, Weather, Battery and Devices; metadata, theme colours only, build.sh, one placement block)
         run: bash tools/tests/test-widgets.sh
+      - name: Aevora Weather (WMO codes to Breeze icons, Open-Meteo requests and answers, Lagos by default)
+        run: node tools/tests/test-weather.js
 
       - name: Theme and icon caches are refreshed once after each update
         run: bash tools/tests/test-aevora-theme-cache.sh

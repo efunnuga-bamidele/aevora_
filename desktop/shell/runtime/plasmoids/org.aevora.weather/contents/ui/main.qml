@@ -1,6 +1,8 @@
 // Aevora Weather (Release twenty-one): the temperature and sky now and a five-day row, from the free
-// Open-Meteo service (no key). The city is set in the widget's settings (Lagos by default) and looked
-// up on Open-Meteo's geocoding service. Fetched with curl through the executable engine, as the
+// Open-Meteo service (no key). The place is picked in the widget's settings (a search, or the
+// computer's own location) and its coordinates used as they are; without one, the legacy city name
+// (Lagos by default) is looked up on Open-Meteo's geocoding service. Release twenty-two: the place in
+// the header, and "Change location…" in the context menu. Fetched with curl through the executable engine, as the
 // other Aevora widgets run their helpers; refreshed every 30 minutes. The last answer is kept in the
 // widget's settings and shown, marked as such, while offline.
 // The card is the look's own desktop widget glass; every colour inside comes from Kirigami's theme.
@@ -17,7 +19,15 @@ import "../code/weather.js" as Weather
 PlasmoidItem {
     id: root
 
-    readonly property string city: (Plasmoid.configuration.city || "").trim() || Weather.DEFAULT_CITY
+    readonly property var loc: Weather.chooseLocation({
+        latitude: Plasmoid.configuration.latitude, longitude: Plasmoid.configuration.longitude,
+        locationName: Plasmoid.configuration.locationName, city: Plasmoid.configuration.city })
+    // The kept result and the requests belong to this key (the city, or "@lat,lon").
+    readonly property string city: loc.key || Weather.DEFAULT_CITY
+    // The header's name: a picked place's own name ("My location" for the computer's position),
+    // else the name the city lookup found.
+    readonly property string placeName: loc.kind === "coords" ? (loc.name || i18n("My location"))
+        : (wx ? wx.name : loc.name)
     property var wx: Weather.readCache(Plasmoid.configuration.cache, city)
     property bool offline: false
     property bool busy: false
@@ -25,7 +35,7 @@ PlasmoidItem {
     property var pending: ({})
 
     Plasmoid.icon: wx ? Weather.wmoIcon(wx.now.code, wx.now.isDay) : "weather-none-available"
-    toolTipMainText: wx ? i18nc("place: temperature", "%1: %2", wx.name, temp(wx.now.temp)) : i18n("Weather")
+    toolTipMainText: wx ? i18nc("place: temperature", "%1: %2", placeName, temp(wx.now.temp)) : i18n("Weather")
     toolTipSubText: offline ? i18n("Offline") : ""
     preferredRepresentation: Plasmoid.formFactor === PlasmaCore.Types.Planar ? fullRepresentation : compactRepresentation
     Plasmoid.backgroundHints: PlasmaCore.Types.StandardBackground | PlasmaCore.Types.ConfigurableBackground
@@ -42,11 +52,11 @@ PlasmoidItem {
         return Qt.locale().dayName(new Date(p[0], p[1] - 1, p[2]).getDay(), Locale.ShortFormat);
     }
 
-    // Single-quote a value for the shell (the executable engine runs a command line).
-    function sq(s) { return "'" + String(s).replace(/'/g, "'\\''") + "'"; }
+    // The URL reaches the shell only as one single-quoted argument (Weather.sq, in curlCommand);
+    // coordinates in it are four-decimal numbers and the city is escaped for the URL.
     function fetch(url, done) {
         runs += 1;
-        const source = "curl -fsS --max-time 20 " + sq(url) + " #" + runs;  // unique per request
+        const source = Weather.curlCommand(url, runs);  // unique per request
         pending[source] = done;
         shell.connectSource(source);
     }
@@ -61,13 +71,15 @@ PlasmoidItem {
         }
     }
 
-    // Look the city up unless the cache already has it, then fetch the forecast. Any failure keeps
-    // what is shown and marks it offline; the next refresh tries again.
+    // A picked place's coordinates are used as they are; a city is looked up unless the cache already
+    // has it. Then fetch the forecast. Any failure keeps what is shown and marks it offline; the next
+    // refresh tries again.
     function refresh() {
         if (busy) return;
         busy = true;
         const forCity = city;
-        const place = wx ? { name: wx.name, country: wx.country, lat: wx.lat, lon: wx.lon } : null;
+        const place = loc.kind === "coords" ? { name: loc.name, country: "", lat: loc.lat, lon: loc.lon }
+            : wx ? { name: wx.name, country: wx.country, lat: wx.lat, lon: wx.lon } : null;
         if (place) { forecastFor(forCity, place); return; }
         fetch(Weather.geocodeUrl(forCity), text => {
             const found = Weather.parsePlace(text);
@@ -76,7 +88,9 @@ PlasmoidItem {
         });
     }
     function forecastFor(forCity, place) {
-        fetch(Weather.forecastUrl(place.lat, place.lon), text => {
+        const url = Weather.forecastUrl(place.lat, place.lon);
+        if (url === "") { failed(true); return; }  // unusable coordinates: nothing is fetched
+        fetch(url, text => {
             const f = Weather.parseForecast(text);
             if (forCity !== root.city) return;  // the city was changed meanwhile
             if (!f) { failed(false); return; }
@@ -90,6 +104,15 @@ PlasmoidItem {
     }
     property bool notFound: false
     function failed(answered) { notFound = answered && !wx; offline = !answered; busy = false; }
+
+    // "Change location…" in the widget's context menu opens the settings on the Location page.
+    Plasmoid.contextualActions: [
+        PlasmaCore.Action {
+            text: i18n("Change location…")
+            icon.name: "mark-location"
+            onTriggered: Plasmoid.internalAction("configure").trigger()
+        }
+    ]
 
     onCityChanged: { wx = Weather.readCache(Plasmoid.configuration.cache, city); notFound = false; busy = false; refresh(); }
     Timer { interval: 30 * 60 * 1000; running: true; repeat: true; triggeredOnStart: true; onTriggered: root.refresh() }
@@ -115,7 +138,7 @@ PlasmoidItem {
             RowLayout {
                 Layout.fillWidth: true
                 Kirigami.Icon { source: "weather-few-clouds"; implicitWidth: Kirigami.Units.iconSizes.small; implicitHeight: implicitWidth }
-                PlasmaComponents3.Label { text: root.wx ? root.wx.name : root.city; font.weight: Font.DemiBold; elide: Text.ElideRight; Layout.fillWidth: true }
+                PlasmaComponents3.Label { text: root.placeName; font.weight: Font.DemiBold; elide: Text.ElideRight; Layout.fillWidth: true }
                 PlasmaComponents3.Label {
                     visible: root.offline && root.wx !== null
                     text: i18nc("shown last weather, time it was fetched", "Offline · %1",
@@ -150,7 +173,7 @@ PlasmoidItem {
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
                 opacity: 0.75
-                text: root.notFound ? i18n("No place called %1 was found. Set the city in the widget's settings.", root.city)
+                text: root.notFound ? i18n("No place called %1 was found. Choose a place in the widget's settings.", root.placeName)
                     : root.offline ? i18n("Offline. The weather will show once this computer is online.")
                     : i18n("Checking the weather…")
             }

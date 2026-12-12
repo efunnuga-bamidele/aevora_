@@ -4,14 +4,16 @@
 #                                       a value is empty when the computer does not have it
 #   aevora-power charge-limit 50-100    stop charging at that level (80 keeps the battery healthier;
 #                                       100 is a full charge). Runs /usr/libexec/aevora-power-helper
-#                                       through pkexec; aevora-charge-limit.service re-applies it at boot
+#                                       through pkexec; aevora-charge-limit.service re-applies it at boot.
+#                                       A battery without charge_control_end_threshold cannot take a
+#                                       limit: that is said plainly and the exit status is 3
 #   aevora-power clean [--apply]        list (or, with --apply, do) the clean-up: thumbnails in
 #                                       ~/.cache/thumbnails older than 30 days, unused Flatpak runtimes
 #                                       of this person's own installation, and their journal beyond
 #                                       4 weeks. Nothing outside those is touched; nothing system-wide.
 # The profile itself (power-saver, balanced, performance) is tuned-ppd's: it already follows AC and
 # battery (battery_detection in /etc/tuned/ppd.conf) and Plasma's battery applet switches it.
-# Exit status: 0 done or nothing to do, 1 failed, 2 bad arguments.
+# Exit status: 0 done or nothing to do, 1 failed, 2 bad arguments, 3 not supported on this computer.
 set -uo pipefail
 
 HELPER=/usr/libexec/aevora-power-helper
@@ -59,7 +61,8 @@ charge_limit() {
     bat="$(batteries | head -n 1)"
     if [[ -z "${bat}" ]]; then echo "aevora-power: no battery; nothing to do"; return 0; fi
     if [[ ! -e "${bat}/charge_control_end_threshold" ]]; then
-        echo "aevora-power: this battery has no charge limit setting; nothing to do"; return 0
+        err "a charge limit is not supported on this laptop: its battery has no charge limit setting (charge_control_end_threshold); nothing changed"
+        return 3
     fi
     # The helper checks the value (50-100) as root; root needs no pkexec.
     if [[ "${EUID}" -eq 0 ]]; then exec "${HELPER}" charge-limit "$1"; fi

@@ -43,6 +43,15 @@ family_of() {
     esac
 }
 
+# GTK theme for each look: Breeze on the light looks, Breeze-Dark on the dark ones. Without it
+# gtk-theme-name stays empty and GTK 3 apps draw Adwaita on every look.
+gtk_theme_of() {
+    case "$1" in
+        dusk | ember | graphite | macdusk) echo Breeze-Dark ;;
+        *) echo Breeze ;;
+    esac
+}
+
 current_theme() {  # one of THEMES or EXTRA_LOOKS (dawn for anything else)
     local lnf name
     lnf="$(${T} kreadconfig6 --group KDE --key LookAndFeelPackage 2>/dev/null)"
@@ -61,6 +70,10 @@ sync_style() {  # point Kvantum at the active look's theme; leaves other Kvantum
     # A bounce (below) is rewriting kdeglobals; aevora-style-sync.path must not undo it mid-way.
     if [[ -e "${lock}" ]] && (( $(date +%s) - $(stat -c %Y "${lock}") < 10 )); then return 0; fi
     family="$(family_of "$(current_theme)")"
+    # GTK 3 apps read gtk-theme-name from here (kwriteconfig6 writes any ini file).
+    mkdir -p "${XDG_CONFIG_HOME:-${HOME}/.config}/gtk-3.0"
+    kwriteconfig6 --file "${XDG_CONFIG_HOME:-${HOME}/.config}/gtk-3.0/settings.ini" --group Settings \
+        --key gtk-theme-name "$(gtk_theme_of "$(current_theme)")"
     # Without [KDE] widgetStyle Qt falls back to kvantum-dark, which looks for <theme>Dark and
     # draws Kvantum's plain default when that is missing (white, unstyled menus).
     if [[ "$(kreadconfig6 --file "${kdeglobals}" --group KDE --key widgetStyle 2>/dev/null)" != kvantum ]]; then

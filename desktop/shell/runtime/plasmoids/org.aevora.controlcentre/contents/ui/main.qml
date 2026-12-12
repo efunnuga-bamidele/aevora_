@@ -391,16 +391,19 @@ PlasmoidItem {
                 }
             }
             // Power: battery care (stop charging at 80 %) and the current power profile. Laptops
-            // only; on a battery without a charge threshold the tile shows the profile alone.
+            // only; on a battery without a charge threshold the tile still shows the profile and
+            // charge, but is disabled (no tap, no keys) and says the limit is not supported.
             Tile {
                 Layout.columnSpan: 2
                 Layout.fillWidth: true
                 visible: root.powerBattery !== ""
+                enabled: root.chargeLimit !== ""
+                opacity: enabled ? 1 : 0.7
                 iconName: "battery-good-symbolic"
                 title: i18n("Limit charge to 80%")
                 onColor: root.tileColours.green
                 detail: [root.profileLabel(root.powerProfile), root.powerBattery + "%",
-                         root.chargeLimit === "" ? i18n("no charge limit on this battery") : ""]
+                         root.chargeLimit === "" ? i18n("Not supported on this laptop") : ""]
                         .filter(s => s !== "").join(" · ")
                 on: root.chargeLimit !== "" && parseInt(root.chargeLimit) <= 80
                 onToggled: if (root.chargeLimit !== "") root.run("aevora-power charge-limit " + (on ? "100" : "80"))
@@ -431,8 +434,15 @@ PlasmoidItem {
                 detail: i18n("Dock zoom and bounce are off. Tap to turn animations on")
                 onToggled: root.run("aevora-quick animations on")
             }
+            // R22: which tray icons sit on the bar and which behind the arrow (aevora-tray edit).
             Tile {
-                Layout.columnSpan: 2
+                Layout.fillWidth: true
+                implicitHeight: Kirigami.Units.gridUnit * 2.4
+                iconName: "view-more-horizontal-symbolic"
+                title: i18n("Edit tray icons…")
+                onToggled: { root.expanded = false; root.run("aevora-tray edit"); }
+            }
+            Tile {
                 Layout.fillWidth: true
                 implicitHeight: Kirigami.Units.gridUnit * 2.4
                 iconName: "configure-symbolic"

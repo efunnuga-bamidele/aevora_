@@ -50,8 +50,8 @@ check("one row of task icons", tasks.maxStripes, 1);
 check("clock: time over the short date",
     bar.list.find((w) => w.type === "org.kde.plasma.digitalclock").cfg.Appearance.dateDisplayFormat, "BelowTime");
 const clock = bar.list.find((w) => w.type === "org.kde.plasma.digitalclock").cfg.Appearance;
-check("clock: UK dd/MM/yyyy date, 24-hour", [clock.dateFormat, clock.customDateFormat, clock.use24hFormat],
-    ["custom", "dd/MM/yyyy", 2]);
+check("clock: UK dd/MM/yyyy date, 12-hour", [clock.dateFormat, clock.customDateFormat, clock.use24hFormat],
+    ["custom", "dd/MM/yyyy", 0]);
 check("no show-desktop widget", bar.list.some((w) => w.type === "org.kde.plasma.showdesktop"), false);
 check("task icons: least spacing, so the largest icons", tasks.iconSpacing, 0);
 console.log(`classic layout: ${fail ? fail + " failed" : "all passed"}`);

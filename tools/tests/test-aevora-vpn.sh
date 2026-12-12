@@ -29,7 +29,8 @@ case "$1" in
     connect) printf 'Status: Connected\nCountry: %s\n' "${2:-Germany}" > "${STATE}/nord-status"; echo "You are connected" ;;
     disconnect) echo "Status: Disconnected" > "${STATE}/nord-status" ;;
     set) [[ "$2" == killswitch ]] && echo "$3" > "${STATE}/nord-ks" ;;
-    settings) if [[ "$(cat "${STATE}/nord-ks" 2>/dev/null)" == on ]]; then echo "Kill Switch: enabled"; else echo "Kill Switch: disabled"; fi ;;
+    settings) [[ -e "${STATE}/nord-settings-timeout" ]] && exit 124  # what timeout 10 gives a slow nordvpnd
+        if [[ "$(cat "${STATE}/nord-ks" 2>/dev/null)" == on ]]; then echo "Kill Switch: enabled"; else echo "Kill Switch: disabled"; fi ;;
     account) echo "Email Address: someone@example.com" ;;
     countries) echo "Germany, United_Kingdom" ;;
 esac
@@ -40,6 +41,7 @@ case "$*" in
     "-t -f NAME,TYPE,STATE connection show --active") cat "${STATE}/nm-active" 2>/dev/null ;;
     "-t -f NAME,TYPE connection show --active") cut -d: -f1,2 "${STATE}/nm-active" 2>/dev/null ;;
     "-t -f UUID,TYPE connection show") : ;;
+    "networking connectivity check") cat "${STATE}/nm-connectivity" 2>/dev/null || echo full ;;
     "-g "*" connection show "*) [[ -f "${STATE}/nm-conn-$5" ]] || exit 10
         sed -n "s/^$2://p" "${STATE}/nm-conn-$5" ;;
     "connection up id "*) { grep -vF "$4:" "${STATE}/nm-active"; printf '%s:wireguard:activated\n' "$4"; } > "${STATE}/nm-active.new" 2>/dev/null
@@ -392,6 +394,54 @@ result "dispatcher does nothing when no choice is saved" $?
 helper autoconnect set nordvpn; reset_vpns; dispatch u-wpa up
 [[ "$(grep -c '^nmcli -g ' "${LOG}")" -eq 2 ]] && ! grep -E '^nmcli ' "${LOG}" | grep -vqE '^nmcli -g [^ ,]+ connection show u-wpa$'
 result "dispatcher reads one property per nmcli -g call, never the full terse output" $?
+helper autoconnect clear
+
+# --- dispatcher and captive portals -----------------------------------------------------------
+# The hotel case: Surfshark Auto chosen, an open Wi-Fi network with a captive portal at boot.
+change() { CONNECTIVITY_STATE="$1" bash "${DISPATCHER}" "" connectivity-change; }
+PENDING="${R}/run/aevora-vpn/autoconnect-pending"
+ups() { grep -c '^nmcli connection up id Surfshark Auto$' "${LOG}"; }
+ks_off() { echo off > "${STATE}/nord-ks"; rm -f "${STATE}/nft-table" "${R}/etc/aevora/vpn/killswitch-on"; }
+helper autoconnect set surfshark Auto; ks_off
+echo portal > "${STATE}/nm-connectivity"; rm -f "${PENDING}"
+reset_vpns; dispatch u-open up; ! connects && grep -qx 'nmcli networking connectivity check' "${LOG}"
+result "captive portal: no VPN connect while NetworkManager reports portal" $?
+echo limited > "${STATE}/nm-connectivity"; rm -f "${PENDING}"
+reset_vpns; dispatch u-open up; ! connects; result "limited connectivity: no VPN connect" $?
+echo full > "${STATE}/nm-connectivity"; rm -f "${PENDING}"
+reset_vpns; dispatch u-open up; [[ "$(ups)" -eq 1 && ! -e "${PENDING}" ]]
+result "full connectivity: the VPN connects on up" $?
+echo portal > "${STATE}/nm-connectivity"; rm -f "${PENDING}"
+reset_vpns; dispatch u-open up; change PORTAL; change LIMITED; n0="$(ups)"
+change FULL; n1="$(ups)"
+: > "${STATE}/nm-active"; change FULL; change FULL; n2="$(ups)"
+[[ "${n0}" -eq 0 && "${n1}" -eq 1 && "${n2}" -eq 1 && ! -e "${PENDING}" ]]
+result "portal, then a change to FULL: the VPN connects once (later FULL changes connect nothing)" $?
+reset_vpns; change FULL; ! connects; result "a change to FULL without a waiting network connects nothing" $?
+reset_vpns; dispatch u-open up; CONNECTION_UUID=u-open bash "${DISPATCHER}" wlp2s0 down; change FULL
+! connects && [[ ! -e "${PENDING}" ]]
+result "the waiting network went down before FULL: nothing connects" $?
+reset_vpns; dispatch u-wpa up; change FULL; ! connects && [[ ! -e "${PENDING}" ]]
+result "WPA Wi-Fi behind a portal: nothing waits, nothing connects" $?
+echo unknown > "${STATE}/nm-connectivity"; rm -f "${PENDING}"
+reset_vpns; dispatch u-open up; [[ "$(ups)" -eq 1 ]]
+result "connectivity checking off (unknown): the VPN connects on up, as before" $?
+# Kill switch on: exactly as before, the VPN connects on up whatever the connectivity, and the
+# check is not even asked (the kill switch blocks it).
+echo portal > "${STATE}/nm-connectivity"; rm -f "${PENDING}"
+mkdir -p "${R}/etc/aevora/vpn"; : > "${R}/etc/aevora/vpn/killswitch-on"
+reset_vpns; dispatch u-open up
+[[ "$(ups)" -eq 1 && ! -e "${PENDING}" ]] && ! grep -q '^nmcli networking' "${LOG}"
+result "kill switch on (boot flag): connects on up behind a portal, as before" $?
+ks_off; touch "${STATE}/nft-table"; reset_vpns; dispatch u-open up; [[ "$(ups)" -eq 1 && ! -e "${PENDING}" ]]
+result "kill switch on (nftables table loaded): connects on up behind a portal, as before" $?
+ks_off; echo on > "${STATE}/nord-ks"; reset_vpns; dispatch u-open up; [[ "$(ups)" -eq 1 && ! -e "${PENDING}" ]]
+result "kill switch on (NordVPN's own): connects on up behind a portal, as before" $?
+ks_off; touch "${STATE}/nord-settings-timeout"; reset_vpns; dispatch u-open up
+[[ "$(ups)" -eq 1 && ! -e "${PENDING}" ]] && grep -qx 'nordvpn settings' "${LOG}" && ! grep -q '^nmcli networking' "${LOG}"
+result "nordvpn settings times out (kill switch unknown): connects on up behind a portal, as before" $?
+rm -f "${STATE}/nord-settings-timeout"
+ks_off; rm -f "${STATE}/nm-connectivity" "${PENDING}"
 helper autoconnect clear
 
 # --- helper arguments -------------------------------------------------------------------------

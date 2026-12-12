@@ -17,12 +17,14 @@ var aevoraTopTasks = aevoraTop.addWidget("org.kde.plasma.icontasks");
 aevoraTopTasks.currentConfigGroup = ["General"];
 aevoraTopTasks.writeConfig("launchers", aevoraSide ? [] : ["applications:org.kde.konsole.desktop", "preferred://filemanager"]);
 aevoraTopTasks.reloadConfig();
-// At most four background-app icons; the rest behind the arrow (R19, aevora-tray-cap).
+// At most six background-app icons; the rest behind the arrow (R19, R22: aevora-tray-cap).
 (function (tray) {
-    var inner = desktopById(tray.readConfig("SystrayContainmentId"));
-    if (!inner) return;
+    // Plasma 6.8 keeps the tray's settings in the tray itself; older Plasma in a separate
+    // containment named by SystrayContainmentId (R22). desktopById(undefined) is an Error, not null.
+    var trayId = tray.readConfig("SystrayContainmentId"), inner = trayId ? desktopById(trayId) : null;
+    if (!inner || typeof inner.readConfig !== "function") inner = tray;
     inner.currentConfigGroup = ["General"];
-    inner.writeConfig("aevoraAppIconLimit", 4);
+    inner.writeConfig("aevoraAppIconLimit", 6);
 })(aevoraTop.addWidget("org.kde.plasma.systemtray"));
 aevoraTop.addWidget("org.kde.plasma.digitalclock");
 

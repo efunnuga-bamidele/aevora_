@@ -47,5 +47,13 @@ const sig = fs.readFileSync(path.join(RT, "layouts/signature.js"), "utf8");
 check("Signature: a new dock gets the Downloads and Documents stacks",
     [sig.includes('var AEVORA_STACKS = ["xdg:DOWNLOAD", "xdg:DOCUMENTS"];'), sig.includes('"stacks": aevoraStacks')], [true, true]);
 
+// R22: the dock draws a stack on a faint rounded plate in theme colours, so the pale folder glyph weighs like an app icon.
+const dockUi = p => fs.readFileSync(path.join(RT, "plasmoids/org.aevora.dock/contents/ui", p), "utf8");
+const dockIcon = dockUi("DockIcon.qml"), dockMain = dockUi("main.qml");
+check("dock: stacks use the themed folder icons and sit on a plate; app icons do not",
+    [/source: Stack\.icon\(modelData\)\s*\n\s*plate: true/.test(dockMain), (dockMain.match(/plate: true/g) || []).length,
+     /Rectangle \{\s*visible: icon\.plate[\s\S]*?Kirigami\.Theme\.textColor[\s\S]*?opacity: 0\.12[\s\S]*?\}/.test(dockIcon),
+     /property bool plate: false/.test(dockIcon)], [true, 1, true, true]);
+
 console.log(`stack plasmoid: ${fail ? "FAIL" : "ok"}`);
 process.exit(fail ? 1 : 0);

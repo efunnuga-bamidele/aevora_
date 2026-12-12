@@ -716,6 +716,21 @@ if [[ -s /tmp/nevra-lost ]]; then
 fi
 KV_NEVRA="$(rpm -q --qf '%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}' kvantum)"
 rm -rf /tmp/rpms-* /tmp/nevra-* /run/dnf
+# R22: a PDF viewer (Okular) and an image viewer (Gwenview), Fedora's KDE packages; PDFs and
+# pictures open in them (kde-mimeapps.list). Nothing already in the image may change.
+rpm -qa --qf '%{NAME}\n' | sort -u > /tmp/rpms-before
+rpm -qa --qf '%{NAME}-%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\n' | sort > /tmp/nevra-before
+printf '%s\n' okular gwenview | sort -u > /tmp/rpms-wanted
+VIEWER_EXCLUDE="$(comm -23 /tmp/rpms-before /tmp/rpms-wanted | paste -sd,)"
+dnf -y install --setopt=install_weak_deps=False --setopt=exclude="${VIEWER_EXCLUDE}" okular gwenview
+rpm -qa --qf '%{NAME}-%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\n' | sort > /tmp/nevra-after
+comm -23 /tmp/nevra-before /tmp/nevra-after > /tmp/nevra-lost
+if [[ -s /tmp/nevra-lost ]]; then
+    echo "installing okular and gwenview changed packages that were already in the image:" >&2
+    cat /tmp/nevra-lost >&2
+    exit 1
+fi
+rm -rf /tmp/rpms-* /tmp/nevra-* /run/dnf
 find /usr/share/Kvantum -mindepth 1 -maxdepth 1 -exec rm -rf {} +
 # Every Aevora application-style theme: Aevora (Dawn/Dusk) and one light/dark pair per accent family.
 KV_ALIASES=()
@@ -1316,15 +1331,18 @@ AEVORA_DOCK_FILES=(metadata.json contents/config/main.xml contents/config/config
 put_exec "${RUNTIME}/bin/aevora-dock" /usr/bin/aevora-dock
 # R8-4: the dock's settings page sizes its panels through `aevora-dock apply` and this script.
 put "${RUNTIME}/lib/aevora/dock-apply.js" /usr/lib/aevora/dock-apply.js
-# R19: at most four background-app icons in the tray, the rest behind the arrow. The layouts and
-# plasma-updates/aevora-2026-12-tray-cap.js mark each tray with the limit; this service keeps it.
+# R19, R22: at most six background-app icons in the tray, the rest behind the arrow. The layouts and
+# plasma-updates/aevora-2026-12-tray-cap.js and (Plasma 6.8) -tray-r22.js mark each tray with the limit; this service keeps
+# it. `aevora-tray edit` opens the tray's settings, where each icon is set to show or go behind the arrow.
 put "${RUNTIME}/lib/aevora/tray-cap.js" /usr/lib/aevora/tray-cap.js
 put_exec "${RUNTIME}/libexec/aevora-tray-cap" /usr/libexec/aevora/aevora-tray-cap
 put "${RUNTIME}/systemd/aevora-tray-cap.service" /usr/lib/systemd/user/aevora-tray-cap.service
+put_exec "${RUNTIME}/bin/aevora-tray" /usr/bin/aevora-tray
 systemctl --global enable aevora-tray-cap.service
 python3 -I -c 'import ast, sys; ast.parse(open(sys.argv[1]).read())' /usr/libexec/aevora/aevora-tray-cap
 { grep -q 'aevora-tray-cap: ' /usr/lib/aevora/tray-cap.js && test -x /usr/libexec/aevora/aevora-tray-cap \
     && test -s "${PLASMA_UPDATES}/aevora-2026-12-tray-cap.js" \
+    && test -s "${PLASMA_UPDATES}/aevora-2026-12-tray-r22.js" && test -x /usr/bin/aevora-tray \
     && test -L /etc/systemd/user/plasma-workspace.target.wants/aevora-tray-cap.service; } \
     || { echo "tray cap (aevora-tray-cap) not installed or not enabled" >&2; exit 1; }
 # Claude Desktop (decision 3A) and ChatGPT: each vendor's app runs in its own Ubuntu Distrobox
@@ -1465,6 +1483,15 @@ fetch_pinned vinceliuice/Fluent-kde 2021-11-04 e2ee2e76f94168eb7158c4d873be6484a
 for set in WhiteSur Fluent Colloid; do
     (cd "${LOOKS_SRC}/${set}-icon-theme" && ./install.sh -d /usr/share/icons >/dev/null)
 done
+# Fluent inherits only hicolor; fall back to Breeze for any icon it lacks (R22). Whatever
+# Inherits= line upstream ships is replaced; a theme without one gets it under [Icon Theme].
+fluent_inherits() {  # fluent_inherits INDEX_THEME PARENTS
+    if grep -q '^Inherits=' "$1"; then sed -i "s/^Inherits=.*/Inherits=$2/" "$1"
+    else sed -i "0,/^\[Icon Theme\]/s//&\nInherits=$2/" "$1"; fi
+}
+fluent_inherits /usr/share/icons/Fluent/index.theme breeze,hicolor
+fluent_inherits /usr/share/icons/Fluent-light/index.theme breeze,hicolor
+fluent_inherits /usr/share/icons/Fluent-dark/index.theme breeze-dark,hicolor
 rpm -q papirus-icon-theme >/dev/null || dnf -y install --setopt=install_weak_deps=False papirus-icon-theme
 AURORAE_DIR=/usr/share/aurorae/themes
 for color in "" -dark; do  # WhiteSur's own install_aurorae, round variant at 1x
@@ -1506,6 +1533,12 @@ put "${RUNTIME}/kconf_update/aevora-chrome-web-apps.upd" /usr/share/kconf_update
 put "${RUNTIME}/kconf_update/aevora-chrome-web-apps.py" /usr/share/kconf_update/aevora-chrome-web-apps.py
 { test -s /usr/share/kconf_update/aevora-chrome-web-apps.upd && test -s /usr/share/kconf_update/aevora-chrome-web-apps.py; } \
     || { echo "one-time Chrome web-app update missing" >&2; exit 1; }
+# R22: leftovers of the removed Chromium (flextop launchers, mime entries, empty colour keys) are cleaned
+# once per user (kconf_update/aevora-chromium-leftovers.py).
+put "${RUNTIME}/kconf_update/aevora-chromium-leftovers.upd" /usr/share/kconf_update/aevora-chromium-leftovers.upd
+put "${RUNTIME}/kconf_update/aevora-chromium-leftovers.py" /usr/share/kconf_update/aevora-chromium-leftovers.py
+{ test -s /usr/share/kconf_update/aevora-chromium-leftovers.upd && test -s /usr/share/kconf_update/aevora-chromium-leftovers.py; } \
+    || { echo "one-time Chromium leftovers cleanup missing" >&2; exit 1; }
 # R8-8: KDE skips .upd files whose mtime is 0, as every file in the image is; run Aevora's at login.
 put_exec "${RUNTIME}/libexec/aevora-user-updates" /usr/libexec/aevora/aevora-user-updates
 put "${RUNTIME}/systemd/aevora-user-updates.service" /usr/lib/systemd/user/aevora-user-updates.service
@@ -1795,6 +1828,11 @@ grep -q '^print("aevora-widgets: " + aevoraAddDesktopWidgets());' "${PLASMA_UPDA
     || { echo "Aevora desktop widgets update script missing" >&2; exit 1; }
 grep -q '^print("aevora-weather-power: " + aevoraAddDesktopWidgets(21));' "${PLASMA_UPDATES}/aevora-2026-12-weather-power.js" \
     || { echo "Aevora Weather and Battery update script missing" >&2; exit 1; }
+# Aevora Weather's "Use my location" (Release twenty-two): QtPositioning's QML module and its GeoClue
+# backend (qt6-qtpositioning, in the base image) and GeoClue itself (geoclue2).
+{ test -s /usr/lib64/qt6/plugins/position/libqtposition_geoclue2.so && test -s /usr/lib64/qt6/qml/QtPositioning/qmldir \
+    && rpm -q geoclue2 >/dev/null; } \
+    || { echo "Aevora Weather: QtPositioning's GeoClue backend or GeoClue missing" >&2; exit 1; }
 { test -s /usr/lib/aevora/dock-apply.js && grep -q 'aevora-dock: apply' /usr/lib/aevora/dock-apply.js; } \
     || { echo "aevora-dock apply script missing" >&2; exit 1; }
 { test -x /usr/bin/aevora-dock && test -s "${PLASMA_UPDATES}/aevora-2026-12-dock.js"; } \
@@ -2198,7 +2236,18 @@ assert_line /etc/xdg/kde-mimeapps.list 'audio/mpeg=org.kde.elisa.desktop'
 MIME_TYPES="$(cat /usr/share/mime/types)"
 while IFS='=' read -r type _; do
     grep -qxF -- "${type}" <<<"${MIME_TYPES}" || { echo "kde-mimeapps.list: ${type} is not a known MIME type" >&2; exit 1; }
-done < <(grep -E '^(audio|video)/' /etc/xdg/kde-mimeapps.list)
+done < <(grep -E '^((audio|video|image)/|application/pdf=)' /etc/xdg/kde-mimeapps.list)
+# R22: every default application names an entry in the image (or one Flathub brings on first
+# start): a missing one sends files to a removed or uninstalled app. (test-default-apps.sh.)
+MIME_DEFAULTS="$(sed -n '/^\[Default Applications\]$/,/^\[/{/^[^[#][^=]*=/{s/^[^=]*=//;s/;/\n/g;p}}' /etc/xdg/kde-mimeapps.list | sed '/^$/d' | sort -u)"
+[[ -n "${MIME_DEFAULTS}" ]] || { echo "kde-mimeapps.list has no default applications" >&2; exit 1; }
+while IFS= read -r app; do
+    test -s "/usr/share/applications/${app}" \
+        || grep -qxF "[Flatpak Preinstall ${app%.desktop}]" /usr/share/flatpak/preinstall.d/*.preinstall \
+        || { echo "kde-mimeapps.list default ${app} isn't installed" >&2; exit 1; }
+done <<< "${MIME_DEFAULTS}"
+assert_line /etc/xdg/kde-mimeapps.list 'application/pdf=org.kde.okular.desktop'
+assert_line /etc/xdg/kde-mimeapps.list 'image/png=org.kde.gwenview.desktop'
 # Phone link: KDE Connect daemon, app and tray widget present; Aevora Link; firewall open.
 for tool in kdeconnectd kdeconnect-app; do
     command -v "${tool}" >/dev/null || { echo "KDE Connect missing (${tool})" >&2; exit 1; }
@@ -2244,9 +2293,9 @@ grep -q 'org.aevora.shield' /usr/share/plasma/shells/org.kde.plasma.desktop/cont
 grep -q '"EnabledByDefault": true' /usr/share/plasma/plasmoids/org.aevora.shield/metadata.json
 grep -q 'org.aevora.vpn' /usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/aevora-2026-12-vpn.js
 grep -q '"EnabledByDefault": true' /usr/share/plasma/plasmoids/org.aevora.vpn/metadata.json
-test -s /usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/aevora-2026-12-clock-24h.js
-grep -q '"use24hFormat": 2' /usr/share/plasma/look-and-feel/org.aevora.dawn.desktop/contents/layouts/org.kde.plasma.desktop-layout.js \
-    || { echo "top bar clock not 24-hour in the layout (R7-10)" >&2; exit 1; }
+grep -q '"use24hFormat": 0' /usr/share/plasma/look-and-feel/org.aevora.dawn.desktop/contents/layouts/org.kde.plasma.desktop-layout.js \
+    || { echo "top bar clock not 12-hour in the layout (R22)" >&2; exit 1; }
+test ! -e /usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/aevora-2026-12-clock-24h.js
 test -s /usr/share/icons/Aevora/scalable/status/battery-060-symbolic.svg \
     || { echo "Aevora status icons missing" >&2; exit 1; }
 grep -q 'autoFontAndSize": false' /usr/share/plasma/look-and-feel/org.aevora.dawn.desktop/contents/layouts/org.kde.plasma.desktop-layout.js \
@@ -2255,6 +2304,20 @@ grep -q 'autoFontAndSize": false' /usr/share/plasma/look-and-feel/org.aevora.daw
 for set in WhiteSur Fluent Colloid Papirus; do
     test -s "/usr/share/icons/${set}/index.theme" || { echo "icon set ${set} missing" >&2; exit 1; }
 done
+# R22: Fluent's icons live in hidden shared bases (.Fluent-base); pruning them once left every
+# Fluent icon a dangling link. No link may dangle, and a tray battery and network icon resolve.
+# Upstream ships some single aliases that point nowhere (microphone, search glyphs); they are
+# dropped so the theme falls back through Inherits. The check is on the structure: every size
+# folder of Fluent, Fluent-dark and Fluent-light must resolve into its hidden base.
+find /usr/share/icons/.Fluent* -mindepth 2 -xtype l -delete 2>/dev/null || true
+FLUENT_DANGLING="$(find /usr/share/icons/Fluent /usr/share/icons/Fluent-dark /usr/share/icons/Fluent-light -maxdepth 1 -xtype l 2>/dev/null | head -5)"
+[[ -z "${FLUENT_DANGLING}" ]] || { echo "Fluent icons are dangling links: ${FLUENT_DANGLING}" >&2; exit 1; }
+for icon in 22/panel/battery-060.svg 22/panel/network-wireless-100.svg; do
+    test -s "/usr/share/icons/Fluent/${icon}" || { echo "Fluent icon ${icon} does not resolve" >&2; exit 1; }
+done
+assert_line /usr/share/icons/Fluent/index.theme 'Inherits=breeze,hicolor'
+assert_line /usr/share/icons/Fluent-light/index.theme 'Inherits=breeze,hicolor'
+assert_line /usr/share/icons/Fluent-dark/index.theme 'Inherits=breeze-dark,hicolor'
 for deco in WhiteSur WhiteSur-dark Fluent-round Fluent-round-dark; do
     test -s "/usr/share/aurorae/themes/${deco}/decoration.svg" || { echo "window style ${deco} missing" >&2; exit 1; }
 done
@@ -2330,4 +2393,22 @@ for unit in systemd-oomd.service fstrim.timer tuned-ppd.service; do
     systemctl is-enabled "${unit}" >/dev/null || { echo "${unit} not enabled" >&2; exit 1; }
 done
 assert_line /etc/tuned/ppd.conf 'battery_detection=true'
+# R22: boot never waits for the Flatpak preinstall (no implicit Before=multi-user.target), and it still runs.
+FP_DROPIN=/usr/lib/systemd/system/flatpak-preinstall.service.d/50-aevora.conf
+test -s /usr/lib/systemd/system/flatpak-preinstall.service || { echo "flatpak-preinstall.service missing" >&2; exit 1; }
+for line in 'DefaultDependencies=no' 'Requires=sysinit.target' 'After=sysinit.target basic.target' 'Conflicts=shutdown.target' 'Before=shutdown.target'; do
+    assert_line "${FP_DROPIN}" "${line}"
+done
+! grep -qE '^Before=.*(multi-user|graphical)\.target' "${FP_DROPIN}" /usr/lib/systemd/system/flatpak-preinstall.service \
+    || { echo "flatpak-preinstall is ordered before a boot target: boot would wait for it" >&2; exit 1; }
+systemctl is-enabled flatpak-preinstall.service >/dev/null || { echo "flatpak-preinstall.service no longer runs at boot" >&2; exit 1; }
+# R22: plugdev, which the u2f, zsa and Logitech udev rules name, is declared (sysusers.d).
+assert_line /usr/lib/sysusers.d/aevora-plugdev.conf 'g plugdev -'
+grep -rqE 'GROUP[[:space:]]*:?=[[:space:]]*"plugdev"' /usr/lib/udev/rules.d \
+    || echo "note: no udev rule names plugdev any more; aevora-plugdev.conf may go" >&2
+# R22: systemd-remount-fs (anaconda's fstab root options on composefs) and grub-boot-success
+# (/boot is read-only) no longer fail every boot; /etc/fstab is never edited.
+assert_line /usr/lib/systemd/system/systemd-remount-fs.service.d/50-aevora.conf 'ConditionPathExists=!/run/ostree-booted'
+test -s /usr/lib/systemd/user/grub-boot-success.service || { echo "grub-boot-success.service moved: check its drop-in" >&2; exit 1; }
+assert_line /usr/lib/systemd/user/grub-boot-success.service.d/50-aevora.conf 'ConditionPathIsReadWrite=/boot'
 echo "Aevora defaults verified"

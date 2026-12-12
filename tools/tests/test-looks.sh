@@ -107,6 +107,7 @@ make_root() {
     icon Aevora-cursors breeze_cursors; mk "${S}/icons/Aevora-cursors/cursors/left_ptr"
     icon WhiteSur hicolor,breeze; icon WhiteSur-dark WhiteSur,hicolor; icon Fluent hicolor; icon Colloid Fedora-legacy,hicolor
     icon Papirus breeze,hicolor
+    mk "${S}/icons/.Fluent-base/22/panel/battery-060.svg"; ln -s ../.Fluent-base/22 "${S}/icons/Fluent/22"  # Fluent's shared base
     for a in AevoraDawn AevoraDusk WhiteSur WhiteSur-dark Fluent-round Fluent-round-dark Plastik-svg; do mk "${S}/aurorae/themes/${a}/decoration.svg"; done
     for k in Aevora AevoraDark AevoraMacDawn KvArc KvGnome; do mk "${S}/Kvantum/${k}/${k}.kvconfig"; done
     mk "${S}/wallpapers/Aevora/metadata.json" '{}\n'; mk "${S}/wallpapers/Aevora/contents/images/3840x2160.png"
@@ -151,6 +152,9 @@ kept plasma/look-and-feel/org.aevora.mac.desktop/metadata.json plasma/look-and-f
 result "Aevora's looks, the curated looks and Plasma's fallbacks stay (org.aevora.*, Breeze Global Theme, default style, Breeze icons)" $?
 kept plasma/desktoptheme/aevora-mac Kvantum/AevoraMacDawn icons/Aevora-cursors/cursors
 result "any look named aevora... stays, including ones added later" $?
+kept icons/.Fluent-base/22/panel/battery-060.svg icons/Fluent/22/panel/battery-060.svg \
+    && [[ -z "$(find "${S}/icons" -xtype l)" ]]
+result "Fluent's hidden shared base stays, so no Fluent icon is left a dangling link (R22)" $?
 kept icons/AdwaitaLegacy icons/Fedora-legacy
 result "icon themes a kept theme inherits stay, however deep" $?
 { has "${S}/icons/breeze/index.theme" 'Hidden=true' && has "${S}/icons/breeze-dark/index.theme" 'Hidden=true' \
@@ -265,6 +269,50 @@ done
 { grep -q "for lnf in dusk ember graphite macdusk; do" "${BUILD}" && ! grep -q "widgetStyle=kvantum-dark" "${BUILD}" \
     && grep -q '<Theme>Dark aliases' "${BUILD}" && grep -qF "ln -s \"../\${target}/\${target}.\${ext}\"" "${BUILD}"; }
 result "build.sh asserts widgetStyle=kvantum on the dark looks and links the <Theme>Dark aliases" $?
+
+# R22: GTK 3 apps follow the look (gtk-theme-name was empty, so they drew Adwaita): aevora-quick's
+# gtk_theme_of gives Breeze on the light looks and Breeze-Dark on the dark ones, and sync-style writes it.
+eval "$(sed -n '/^gtk_theme_of() {/,/^}/p' "${RUNTIME}/bin/aevora-quick")"
+while read -r look want; do
+    [[ "$(gtk_theme_of "${look}")" == "${want}" ]]
+    result "look ${look}: GTK theme ${want}" $?
+done <<'MAP'
+dawn Breeze
+coast Breeze
+sage Breeze
+mac Breeze
+eleven Breeze
+dusk Breeze-Dark
+ember Breeze-Dark
+graphite Breeze-Dark
+macdusk Breeze-Dark
+MAP
+grep -q -- '--key gtk-theme-name.*gtk_theme_of' "${RUNTIME}/bin/aevora-quick"
+result "aevora-quick sync-style writes gtk-theme-name into gtk-3.0/settings.ini" $?
+
+# R22: every look's splash names the one package that ships contents/splash (build.sh installs Splash.qml
+# under Dawn only), so a look whose Theme names itself would start with no splash.
+grep -qF 'SPLASH=/usr/share/plasma/look-and-feel/org.aevora.dawn.desktop/contents/splash' "${BUILD}"
+result "build.sh installs the Aevora splash under org.aevora.dawn.desktop" $?
+for l in dawn dusk coast sage ember graphite mac macdusk eleven; do
+    d="${LNF}/org.aevora.${l}.desktop/contents/defaults"
+    [[ "$(grep -c '^\[ksplashrc\]\[KSplash\]$' "${d}")" -eq 1 && "$(grep -A1 '^\[ksplashrc\]\[KSplash\]$' "${d}" | tail -1)" == 'Theme=org.aevora.dawn.desktop' ]]
+    result "look ${l}: splash is the Aevora splash (org.aevora.dawn.desktop)" $?
+done
+
+# R22: build.sh sets Fluent's Inherits= whatever line upstream ships, or adds one under [Icon Theme].
+eval "$(sed -n '/^fluent_inherits()/,/^}/p' "${BUILD}")"
+FI="${WORK}/fluent-inherits"; mkdir -p "${FI}"
+printf '[Icon Theme]\nName=Fluent\nInherits=hicolor\n' > "${FI}/a"
+printf '[Icon Theme]\nName=Fluent\nInherits=Adwaita,hicolor\n\n[22/panel]\nSize=22\n' > "${FI}/b"
+printf '[Icon Theme]\nName=Fluent\n\n[22/panel]\nSize=22\n' > "${FI}/c"
+for f in a b c; do fluent_inherits "${FI}/${f}" breeze,hicolor; done
+[[ "$(grep -c '^Inherits=' "${FI}/a" "${FI}/b" "${FI}/c" | cut -d: -f2 | tr -d '\n')" == 111 ]] \
+    && grep -qx 'Inherits=breeze,hicolor' "${FI}/a" && grep -qx 'Inherits=breeze,hicolor' "${FI}/b" \
+    && [[ "$(sed -n 2p "${FI}/c")" == 'Inherits=breeze,hicolor' ]] && grep -qx 'Size=22' "${FI}/c"
+result "build.sh: Fluent's Inherits= is replaced whatever upstream ships, or added under [Icon Theme]" $?
+grep -qxF "assert_line /usr/share/icons/Fluent-light/index.theme 'Inherits=breeze,hicolor'" "${BUILD}"
+result "build.sh asserts Fluent-light's Inherits= too" $?
 
 echo "looks: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]

@@ -6,5 +6,5 @@ Comment=Microsoft's code editor from Flathub. GitHub Copilot is added the first 
 Icon=org.aevora.ai.vscode
 Exec=aevora-vscode
 Terminal=false
-Categories=Development;X-Aevora-AI;
+Categories=Development;
 Keywords=code;editor;vscode;visual studio code;copilot;github;AI;

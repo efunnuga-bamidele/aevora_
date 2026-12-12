@@ -119,18 +119,23 @@ var AEVORA_TRAY_HIDDEN = ["org.kde.plasma.clipboard", "org.kde.plasma.mediacontr
                           "org.kde.plasma.manage-inputmethod", "org.kde.plasma.devicenotifier",
                           "org.kde.plasma.printmanager"];
 function aevoraTidyTray(tray) {
-    var inner = desktopById(tray.readConfig("SystrayContainmentId"));
-    if (!inner) return;
+    // Plasma 6.8 keeps the tray's settings in the tray itself; older Plasma in a separate
+    // containment named by SystrayContainmentId (R22). desktopById(undefined) is an Error, not null.
+    var trayId = tray.readConfig("SystrayContainmentId"), inner = trayId ? desktopById(trayId) : null;
+    if (!inner || typeof inner.readConfig !== "function") inner = tray;
     inner.currentConfigGroup = ["General"];
     inner.writeConfig("shownItems", AEVORA_TRAY_SHOWN);
     inner.writeConfig("hiddenItems", AEVORA_TRAY_HIDDEN);
-    // At most four background-app icons; the rest behind the arrow (R19, aevora-tray-cap).
-    inner.writeConfig("aevoraAppIconLimit", 4);
+    // At most six background-app icons; the rest behind the arrow (R19, R22: aevora-tray-cap).
+    inner.writeConfig("aevoraAppIconLimit", 6);
     aevoraBatteryPercent(inner);
 }
 // The battery is always in the tray and shows its charge as a number (Dele, 7 Dec). The tray
 // reuses a battery widget already in its containment, so it is added here with the setting.
 function aevoraBatteryPercent(inner) {
+    // Plasma 6.8: the tray script object lists no widgets; its battery is set up by
+    // plasma-updates/aevora-2026-12-tray-r22.js once the tray has made it.
+    if (typeof inner.widgets !== "function") return;
     var battery = inner.widgets("org.kde.plasma.battery")[0] || inner.addWidget("org.kde.plasma.battery");
     if (!battery) return;
     battery.currentConfigGroup = ["General"];
@@ -144,10 +149,9 @@ aevoraSet(aevoraTop.addWidget("org.kde.plasma.digitalclock"), ["Appearance"], ae
            // Inter 7 Regular, not scaled to the bar's height (Dele set it so on the Chuwi, 6 Dec).
            "autoFontAndSize": false, "fontFamily": "Inter", "fontSize": 7,
            "fontStyleName": "Regular", "fontWeight": 400,
-           // Always 24-hour (R7-10): on Plasma 6.8.3 the top bar showed 12-hour time on an en_GB
-           // session while Home's clock, from the same locale, showed 24-hour. A person's own
-           // choice on the existing top bar clock still wins (aevoraClock).
-           "use24hFormat": 2}, aevoraClock));
+           // 12-hour time (R22; use24hFormat: 0 12-hour, 1 region default, 2 24-hour). A person's
+           // own choice on the existing top bar clock still wins (aevoraClock).
+           "use24hFormat": 0}, aevoraClock));
 
 // The Aevora Dock (Release five, Dele 6 Dec): 64 px icons that magnify up to 1.75 times under
 // the pointer and bounce while an app starts, with the trash at the end. The panel is as tall as

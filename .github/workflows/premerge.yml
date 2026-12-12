@@ -85,6 +85,12 @@ jobs:
       - name: Aevora VPN (aevora-vpn, kill switch, open Wi-Fi dispatcher, polkit rule)
         run: bash tools/tests/test-aevora-vpn.sh
 
+      - name: Boot health (Flatpak preinstall never holds the boot target, no remount-fs or grub-boot-success failures, plugdev declared)
+        run: bash tools/tests/test-boot-health.sh
+
+      - name: Default apps (every kde-mimeapps default is in the image, Okular for PDFs, Gwenview for pictures)
+        run: bash tools/tests/test-default-apps.sh
+
       - name: Home launcher helper
         run: bash tools/tests/test-aevora-home.sh
 
@@ -102,7 +108,7 @@ jobs:
         run: bash tools/tests/test-shield-plasmoid.sh
       - name: Aevora VPN tray plasmoid
         run: bash tools/tests/test-vpn-plasmoid.sh
-      - name: Tray cap (at most four background-app icons, the rest behind the arrow)
+      - name: Tray cap (at most six background-app icons, the rest behind the arrow)
         run: bash tools/tests/test-tray-cap.sh
       - name: Aevora Files (file operations, opening at a folder, build wiring)
         run: bash tools/tests/test-aevora-files.sh
@@ -189,11 +195,15 @@ jobs:
         run: bash tools/tests/test-user-updates.sh
       - name: "R20: Chromium --app launchers open in Chrome, once per person"
         run: bash tools/tests/test-chrome-web-apps.sh
+      - name: "R22: leftovers of the removed Chromium are cleaned once per person"
+        run: bash tools/tests/test-chromium-leftovers.sh
       - name: VPN apps (Surfshark from Flathub, NordVPN from its signed repository, its group at boot)
         run: bash tools/tests/test-vpn-apps.sh
 
       - name: Looks (Aevora Mac Dawn and Dusk, stock themes removed, Plasma fallbacks kept, one-time move to Dawn)
         run: bash tools/tests/test-looks.sh
+      - name: Colour schemes (disabled text 3:1, selection text contrast, effects sections present)
+        run: python3 tools/tests/test-color-schemes.py
       - name: Dolphin defaults (compact Places, icon-only toolbar, no selection badges)
         run: bash tools/tests/test-dolphin-defaults.sh
       - name: Aevora Dock (magnification maths, one-time dock and stacks updates, stacks, aevora-dock helper)
@@ -207,7 +217,6 @@ jobs:
           node tools/tests/test-dock-reorder.js
           node tools/tests/test-signature-layout.js
           node tools/tests/test-classic-layout.js
-          node tools/tests/test-plasma-update-clock-24h.js
           node tools/tests/test-tray-battery.js
           node tools/tests/test-widgets.js
           bash tools/tests/test-aevora-dock.sh
@@ -231,7 +240,7 @@ jobs:
           tools/tests/test-aevora-shield-net.sh
           desktop/shell/runtime/libexec/aevora-usb-notify tools/tests/test-usb-notify.sh
           desktop/shell/runtime/bin/aevora-power desktop/shell/runtime/libexec/aevora-power-helper tools/tests/test-aevora-power.sh
-          tools/tests/test-tray-cap.sh
+          desktop/shell/runtime/bin/aevora-tray tools/tests/test-tray-cap.sh
           desktop/shell/runtime/bin/aevora-vpn desktop/shell/runtime/libexec/aevora-vpn-killswitch
           desktop/shell/runtime/networkmanager/61-aevora-vpn-untrusted tools/tests/test-aevora-vpn.sh
           desktop/shell/runtime/bin/aevora-quick desktop/shell/runtime/bin/aevora-startup tools/tests/test-aevora-startup.sh
@@ -241,7 +250,7 @@ jobs:
           tools/tests/test-everyday-tools.sh desktop/shell/runtime/bin/aevora-claude-code
           desktop/shell/runtime/bin/aevora-claude-desktop tools/tests/test-claude-desktop.sh
           tools/tests/test-aevora-browser.sh desktop/shell/runtime/bin/aevora-open-web
-          desktop/shell/runtime/libexec/aevora-browser-launcher tools/tests/test-chrome-web-apps.sh
+          desktop/shell/runtime/libexec/aevora-browser-launcher tools/tests/test-chrome-web-apps.sh tools/tests/test-chromium-leftovers.sh
           tools/tests/test-aevora-browser.sh tools/tests/test-brave.sh desktop/shell/runtime/bin/aevora-open-web
           desktop/shell/runtime/libexec/aevora-browser-launcher
           desktop/installer/aevora-disk-guard tools/installer-config.sh tools/tests/test-installer-guard.sh tools/vm-test-installer-guard.sh
@@ -258,6 +267,7 @@ jobs:
           tools/tests/test-workflows.sh
           desktop/image/build_files/fetch-claude-code.sh desktop/shell/runtime/bin/claude tools/tests/test-claude-code.sh
           tools/tests/test-dark-contrast.sh tools/look-screenshot.sh tools/tests/test-widgets.sh
+          tools/tests/test-boot-health.sh tools/tests/test-default-apps.sh
 
   smoke-build:
     name: Unprivileged smoke build (no push)

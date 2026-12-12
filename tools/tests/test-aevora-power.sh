@@ -108,10 +108,33 @@ result "no battery: status leaves battery and charge limit empty" $?
 AEVORA_POWER_TEST_ROOT="${R}" bash "${HELPER}" charge-limit 80 >/dev/null && [[ ! -e "${R}/etc/aevora" ]]
 result "no battery: the helper itself also does nothing, exit 0" $?
 
+# A laptop whose battery has no charge_control_end_threshold (powerdevil: thresholds unsupported).
 machine nothreshold; battery BAT1 55
+: > "${LOG}"
 out="$(run charge-limit 80 2>&1)"; rc=$?
-[[ ${rc} -eq 0 && "${out}" == *"no charge limit setting"* && ! -e "${R}/sys/class/power_supply/BAT1/charge_control_end_threshold" ]]
-result "a battery without a threshold file: a clean message, exit 0, nothing created" $?
+[[ ${rc} -eq 3 && "${out}" == *"not supported on this laptop"* \
+    && ! -e "${R}/sys/class/power_supply/BAT1/charge_control_end_threshold" && ! -e "${R}/etc/aevora" ]] \
+    && ! grep -q '^pkexec' "${LOG}"
+result "no threshold file: charge-limit says it is not supported, exits 3, creates nothing, no pkexec" $?
+out="$(AEVORA_POWER_TEST_ROOT="${R}" bash "${HELPER}" charge-limit 80 2>&1)"; rc=$?
+[[ ${rc} -eq 3 && "${out}" == *"not supported on this laptop"* \
+    && ! -e "${R}/sys/class/power_supply/BAT1/charge_control_end_threshold" && ! -e "${R}/etc/aevora" ]]
+result "no threshold file: the helper itself refuses too (exit 3), nothing written or saved" $?
+mkdir -p "${R}/etc/aevora/power"; echo 80 > "${R}/etc/aevora/power/charge-limit"
+AEVORA_POWER_TEST_ROOT="${R}" bash "${HELPER}" apply; rc=$?
+[[ ${rc} -eq 0 && ! -e "${R}/sys/class/power_supply/BAT1/charge_control_end_threshold" ]]
+result "no threshold file: the boot service's apply still does nothing and succeeds" $?
+out="$(run status)"
+grep -qx 'battery=55' <<< "${out}" && grep -qx 'charge_limit=' <<< "${out}"
+result "no threshold file: status shows the battery with an empty charge limit" $?
+
+# The Control Centre's Battery tile: an empty charge_limit disables it and says why.
+QML="${RUNTIME}/plasmoids/org.aevora.controlcentre/contents/ui/main.qml"
+tile="$(awk 'BEGIN { RS = "\n[[:space:]]*Tile \\{" } /title: i18n\("Limit charge to 80%"\)/' "${QML}")"
+grep -qF 'enabled: root.chargeLimit !== ""' <<< "${tile}" \
+    && grep -qF 'i18n("Not supported on this laptop")' <<< "${tile}" \
+    && grep -qF 'onToggled: if (root.chargeLimit !== "")' <<< "${tile}"
+result "Battery tile: disabled with \"Not supported on this laptop\" when there is no charge limit" $?
 
 # --- clean ------------------------------------------------------------------------------------
 H="${WORK}/home"

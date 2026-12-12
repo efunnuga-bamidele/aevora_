@@ -1,4 +1,4 @@
-// Aevora tray cap (R19, Dele 11 Dec): at most a few background-app icons in the tray, the rest
+// Aevora tray cap (R19, Dele 11 Dec; six from R22): at most six background-app icons in the tray, the rest
 // behind the arrow, as on Windows and macOS. Run inside plasmashell by aevora-tray-cap
 // (/usr/libexec/aevora/aevora-tray-cap) through evaluateScript, prefixed with
 //   var AEVORA_TRAY_APPS = [{"id": "<tray item id>", "status": "Active|Passive|NeedsAttention"}, ...];
@@ -48,8 +48,11 @@ function aevoraTrayCap(apps, releaseAll) {
     var capped = 0, trays = 0;
     panels().forEach(function (panel) {
         panel.widgets("org.kde.plasma.systemtray").forEach(function (tray) {
-            var inner = desktopById(tray.readConfig("SystrayContainmentId"));
-            if (!inner) return;
+            // Plasma 6.8 keeps the tray's settings in the tray itself ([Applets][<tray>][General]);
+            // older Plasma in a separate containment named by SystrayContainmentId (R22).
+            // desktopById(undefined) is an Error object, not null, so it is only asked for an id.
+            var trayId = tray.readConfig("SystrayContainmentId"), inner = trayId ? desktopById(trayId) : null;
+            if (!inner || typeof inner.readConfig !== "function") inner = tray;
             inner.currentConfigGroup = ["General"];
             var read = function (key) { return (inner.readConfig(key, []) || []).slice(); };
             var limit = Number(inner.readConfig("aevoraAppIconLimit", -1));

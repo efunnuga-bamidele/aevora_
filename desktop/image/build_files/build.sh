@@ -2381,4 +2381,9 @@ systemctl is-enabled flatpak-preinstall.service >/dev/null || { echo "flatpak-pr
 assert_line /usr/lib/sysusers.d/aevora-plugdev.conf 'g plugdev -'
 grep -rqE 'GROUP[[:space:]]*:?=[[:space:]]*"plugdev"' /usr/lib/udev/rules.d \
     || echo "note: no udev rule names plugdev any more; aevora-plugdev.conf may go" >&2
+# R22: systemd-remount-fs (anaconda's fstab root options on composefs) and grub-boot-success
+# (/boot is read-only) no longer fail every boot; /etc/fstab is never edited.
+assert_line /usr/lib/systemd/system/systemd-remount-fs.service.d/50-aevora.conf 'ConditionPathExists=!/run/ostree-booted'
+test -s /usr/lib/systemd/user/grub-boot-success.service || { echo "grub-boot-success.service moved: check its drop-in" >&2; exit 1; }
+assert_line /usr/lib/systemd/user/grub-boot-success.service.d/50-aevora.conf 'ConditionPathIsReadWrite=/boot'
 echo "Aevora defaults verified"

@@ -2,6 +2,7 @@
 # R22 boot health: faults a live audit found at boot, fixed image-side.
 #  1. flatpak-preinstall no longer holds the boot target (drop-in sets DefaultDependencies=no,
 #     so multi-user.target adds no After= on it) but is still pulled in and still a oneshot.
+#  2. systemd-remount-fs is skipped on ostree boots and grub-boot-success needs a writable /boot.
 #  3. plugdev, named by udev rules in the image, is declared in sysusers.d.
 # Usage: bash tools/tests/test-boot-health.sh
 set -uo pipefail
@@ -29,6 +30,19 @@ result "it stays the vendor oneshot (aevora-bundle reads ActiveState=activating 
 grep -qF 'FP_DROPIN=/usr/lib/systemd/system/flatpak-preinstall.service.d/50-aevora.conf' "${BUILD}" \
     && grep -qF 'systemctl is-enabled flatpak-preinstall.service' "${BUILD}"
 result "build.sh asserts the drop-in and that the preinstall is still enabled" $?
+
+# --- 2. remount-fs and grub-boot-success no longer fail every boot -----------------------------
+RM="${SYS}/usr/lib/systemd/system/systemd-remount-fs.service.d/50-aevora.conf"
+[[ "$(effective ConditionPathExists "${RM}")" == '!/run/ostree-booted' ]]
+result "systemd-remount-fs is skipped on ostree boots (fstab root options cannot apply to composefs)" $?
+GB="${SYS}/usr/lib/systemd/user/grub-boot-success.service.d/50-aevora.conf"
+[[ "$(effective ConditionPathIsReadWrite "${GB}")" == /boot ]]
+result "grub-boot-success runs only when /boot is writable" $?
+! grep -rqE '(^|[^a-z])(sed|tee|cp|install|put)[^#]*/etc/fstab' "${BUILD}" && [[ ! -e "${SYS}/etc/fstab" ]]
+result "the image never writes /etc/fstab" $?
+grep -qF "systemd-remount-fs.service.d/50-aevora.conf 'ConditionPathExists=!/run/ostree-booted'" "${BUILD}" \
+    && grep -qF "grub-boot-success.service.d/50-aevora.conf 'ConditionPathIsReadWrite=/boot'" "${BUILD}"
+result "build.sh asserts both drop-ins" $?
 
 # --- 3. plugdev is declared --------------------------------------------------------------------
 SU="${SYS}/usr/lib/sysusers.d/aevora-plugdev.conf"

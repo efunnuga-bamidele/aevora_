@@ -1,4 +1,4 @@
-// Aevora Weather settings: the place.
+// Aevora Weather settings: the place (search, or "Use my location").
 import QtQuick
 import org.kde.plasma.configuration
 

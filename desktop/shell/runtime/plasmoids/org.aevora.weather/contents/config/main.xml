@@ -6,7 +6,20 @@
   <kcfgfile name=""/>
 
   <group name="General">
-    <!-- The place the weather is for, looked up by name on Open-Meteo's geocoding service. -->
+    <!-- The place picked in the settings (search or "Use my location"): its name as shown and its
+         coordinates as four-decimal text. The forecast uses the coordinates as they are; empty
+         coordinates mean none picked. Text, not Double, so "none" is not 0,0. -->
+    <entry name="locationName" type="String">
+      <default></default>
+    </entry>
+    <entry name="latitude" type="String">
+      <default></default>
+    </entry>
+    <entry name="longitude" type="String">
+      <default></default>
+    </entry>
+    <!-- Legacy: a city name looked up on Open-Meteo's geocoding service, used while no place has
+         coordinates. -->
     <entry name="city" type="String">
       <default>Lagos</default>
     </entry>

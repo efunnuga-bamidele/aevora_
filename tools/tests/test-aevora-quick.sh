@@ -24,8 +24,22 @@ case "$*" in
     *) cat "${FAKEROOT}/lnf" 2>/dev/null ;;
 esac
 BODY
-fake kwriteconfig6 <<< 'exit 0'
-fake systemctl <<< 'exit 0'
+fake kwriteconfig6 <<'BODY'
+# Kvantum's theme is written through, as the real tool does, for the next read to see it.
+[[ "$*" == *kvantum.kvconfig*"--key theme "* ]] && printf '%s' "${@: -1}" > "${FAKEROOT}/kvtheme"
+exit 0
+BODY
+# plasma-plasmashell.service is "active" only while ${FAKEROOT}/shell says so (absent: not run by
+# systemd); with ${FAKEROOT}/restart-fails a try-restart leaves it failed, as start-limit-hit did.
+fake systemctl <<'BODY'
+case "$*" in
+    *is-active*plasma-plasmashell*) [[ "$(cat "${FAKEROOT}/shell" 2>/dev/null)" == active ]]; exit ;;
+    *try-restart*plasma-plasmashell*)
+        if [[ -e "${FAKEROOT}/restart-fails" ]]; then echo failed > "${FAKEROOT}/shell"; exit 1; fi ;;
+    *" start plasma-plasmashell"*) echo active > "${FAKEROOT}/shell" ;;
+esac
+exit 0
+BODY
 fake gdbus <<< 'exit 0'
 fake plasma-apply-lookandfeel <<'BODY'
 printf '%s' "$2" > "${FAKEROOT}/lnf"
@@ -141,6 +155,7 @@ if [[ ${rc} -eq 1 ]]; then ok=0; else ok=1; fi; result "phone without KDE Connec
 # bounces widgetStyle through Fusion and back to kvantum, a KGlobalSettings StyleChanged signal each.
 SIG='^gdbus emit --session --object-path /KGlobalSettings --signal org.kde.KGlobalSettings.notifyChange 2 0$'
 : > "${LOG}"; printf 'org.aevora.dusk.desktop' > "${WORK}/lnf"; printf 'Aevora' > "${WORK}/kvtheme"; printf 'kvantum' > "${WORK}/widgetstyle"
+echo active > "${WORK}/shell"
 bash "${SCRIPT}" sync-style
 { grep -q '^kwriteconfig6 .*--key widgetStyle Fusion$' "${LOG}" && [[ "$(grep -c "${SIG}" "${LOG}")" == 2 ]] \
     && [[ "$(grep 'widgetStyle' "${LOG}" | tail -1)" == *" widgetStyle kvantum" ]] && [[ ! -e "${WORK}/run/aevora-style-bounce" ]]; }
@@ -155,6 +170,51 @@ bash "${SCRIPT}" sync-style
 bash "${SCRIPT}" sync-style
 ! grep -q '^kwriteconfig6' "${LOG}"; result "sync-style: steps aside while a bounce holds the lock (path unit re-entry)" $?
 rm -f "${WORK}/run/aevora-style-bounce" "${WORK}/kvtheme" "${WORK}/widgetstyle"
+
+# R23: three looks in 30 s restarted plasmashell three times; systemd refused the third
+# (start-limit-hit) and the desktop stayed black until a reboot.
+KDEG="${WORK}/home/.config/kdeglobals"; RESTART='^systemctl --user try-restart plasma-plasmashell.service'
+shell_case() {  # a running shell, no recent restart, Kvantum on Aevora, kdeglobals long quiet
+    : > "${LOG}"; echo active > "${WORK}/shell"; rm -f "${WORK}/run/aevora-shell-restart" "${WORK}/restart-fails"
+    printf 'Aevora' > "${WORK}/kvtheme"; printf 'kvantum' > "${WORK}/widgetstyle"
+    mkdir -p "${WORK}/home/.config"; touch -d '-1 minute' "${KDEG}"
+}
+shell_case
+for look in dusk ember graphite; do   # each switch rewrites kdeglobals and starts the path unit
+    printf 'org.aevora.%s.desktop' "${look}" > "${WORK}/lnf"; touch "${KDEG}"
+    bash "${SCRIPT}" sync-style &
+    sleep 1
+done
+wait
+{ [[ "$(grep -c "${RESTART}" "${LOG}")" == 1 ]] && [[ "$(grep -c 'widgetStyle Fusion$' "${LOG}")" == 1 ]] \
+    && grep -q -- '--key theme AevoraGraphiteDark$' "${LOG}" && ! grep -q -- '--key theme AevoraDark$' "${LOG}"; }
+result "sync-style: three looks in quick succession make one bounce and one shell restart, on the last look" $?
+# The restart may rewrite kdeglobals and start the path unit again: the theme is unchanged by then.
+: > "${LOG}"; printf 'AevoraGraphiteDark' > "${WORK}/kvtheme"; touch -d '-5 seconds' "${KDEG}"
+bash "${SCRIPT}" sync-style
+! grep -q "${RESTART}" "${LOG}"; result "sync-style: a kdeglobals write after the restart restarts nothing (no loop)" $?
+
+shell_case; touch -d '-28 seconds' "${WORK}/run/aevora-shell-restart"
+printf 'org.aevora.dusk.desktop' > "${WORK}/lnf"
+start=$(date +%s)
+bash "${SCRIPT}" sync-style &
+sleep 0.5; printf 'org.aevora.ember.desktop' > "${WORK}/lnf"; touch -d '-5 seconds' "${KDEG}"
+bash "${SCRIPT}" sync-style   # the run waiting out the gap takes this change over
+wait; took=$(( $(date +%s) - start ))
+{ [[ "$(grep -c "${RESTART}" "${LOG}")" == 1 ]] && (( took >= 2 )) \
+    && [[ "$(grep -- '--group General --key theme' "${LOG}" | tail -1)" == *" theme AevoraEmberDark" ]]; }
+result "sync-style: a restart within 30 s of the last waits for the gap, then restarts once on the newest look (${took} s)" $?
+
+shell_case; touch "${WORK}/restart-fails"; printf 'org.aevora.dusk.desktop' > "${WORK}/lnf"
+bash "${SCRIPT}" sync-style 2>/dev/null
+{ grep -q '^systemctl --user reset-failed plasma-plasmashell.service$' "${LOG}" \
+    && grep -q '^systemctl --user start plasma-plasmashell.service$' "${LOG}" && [[ "$(cat "${WORK}/shell")" == active ]]; }
+result "sync-style: a shell left failed by the restart is reset and started again" $?
+shell_case; rm -f "${WORK}/shell"; printf 'org.aevora.dusk.desktop' > "${WORK}/lnf"
+bash "${SCRIPT}" sync-style
+! grep -v ' is-active ' "${LOG}" | grep -q 'plasma-plasmashell'
+result "sync-style: a shell systemd does not run is neither restarted nor started" $?
+rm -f "${WORK}/shell" "${WORK}/kvtheme" "${WORK}/widgetstyle" "${KDEG}" "${WORK}/run/aevora-shell-restart"
 
 # R8-2: workspace pills switch desktops through KWin's D-Bus property, by desktop id only.
 : > "${LOG}"

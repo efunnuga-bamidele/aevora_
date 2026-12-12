@@ -63,12 +63,49 @@ current_theme() {  # one of THEMES or EXTRA_LOOKS (dawn for anything else)
     esac
 }
 
-sync_style() {  # point Kvantum at the active look's theme; leaves other Kvantum settings alone
-    local family before kdeglobals="${XDG_CONFIG_HOME:-${HOME}/.config}/kdeglobals"
-    local kvconfig="${XDG_CONFIG_HOME:-${HOME}/.config}/Kvantum/kvantum.kvconfig"
-    local lock="${XDG_RUNTIME_DIR:-/tmp}/aevora-style-bounce"
+sync_style() {  # match the style to the look; a burst of look changes is handled by one run
+    local run="${XDG_RUNTIME_DIR:-/tmp}" kdeglobals="${XDG_CONFIG_HOME:-${HOME}/.config}/kdeglobals"
+    local lock="${XDG_RUNTIME_DIR:-/tmp}/aevora-style-bounce" dirty fd restart_due=0
+    dirty="${run}/aevora-style-sync.dirty"
     # A bounce (below) is rewriting kdeglobals; aevora-style-sync.path must not undo it mid-way.
     if [[ -e "${lock}" ]] && (( $(date +%s) - $(stat -c %Y "${lock}") < 10 )); then return 0; fi
+    # Three looks in 30 s restarted plasmashell three times and systemd gave up on it
+    # (start-limit-hit): no panels, no wallpaper until a reboot (R23). Every call now marks the
+    # style dirty, and only the run holding the lock acts on it; a run that finds the lock taken
+    # leaves its change to that one. The lock is let go before the last look for "dirty", so a
+    # change marked in between is never left behind.
+    : > "${dirty}"
+    exec {fd}>>"${run}/aevora-style-sync.lock"
+    while flock -n "${fd}"; do
+        while [[ -e "${dirty}" ]]; do
+            wait_quiet "${kdeglobals}"   # changes marked meanwhile are read below with this one
+            rm -f "${dirty}"
+            apply_style "${kdeglobals}" "${lock}"
+            (( restart_due )) || continue
+            # At most one shell restart per 30 s: a later one waits out the gap, then the look is
+            # read again (it may have changed meanwhile) and the shell restarts once.
+            local gap
+            gap=$(( 30 - ($(date +%s) - $(stat -c %Y "${run}/aevora-shell-restart" 2>/dev/null || echo 0)) ))
+            if (( gap > 0 )); then sleep "${gap}"; : > "${dirty}"; continue; fi
+            restart_shell "${run}/aevora-shell-restart"
+            restart_due=0
+        done
+        flock -u "${fd}"
+        [[ -e "${dirty}" ]] || break
+    done
+    exec {fd}>&-
+}
+
+wait_quiet() {  # until FILE has gone 3 s without a change (a look switch writes it many times); 30 s at most
+    local file="$1" deadline=$(( $(date +%s) + 30 )) changed
+    while changed="$(stat -c %Y "${file}" 2>/dev/null)" && (( $(date +%s) - changed < 3 && $(date +%s) < deadline )); do
+        sleep 0.5
+    done
+}
+
+apply_style() {  # point Kvantum at the active look's theme; leaves other Kvantum settings alone
+    local family before kdeglobals="$1" lock="$2"
+    local kvconfig="${XDG_CONFIG_HOME:-${HOME}/.config}/Kvantum/kvantum.kvconfig"
     family="$(family_of "$(current_theme)")"
     # GTK 3 apps read gtk-theme-name from here (kwriteconfig6 writes any ini file).
     mkdir -p "${XDG_CONFIG_HOME:-${HOME}/.config}/gtk-3.0"
@@ -82,11 +119,16 @@ sync_style() {  # point Kvantum at the active look's theme; leaves other Kvantum
     before="$(${T} kreadconfig6 --file "${kvconfig}" --group General --key theme 2>/dev/null)"
     mkdir -p "${XDG_CONFIG_HOME:-${HOME}/.config}/Kvantum"
     kwriteconfig6 --file "${kvconfig}" --group General --key theme "${family}"
-    # No personal kvconfig yet means apps run on /etc/xdg's theme=Aevora.
-    [[ "${before:-Aevora}" == "${family}" ]] || bounce_style "${kdeglobals}" "${lock}"
+    # No personal kvconfig yet means apps run on /etc/xdg's theme=Aevora. Only a changed theme
+    # bounces and restarts the shell, so the restart's own writes to kdeglobals (if any) bring the
+    # path unit back to an unchanged theme and stop there: no loop.
+    if [[ "${before:-Aevora}" != "${family}" ]]; then
+        bounce_style "${kdeglobals}" "${lock}"
+        restart_due=1
+    fi
 }
 
-bounce_style() {  # make running apps pick up the Kvantum theme that sync_style just changed
+bounce_style() {  # make running apps pick up the Kvantum theme that apply_style just changed
     # Kvantum reads its theme once, when an app creates the style, so after a look change every
     # running app, plasmashell's own dialogs included, keeps the old theme's controls on the new
     # colours (Chuwi, 6 Dec: Dusk fields and buttons in a Dawn clock dialog, R7-9). plasma-integration
@@ -101,10 +143,26 @@ bounce_style() {  # make running apps pick up the Kvantum theme that sync_style 
     kwriteconfig6 --file "${kdeglobals}" --group KDE --key widgetStyle kvantum
     "${gdbus}" emit --session --object-path /KGlobalSettings --signal org.kde.KGlobalSettings.notifyChange 2 0
     rm -f "${lock}"
+}
+
+restart_shell() {  # restart plasmashell's service once, and never leave the desktop without it
     # plasmashell's own menus (the desktop and panel right-click menus) ignore the bounce and keep
     # the old theme: a light Dawn menu with Dusk's white icons after a switch to Dusk (Dele, 8 Dec,
     # R14-1). Restarting the shell's service reloads them; panels and widgets come back in a second.
-    systemctl --user try-restart plasma-plasmashell.service 2>/dev/null || true
+    # Only a shell systemd is running is restarted, and only that one is brought back: a session
+    # without systemd's Plasma units must not get a second plasmashell.
+    local stamp="$1" unit=plasma-plasmashell.service try
+    systemctl --user is-active --quiet "${unit}" 2>/dev/null || return 0
+    : > "${stamp}"
+    systemctl --user try-restart "${unit}" 2>/dev/null || true
+    # A refused restart (start-limit-hit) or a shell that died on the way up is started again.
+    for try in 1 2; do
+        sleep 1
+        systemctl --user is-active --quiet "${unit}" 2>/dev/null && return 0
+        echo "aevora-quick: ${unit} is not running after the restart; starting it (try ${try})" >&2
+        systemctl --user reset-failed "${unit}" 2>/dev/null || true
+        systemctl --user start "${unit}" 2>/dev/null || true
+    done
 }
 
 # System Settings' animation speed: "off" at Instant (kdeglobals [KDE] AnimationDurationFactor=0),

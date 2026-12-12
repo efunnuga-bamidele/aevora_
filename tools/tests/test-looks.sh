@@ -270,5 +270,35 @@ done
     && grep -q '<Theme>Dark aliases' "${BUILD}" && grep -qF "ln -s \"../\${target}/\${target}.\${ext}\"" "${BUILD}"; }
 result "build.sh asserts widgetStyle=kvantum on the dark looks and links the <Theme>Dark aliases" $?
 
+# R22: GTK 3 apps follow the look (gtk-theme-name was empty, so they drew Adwaita): aevora-quick's
+# gtk_theme_of gives Breeze on the light looks and Breeze-Dark on the dark ones, and sync-style writes it.
+eval "$(sed -n '/^gtk_theme_of() {/,/^}/p' "${RUNTIME}/bin/aevora-quick")"
+while read -r look want; do
+    [[ "$(gtk_theme_of "${look}")" == "${want}" ]]
+    result "look ${look}: GTK theme ${want}" $?
+done <<'MAP'
+dawn Breeze
+coast Breeze
+sage Breeze
+mac Breeze
+eleven Breeze
+dusk Breeze-Dark
+ember Breeze-Dark
+graphite Breeze-Dark
+macdusk Breeze-Dark
+MAP
+grep -q -- '--key gtk-theme-name.*gtk_theme_of' "${RUNTIME}/bin/aevora-quick"
+result "aevora-quick sync-style writes gtk-theme-name into gtk-3.0/settings.ini" $?
+
+# R22: every look's splash names the one package that ships contents/splash (build.sh installs Splash.qml
+# under Dawn only), so a look whose Theme names itself would start with no splash.
+grep -qF 'SPLASH=/usr/share/plasma/look-and-feel/org.aevora.dawn.desktop/contents/splash' "${BUILD}"
+result "build.sh installs the Aevora splash under org.aevora.dawn.desktop" $?
+for l in dawn dusk coast sage ember graphite mac macdusk eleven; do
+    d="${LNF}/org.aevora.${l}.desktop/contents/defaults"
+    [[ "$(grep -c '^\[ksplashrc\]\[KSplash\]$' "${d}")" -eq 1 && "$(grep -A1 '^\[ksplashrc\]\[KSplash\]$' "${d}" | tail -1)" == 'Theme=org.aevora.dawn.desktop' ]]
+    result "look ${l}: splash is the Aevora splash (org.aevora.dawn.desktop)" $?
+done
+
 echo "looks: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]

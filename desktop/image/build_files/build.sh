@@ -2287,9 +2287,9 @@ grep -q 'org.aevora.shield' /usr/share/plasma/shells/org.kde.plasma.desktop/cont
 grep -q '"EnabledByDefault": true' /usr/share/plasma/plasmoids/org.aevora.shield/metadata.json
 grep -q 'org.aevora.vpn' /usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/aevora-2026-12-vpn.js
 grep -q '"EnabledByDefault": true' /usr/share/plasma/plasmoids/org.aevora.vpn/metadata.json
-test -s /usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/aevora-2026-12-clock-24h.js
-grep -q '"use24hFormat": 2' /usr/share/plasma/look-and-feel/org.aevora.dawn.desktop/contents/layouts/org.kde.plasma.desktop-layout.js \
-    || { echo "top bar clock not 24-hour in the layout (R7-10)" >&2; exit 1; }
+grep -q '"use24hFormat": 0' /usr/share/plasma/look-and-feel/org.aevora.dawn.desktop/contents/layouts/org.kde.plasma.desktop-layout.js \
+    || { echo "top bar clock not 12-hour in the layout (R22)" >&2; exit 1; }
+test ! -e /usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/aevora-2026-12-clock-24h.js
 test -s /usr/share/icons/Aevora/scalable/status/battery-060-symbolic.svg \
     || { echo "Aevora status icons missing" >&2; exit 1; }
 grep -q 'autoFontAndSize": false' /usr/share/plasma/look-and-feel/org.aevora.dawn.desktop/contents/layouts/org.kde.plasma.desktop-layout.js \

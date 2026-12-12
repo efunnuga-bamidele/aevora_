@@ -67,6 +67,14 @@ bash "${SCRIPT}" sync-style
 ! grep -q "^kwriteconfig6 .*--key widgetStyle" "${LOG}"; result "sync-style leaves widgetStyle=kvantum alone" $?
 rm -f "${WORK}/widgetstyle"
 
+# R22: GTK 3 apps get Breeze on light looks and Breeze-Dark on dark ones (gtk-theme-name was empty).
+for pair in dawn:Breeze coast:Breeze sage:Breeze mac:Breeze eleven:Breeze dusk:Breeze-Dark ember:Breeze-Dark graphite:Breeze-Dark macdusk:Breeze-Dark; do
+    : > "${LOG}"; printf 'org.aevora.%s.desktop' "${pair%%:*}" > "${WORK}/lnf"
+    bash "${SCRIPT}" sync-style
+    grep -qx "kwriteconfig6 --file ${WORK}/home/.config/gtk-3.0/settings.ini --group Settings --key gtk-theme-name ${pair#*:}" "${LOG}"
+    result "sync-style sets GTK theme ${pair#*:} for ${pair%%:*}" $?
+done
+
 # R5 looks that are not Control Centre dots keep their own Kvantum theme (widgetStyle=kvantum).
 for pair in mac:AevoraMacDawn macdusk:AevoraMacDusk eleven:AevoraElevenDawn; do
     : > "${LOG}"; printf 'org.aevora.%s.desktop' "${pair%%:*}" > "${WORK}/lnf"

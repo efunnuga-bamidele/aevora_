@@ -17,21 +17,24 @@ const ctx = {};
 vm.runInNewContext(read("contents/code/chips.js").replace(".pragma library", ""), ctx);
 
 // --- the mapping --------------------------------------------------------------------------------
-check("chips in order: All, Internet, Office, Media, Development, System, Games",
-    ctx.CHIPS.map((c) => c.label), ["All", "Internet", "Office", "Media", "Development", "System", "Games"]);
+check("chips in order: All, Internet, Office, Media, Development, AI, System, Utilities, Games",
+    ctx.CHIPS.map((c) => c.label), ["All", "Internet", "Office", "Media", "Development", "AI", "System", "Utilities", "Games"]);
 check("each chip's Categories=",
     Object.fromEntries(ctx.CHIPS.map((c) => [c.id, c.categories])),
     { all: [], internet: ["Network"], office: ["Office"], media: ["AudioVideo", "Audio", "Video", "Graphics"],
-      development: ["Development"], system: ["System", "Settings"], games: ["Game"] });
+      development: ["Development"], ai: ["X-Aevora-AI"], system: ["System", "Settings"],
+      utilities: ["Utility", "FileTools", "Accessibility"], games: ["Game"] });
 const apps = {
     firefox: ["Network", "WebBrowser"], writer: ["Office", "WordProcessor"], vlc: ["AudioVideo", "Player"],
     elisa: ["Qt", "KDE", "Audio"], kdenlive: ["Video", "AudioVideo"], gimp: ["Graphics", "2DGraphics"],
     kate: ["Qt", "KDE", "Utility", "TextEditor", "Development"], konsole: ["System", "TerminalEmulator"],
     settings: ["Qt", "KDE", "Settings"], chess: ["Game", "BoardGame"], none: [],
+    gemini: ["Network", "X-Aevora-AI"], calc: ["Qt", "KDE", "Utility", "Calculator"], ark: ["Utility", "Archiving"],
+    krusader: ["System", "FileTools", "FileManager"], magnifier: ["Accessibility"],
 };
 const inChip = (id) => Object.keys(apps).filter((a) => ctx.matches(id, apps[a]));
 check("All shows every app, also one without categories", inChip("all"), Object.keys(apps));
-check("Internet", inChip("internet"), ["firefox"]);
+check("Internet", inChip("internet"), ["firefox", "gemini"]);
 check("Office", inChip("office"), ["writer"]);
 check("Media: audio, video and graphics apps", inChip("media"), ["vlc", "elisa", "kdenlive", "gimp"]);
 // R21: the Netflix web app's own entry lands in Media (and only there besides All).
@@ -39,7 +42,16 @@ const netflix = fs.readFileSync(path.join(__dirname, "../../desktop/shell/runtim
     .match(/^Categories=(.*)$/m)[1].split(";").filter(Boolean);
 check("Netflix's entry is in Media", ctx.CHIPS.filter((c) => c.id !== "all" && ctx.matches(c.id, netflix)).map((c) => c.id), ["media"]);
 check("Development", inChip("development"), ["kate"]);
-check("System: system tools and settings", inChip("system"), ["konsole", "settings"]);
+check("AI: apps with X-Aevora-AI", inChip("ai"), ["gemini"]);
+check("Utilities: Utility, FileTools and Accessibility", inChip("utilities"), ["kate", "calc", "ark", "krusader", "magnifier"]);
+// The web AI apps carry X-Aevora-AI (so they land in AI); VS Code is an editor, not in AI.
+const rt = path.join(__dirname, "../../desktop/shell/runtime");
+const catsOf = (rel) => fs.readFileSync(path.join(rt, rel), "utf8").match(/^Categories=(.*)$/m)[1].split(";").filter(Boolean);
+for (const n of ["gemini", "deepseek", "copilot", "perplexity"]) {
+    check(`${n} web app is in the AI chip`, ctx.matches("ai", catsOf(`ai/applications/org.aevora.ai.${n}.desktop`)), true);
+}
+check("VS Code is not in the AI chip", ctx.matches("ai", catsOf("applications/org.aevora.vscode.desktop")), false);
+check("System: system tools and settings", inChip("system"), ["konsole", "settings", "krusader"]);
 check("Games", inChip("games"), ["chess"]);
 check("an unknown chip is All; no categories match no chip but All",
     [ctx.matches("nope", []), ctx.matches("media", undefined)], [true, false]);

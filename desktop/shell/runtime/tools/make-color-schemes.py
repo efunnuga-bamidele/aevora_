@@ -43,14 +43,15 @@ def _luminance(hex_colour):
     return 0.2126 * ch(r) + 0.7152 * ch(g) + 0.0722 * ch(b)
 
 
-def deepened(accent):
-    """The accent mixed towards black in 5 % steps until white text on it reaches 4.5:1: the
-    fill make-kvantum-themes.py's menu_highlight() gives menus and selected rows."""
+def deepened(accent, target=4.5):
+    """The accent mixed towards black in 5 % steps until white text on it reaches the target
+    contrast (4.5:1 by default): the fill make-kvantum-themes.py's menu_highlight() gives menus
+    and selected rows."""
     h = accent.lstrip("#")
     for step in range(21):
         t = step * 0.05
         colour = "#" + "".join(f"{round(int(h[i:i + 2], 16) * (1 - t)):02X}" for i in (0, 2, 4))
-        if 1.05 / (_luminance(colour) + 0.05) >= 4.5:
+        if 1.05 / (_luminance(colour) + 0.05) >= target:
             return colour
     return colour
 
@@ -64,10 +65,39 @@ def dark_selection(values, accent):
     out = dict(values)
     for key, value in values.items():
         if value == accent and key != "DecorationHover":
-            out[key] = deepened(accent)
+            out[key] = deepened(accent, 4.8)
         elif key.startswith("Foreground") or key == "DecorationFocus":
             out[key] = "#FFFFFF"
     return out
+
+
+# KColorScheme fades a disabled foreground toward its own background by ContrastAmount
+# (ContrastEffect=1; KColorUtils::mix(fg, bg, amount), per sRGB channel). The stock 0.65 leaves
+# about 2.2:1 on the light looks. 0.45 keeps Disabled ForegroundNormal at 3.6:1 or better on
+# every look's Window, View, Button and Tooltip (tools/tests/test-color-schemes.py checks it).
+# The other effects are switched off so the fade is the only change.
+EFFECTS = [
+    "[ColorEffects:Disabled]",
+    "Color=56,56,56",
+    "ColorAmount=0",
+    "ColorEffect=0",
+    "ContrastAmount=0.45",
+    "ContrastEffect=1",
+    "IntensityAmount=0",
+    "IntensityEffect=0",
+    "",
+    "[ColorEffects:Inactive]",
+    "ChangeSelectionColor=true",
+    "Color=112,111,110",
+    "ColorAmount=0.025",
+    "ColorEffect=2",
+    "ContrastAmount=0.1",
+    "ContrastEffect=2",
+    "Enable=false",
+    "IntensityAmount=0",
+    "IntensityEffect=0",
+    "",
+]
 
 
 def main(tokens_path, out_dir):
@@ -122,6 +152,7 @@ def main(tokens_path, out_dir):
             for key in sorted(roles):
                 lines.append(f"{key}={rgb(pal[roles[key]])}")
             lines.append("")
+        lines += EFFECTS
         lines += [
             "[WM]",
             f"activeBackground={rgb(palette['background'])}",

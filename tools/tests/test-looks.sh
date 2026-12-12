@@ -300,5 +300,19 @@ for l in dawn dusk coast sage ember graphite mac macdusk eleven; do
     result "look ${l}: splash is the Aevora splash (org.aevora.dawn.desktop)" $?
 done
 
+# R22: build.sh sets Fluent's Inherits= whatever line upstream ships, or adds one under [Icon Theme].
+eval "$(sed -n '/^fluent_inherits()/,/^}/p' "${BUILD}")"
+FI="${WORK}/fluent-inherits"; mkdir -p "${FI}"
+printf '[Icon Theme]\nName=Fluent\nInherits=hicolor\n' > "${FI}/a"
+printf '[Icon Theme]\nName=Fluent\nInherits=Adwaita,hicolor\n\n[22/panel]\nSize=22\n' > "${FI}/b"
+printf '[Icon Theme]\nName=Fluent\n\n[22/panel]\nSize=22\n' > "${FI}/c"
+for f in a b c; do fluent_inherits "${FI}/${f}" breeze,hicolor; done
+[[ "$(grep -c '^Inherits=' "${FI}/a" "${FI}/b" "${FI}/c" | cut -d: -f2 | tr -d '\n')" == 111 ]] \
+    && grep -qx 'Inherits=breeze,hicolor' "${FI}/a" && grep -qx 'Inherits=breeze,hicolor' "${FI}/b" \
+    && [[ "$(sed -n 2p "${FI}/c")" == 'Inherits=breeze,hicolor' ]] && grep -qx 'Size=22' "${FI}/c"
+result "build.sh: Fluent's Inherits= is replaced whatever upstream ships, or added under [Icon Theme]" $?
+grep -qxF "assert_line /usr/share/icons/Fluent-light/index.theme 'Inherits=breeze,hicolor'" "${BUILD}"
+result "build.sh asserts Fluent-light's Inherits= too" $?
+
 echo "looks: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]

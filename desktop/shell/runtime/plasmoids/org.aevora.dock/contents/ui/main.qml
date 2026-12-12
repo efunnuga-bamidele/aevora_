@@ -28,6 +28,8 @@ import org.kde.plasma.workspace.dbus as DBus
 import "../code/magnify.js" as Magnify
 import "../code/dock.js" as Dock
 import "../code/reorder.js" as Reorder
+// Aevora Stack, installed beside the dock (R21): its folder helpers and pop-up grid.
+import "../../../org.aevora.stack/contents/code/stack.js" as Stack
 
 PlasmoidItem {
     id: root
@@ -39,8 +41,9 @@ PlasmoidItem {
     // Plasma's own task manager does; once the view exists, its exact Layout takes over (the panel
     // stayed empty on the Chuwi without this, 6 Dec).
     readonly property int restingCount: (Plasmoid.configuration.launchers || []).length
-    Layout.minimumWidth: Magnify.length(restingCount + (Plasmoid.configuration.showTrash ? 1 : 0),
-                                        Plasmoid.configuration.showTrash && restingCount > 0 ? restingCount : -1,
+    readonly property var stacks: Plasmoid.configuration.stacks || []
+    Layout.minimumWidth: Magnify.length(restingCount + stacks.length + (Plasmoid.configuration.showTrash ? 1 : 0),
+                                        (Plasmoid.configuration.showTrash || stacks.length > 0) && restingCount > 0 ? restingCount : -1,
                                         Magnify.options({ iconSize: Plasmoid.configuration.iconSize,
                                                           maxScale: Plasmoid.configuration.maxScale }))
     Layout.preferredWidth: Layout.minimumWidth
@@ -411,13 +414,67 @@ PlasmoidItem {
         }
     }
 
+    // A stack's pop-up (R21): Aevora Stack's grid above the stack's icon.
+    PlasmaCore.Dialog {
+        id: stackPopup
+        property string folder: ""
+        type: PlasmaCore.Dialog.PopupMenu
+        location: PlasmaCore.Types.BottomEdge
+        hideOnWindowDeactivate: true
+        flags: Qt.WindowStaysOnTopHint
+        mainItem: Loader {
+            active: stackPopup.folder !== ""
+            width: item ? item.implicitWidth : 0
+            height: item ? item.implicitHeight : 0
+            source: Qt.resolvedUrl("../../../org.aevora.stack/contents/ui/StackGrid.qml")
+            onLoaded: { item.folder = Qt.binding(() => stackPopup.folder); item.opened.connect(() => stackPopup.visible = false); }
+        }
+        function show(icon, folder) {
+            if (visible && stackPopup.folder === folder) { visible = false; return; }
+            stackPopup.folder = folder;
+            visualParent = icon;
+            visible = true;
+        }
+    }
+    function removeStack(folder) {
+        Plasmoid.configuration.stacks = root.stacks.filter(s => s !== folder);
+    }
+    Component {
+        id: stackMenuComponent
+        PlasmaExtras.Menu {
+            id: stackMenu
+            property string folder: ""
+            placement: PlasmaExtras.Menu.TopPosedLeftAlignedPopup
+            PlasmaExtras.MenuItem {
+                text: i18n("Open in Dolphin")
+                icon: "system-file-manager"
+                onClicked: Qt.openUrlExternally("file://" + Stack.resolve(stackMenu.folder, root.places))
+            }
+            PlasmaExtras.MenuItem {
+                text: i18n("Remove from Dock")
+                icon: "list-remove"
+                onClicked: root.removeStack(stackMenu.folder)
+            }
+            onStatusChanged: {
+                if (status === PlasmaExtras.Menu.Closed) destroy();
+            }
+        }
+    }
+    readonly property var places: ({
+        home: Stack.toPath(StandardPaths.writableLocation(StandardPaths.HomeLocation)),
+        download: Stack.toPath(StandardPaths.writableLocation(StandardPaths.DownloadLocation)),
+        documents: Stack.toPath(StandardPaths.writableLocation(StandardPaths.DocumentsLocation)) })
+
     fullRepresentation: Item {
         id: dock
 
         readonly property bool showTrash: Plasmoid.configuration.showTrash
         readonly property int taskCount: taskRepeater.count
-        readonly property int count: taskCount + (showTrash ? 1 : 0)
-        readonly property int sepIndex: showTrash && taskCount > 0 ? taskCount : -1
+        // Stacks (R21) sit after the apps and before the trash, past the separator.
+        readonly property int stackCount: root.stacks.length
+        readonly property int trashIndex: taskCount + stackCount
+        readonly property int count: trashIndex + (showTrash ? 1 : 0)
+        readonly property int sepIndex: (showTrash || stackCount > 0) && taskCount > 0 ? taskCount : -1
 
         // Geometry (magnify.js): the resting icon size, and as much zoom as the panel is tall for.
         readonly property var base: Magnify.options({ iconSize: Plasmoid.configuration.iconSize,
@@ -675,18 +732,43 @@ PlasmoidItem {
             }
         }
 
+        Repeater {
+            model: root.stacks
+            delegate: DockIcon {
+                id: stack
+                required property string modelData
+                required property int index
+                draggable: false
+                readonly property var place: dock.geo.items[dock.taskCount + index] || { x: 0, width: 0, scale: 1 }
+                x: dock.restLeft + place.x
+                slotWidth: place.width
+                zoomScale: place.scale
+                opts: dock.o
+                source: Stack.icon(modelData)
+                label: Stack.label(modelData, i18n("Downloads"), i18n("Documents"))
+                hovered: dock.hoveredIndex === dock.taskCount + index
+                reducedMotion: root.reducedMotion
+                onActivated: stackPopup.show(stack, modelData)
+                onContextMenuRequested: {
+                    const menu = stackMenuComponent.createObject(stack, { folder: modelData });
+                    menu.visualParent = stack;
+                    menu.openRelative();
+                }
+            }
+        }
+
         DockIcon {
             id: trash
             visible: dock.showTrash
             draggable: false
-            readonly property var place: dock.geo.items[dock.taskCount] || { x: 0, width: 0, scale: 1 }
+            readonly property var place: dock.geo.items[dock.trashIndex] || { x: 0, width: 0, scale: 1 }
             x: dock.restLeft + place.x
             slotWidth: place.width
             zoomScale: place.scale
             opts: dock.o
             source: trashFiles.full ? "user-trash-full" : "user-trash"
             label: i18n("Trash")
-            hovered: dock.hoveredIndex === dock.taskCount
+            hovered: dock.hoveredIndex === dock.trashIndex
             reducedMotion: root.reducedMotion
             onActivated: Qt.openUrlExternally("trash:/")
             onContextMenuRequested: {

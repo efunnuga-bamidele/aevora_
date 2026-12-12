@@ -177,6 +177,9 @@ jobs:
       - name: Aevora Start (category browsing, every AI app in the AI menu, Recommended)
         run: bash tools/tests/test-start-menu.sh
       - name: Aevora desktop widgets (Today, System, Ask ECHO, Weather, Battery and Devices; metadata, theme colours only, build.sh, one placement block)
+      - name: Aevora Start chips and Recent files (chip to Categories map, the Categories reader over fixture dirs)
+        run: node tools/tests/test-start-chips.js
+      - name: Aevora desktop widgets (Today, System, Ask ECHO; metadata, theme colours only, build.sh, one placement block)
         run: bash tools/tests/test-widgets.sh
       - name: Aevora Weather (WMO codes to Breeze icons, Open-Meteo requests and answers, Lagos by default)
         run: node tools/tests/test-weather.js
@@ -194,11 +197,13 @@ jobs:
         run: bash tools/tests/test-looks.sh
       - name: Dolphin defaults (compact Places, icon-only toolbar, no selection badges)
         run: bash tools/tests/test-dolphin-defaults.sh
-      - name: Aevora Dock (magnification maths, one-time dock update, aevora-dock helper)
+      - name: Aevora Dock (magnification maths, one-time dock and stacks updates, stacks, aevora-dock helper)
         run: |
           node tools/tests/test-dock-magnify.js
           node tools/tests/test-plasma-update-dock.js
           node tools/tests/test-plasma-update-dock-strut.js
+          node tools/tests/test-plasma-update-stacks.js
+          node tools/tests/test-stack-plasmoid.js
           node tools/tests/test-dock-apply.js
           node tools/tests/test-dock-reorder.js
           node tools/tests/test-signature-layout.js

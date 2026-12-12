@@ -1,0 +1,18 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Aevora project"
+            }
+        ],
+        "Category": "File System",
+        "Description": "A folder stack, as on macOS: the folder's newest files in a grid, newest first",
+        "Icon": "folder-download",
+        "Id": "org.aevora.stack",
+        "License": "GPL-2.0-or-later",
+        "Name": "Aevora Stack",
+        "Version": "0.1"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

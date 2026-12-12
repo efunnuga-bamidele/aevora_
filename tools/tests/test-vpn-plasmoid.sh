@@ -20,7 +20,7 @@ python3 - "${PLASMOID}/metadata.json" <<'PY'
 import json, sys
 m = json.load(open(sys.argv[1], encoding="utf-8"))
 ok = (m["KPlugin"]["Id"] == "org.aevora.vpn" and m.get("X-Plasma-NotificationArea") == "true"
-      and m.get("KPackageStructure") == "Plasma/Applet" and m["KPlugin"]["Icon"] == "aevora-vpn-symbolic"
+      and m.get("KPackageStructure") == "Plasma/Applet" and m["KPlugin"]["Icon"] == "network-vpn-symbolic"
       and m["KPlugin"]["Name"] == "Aevora VPN" and m["KPlugin"].get("EnabledByDefault") is True)
 sys.exit(0 if ok else 1)
 PY
@@ -74,7 +74,7 @@ process.exit(bad.length ? 1 : 0);
 JS
 result "icon tint: positive connected, neutral connecting, negative blocked by the kill switch, plain off" $?
 grep -q 'isMask: true' "${UI}/main.qml" && grep -q 'color: root.iconColor(root.vpnState, root.vpnStatus.killswitch)' "${UI}/main.qml" \
-    && grep -q 'source: "aevora-vpn-symbolic"' "${UI}/main.qml" \
+    && grep -q 'source: root.vpnState === "disconnected" ? "network-vpn-disconnected-symbolic" : "network-vpn-symbolic"' "${UI}/main.qml" \
     && grep -q 'readonly property bool blocked: vpnState === "disconnected" && vpnStatus.killswitch === "on"' "${UI}/main.qml"
 result "the tray icon is a mask tinted by the connection state and the kill switch" $?
 
@@ -180,12 +180,11 @@ grep -q 'visible: view.chosen === "surfshark" && !view.isListLocation(row.modelD
     && grep -q 'function isListLocation(name) { return name.indexOf(" – ") >= 0; }' "${UI}/FullView.qml"
 result "locations: Remove only for Surfshark profiles added by hand" $?
 
+# R22: the tray icon is the theme's network-vpn glyph (its Start entry's icon), the disconnected variant when off.
 ok=0
-for t in Aevora AevoraDark; do
-    grep -q 'class="ColorScheme-Text"' "${RUNTIME}/icons/${t}/scalable/status/aevora-vpn-symbolic.svg" 2>/dev/null || ok=1
-done
-grep -q 'both("aevora-vpn", vpn)' "${RUNTIME}/tools/status_icons.py" || ok=1
-result "the tray icon is a recolourable symbolic glyph from status_icons.py in both icon themes" "${ok}"
+grep -q 'Plasmoid.icon: vpnState === "disconnected" ? "network-vpn-disconnected-symbolic" : "network-vpn-symbolic"' "${UI}/main.qml" || ok=1
+grep -q '^Icon=network-vpn$' "${DESKTOP}" || ok=1
+result "R22: the tray icon is the theme's network-vpn glyph, the disconnected variant when off" "${ok}"
 
 grep -qx 'Exec=plasmawindowed org.aevora.vpn' "${DESKTOP}" && grep -qx 'Name=Aevora VPN' "${DESKTOP}" \
     && grep -qx 'Categories=System;' "${DESKTOP}"

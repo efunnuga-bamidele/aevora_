@@ -745,6 +745,7 @@ PlasmoidItem {
                 zoomScale: place.scale
                 opts: dock.o
                 source: Stack.icon(modelData)
+                plate: true
                 label: Stack.label(modelData, i18n("Downloads"), i18n("Documents"))
                 hovered: dock.hoveredIndex === dock.taskCount + index
                 reducedMotion: root.reducedMotion

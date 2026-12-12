@@ -1,9 +1,11 @@
 // Aevora Start: the Eleven taskbar's Start menu. The Aevora mark in the taskbar opens a panel
 // centred on the screen just above the taskbar: a search field, the pinned apps (the launcher
-// favourites Kickoff and Kicker share) as a grid with the recently used apps and documents
-// (Recommended) below, an All apps list (A-Z, or one category: AI first, then KDE's menu
-// categories), and the user with the power menu at the foot. Apps, categories, recent items, search
-// and session actions come from Kicker's models, as in Kickoff. Original Aevora work.
+// favourites Kickoff and Kicker share) as a grid with the recently used apps (Recommended) and
+// documents (Recent files) below, category chips above it (All, Internet, Office, ...: a chip other
+// than All shows every app of that kind instead, by its desktop file's Categories=), an All apps
+// list (A-Z, or one category: AI first, then KDE's menu categories), and the user with the power
+// menu at the foot. Apps, categories, recent items, search and session actions come from Kicker's
+// models, as in Kickoff. Original Aevora work.
 import QtQuick
 import QtQuick.Layouts
 import org.kde.plasma.plasmoid
@@ -15,6 +17,8 @@ import org.kde.kirigami as Kirigami
 import org.kde.kirigamiaddons.components as KirigamiComponents
 import org.kde.coreaddons as KCoreAddons
 import org.kde.kitemmodels as KItemModels
+import org.kde.plasma.plasma5support as P5Support
+import "../code/chips.js" as Chips
 
 PlasmoidItem {
     id: root
@@ -24,8 +28,11 @@ PlasmoidItem {
     // Kicker's application menu groups ({name, icon, model}), the AI menu first (aevora-ai.menu).
     property var categories: []
     property int category: -1                    // index in categories; -1 is All (A-Z)
+    property string chip: "all"                  // the chosen chip's id (chips.js); all is the Pinned page
+    property var appCategories: ({})             // desktop id: its Categories= (chips.js parse)
     readonly property int recentMax: 6
     readonly property bool hasRecent: recentModel.count > 0
+    readonly property bool hasRecentDocs: recentDocs.count > 0
     readonly property var results: runnerModel.count > 0 ? runnerModel.modelForRow(0) : null
     readonly property var favourites: rootModel.favoritesModel
     readonly property int pad: 24
@@ -68,13 +75,41 @@ PlasmoidItem {
         favoritesModel: rootModel.favoritesModel
         query: search.text
     }
-    // Recommended: recently used apps and documents, newest first (the model Kickoff uses).
+    // Recommended: recently used apps, newest first (the model Kickoff uses); the documents are
+    // Recent files.
     Kicker.RecentUsageModel {
         id: recentModel
-        shownItems: Kicker.RecentUsageModel.AppsAndDocs
+        shownItems: Kicker.RecentUsageModel.OnlyApps
         ordering: Kicker.RecentUsageModel.Recent
         favoritesModel: rootModel.favoritesModel
     }
+    Kicker.RecentUsageModel {
+        id: recentDocs
+        shownItems: Kicker.RecentUsageModel.OnlyDocs
+        ordering: Kicker.RecentUsageModel.Recent
+    }
+    // Every installed app's Categories= (Kicker's models do not carry them), read when Kicker
+    // (re)reads the apps.
+    P5Support.DataSource {
+        id: categoryReader
+        engine: "executable"
+        onNewData: (source, data) => {
+            disconnectSource(source);
+            root.appCategories = Chips.parse(data["stdout"] || "");
+            chipApps.invalidateFilter();
+        }
+    }
+    // The apps of the chosen chip, from the A-Z list.
+    KItemModels.KSortFilterProxyModel {
+        id: chipApps
+        sourceModel: root.chip !== "all" ? root.appsModel : null
+        filterRowCallback: (row, parent) => {
+            const m = root.appsModel;
+            const id = m.data(m.index(row, 0, parent), m.KItemModels.KRoleNames.role("favoriteId"));
+            return Chips.matches(root.chip, root.appCategories[Chips.desktopId(id)]);
+        }
+    }
+    onChipChanged: chipApps.invalidateFilter()
     Kicker.SystemModel {
         id: systemModel
         favoritesModel: rootModel.systemFavoritesModel
@@ -100,10 +135,14 @@ PlasmoidItem {
         if (ai) cats.unshift(ai);
         root.category = -1;
         categories = cats;
+        categoryReader.connectSource(Chips.COMMAND);
     }
     function open(model, row) {
         model.trigger(row, "", null);
         menu.visible = false;
+    }
+    function openChipApp(row) {
+        open(root.appsModel, chipApps.mapToSource(chipApps.index(row, 0)).row);
     }
     // id is a SystemModel favoriteId: suspend, reboot, shutdown, logout, lock-screen.
     function leave(id) {
@@ -167,6 +206,7 @@ PlasmoidItem {
                 search.text = "";
                 root.showAll = false;
                 root.category = -1;
+                root.chip = "all";
                 menu.requestActivate();
                 search.forceActiveFocus();
             }
@@ -193,7 +233,22 @@ PlasmoidItem {
                     Keys.onEnterPressed: if (root.results && root.results.count > 0) root.open(root.results, 0)
                 }
 
-                // Heading row: "Pinned" with All apps, or "All apps" with Back.
+                // The category chips: All (the Pinned page) first; one at a time.
+                Flow {
+                    id: chipRow
+                    visible: search.text === "" && !root.showAll
+                    Layout.fillWidth: true
+                    Layout.leftMargin: root.pad
+                    Layout.rightMargin: root.pad
+                    Layout.bottomMargin: Kirigami.Units.largeSpacing
+                    spacing: Kirigami.Units.smallSpacing * 1.5
+                    Repeater {
+                        model: Chips.CHIPS
+                        delegate: Chip {}
+                    }
+                }
+
+                // Heading row: "Pinned" (or the chip's name) with All apps, or "All apps" with Back.
                 RowLayout {
                     visible: search.text === ""
                     Layout.fillWidth: true
@@ -201,7 +256,8 @@ PlasmoidItem {
                     Layout.rightMargin: root.pad
                     Kirigami.Heading {
                         level: 4
-                        text: root.showAll ? i18n("All apps") : i18n("Pinned")
+                        text: root.showAll ? i18n("All apps")
+                            : root.chip !== "all" ? i18n(Chips.chip(root.chip).label) : i18n("Pinned")
                         Layout.fillWidth: true
                     }
                     PC3.Button {
@@ -214,13 +270,13 @@ PlasmoidItem {
                     id: pinned
                     // Two rows when Recommended is shown below, else the whole page.
                     readonly property int rows: Math.max(1, Math.min(2, Math.ceil(count / 6)))
-                    visible: search.text === "" && !root.showAll
+                    visible: search.text === "" && !root.showAll && root.chip === "all"
                     Layout.fillWidth: true
-                    Layout.fillHeight: !root.hasRecent
+                    Layout.fillHeight: !root.hasRecent && !root.hasRecentDocs
                     Layout.preferredHeight: rows * cellHeight
                     Layout.margins: root.pad
                     Layout.topMargin: Kirigami.Units.largeSpacing
-                    Layout.bottomMargin: root.hasRecent ? Kirigami.Units.largeSpacing : root.pad
+                    Layout.bottomMargin: root.hasRecent || root.hasRecentDocs ? Kirigami.Units.largeSpacing : root.pad
                     clip: true
                     model: root.favourites
                     cellWidth: Math.floor(width / 6)
@@ -251,6 +307,7 @@ PlasmoidItem {
                     Layout.fillWidth: true
                     Layout.margins: root.pad
                     Layout.topMargin: Kirigami.Units.largeSpacing
+                    Layout.bottomMargin: recentFiles.visible ? Kirigami.Units.largeSpacing : root.pad
                     interactive: false
                     clip: true
                     model: root.hasRecent ? recentModel : null
@@ -265,9 +322,59 @@ PlasmoidItem {
                         onOpenRequested: root.open(recentModel, index)
                     }
                 }
-                Item {  // keeps Recommended under Pinned when it has fewer than six items
-                    visible: recommended.visible
+                // Recent files: up to six recently used documents, one row of small tiles.
+                Kirigami.Heading {
+                    visible: recentFiles.visible
+                    level: 4
+                    text: i18n("Recent files")
+                    Layout.fillWidth: true
+                    Layout.leftMargin: root.pad + Kirigami.Units.smallSpacing
+                    Layout.rightMargin: root.pad
+                }
+                GridView {
+                    id: recentFiles
+                    visible: pinned.visible && root.hasRecentDocs
+                    Layout.fillWidth: true
+                    Layout.margins: root.pad
+                    Layout.topMargin: Kirigami.Units.largeSpacing
+                    Layout.preferredHeight: cellHeight
+                    interactive: false
+                    clip: true
+                    model: root.hasRecentDocs ? recentDocs : null
+                    cellWidth: Math.floor(width / root.recentMax)
+                    cellHeight: Kirigami.Units.iconSizes.medium + Kirigami.Units.gridUnit + Kirigami.Units.largeSpacing * 2
+                    delegate: FileTile {
+                        width: recentFiles.cellWidth
+                        height: recentFiles.cellHeight
+                        visible: index < Math.min(recentDocs.count, root.recentMax)
+                        onOpenRequested: root.open(recentDocs, index)
+                    }
+                }
+                Item {  // keeps Recommended and Recent files under Pinned when they are short
+                    visible: recommended.visible || recentFiles.visible
                     Layout.fillHeight: true
+                }
+
+                // A chip other than All: every app of that kind, as Pinned's tiles.
+                GridView {
+                    id: chipGrid
+                    visible: search.text === "" && !root.showAll && root.chip !== "all"
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    Layout.margins: root.pad
+                    Layout.topMargin: Kirigami.Units.largeSpacing
+                    clip: true
+                    model: visible ? chipApps : null
+                    cellWidth: Math.floor(width / 6)
+                    cellHeight: pinned.cellHeight
+                    delegate: Tile {
+                        id: chipTile
+                        width: chipGrid.cellWidth
+                        height: chipGrid.cellHeight
+                        onOpenRequested: root.openChipApp(index)
+                        onMenuRequested: (x, y) => { appMenu.favoriteId = model.favoriteId;
+                                                     appMenu.visualParent = chipTile; appMenu.open(x, y); }
+                    }
                 }
 
                 // All apps: the categories beside the list (All, the A-Z list, first).
@@ -481,6 +588,68 @@ PlasmoidItem {
                 text: cat.modelData.name
                 font.bold: cat.selected
                 elide: Text.ElideRight
+            }
+        }
+    }
+
+    // A category chip: a pill with its name, the chosen one highlighted.
+    component Chip: MouseArea {
+        id: chipItem
+        required property var modelData
+        readonly property bool selected: root.chip === modelData.id
+        implicitWidth: chipLabel.implicitWidth + Kirigami.Units.largeSpacing * 3
+        implicitHeight: chipLabel.implicitHeight + Kirigami.Units.smallSpacing * 2.5
+        hoverEnabled: true
+        onClicked: { root.chip = modelData.id; chipGrid.positionViewAtBeginning(); }
+        Rectangle {
+            anchors.fill: parent
+            radius: height / 2
+            color: chipItem.selected ? Kirigami.Theme.highlightColor : Kirigami.Theme.textColor
+            opacity: chipItem.selected ? 0.25 : chipItem.containsMouse ? 0.12 : 0.06
+        }
+        PC3.Label {
+            id: chipLabel
+            anchors.centerIn: parent
+            text: i18n(chipItem.modelData.label)
+            font.bold: chipItem.selected
+        }
+    }
+
+    // A recent file: a small icon over its name.
+    component FileTile: MouseArea {
+        id: file
+        required property int index
+        required property var model
+        signal openRequested()
+        hoverEnabled: true
+        onClicked: openRequested()
+        PC3.ToolTip.text: file.model.description || file.model.display
+        PC3.ToolTip.visible: containsMouse
+        PC3.ToolTip.delay: Kirigami.Units.toolTipDelay
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: 2
+            radius: 4
+            color: Kirigami.Theme.textColor
+            opacity: file.containsMouse ? 0.08 : 0
+        }
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: Kirigami.Units.smallSpacing
+            anchors.topMargin: Kirigami.Units.largeSpacing
+            spacing: Kirigami.Units.smallSpacing
+            Kirigami.Icon {
+                Layout.alignment: Qt.AlignHCenter
+                Layout.preferredWidth: Kirigami.Units.iconSizes.medium
+                Layout.preferredHeight: Kirigami.Units.iconSizes.medium
+                source: file.model.decoration
+            }
+            PC3.Label {
+                Layout.fillWidth: true
+                text: file.model.display
+                font: Kirigami.Theme.smallFont
+                horizontalAlignment: Text.AlignHCenter
+                elide: Text.ElideMiddle
             }
         }
     }

@@ -1,39 +1,14 @@
 #!/usr/bin/bash
-# Open a web address for the Aevora AI launchers. If no web browser is installed yet
-# (Chromium, the Aevora browser, arrives through the first-boot Flatpak preinstall), say so and offer to install it.
+# Open a web address for the Aevora AI launchers in Google Chrome, the Aevora browser, which is
+# always in the image. If google-chrome-stable is somehow missing, say so and fall back to xdg-open.
 set -euo pipefail
 
 url="${1:-}"
 [[ "${url}" =~ ^https://[A-Za-z0-9./_-]+$ ]] || { echo "usage: aevora-open-web https://..." >&2; exit 2; }
 
-# The default handler can be an app that is not there yet (Chromium before it has downloaded), so
-# count only handlers whose launcher exists and whose TryExec (if it has one) is installed. The
-# login step writes Aevora's Chromium entry for everyone, so the file alone does not mean the
-# browser is there.
-runnable() {  # runnable LAUNCHER-FILE: its TryExec target can be run (no TryExec: yes)
-    local try
-    try="$(sed -n 's/^TryExec=//p' "$1" | head -n 1)"
-    [[ -n "${try}" ]] || return 0
-    if [[ "${try}" == /* ]]; then [[ -x "${try}" ]]; return; fi
-    PATH="${PATH}:/var/lib/flatpak/exports/bin:${HOME}/.local/share/flatpak/exports/bin" command -v "${try}" >/dev/null 2>&1
-}
-handler="$(xdg-mime query default x-scheme-handler/https 2>/dev/null || true)"
-have_handler=false
-for app in "${handler}" org.chromium.Chromium.desktop; do
-    [[ -n "${app}" ]] || continue
-    for dir in "${XDG_DATA_HOME:-${HOME}/.local/share}" /var/lib/flatpak/exports/share \
-               "${HOME}/.local/share/flatpak/exports/share" /usr/local/share /usr/share; do
-        if [[ -f "${dir}/applications/${app}" ]] && runnable "${dir}/applications/${app}"; then have_handler=true; break 2; fi
-    done
-done
-
-if [[ "${have_handler}" == true ]]; then
-    exec xdg-open "${url}"
+if command -v google-chrome-stable >/dev/null 2>&1; then
+    exec google-chrome-stable "${url}"
 fi
 
-if kdialog --icon aevora --title "Web browser needed" --yesno "No web browser is installed yet.
-
-Aevora installs its browser (Chromium) in the background shortly after the first start, when the computer is online. \
-Install it now instead? (About 200 MB from Flathub.)"; then
-    exec konsole --hold -e /usr/bin/aevora-bundle --install browser org.chromium.Chromium
-fi
+echo "aevora-open-web: google-chrome-stable is missing; opening ${url} with xdg-open instead" >&2
+exec xdg-open "${url}"

@@ -31,9 +31,13 @@ const bar = made[0];
 check("bottom, full width, not floating, always shown",
     [bar.location, bar.lengthMode, bar.floating, bar.hiding], ["bottom", "fill", false, "none"]);
 check("48 px tall at an 18 px grid unit", bar.height, 48);
-check("centred group, then status at the right", bar.list.map((w) => w.type), [
+check("centred group (R21: the Downloads and Documents stacks after the apps), then status at the right", bar.list.map((w) => w.type), [
     "org.kde.plasma.panelspacer", "org.aevora.start", "org.kde.milou", "org.kde.plasma.icontasks",
+    "org.aevora.stack", "org.aevora.stack",
     "org.kde.plasma.panelspacer", "org.kde.plasma.systemtray", "org.kde.plasma.digitalclock"]);
+check("R21: the stacks' folders are Downloads then Documents",
+    bar.list.filter((w) => w.type === "org.aevora.stack").map((w) => w.cfg && w.cfg.General && w.cfg.General.folder),
+    ["xdg:DOWNLOAD", "xdg:DOCUMENTS"]);
 const start = bar.list.find((w) => w.type === "org.aevora.start");
 check("Start: Aevora Start, not Kickoff", [!!start, bar.list.some((w) => w.type === "org.kde.plasma.kickoff")], [true, false]);
 check("Start: the Aevora mark", start && start.cfg.General.icon, "aevora-launcher-symbolic");

@@ -1,0 +1,18 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Aevora project"
+            }
+        ],
+        "Category": "System Information",
+        "Description": "The laptop's battery and time left, and the batteries of Bluetooth devices",
+        "Icon": "battery-080",
+        "Id": "org.aevora.power-widget",
+        "License": "GPL-2.0-or-later",
+        "Name": "Battery and Devices",
+        "Version": "0.1"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

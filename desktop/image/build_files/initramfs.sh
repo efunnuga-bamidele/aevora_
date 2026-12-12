@@ -37,7 +37,7 @@ initrd_modules() { sed -n '/^dracut modules:$/,/^=\+$/p' "$1"; }
 #    The Shield hardening sysctl file (R15) and the memory one (R18) are the same case as inotify.
 # Those sizes are blanked and that mode is normalised on both sides; path, mode, owner and group
 # of the other allowed entries are still compared.
-INITRD_MAY_ADD="usr/lib/sysctl.d/60-aevora-inotify.conf usr/lib/sysctl.d/60-aevora-hardening.conf usr/lib/sysctl.d/61-aevora-memory.conf etc/ld.so.conf.d/nordvpn.conf"
+INITRD_MAY_ADD="usr/lib/sysctl.d/53-brave.conf usr/lib/sysctl.d/60-aevora-inotify.conf usr/lib/sysctl.d/60-aevora-hardening.conf usr/lib/sysctl.d/61-aevora-memory.conf etc/ld.so.conf.d/nordvpn.conf"
 initrd_allowed() {
     awk -v allowed="usr/lib/initrd-release $*" -v may_add="${INITRD_MAY_ADD}" '
         BEGIN { n = split(allowed, a, " "); for (i = 1; i <= n; i++) size_may_change[a[i]] = 1

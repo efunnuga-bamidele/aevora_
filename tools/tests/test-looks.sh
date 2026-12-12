@@ -286,5 +286,15 @@ MAP
 grep -q -- '--key gtk-theme-name.*gtk_theme_of' "${RUNTIME}/bin/aevora-quick"
 result "aevora-quick sync-style writes gtk-theme-name into gtk-3.0/settings.ini" $?
 
+# R22: every look's splash names the one package that ships contents/splash (build.sh installs Splash.qml
+# under Dawn only), so a look whose Theme names itself would start with no splash.
+grep -qF 'SPLASH=/usr/share/plasma/look-and-feel/org.aevora.dawn.desktop/contents/splash' "${BUILD}"
+result "build.sh installs the Aevora splash under org.aevora.dawn.desktop" $?
+for l in dawn dusk coast sage ember graphite mac macdusk eleven; do
+    d="${LNF}/org.aevora.${l}.desktop/contents/defaults"
+    [[ "$(grep -c '^\[ksplashrc\]\[KSplash\]$' "${d}")" -eq 1 && "$(grep -A1 '^\[ksplashrc\]\[KSplash\]$' "${d}" | tail -1)" == 'Theme=org.aevora.dawn.desktop' ]]
+    result "look ${l}: splash is the Aevora splash (org.aevora.dawn.desktop)" $?
+done
+
 echo "looks: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]

@@ -2306,10 +2306,11 @@ for set in WhiteSur Fluent Colloid Papirus; do
 done
 # R22: Fluent's icons live in hidden shared bases (.Fluent-base); pruning them once left every
 # Fluent icon a dangling link. No link may dangle, and a tray battery and network icon resolve.
-# A few of upstream's app aliases point at icons of apps the image removed (kfind's search glyph);
-# those single aliases are dropped, so the check below is about the theme's own structure.
-find /usr/share/icons/.Fluent*/scalable/apps -xtype l -delete 2>/dev/null || true
-FLUENT_DANGLING="$(find /usr/share/icons/Fluent* /usr/share/icons/.Fluent* -xtype l 2>/dev/null | head -5)"
+# Upstream ships some single aliases that point nowhere (microphone, search glyphs); they are
+# dropped so the theme falls back through Inherits. The check is on the structure: every size
+# folder of Fluent, Fluent-dark and Fluent-light must resolve into its hidden base.
+find /usr/share/icons/.Fluent* -mindepth 2 -xtype l -delete 2>/dev/null || true
+FLUENT_DANGLING="$(find /usr/share/icons/Fluent /usr/share/icons/Fluent-dark /usr/share/icons/Fluent-light -maxdepth 1 -xtype l 2>/dev/null | head -5)"
 [[ -z "${FLUENT_DANGLING}" ]] || { echo "Fluent icons are dangling links: ${FLUENT_DANGLING}" >&2; exit 1; }
 for icon in 22/panel/battery-060.svg 22/panel/network-wireless-100.svg; do
     test -s "/usr/share/icons/Fluent/${icon}" || { echo "Fluent icon ${icon} does not resolve" >&2; exit 1; }

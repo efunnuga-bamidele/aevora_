@@ -1746,8 +1746,14 @@ done
 grep -o 'import "\.\./code/[^"]*"' /usr/share/plasma/plasmoids/org.aevora.dock/contents/ui/main.qml | sed 's/import "\.\.\///; s/"$//' | while read -r js; do
     test -s "/usr/share/plasma/plasmoids/org.aevora.dock/contents/${js}" || { echo "dock main.qml imports ${js}, not installed" >&2; exit 1; }
 done
+# R21: the dock imports the stacks' script from the sibling org.aevora.stack package; a missing
+# import is a compile error that takes the whole dock away, so each one must resolve.
+grep -o 'import "\.\./\.\./\.\./[^"]*"' /usr/share/plasma/plasmoids/org.aevora.dock/contents/ui/main.qml | sed 's/^import "//; s/"$//' | while read -r rel; do
+    test -s "/usr/share/plasma/plasmoids/org.aevora.dock/contents/ui/${rel}" || { echo "dock main.qml imports ${rel}, not installed" >&2; exit 1; }
+done
 for plasmoid in org.aevora.dock org.aevora.dockstrut org.aevora.home org.aevora.workspaces org.aevora.controlcentre org.aevora.files org.aevora.start \
-                org.aevora.storage org.aevora.shield org.aevora.vpn org.aevora.today org.aevora.sysmon org.aevora.askecho org.aevora.weather org.aevora.power-widget; do
+                org.aevora.storage org.aevora.shield org.aevora.vpn org.aevora.today org.aevora.sysmon org.aevora.askecho org.aevora.weather org.aevora.power-widget \
+                org.aevora.stack; do
     [[ "$(cd "${RUNTIME}/plasmoids/${plasmoid}" && find . -type f | sort)" == "$(cd "/usr/share/plasma/plasmoids/${plasmoid}" && find . -type f | sort)" ]] \
         || { echo "installed ${plasmoid} differs from its source tree" >&2; exit 1; }
 done

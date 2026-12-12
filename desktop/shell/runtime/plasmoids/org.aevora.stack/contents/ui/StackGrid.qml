@@ -26,7 +26,7 @@ ColumnLayout {
         folder: "file://" + grid.path
         showDirs: false
         showHidden: false
-        sortField: FolderListModel.LastModified    // newest first
+        sortField: FolderListModel.Time    // last modified, newest first (Qt has no LastModified)
     }
 
     Kirigami.Heading {

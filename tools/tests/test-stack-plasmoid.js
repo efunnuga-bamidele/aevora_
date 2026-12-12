@@ -34,7 +34,7 @@ check("12 files at most", ctx.MAX_FILES, 12);
 
 const grid = read("contents/ui/StackGrid.qml");
 check("grid: FolderListModel by last modified (newest first), files only, 12 shown, Open in Dolphin",
-    [grid.includes("sortField: FolderListModel.LastModified"), grid.includes("showDirs: false"),
+    [grid.includes("sortField: FolderListModel.Time"), grid.includes("showDirs: false"),
      grid.includes("visible: index < Stack.MAX_FILES"), grid.includes('i18n("Open in Dolphin")'),
      grid.includes("Qt.openUrlExternally(fileUrl)")], [true, true, true, true, true]);
 const main = read("contents/ui/main.qml");

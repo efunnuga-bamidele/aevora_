@@ -189,6 +189,8 @@ jobs:
         run: bash tools/tests/test-user-updates.sh
       - name: "R20: Chromium --app launchers open in Chrome, once per person"
         run: bash tools/tests/test-chrome-web-apps.sh
+      - name: "R22: leftovers of the removed Chromium are cleaned once per person"
+        run: bash tools/tests/test-chromium-leftovers.sh
       - name: VPN apps (Surfshark from Flathub, NordVPN from its signed repository, its group at boot)
         run: bash tools/tests/test-vpn-apps.sh
 
@@ -241,7 +243,7 @@ jobs:
           tools/tests/test-everyday-tools.sh desktop/shell/runtime/bin/aevora-claude-code
           desktop/shell/runtime/bin/aevora-claude-desktop tools/tests/test-claude-desktop.sh
           tools/tests/test-aevora-browser.sh desktop/shell/runtime/bin/aevora-open-web
-          desktop/shell/runtime/libexec/aevora-browser-launcher tools/tests/test-chrome-web-apps.sh
+          desktop/shell/runtime/libexec/aevora-browser-launcher tools/tests/test-chrome-web-apps.sh tools/tests/test-chromium-leftovers.sh
           tools/tests/test-aevora-browser.sh tools/tests/test-brave.sh desktop/shell/runtime/bin/aevora-open-web
           desktop/shell/runtime/libexec/aevora-browser-launcher
           desktop/installer/aevora-disk-guard tools/installer-config.sh tools/tests/test-installer-guard.sh tools/vm-test-installer-guard.sh

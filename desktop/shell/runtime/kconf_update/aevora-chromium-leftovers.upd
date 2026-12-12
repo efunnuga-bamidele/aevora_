@@ -1,0 +1,5 @@
+# Aevora R22: leftovers of the removed Chromium (stale launchers, mime entries, empty colour keys). Runs once per user (kconf_update).
+Version=6
+
+Id=aevora-2026-12-chromium-leftovers
+Script=aevora-chromium-leftovers.py,python3

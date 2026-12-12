@@ -1509,6 +1509,12 @@ put "${RUNTIME}/kconf_update/aevora-chrome-web-apps.upd" /usr/share/kconf_update
 put "${RUNTIME}/kconf_update/aevora-chrome-web-apps.py" /usr/share/kconf_update/aevora-chrome-web-apps.py
 { test -s /usr/share/kconf_update/aevora-chrome-web-apps.upd && test -s /usr/share/kconf_update/aevora-chrome-web-apps.py; } \
     || { echo "one-time Chrome web-app update missing" >&2; exit 1; }
+# R22: leftovers of the removed Chromium (flextop launchers, mime entries, empty colour keys) are cleaned
+# once per user (kconf_update/aevora-chromium-leftovers.py).
+put "${RUNTIME}/kconf_update/aevora-chromium-leftovers.upd" /usr/share/kconf_update/aevora-chromium-leftovers.upd
+put "${RUNTIME}/kconf_update/aevora-chromium-leftovers.py" /usr/share/kconf_update/aevora-chromium-leftovers.py
+{ test -s /usr/share/kconf_update/aevora-chromium-leftovers.upd && test -s /usr/share/kconf_update/aevora-chromium-leftovers.py; } \
+    || { echo "one-time Chromium leftovers cleanup missing" >&2; exit 1; }
 # R8-8: KDE skips .upd files whose mtime is 0, as every file in the image is; run Aevora's at login.
 put_exec "${RUNTIME}/libexec/aevora-user-updates" /usr/libexec/aevora/aevora-user-updates
 put "${RUNTIME}/systemd/aevora-user-updates.service" /usr/lib/systemd/user/aevora-user-updates.service

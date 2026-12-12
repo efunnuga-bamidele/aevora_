@@ -24,6 +24,7 @@ Item {
     property bool hovered: false
     property bool reducedMotion: false
     property bool draggable: true       // the trash is not
+    property bool plate: false          // a stack: a faint rounded plate behind the pale folder glyph
     property bool dragging: false      // this icon follows the pointer (set by the dock)
 
     signal activated()
@@ -76,6 +77,18 @@ Item {
     }
     onAttentionChanged: {
         if (attention && !launching && canBounce) attentionBounce.restart();
+    }
+
+    // R22: a stack's folder glyph is pale; a faint theme-coloured plate gives it the weight of an app icon.
+    Rectangle {
+        visible: icon.plate
+        width: image.width * 0.9
+        height: width
+        x: image.x + (image.width - width) / 2
+        y: image.y + (image.height - height) / 2
+        radius: width * 0.22
+        color: Kirigami.Theme.textColor
+        opacity: 0.12
     }
 
     Kirigami.Icon {

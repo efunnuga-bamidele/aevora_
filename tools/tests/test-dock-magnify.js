@@ -159,6 +159,9 @@ check("main.qml: reduced motion from dock.js", /reducedMotion: Dock\.reducedMoti
 check("main.qml: pin entry from the HasLauncher role", /Dock\.pinAction\(url, model\.HasLauncher === true,/.test(qml));
 check("main.qml: panel background back on destroyedChanged and releasePanel",
     /function onDestroyedChanged\(destroyed\) \{ root\.removed = destroyed; \}/.test(qml) && /!Plasmoid\.configuration\.releasePanel/.test(qml));
+check("main.qml: the panel-fit retry timer stops after 40 tries (about 20 s)",
+    /readonly property int fitRetryMax: 40/.test(qml) && /id: fitRetry[\s\S]*?interval: 500[\s\S]*?running: [^\n]*root\.fitTries < root\.fitRetryMax[\s\S]*?onTriggered: \{ root\.fitTries\+\+;/.test(qml)
+    && /onClearsPanelChanged: \{ fitTries = 0;/.test(qml));
 check("main.qml: trash full only when its own folder is listed", /source: trashFiles\.full \?/.test(qml) && /full: watching && count > 0/.test(qml));
 console.log(`dock-magnify: ${fail ? "FAIL" : "ok"}`);
 process.exit(fail ? 1 : 0);

@@ -8,7 +8,7 @@
         ],
         "Category": "System Information",
         "Description": "Aevora Shield: your security score, virus scans, firewall, encrypted DNS and USB protection",
-        "Icon": "aevora-shield-symbolic",
+        "Icon": "security-high-symbolic",
         "Id": "org.aevora.shield",
         "License": "GPL-2.0-or-later",
         "Name": "Aevora Shield",

@@ -36,7 +36,7 @@ PlasmoidItem {
     readonly property bool windowed: Plasmoid.formFactor === PlasmaCore.Types.Planar || Plasmoid.formFactor === PlasmaCore.Types.Application
     readonly property bool viewOpen: expanded || windowed
 
-    Plasmoid.icon: "aevora-shield-symbolic"
+    Plasmoid.icon: "security-high-symbolic"
     Plasmoid.status: score >= 0 && score < 50 ? PlasmaCore.Types.NeedsAttentionStatus : PlasmaCore.Types.ActiveStatus
     toolTipMainText: i18n("Shield")
     toolTipSubText: score < 0 ? i18n("Checking your security…")
@@ -232,7 +232,7 @@ PlasmoidItem {
         running: root.viewOpen
         onTriggered: root.refreshAll()
     }
-    onExpandedChanged: if (expanded) refreshAll()
+    onExpandedChanged: if (root.expanded) refreshAll()
     Component.onCompleted: refreshScore()  // once, for the tray icon's colour
 
     // The tray icon's right-click menu (the tray builds it from these, after emitting
@@ -243,7 +243,7 @@ PlasmoidItem {
     Plasmoid.contextualActions: [
         PlasmaCore.Action {
             text: i18n("Open Shield")
-            icon.name: "aevora-shield-symbolic"
+            icon.name: "security-high-symbolic"
             onTriggered: root.openWindow()
         },
         PlasmaCore.Action {
@@ -277,7 +277,7 @@ PlasmoidItem {
         }
         Kirigami.Icon {
             anchors.fill: parent
-            source: "aevora-shield-symbolic"
+            source: "security-high-symbolic"
             active: parent.containsMouse
             isMask: true
             // The score's colour: green from 80, amber from 50, red below.

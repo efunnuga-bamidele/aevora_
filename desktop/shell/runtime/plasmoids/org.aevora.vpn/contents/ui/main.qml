@@ -45,7 +45,7 @@ PlasmoidItem {
     readonly property bool canConnect: shownProvider === "nordvpn" ? providers.nordvpn === "Ready"
         : profiles.length > 0
 
-    Plasmoid.icon: "aevora-vpn-symbolic"
+    Plasmoid.icon: vpnState === "disconnected" ? "network-vpn-disconnected-symbolic" : "network-vpn-symbolic"
     Plasmoid.status: blocked ? PlasmaCore.Types.NeedsAttentionStatus : PlasmaCore.Types.ActiveStatus
     toolTipMainText: i18n("VPN")
     toolTipSubText: vpnState === "connected" ? i18n("Connected to %1", providerName(vpnStatus.provider))
@@ -230,7 +230,7 @@ PlasmoidItem {
         running: root.viewOpen && root.vpnState === "connected"
         onTriggered: root.now = Date.now()
     }
-    onExpandedChanged: if (expanded) refreshAll()
+    onExpandedChanged: if (root.expanded) refreshAll()
     Component.onCompleted: refreshStatus()  // once, for the tray icon's colour
 
     // The tray icon's right-click menu (the tray builds it from these, after emitting
@@ -239,7 +239,7 @@ PlasmoidItem {
     Plasmoid.contextualActions: [
         PlasmaCore.Action {
             text: i18n("Open Aevora VPN")
-            icon.name: "aevora-vpn-symbolic"
+            icon.name: "network-vpn-symbolic"
             onTriggered: root.openWindow()
         },
         PlasmaCore.Action {
@@ -274,7 +274,7 @@ PlasmoidItem {
         }
         Kirigami.Icon {
             anchors.fill: parent
-            source: "aevora-vpn-symbolic"
+            source: root.vpnState === "disconnected" ? "network-vpn-disconnected-symbolic" : "network-vpn-symbolic"
             active: parent.containsMouse
             isMask: true
             // Green connected, amber connecting, red when the kill switch blocks the internet.

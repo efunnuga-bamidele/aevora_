@@ -24,8 +24,8 @@ sys.exit(0 if ok else 1)
 PY
 result "metadata: id org.aevora.storage, a system tray entry in the Hardware category" $?
 
-grep -q 'aevora-storage-symbolic' "${PLASMOID}/contents/ui/main.qml" && grep -q 'toolTipSubText:.*systemDrive' "${PLASMOID}/contents/ui/main.qml"
-result "tray: Aevora's symbolic drive icon and a tooltip with the system drive's free space" $?
+grep -q 'drive-harddisk-symbolic' "${PLASMOID}/contents/ui/main.qml" && grep -q 'toolTipSubText:.*systemDrive' "${PLASMOID}/contents/ui/main.qml"
+result "tray: the theme's symbolic drive-harddisk icon and a tooltip with the system drive's free space" $?
 grep -q 'd.percent > 90' "${PLASMOID}/contents/ui/main.qml" && grep -q 'neutralTextColor : Kirigami.Theme.textColor' "${PLASMOID}/contents/ui/main.qml"
 result "tray: the icon takes the warning colour when a drive is over 90% full" $?
 
@@ -37,7 +37,7 @@ timers = re.findall(r"Timer \{(.*?)\n    \}", src, re.S)
 ok = (len(timers) == 1 and "10 * 60 * 1000" in timers[0] and "checkDrives()" in timers[0]
       and "refreshAll" not in timers[0]
       and re.search(r'function checkDrives\(\) \{[^}]*"overview", "--drives-only"', src)
-      and "onExpandedChanged: if (expanded) refreshAll()" in src)
+      and "onExpandedChanged: if (root.expanded) refreshAll()" in src)
 sys.exit(0 if ok else 1)
 PY
 result "scans: full scans when the popup opens, a drives-only check every 10 minutes" $?
@@ -149,13 +149,10 @@ result "build.sh asserts hold against the source files" $?
 # A masked (single-colour) icon must be a recolourable symbolic SVG in both Aevora icon themes:
 # a full-colour icon drawn as a mask turns into a solid blob (the first tray icon did).
 ok=0
-for t in Aevora AevoraDark; do
-    f="${RUNTIME}/icons/${t}/scalable/status/aevora-storage-symbolic.svg"
-    grep -q 'class="ColorScheme-Text"' "${f}" 2>/dev/null || { echo "  ${t}: no symbolic storage icon"; ok=1; }
-done
-grep -q 'source: "aevora-storage-symbolic"' "${PLASMOID}/contents/ui/main.qml" || ok=1
-grep -q '"Icon": "aevora-storage-symbolic"' "${PLASMOID}/metadata.json" || ok=1
-result "the tray icon is Aevora's recolourable symbolic drive, in both icon themes" "${ok}"
+grep -q 'source: "drive-harddisk-symbolic"' "${PLASMOID}/contents/ui/main.qml" || ok=1
+grep -q '"Icon": "drive-harddisk-symbolic"' "${PLASMOID}/metadata.json" || ok=1
+grep -q '^Icon=drive-harddisk$' "${DESKTOP}" || ok=1
+result "R22: the tray icon is the theme's symbolic drive-harddisk glyph (a mask), distinct from Shield and VPN" "${ok}"
 
 # R16-1: plasmawindowed puts the applet in an Application-form-factor containment (formfactor=4 in
 # ~/.config/plasmawindowed-appletsrc), so a window must count as windowed there, not only on Planar.
@@ -190,6 +187,10 @@ grep -qxF "put \"\${RUNTIME}/kwinrulesrc\" /etc/xdg/kwinrulesrc" "${BUILD}" \
     && grep -qF "Shield's, VPN's, Storage's or Files' window would show as Plasma Windowed in the dock" "${BUILD}" \
     && grep -qF 'for app in ("shield", "vpn", "storage", "files"):' "${BUILD}"
 result "R21: build.sh installs the window rules as /etc/xdg/kwinrulesrc and checks this app's rule" $?
+
+# R22: an injected-parameter-style bare `expanded` in a handler logs "Parameter "expanded" is not declared".
+! grep -qE 'on[A-Za-z]+Changed: *(\{ *)?if \(expanded\)' "${PLASMOID}/contents/ui/main.qml"
+result "R22: onExpandedChanged reads root.expanded, not a bare expanded" $?
 
 echo "${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]

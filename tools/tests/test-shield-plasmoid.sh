@@ -19,7 +19,7 @@ python3 - "${PLASMOID}/metadata.json" <<'PY'
 import json, sys
 m = json.load(open(sys.argv[1], encoding="utf-8"))
 ok = (m["KPlugin"]["Id"] == "org.aevora.shield" and m.get("X-Plasma-NotificationArea") == "true"
-      and m.get("KPackageStructure") == "Plasma/Applet" and m["KPlugin"]["Icon"] == "aevora-shield-symbolic")
+      and m.get("KPackageStructure") == "Plasma/Applet" and m["KPlugin"]["Icon"] == "security-high-symbolic")
 sys.exit(0 if ok else 1)
 PY
 result "metadata: id org.aevora.shield, a system tray entry with the shield icon" $?
@@ -113,7 +113,7 @@ src = open(sys.argv[1], encoding="utf-8").read()
 timers = re.findall(r"Timer \{(.*?)\n    \}", src, re.S)
 ok = (len(timers) == 1 and "60 * 1000" in timers[0] and "running: root.viewOpen" in timers[0]
       and "readonly property bool viewOpen: expanded || windowed" in src
-      and "onExpandedChanged: if (expanded) refreshAll()" in src)
+      and "onExpandedChanged: if (root.expanded) refreshAll()" in src)
 sys.exit(0 if ok else 1)
 PY
 result "polling: every 60 s while open, nothing while closed" $?
@@ -165,11 +165,12 @@ grep -qF 'Layout.preferredWidth: root.windowed ? Kirigami.Units.gridUnit * 54 : 
     && grep -q 'view.store.openWindow()' "${UI}/FullView.qml"
 result "window: an app at 54 grid units wide, a compact popup in the tray with Open Shield" $?
 
+# R22: the tray icon is the theme's own security-high glyph (its Start entry's icon), a mask the score tints.
 ok=0
-for t in Aevora AevoraDark; do
-    grep -q 'class="ColorScheme-Text"' "${RUNTIME}/icons/${t}/scalable/status/aevora-shield-symbolic.svg" 2>/dev/null || ok=1
-done
-result "the tray icon is a recolourable symbolic shield in both icon themes" "${ok}"
+grep -q 'source: "security-high-symbolic"' "${UI}/main.qml" || ok=1
+grep -q 'Plasmoid.icon: "security-high-symbolic"' "${UI}/main.qml" || ok=1
+grep -q '^Icon=security-high$' "${DESKTOP}" || ok=1
+result "R22: the tray icon is the theme's symbolic security-high glyph, distinct from VPN and Storage" "${ok}"
 
 grep -qx 'Exec=plasmawindowed org.aevora.shield' "${DESKTOP}" && grep -qx 'Categories=System;' "${DESKTOP}"
 result "desktop entry: opens plasmawindowed org.aevora.shield" $?
@@ -262,6 +263,10 @@ result "R21: main.qml leaves the window title at the plasmoid's name, which the 
 grep -qxF "put \"\${RUNTIME}/kwinrulesrc\" /etc/xdg/kwinrulesrc" "${BUILD}" \
     && grep -qF "Shield's, VPN's, Storage's or Files' window would show as Plasma Windowed in the dock" "${BUILD}"
 result "R21: build.sh installs the window rules as /etc/xdg/kwinrulesrc and checks them" $?
+
+# R22: an injected-parameter-style bare `expanded` in a handler logs "Parameter "expanded" is not declared".
+! grep -qE 'on[A-Za-z]+Changed: *(\{ *)?if \(expanded\)' "${PLASMOID}/contents/ui/main.qml"
+result "R22: onExpandedChanged reads root.expanded, not a bare expanded" $?
 
 echo "${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]

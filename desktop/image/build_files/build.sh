@@ -716,6 +716,21 @@ if [[ -s /tmp/nevra-lost ]]; then
 fi
 KV_NEVRA="$(rpm -q --qf '%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}' kvantum)"
 rm -rf /tmp/rpms-* /tmp/nevra-* /run/dnf
+# R22: a PDF viewer (Okular) and an image viewer (Gwenview), Fedora's KDE packages; PDFs and
+# pictures open in them (kde-mimeapps.list). Nothing already in the image may change.
+rpm -qa --qf '%{NAME}\n' | sort -u > /tmp/rpms-before
+rpm -qa --qf '%{NAME}-%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\n' | sort > /tmp/nevra-before
+printf '%s\n' okular gwenview | sort -u > /tmp/rpms-wanted
+VIEWER_EXCLUDE="$(comm -23 /tmp/rpms-before /tmp/rpms-wanted | paste -sd,)"
+dnf -y install --setopt=install_weak_deps=False --setopt=exclude="${VIEWER_EXCLUDE}" okular gwenview
+rpm -qa --qf '%{NAME}-%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\n' | sort > /tmp/nevra-after
+comm -23 /tmp/nevra-before /tmp/nevra-after > /tmp/nevra-lost
+if [[ -s /tmp/nevra-lost ]]; then
+    echo "installing okular and gwenview changed packages that were already in the image:" >&2
+    cat /tmp/nevra-lost >&2
+    exit 1
+fi
+rm -rf /tmp/rpms-* /tmp/nevra-* /run/dnf
 find /usr/share/Kvantum -mindepth 1 -maxdepth 1 -exec rm -rf {} +
 # Every Aevora application-style theme: Aevora (Dawn/Dusk) and one light/dark pair per accent family.
 KV_ALIASES=()
@@ -2201,7 +2216,18 @@ assert_line /etc/xdg/kde-mimeapps.list 'audio/mpeg=org.kde.elisa.desktop'
 MIME_TYPES="$(cat /usr/share/mime/types)"
 while IFS='=' read -r type _; do
     grep -qxF -- "${type}" <<<"${MIME_TYPES}" || { echo "kde-mimeapps.list: ${type} is not a known MIME type" >&2; exit 1; }
-done < <(grep -E '^(audio|video)/' /etc/xdg/kde-mimeapps.list)
+done < <(grep -E '^((audio|video|image)/|application/pdf=)' /etc/xdg/kde-mimeapps.list)
+# R22: every default application names an entry in the image (or one Flathub brings on first
+# start): a missing one sends files to a removed or uninstalled app. (test-default-apps.sh.)
+MIME_DEFAULTS="$(sed -n '/^\[Default Applications\]$/,/^\[/{/^[^[#][^=]*=/{s/^[^=]*=//;s/;/\n/g;p}}' /etc/xdg/kde-mimeapps.list | sed '/^$/d' | sort -u)"
+[[ -n "${MIME_DEFAULTS}" ]] || { echo "kde-mimeapps.list has no default applications" >&2; exit 1; }
+while IFS= read -r app; do
+    test -s "/usr/share/applications/${app}" \
+        || grep -qxF "[Flatpak Preinstall ${app%.desktop}]" /usr/share/flatpak/preinstall.d/*.preinstall \
+        || { echo "kde-mimeapps.list default ${app} isn't installed" >&2; exit 1; }
+done <<< "${MIME_DEFAULTS}"
+assert_line /etc/xdg/kde-mimeapps.list 'application/pdf=org.kde.okular.desktop'
+assert_line /etc/xdg/kde-mimeapps.list 'image/png=org.kde.gwenview.desktop'
 # Phone link: KDE Connect daemon, app and tray widget present; Aevora Link; firewall open.
 for tool in kdeconnectd kdeconnect-app; do
     command -v "${tool}" >/dev/null || { echo "KDE Connect missing (${tool})" >&2; exit 1; }

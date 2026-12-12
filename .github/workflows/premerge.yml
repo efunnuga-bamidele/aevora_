@@ -88,6 +88,9 @@ jobs:
       - name: Boot health (Flatpak preinstall never holds the boot target)
         run: bash tools/tests/test-boot-health.sh
 
+      - name: Default apps (every kde-mimeapps default is in the image, Okular for PDFs, Gwenview for pictures)
+        run: bash tools/tests/test-default-apps.sh
+
       - name: Home launcher helper
         run: bash tools/tests/test-aevora-home.sh
 
@@ -261,7 +264,7 @@ jobs:
           tools/tests/test-workflows.sh
           desktop/image/build_files/fetch-claude-code.sh desktop/shell/runtime/bin/claude tools/tests/test-claude-code.sh
           tools/tests/test-dark-contrast.sh tools/look-screenshot.sh tools/tests/test-widgets.sh
-          tools/tests/test-boot-health.sh
+          tools/tests/test-boot-health.sh tools/tests/test-default-apps.sh
 
   smoke-build:
     name: Unprivileged smoke build (no push)

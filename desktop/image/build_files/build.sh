@@ -716,6 +716,21 @@ if [[ -s /tmp/nevra-lost ]]; then
 fi
 KV_NEVRA="$(rpm -q --qf '%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}' kvantum)"
 rm -rf /tmp/rpms-* /tmp/nevra-* /run/dnf
+# R22: a PDF viewer (Okular) and an image viewer (Gwenview), Fedora's KDE packages; PDFs and
+# pictures open in them (kde-mimeapps.list). Nothing already in the image may change.
+rpm -qa --qf '%{NAME}\n' | sort -u > /tmp/rpms-before
+rpm -qa --qf '%{NAME}-%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\n' | sort > /tmp/nevra-before
+printf '%s\n' okular gwenview | sort -u > /tmp/rpms-wanted
+VIEWER_EXCLUDE="$(comm -23 /tmp/rpms-before /tmp/rpms-wanted | paste -sd,)"
+dnf -y install --setopt=install_weak_deps=False --setopt=exclude="${VIEWER_EXCLUDE}" okular gwenview
+rpm -qa --qf '%{NAME}-%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\n' | sort > /tmp/nevra-after
+comm -23 /tmp/nevra-before /tmp/nevra-after > /tmp/nevra-lost
+if [[ -s /tmp/nevra-lost ]]; then
+    echo "installing okular and gwenview changed packages that were already in the image:" >&2
+    cat /tmp/nevra-lost >&2
+    exit 1
+fi
+rm -rf /tmp/rpms-* /tmp/nevra-* /run/dnf
 find /usr/share/Kvantum -mindepth 1 -maxdepth 1 -exec rm -rf {} +
 # Every Aevora application-style theme: Aevora (Dawn/Dusk) and one light/dark pair per accent family.
 KV_ALIASES=()
@@ -1468,6 +1483,9 @@ fetch_pinned vinceliuice/Fluent-kde 2021-11-04 e2ee2e76f94168eb7158c4d873be6484a
 for set in WhiteSur Fluent Colloid; do
     (cd "${LOOKS_SRC}/${set}-icon-theme" && ./install.sh -d /usr/share/icons >/dev/null)
 done
+# Fluent inherits only hicolor; fall back to Breeze for any icon it lacks (R22).
+sed -i 's/^Inherits=hicolor$/Inherits=breeze,hicolor/' /usr/share/icons/Fluent/index.theme /usr/share/icons/Fluent-light/index.theme
+sed -i 's/^Inherits=hicolor$/Inherits=breeze-dark,hicolor/' /usr/share/icons/Fluent-dark/index.theme
 rpm -q papirus-icon-theme >/dev/null || dnf -y install --setopt=install_weak_deps=False papirus-icon-theme
 AURORAE_DIR=/usr/share/aurorae/themes
 for color in "" -dark; do  # WhiteSur's own install_aurorae, round variant at 1x
@@ -2207,7 +2225,18 @@ assert_line /etc/xdg/kde-mimeapps.list 'audio/mpeg=org.kde.elisa.desktop'
 MIME_TYPES="$(cat /usr/share/mime/types)"
 while IFS='=' read -r type _; do
     grep -qxF -- "${type}" <<<"${MIME_TYPES}" || { echo "kde-mimeapps.list: ${type} is not a known MIME type" >&2; exit 1; }
-done < <(grep -E '^(audio|video)/' /etc/xdg/kde-mimeapps.list)
+done < <(grep -E '^((audio|video|image)/|application/pdf=)' /etc/xdg/kde-mimeapps.list)
+# R22: every default application names an entry in the image (or one Flathub brings on first
+# start): a missing one sends files to a removed or uninstalled app. (test-default-apps.sh.)
+MIME_DEFAULTS="$(sed -n '/^\[Default Applications\]$/,/^\[/{/^[^[#][^=]*=/{s/^[^=]*=//;s/;/\n/g;p}}' /etc/xdg/kde-mimeapps.list | sed '/^$/d' | sort -u)"
+[[ -n "${MIME_DEFAULTS}" ]] || { echo "kde-mimeapps.list has no default applications" >&2; exit 1; }
+while IFS= read -r app; do
+    test -s "/usr/share/applications/${app}" \
+        || grep -qxF "[Flatpak Preinstall ${app%.desktop}]" /usr/share/flatpak/preinstall.d/*.preinstall \
+        || { echo "kde-mimeapps.list default ${app} isn't installed" >&2; exit 1; }
+done <<< "${MIME_DEFAULTS}"
+assert_line /etc/xdg/kde-mimeapps.list 'application/pdf=org.kde.okular.desktop'
+assert_line /etc/xdg/kde-mimeapps.list 'image/png=org.kde.gwenview.desktop'
 # Phone link: KDE Connect daemon, app and tray widget present; Aevora Link; firewall open.
 for tool in kdeconnectd kdeconnect-app; do
     command -v "${tool}" >/dev/null || { echo "KDE Connect missing (${tool})" >&2; exit 1; }
@@ -2264,6 +2293,15 @@ grep -q 'autoFontAndSize": false' /usr/share/plasma/look-and-feel/org.aevora.daw
 for set in WhiteSur Fluent Colloid Papirus; do
     test -s "/usr/share/icons/${set}/index.theme" || { echo "icon set ${set} missing" >&2; exit 1; }
 done
+# R22: Fluent's icons live in hidden shared bases (.Fluent-base); pruning them once left every
+# Fluent icon a dangling link. No link may dangle, and a tray battery and network icon resolve.
+FLUENT_DANGLING="$(find /usr/share/icons/Fluent* /usr/share/icons/.Fluent* -xtype l 2>/dev/null | head -5)"
+[[ -z "${FLUENT_DANGLING}" ]] || { echo "Fluent icons are dangling links: ${FLUENT_DANGLING}" >&2; exit 1; }
+for icon in 22/panel/battery-060.svg 22/panel/network-wireless-100.svg; do
+    test -s "/usr/share/icons/Fluent/${icon}" || { echo "Fluent icon ${icon} does not resolve" >&2; exit 1; }
+done
+assert_line /usr/share/icons/Fluent/index.theme 'Inherits=breeze,hicolor'
+assert_line /usr/share/icons/Fluent-dark/index.theme 'Inherits=breeze-dark,hicolor'
 for deco in WhiteSur WhiteSur-dark Fluent-round Fluent-round-dark; do
     test -s "/usr/share/aurorae/themes/${deco}/decoration.svg" || { echo "window style ${deco} missing" >&2; exit 1; }
 done
@@ -2339,4 +2377,22 @@ for unit in systemd-oomd.service fstrim.timer tuned-ppd.service; do
     systemctl is-enabled "${unit}" >/dev/null || { echo "${unit} not enabled" >&2; exit 1; }
 done
 assert_line /etc/tuned/ppd.conf 'battery_detection=true'
+# R22: boot never waits for the Flatpak preinstall (no implicit Before=multi-user.target), and it still runs.
+FP_DROPIN=/usr/lib/systemd/system/flatpak-preinstall.service.d/50-aevora.conf
+test -s /usr/lib/systemd/system/flatpak-preinstall.service || { echo "flatpak-preinstall.service missing" >&2; exit 1; }
+for line in 'DefaultDependencies=no' 'Requires=sysinit.target' 'After=sysinit.target basic.target' 'Conflicts=shutdown.target' 'Before=shutdown.target'; do
+    assert_line "${FP_DROPIN}" "${line}"
+done
+! grep -qE '^Before=.*(multi-user|graphical)\.target' "${FP_DROPIN}" /usr/lib/systemd/system/flatpak-preinstall.service \
+    || { echo "flatpak-preinstall is ordered before a boot target: boot would wait for it" >&2; exit 1; }
+systemctl is-enabled flatpak-preinstall.service >/dev/null || { echo "flatpak-preinstall.service no longer runs at boot" >&2; exit 1; }
+# R22: plugdev, which the u2f, zsa and Logitech udev rules name, is declared (sysusers.d).
+assert_line /usr/lib/sysusers.d/aevora-plugdev.conf 'g plugdev -'
+grep -rqE 'GROUP[[:space:]]*:?=[[:space:]]*"plugdev"' /usr/lib/udev/rules.d \
+    || echo "note: no udev rule names plugdev any more; aevora-plugdev.conf may go" >&2
+# R22: systemd-remount-fs (anaconda's fstab root options on composefs) and grub-boot-success
+# (/boot is read-only) no longer fail every boot; /etc/fstab is never edited.
+assert_line /usr/lib/systemd/system/systemd-remount-fs.service.d/50-aevora.conf 'ConditionPathExists=!/run/ostree-booted'
+test -s /usr/lib/systemd/user/grub-boot-success.service || { echo "grub-boot-success.service moved: check its drop-in" >&2; exit 1; }
+assert_line /usr/lib/systemd/user/grub-boot-success.service.d/50-aevora.conf 'ConditionPathIsReadWrite=/boot'
 echo "Aevora defaults verified"

@@ -107,6 +107,7 @@ make_root() {
     icon Aevora-cursors breeze_cursors; mk "${S}/icons/Aevora-cursors/cursors/left_ptr"
     icon WhiteSur hicolor,breeze; icon WhiteSur-dark WhiteSur,hicolor; icon Fluent hicolor; icon Colloid Fedora-legacy,hicolor
     icon Papirus breeze,hicolor
+    mk "${S}/icons/.Fluent-base/22/panel/battery-060.svg"; ln -s ../.Fluent-base/22 "${S}/icons/Fluent/22"  # Fluent's shared base
     for a in AevoraDawn AevoraDusk WhiteSur WhiteSur-dark Fluent-round Fluent-round-dark Plastik-svg; do mk "${S}/aurorae/themes/${a}/decoration.svg"; done
     for k in Aevora AevoraDark AevoraMacDawn KvArc KvGnome; do mk "${S}/Kvantum/${k}/${k}.kvconfig"; done
     mk "${S}/wallpapers/Aevora/metadata.json" '{}\n'; mk "${S}/wallpapers/Aevora/contents/images/3840x2160.png"
@@ -151,6 +152,9 @@ kept plasma/look-and-feel/org.aevora.mac.desktop/metadata.json plasma/look-and-f
 result "Aevora's looks, the curated looks and Plasma's fallbacks stay (org.aevora.*, Breeze Global Theme, default style, Breeze icons)" $?
 kept plasma/desktoptheme/aevora-mac Kvantum/AevoraMacDawn icons/Aevora-cursors/cursors
 result "any look named aevora... stays, including ones added later" $?
+kept icons/.Fluent-base/22/panel/battery-060.svg icons/Fluent/22/panel/battery-060.svg \
+    && [[ -z "$(find "${S}/icons" -xtype l)" ]]
+result "Fluent's hidden shared base stays, so no Fluent icon is left a dangling link (R22)" $?
 kept icons/AdwaitaLegacy icons/Fedora-legacy
 result "icon themes a kept theme inherits stay, however deep" $?
 { has "${S}/icons/breeze/index.theme" 'Hidden=true' && has "${S}/icons/breeze-dark/index.theme" 'Hidden=true' \

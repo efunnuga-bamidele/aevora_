@@ -176,6 +176,8 @@ jobs:
 
       - name: Aevora Start (category browsing, every AI app in the AI menu, Recommended)
         run: bash tools/tests/test-start-menu.sh
+      - name: Aevora Start chips and Recent files (chip to Categories map, the Categories reader over fixture dirs)
+        run: node tools/tests/test-start-chips.js
       - name: Aevora desktop widgets (Today, System, Ask ECHO; metadata, theme colours only, build.sh, one placement block)
         run: bash tools/tests/test-widgets.sh
 

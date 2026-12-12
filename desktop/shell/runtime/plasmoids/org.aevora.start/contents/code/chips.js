@@ -11,7 +11,9 @@ var CHIPS = [
     { id: "office", label: "Office", categories: ["Office"] },
     { id: "media", label: "Media", categories: ["AudioVideo", "Audio", "Video", "Graphics"] },
     { id: "development", label: "Development", categories: ["Development"] },
+    { id: "ai", label: "AI", categories: ["X-Aevora-AI"] },
     { id: "system", label: "System", categories: ["System", "Settings"] },
+    { id: "utilities", label: "Utilities", categories: ["Utility", "FileTools", "Accessibility"] },
     { id: "games", label: "Games", categories: ["Game"] }
 ];
 

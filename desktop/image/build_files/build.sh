@@ -186,6 +186,9 @@ done
 for app in gemini perplexity deepseek copilot install-local; do
     put "${RUNTIME}/ai/applications/org.aevora.ai.${app}.desktop" "/usr/share/applications/org.aevora.ai.${app}.desktop"
 done
+# R21: Netflix opens through the same helper as a Chrome web app (Chrome's Widevine plays it); it is
+# in Start under Media, not in the AI menu.
+put "${RUNTIME}/applications/org.aevora.netflix.desktop" /usr/share/applications/org.aevora.netflix.desktop
 put "${RUNTIME}/ai/menu/aevora-ai.menu" /etc/xdg/menus/applications-merged/aevora-ai.menu
 put "${RUNTIME}/ai/menu/aevora-ai.directory" /usr/share/desktop-directories/aevora-ai.directory
 
@@ -965,7 +968,7 @@ mv /opt/google/chrome /usr/lib/google/chrome
 rmdir /opt/google /opt || { echo "something besides Chrome installed under /opt" >&2; ls -laR /opt >&2; exit 1; }
 if [[ -n "${OPT_LINK}" ]]; then ln -s "${OPT_LINK}" /opt; else mkdir /opt; fi
 ln -sfn /usr/lib/google/chrome/google-chrome /usr/bin/google-chrome-stable
-sed -i 's#/opt/google/chrome#/usr/lib/google/chrome#g' /usr/share/applications/google-chrome*.desktop
+sed -i 's#/opt/google/chrome#/usr/lib/google/chrome#g' /usr/share/applications/google-chrome*.desktop /usr/share/applications/com.google.Chrome.desktop
 # Any other link or text file the package or /etc/alternatives has that names /opt/google/chrome
 # follows it too (the same walk as Brave's).
 while IFS= read -r path; do
@@ -993,9 +996,19 @@ Google Chrome, from Google's RPM repository (https://dl.google.com/linux/chrome/
 apart from its folder (/usr/lib/google/chrome): $(rpm -q --qf '%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}' google-chrome-stable).
 Google Chrome Terms of Service: https://www.google.com/chrome/terms/
 EOF_NOTE
-# "Aevora Browser" in the menu, the dock and Home: Chrome's own entry, renamed, with Aevora's tile.
-rename_app /usr/share/applications/google-chrome.desktop "Aevora Browser"
-sed -i -e '/^\[Desktop Entry\]$/,/^\[/{s/^Icon=.*/Icon=org.aevora.browser/}' /usr/share/applications/google-chrome.desktop
+# "Aevora Browser" in the menu, the dock and Home: Chrome's own entries, renamed, with Aevora's tile.
+# R21: Chrome's windows belong to com.google.Chrome.desktop, not google-chrome.desktop: Chrome
+# reports the class google-chrome, and the base image's KWin rule "chrome-fix" (kde-settings
+# kwinrulesrc, asserted below) makes KWin give such windows the desktop file com.google.Chrome,
+# which Plasma's task manager matches by name first. So com.google.Chrome.desktop is the browser's
+# entry (the web default, Home, and through preferred://browser the dock), shown in Start, and
+# google-chrome.desktop is hidden; both are named and drawn alike, so either reads "Aevora Browser".
+for entry in google-chrome com.google.Chrome; do
+    rename_app "/usr/share/applications/${entry}.desktop" "Aevora Browser"
+    sed -i -e '/^\[Desktop Entry\]$/,/^\[/{s/^Icon=.*/Icon=org.aevora.browser/}' "/usr/share/applications/${entry}.desktop"
+done
+sed -i -e '/^\[Desktop Entry\]$/,/^\[/{/^NoDisplay=/d}' /usr/share/applications/com.google.Chrome.desktop
+sed -i -e '/^\[Desktop Entry\]$/,/^\[/{/^NoDisplay=/d;s/^Icon=.*/&\nNoDisplay=true/}' /usr/share/applications/google-chrome.desktop
 # Aevora's policies for Chrome: the same files Chromium reads (above), with the folder as the host
 # sees it (/usr/share/aevora/chromium, not the sandbox's /app/chromium/policies/aevora). ECHO's
 # update manifest names its CRX by path too, so Chrome gets its own copy pointing at the host path.
@@ -1399,6 +1412,10 @@ put "${RUNTIME}/applications/org.aevora.shield.desktop" /usr/share/applications/
 # Aevora VPN is in Start under System.
 install_plasmoid org.aevora.vpn
 put "${RUNTIME}/applications/org.aevora.vpn.desktop" /usr/share/applications/org.aevora.vpn.desktop
+# R21: Shield's, VPN's, Storage's and Files' windows (plasmawindowed, class org.kde.plasmawindowed)
+# get their own entries in the dock and task switcher through KWin's desktop-file rule, matched by
+# exact title.
+put "${RUNTIME}/kwinrulesrc" /etc/xdg/kwinrulesrc
 # Aevora Snap Layouts (D10, D11): drag a window to the top middle to pick a layout, then fill
 # the rest from the open windows. A declarative KWin script, enabled in look/kwinrc.
 for f in metadata.json contents/ui/main.qml contents/ui/Picker.qml contents/ui/Assist.qml contents/code/layouts.js; do
@@ -1425,6 +1442,7 @@ done
 for icon in chatgpt claude gemini deepseek copilot perplexity github-copilot vscode; do
     put "${RUNTIME}/icons/Aevora/scalable/apps/org.aevora.ai.${icon}.svg" "/usr/share/icons/hicolor/scalable/apps/org.aevora.ai.${icon}.svg"
 done
+put "${RUNTIME}/icons/Aevora/scalable/apps/org.aevora.netflix.svg" /usr/share/icons/hicolor/scalable/apps/org.aevora.netflix.svg
 gtk-update-icon-cache -f /usr/share/icons/hicolor 2>/dev/null || true
 # More looks (Dele, 6 Dec: "the feel of macOS, Windows 11 ... more good looking options").
 # Open-source themes, each from a reviewed tag checked against its commit, so an update never
@@ -1819,6 +1837,22 @@ grep -q '"Id": "org.aevora.vpn"' /usr/share/plasma/plasmoids/org.aevora.vpn/meta
 grep -q '"X-Plasma-NotificationArea": "true"' /usr/share/plasma/plasmoids/org.aevora.vpn/metadata.json \
     || { echo "Aevora VPN (org.aevora.vpn) is not a system tray entry" >&2; exit 1; }
 assert_line /usr/share/applications/org.aevora.vpn.desktop 'Exec=plasmawindowed org.aevora.vpn'
+# R21: each window's rule names the class exactly, the title the plasmoid's name exactly, and the
+# entry the window opens from, which is installed.
+python3 - /etc/xdg/kwinrulesrc <<'PY_RULES' || { echo "Shield's, VPN's, Storage's or Files' window would show as Plasma Windowed in the dock" >&2; exit 1; }
+import configparser, json, pathlib, sys
+c = configparser.ConfigParser(interpolation=None)
+c.optionxform = str
+c.read(sys.argv[1])
+for app in ("shield", "vpn", "storage", "files"):
+    name = json.loads(pathlib.Path(f"/usr/share/plasma/plasmoids/org.aevora.{app}/metadata.json").read_text())["KPlugin"]["Name"]
+    want = {"wmclass": "org.kde.plasmawindowed", "wmclassmatch": "1", "title": name, "titlematch": "1",
+            "desktopfile": f"org.aevora.{app}", "desktopfilerule": "2"}
+    if not any(all(c[g].get(k) == v for k, v in want.items()) for g in c.sections()):
+        sys.exit(f"no window rule for org.aevora.{app}")
+    if not pathlib.Path(f"/usr/share/applications/org.aevora.{app}.desktop").is_file():
+        sys.exit(f"org.aevora.{app}.desktop missing")
+PY_RULES
 # The VPN app's copy of the kit (identical to Shield's): its FullView imports "kit".
 for f in Backdrop ChoiceCard GlassCard HeroButton SectionHeader SidebarButton StatTile; do
     test -s "/usr/share/plasma/plasmoids/org.aevora.vpn/contents/ui/kit/${f}.qml" \
@@ -1862,8 +1896,8 @@ test -s /usr/share/flatpak/preinstall.d/aevora-bottles.preinstall
 ! grep -rqF 'org.chromium.Chromium' /usr/lib/tmpfiles.d /etc/tmpfiles.d 2>/dev/null \
     || { echo "a tmpfiles rule names org.chromium.Chromium: no Chromium policy extension may be installed" >&2; exit 1; }
 [[ ! -e /usr/share/aevora/bundles/browser.list ]] || { echo "the Chromium fallback bundle is shipped: R21 removed it" >&2; exit 1; }
-assert_line /etc/xdg/kde-mimeapps.list 'x-scheme-handler/https=google-chrome.desktop;'
-assert_line /etc/xdg/kde-mimeapps.list 'text/html=google-chrome.desktop;'
+assert_line /etc/xdg/kde-mimeapps.list 'x-scheme-handler/https=com.google.Chrome.desktop;'
+assert_line /etc/xdg/kde-mimeapps.list 'text/html=com.google.Chrome.desktop;'
 # R19: the removed apps are gone and stay gone; Firefox is not preinstalled, and nothing keeps it
 # on machines that already have it.
 for p in "${R19_REMOVE[@]}" firefox; do
@@ -1880,7 +1914,7 @@ done
 # R20: the upstream menu favourites reach the browser through preferred://browser (Chrome); none may
 # name Chromium or Firefox by id.
 ! grep -qiE 'chromium|firefox' "${PROFILE}/kicker-extra-favoritesrc" \
-    || { echo "kicker-extra-favoritesrc names Chromium or Firefox: use preferred://browser or google-chrome.desktop" >&2; exit 1; }
+    || { echo "kicker-extra-favoritesrc names Chromium or Firefox: use preferred://browser or com.google.Chrome.desktop" >&2; exit 1; }
 [[ ! -e /usr/libexec/aevora/aevora-keep-flatpaks && ! -e /etc/flatpak/preinstall.d/aevora-kept.preinstall ]] \
     || { echo "Firefox keep step shipped: it must be removed from existing machines" >&2; exit 1; }
 test -s /usr/share/aevora/chromium/start/index.html || { echo "browser start page missing" >&2; exit 1; }
@@ -1955,9 +1989,25 @@ PY
 # password manager, and Chrome the default for web pages.
 [[ -x /usr/lib/google/chrome/chrome && "$(readlink -f /usr/bin/google-chrome-stable)" == /usr/lib/google/chrome/* ]] \
     || { echo "Chrome is not installed under /usr/lib/google/chrome" >&2; exit 1; }
-! grep -q '/opt/google' /usr/share/applications/google-chrome.desktop || { echo "Chrome's entry still names /opt" >&2; exit 1; }
-assert_line /usr/share/applications/google-chrome.desktop 'Name=Aevora Browser'
-assert_line /usr/share/applications/google-chrome.desktop 'Icon=org.aevora.browser'
+! grep -q '/opt/google' /usr/share/applications/google-chrome.desktop /usr/share/applications/com.google.Chrome.desktop || { echo "Chrome's entry still names /opt" >&2; exit 1; }
+for entry in google-chrome com.google.Chrome; do
+    assert_line "/usr/share/applications/${entry}.desktop" 'Name=Aevora Browser'
+    assert_line "/usr/share/applications/${entry}.desktop" 'Icon=org.aevora.browser'
+done
+# R21: one browser entry in Start, the one Chrome's windows resolve to (com.google.Chrome, through
+# the base image's KWin rule), so the dock shows one "Aevora Browser" icon for the pin and windows.
+assert_line /usr/share/applications/google-chrome.desktop 'NoDisplay=true'
+! sed -n '/^\[Desktop Entry\]$/,/^\[Desktop Action/p' /usr/share/applications/com.google.Chrome.desktop | grep -q '^NoDisplay=' \
+    || { echo "com.google.Chrome.desktop, the browser's entry, is hidden from Start" >&2; exit 1; }
+python3 - "${PROFILE}/kwinrulesrc" <<'PY_RULE' || { echo "the base image's KWin rule giving Chrome's windows com.google.Chrome is gone: the dock would show Chrome apart from its pin" >&2; exit 1; }
+import configparser, sys
+c = configparser.ConfigParser(interpolation=None)
+c.optionxform = str
+c.read(sys.argv[1])
+sys.exit(0 if any(c[g].get("wmclass") == "google-chrome" and c[g].get("wmclassmatch") == "1"
+                  and c[g].get("desktopfile") == "com.google.Chrome" and c[g].get("desktopfilerule") in ("2", "3")
+                  for g in c.sections()) else 1)
+PY_RULE
 assert_line /usr/lib/tmpfiles.d/aevora-chrome.conf 'd /var/opt/google 0755 root root -'
 assert_line /usr/lib/tmpfiles.d/aevora-chrome.conf 'L /var/opt/google/chrome - - - - /usr/lib/google/chrome'
 [[ ! -e /etc/yum.repos.d/google-chrome.repo && ! -e /etc/cron.daily/google-chrome ]] \
@@ -2117,6 +2167,14 @@ assert_line /usr/share/applications/org.aevora.ai.gemini.desktop 'Exec=aevora-we
 assert_line /usr/share/applications/org.aevora.ai.deepseek.desktop 'Exec=aevora-web-app deepseek'
 assert_line /usr/share/applications/org.aevora.ai.copilot.desktop 'Exec=aevora-web-app copilot'
 assert_line /usr/share/applications/org.aevora.ai.perplexity.desktop 'Exec=aevora-web-app perplexity'
+assert_line /usr/share/applications/org.aevora.netflix.desktop 'Exec=aevora-web-app netflix'
+assert_line /usr/share/applications/org.aevora.netflix.desktop 'StartupWMClass=chrome-www.netflix.com__-Default'
+assert_line /usr/share/applications/org.aevora.netflix.desktop 'Categories=AudioVideo;Video;'
+grep -qxF '    netflix) url=https://www.netflix.com/ ;;' /usr/bin/aevora-web-app || { echo "aevora-web-app doesn't open Netflix" >&2; exit 1; }
+for theme in hicolor Aevora AevoraDark; do
+    test -s "/usr/share/icons/${theme}/scalable/apps/org.aevora.netflix.svg" \
+        || { echo "icon org.aevora.netflix missing in ${theme}" >&2; exit 1; }
+done
 assert_line /usr/share/applications/org.aevora.github-copilot.desktop 'Exec=aevora-github-copilot'
 # VS Code with GitHub Copilot: preinstalled from Flathub on first start, never in the image.
 test -x /usr/bin/aevora-vscode || { echo "VS Code launcher missing" >&2; exit 1; }

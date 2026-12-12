@@ -1,8 +1,8 @@
 [Default Applications]
-text/html=google-chrome.desktop;
-application/xhtml+xml=google-chrome.desktop;
-x-scheme-handler/http=google-chrome.desktop;
-x-scheme-handler/https=google-chrome.desktop;
+text/html=com.google.Chrome.desktop;
+application/xhtml+xml=com.google.Chrome.desktop;
+x-scheme-handler/http=com.google.Chrome.desktop;
+x-scheme-handler/https=com.google.Chrome.desktop;
 x-scheme-handler/aevora-echo=org.aevora.echo-link.desktop
 application/x-ms-dos-executable=org.aevora.windows-app.desktop
 application/x-msdownload=org.aevora.windows-app.desktop
@@ -36,10 +36,10 @@ audio/x-m4b=org.kde.elisa.desktop
 audio/matroska=org.kde.elisa.desktop
 
 [Added Associations]
-text/html=google-chrome.desktop;
-application/xhtml+xml=google-chrome.desktop;
-x-scheme-handler/http=google-chrome.desktop;
-x-scheme-handler/https=google-chrome.desktop;
+text/html=com.google.Chrome.desktop;
+application/xhtml+xml=com.google.Chrome.desktop;
+x-scheme-handler/http=com.google.Chrome.desktop;
+x-scheme-handler/https=com.google.Chrome.desktop;
 x-scheme-handler/aevora-echo=org.aevora.echo-link.desktop;
 application/x-ms-dos-executable=org.aevora.windows-app.desktop;
 application/x-msdownload=org.aevora.windows-app.desktop;

@@ -236,5 +236,32 @@ sys.exit(0 if not bad else 1)
 PY
 result "tray menu: Open Shield, Quick scan, Firewall: On/Off (reported); a double click opens the window (R19)" $?
 
+# R21: the window opened by plasmawindowed says it is org.kde.plasmawindowed, so without a rule the
+# dock shows "Plasma Windowed". A KWin desktop-file rule (installed as /etc/xdg/kwinrulesrc) gives it
+# this app's entry: class org.kde.plasmawindowed exactly, title exactly the plasmoid's name (which
+# plasmawindowed sets as the window title), Force. Every plasmawindowed rule matches an exact title,
+# so no other plasmoid's window is renamed.
+python3 - "${RUNTIME}/kwinrulesrc" "${PLASMOID}/metadata.json" "${DESKTOP}" shield <<'PY'
+import configparser, json, pathlib, sys
+rules, meta, entry, app = sys.argv[1:5]
+c = configparser.ConfigParser(interpolation=None)
+c.optionxform = str
+c.read(rules)
+name = json.loads(pathlib.Path(meta).read_text())["KPlugin"]["Name"]
+want = {"wmclass": "org.kde.plasmawindowed", "wmclassmatch": "1", "title": name, "titlematch": "1",
+        "desktopfile": f"org.aevora.{app}", "desktopfilerule": "2"}
+mine = [g for g in c.sections() if all(c[g].get(k) == v for k, v in want.items())]
+pw = [g for g in c.sections() if c[g].get("wmclass") == "org.kde.plasmawindowed"]
+narrow = all(c[g].get("titlematch") == "1" and c[g].get("title") and c[g].get("wmclassmatch") == "1" for g in pw)
+ok = len(mine) == 1 and narrow and pathlib.Path(entry).is_file() and pathlib.Path(entry).stem == f"org.aevora.{app}"
+sys.exit(0 if ok else 1)
+PY
+result "R21: KWin gives the plasmawindowed window titled with the plasmoid's name the org.aevora.shield entry (dock icon and name)" $?
+! grep -qE 'Plasmoid\.title|^\s*title:' "${UI}/main.qml"
+result "R21: main.qml leaves the window title at the plasmoid's name, which the KWin rule matches" $?
+grep -qxF "put \"\${RUNTIME}/kwinrulesrc\" /etc/xdg/kwinrulesrc" "${BUILD}" \
+    && grep -qF "Shield's, VPN's, Storage's or Files' window would show as Plasma Windowed in the dock" "${BUILD}"
+result "R21: build.sh installs the window rules as /etc/xdg/kwinrulesrc and checks them" $?
+
 echo "${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]

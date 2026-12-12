@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# AI web apps and GitHub Copilot. Runs aevora-web-app with stand-ins for flatpak and
+# AI web apps, Netflix and GitHub Copilot. Runs aevora-web-app with stand-ins for flatpak and
 # aevora-open-web, and aevora-github-copilot with stand-ins for Homebrew, Konsole and kdialog;
 # checks the desktop entries, the icons and that build.sh installs and asserts each piece.
 # Nothing is downloaded or installed.
@@ -60,9 +60,9 @@ web_app --; st=$?
 [[ "${st}" -eq 2 && ! -s "${CALLS}" ]] || { echo "     accepted: no name"; odd=1; }
 result "aevora-web-app refuses unknown names and odd input (exit 2, runs nothing)" "${odd}"
 
-declare -A URL=([gemini]=https://gemini.google.com/ [deepseek]=https://chat.deepseek.com/ [copilot]=https://copilot.microsoft.com/ [perplexity]=https://www.perplexity.ai/)
+declare -A URL=([gemini]=https://gemini.google.com/ [deepseek]=https://chat.deepseek.com/ [copilot]=https://copilot.microsoft.com/ [perplexity]=https://www.perplexity.ai/ [netflix]=https://www.netflix.com/)
 chrome=0; fallback=0; class=0
-for name in gemini deepseek copilot perplexity; do
+for name in gemini deepseek copilot perplexity netflix; do
     web_app -- "${name}" || chrome=1
     has "${CALLS}" "google-chrome-stable --app=${URL[${name}]}" || chrome=1
     grep -q '^aevora-open-web' "${CALLS}" && chrome=1
@@ -73,7 +73,7 @@ for name in gemini deepseek copilot perplexity; do
     grep -q '^google-chrome-stable' "${CALLS}" && fallback=1
     grep -q -- '--class' "${CALLS}" && class=1
 done
-result "aevora-web-app opens Chrome's --app window for gemini, deepseek, copilot and perplexity" "${chrome}"
+result "aevora-web-app opens Chrome's --app window for gemini, deepseek, copilot, perplexity and netflix" "${chrome}"
 command -v google-chrome-stable >/dev/null 2>&1 && echo "     note: this machine has google-chrome-stable in /usr/bin"
 result "aevora-web-app falls back to aevora-open-web when Chrome is missing" "${fallback}"
 ! grep -q -- '--class' "${WEBAPP}" && [[ "${class}" -eq 0 ]]
@@ -90,6 +90,30 @@ result "web app entries: aevora-web-app, Chrome's window class, Aevora icon, gen
 builds "build.sh installs aevora-web-app" "put_exec \"\${RUNTIME}/bin/aevora-web-app\" /usr/bin/aevora-web-app"
 builds "build.sh asserts the Gemini entry" "assert_line /usr/share/applications/org.aevora.ai.gemini.desktop 'Exec=aevora-web-app gemini'"
 builds "build.sh asserts the Perplexity entry" "assert_line /usr/share/applications/org.aevora.ai.perplexity.desktop 'Exec=aevora-web-app perplexity'"
+
+# R21: Netflix, as a Chrome web app (Chrome's Widevine plays it). In Start under Media, not in the
+# AI menu; its own Aevora tile (a play triangle, not Netflix's logo).
+NFX="${RT}/applications/org.aevora.netflix.desktop"
+has "${NFX}" 'Name=Netflix' && has "${NFX}" 'Comment=Watch Netflix' && has "${NFX}" 'Exec=aevora-web-app netflix' \
+    && has "${NFX}" 'StartupWMClass=chrome-www.netflix.com__-Default' && has "${NFX}" 'Icon=org.aevora.netflix' \
+    && has "${NFX}" 'Categories=AudioVideo;Video;' && ! grep -q 'X-Aevora-AI' "${NFX}"
+result "R21: Netflix entry: aevora-web-app netflix, Chrome's window class, Aevora tile, Media not AI" $?
+has "${WEBAPP}" 'usage() { echo "usage: aevora-web-app gemini|deepseek|copilot|perplexity|netflix" >&2; exit 2; }'
+result "R21: aevora-web-app's usage line names netflix" $?
+[[ -s "${RT}/icons/Aevora/scalable/apps/org.aevora.netflix.svg" && -s "${RT}/icons/AevoraDark/scalable/apps/org.aevora.netflix.svg" ]] \
+    && grep -qF '"apps/org.aevora.netflix.svg": lambda: tile("red", APP_GLYPHS["play"]),' "${RT}/tools/make-icons.py" \
+    && ! grep -qE '<text|font-family' "${RT}/icons/Aevora/scalable/apps/org.aevora.netflix.svg"
+result "R21: Netflix has its own play tile (no lettering) in both Aevora icon themes" $?
+builds "build.sh installs the Netflix entry" \
+    "put \"\${RUNTIME}/applications/org.aevora.netflix.desktop\" /usr/share/applications/org.aevora.netflix.desktop"
+builds "build.sh installs the Netflix tile in hicolor" \
+    "put \"\${RUNTIME}/icons/Aevora/scalable/apps/org.aevora.netflix.svg\" /usr/share/icons/hicolor/scalable/apps/org.aevora.netflix.svg"
+builds "build.sh asserts the Netflix entry" "assert_line /usr/share/applications/org.aevora.netflix.desktop 'Exec=aevora-web-app netflix'"
+builds "build.sh asserts the Netflix window class" \
+    "assert_line /usr/share/applications/org.aevora.netflix.desktop 'StartupWMClass=chrome-www.netflix.com__-Default'"
+grep -qF "grep -qxF '    netflix) url=https://www.netflix.com/ ;;' /usr/bin/aevora-web-app" "${BUILD}" \
+    && grep -qF "echo \"icon org.aevora.netflix missing in \${theme}\"" "${BUILD}"
+result "build.sh checks the helper opens Netflix and the tile is in hicolor, Aevora and AevoraDark" $?
 
 # --- Icons ----------------------------------------------------------------------------
 icons=0

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Netflix
+GenericName=Streaming service
+Comment=Watch Netflix
+Exec=aevora-web-app netflix
+StartupWMClass=chrome-www.netflix.com__-Default
+Icon=org.aevora.netflix
+Categories=AudioVideo;Video;
+Keywords=netflix;films;movies;series;tv;stream;watch;

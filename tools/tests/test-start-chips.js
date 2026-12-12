@@ -34,6 +34,10 @@ check("All shows every app, also one without categories", inChip("all"), Object.
 check("Internet", inChip("internet"), ["firefox"]);
 check("Office", inChip("office"), ["writer"]);
 check("Media: audio, video and graphics apps", inChip("media"), ["vlc", "elisa", "kdenlive", "gimp"]);
+// R21: the Netflix web app's own entry lands in Media (and only there besides All).
+const netflix = fs.readFileSync(path.join(__dirname, "../../desktop/shell/runtime/applications/org.aevora.netflix.desktop"), "utf8")
+    .match(/^Categories=(.*)$/m)[1].split(";").filter(Boolean);
+check("Netflix's entry is in Media", ctx.CHIPS.filter((c) => c.id !== "all" && ctx.matches(c.id, netflix)).map((c) => c.id), ["media"]);
 check("Development", inChip("development"), ["kate"]);
 check("System: system tools and settings", inChip("system"), ["konsole", "settings"]);
 check("Games", inChip("games"), ["chess"]);

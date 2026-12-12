@@ -165,15 +165,18 @@ PlasmoidItem {
                     ColumnLayout {
                         required property var modelData
                         required property int index
-                        Layout.fillWidth: true
-                        Layout.preferredWidth: 1
+                        // Five equal cells across the card (the content column's width is set by its anchors).
+                        Layout.preferredWidth: content.width / 5
+                        Layout.maximumWidth: content.width / 5
                         spacing: Kirigami.Units.smallSpacing
                         PlasmaComponents3.Label { text: root.dayName(modelData.date, index); opacity: 0.75; Layout.alignment: Qt.AlignHCenter }
                         Kirigami.Icon { source: Weather.wmoIcon(modelData.code, true); implicitWidth: Kirigami.Units.iconSizes.smallMedium; implicitHeight: implicitWidth; Layout.alignment: Qt.AlignHCenter }
-                        PlasmaComponents3.Label {
-                            text: root.temp(modelData.max) + " " + root.temp(modelData.min)
-                            font.features: { "tnum": 1 }
+                        // The high, and the low dimmed, in the small font so five fit side by side.
+                        Row {
                             Layout.alignment: Qt.AlignHCenter
+                            spacing: Kirigami.Units.smallSpacing
+                            PlasmaComponents3.Label { text: root.temp(modelData.max); font: Kirigami.Theme.smallFont }
+                            PlasmaComponents3.Label { text: root.temp(modelData.min); font: Kirigami.Theme.smallFont; opacity: 0.6 }
                         }
                     }
                 }

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kcfg xmlns="http://www.kde.org/standards/kcfg/1.0"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.kde.org/standards/kcfg/1.0
+      http://www.kde.org/standards/kcfg/1.0/kcfg.xsd" >
+  <kcfgfile name=""/>
+
+  <group name="General">
+    <!-- The place the weather is for, looked up by name on Open-Meteo's geocoding service. -->
+    <entry name="city" type="String">
+      <default>Lagos</default>
+    </entry>
+    <!-- The last place and forecast fetched (JSON), shown while offline. Written by the widget. -->
+    <entry name="cache" type="String">
+      <default></default>
+    </entry>
+  </group>
+</kcfg>

@@ -1,6 +1,7 @@
 #!/usr/bin/bash
 # NetworkManager dispatcher (Aevora VPN): when an open Wi-Fi network (no password, or Enhanced
-# Open) comes up, connect the VPN chosen with "aevora-vpn autoconnect-untrusted on".
+# Open) comes up, connect the VPN chosen with "aevora-vpn autoconnect-untrusted on", once the
+# network is really online (see captive portals below).
 # - The choice is read from /etc/aevora/vpn/autoconnect (provider=nordvpn|surfshark, target=),
 #   the root-owned copy that /usr/libexec/aevora-vpn-killswitch writes, so this script, running as
 #   root, never reads anyone's home folder. Both values are checked before use; no file, nothing.
@@ -8,18 +9,43 @@
 #   WireGuard profile named "Surfshark ...".
 # - NordVPN: "nordvpn connect [country]"; Surfshark: "nmcli connection up id 'Surfshark <name>'".
 #   Each gets 15 seconds, so a slow network never holds up NetworkManager's other scripts.
+# - Captive portals: with the kill switch off, the VPN is connected only once NetworkManager
+#   reports full connectivity ("nmcli networking connectivity check"). On portal, limited or none,
+#   the network is noted in /run/aevora-vpn/autoconnect-pending and the VPN is connected once, on
+#   the first "connectivity-change" to FULL. Its "down" event drops the note. "unknown" means
+#   NetworkManager's connectivity checking is off, so no change will ever come: the VPN connects
+#   at once, as it did before.
+# - With the kill switch on (the boot flag, the nftables table or NordVPN's own), nothing waits:
+#   the VPN connects on "up" as before. The kill switch blocks the connectivity check itself, so
+#   full would never come. Nothing here changes what the kill switch lets through.
 # - It runs after 60-aevora-open-wifi, which has already put the network in aevora-public.
 set -uo pipefail
 ROOT=""  # tests only; a root process never honours it (see aevora-vpn-killswitch)
 if [[ -n "${AEVORA_VPN_TEST_ROOT:-}" && "${EUID}" -ne 0 ]]; then ROOT="${AEVORA_VPN_TEST_ROOT}"; fi
 CHOICE="${ROOT}/etc/aevora/vpn/autoconnect"
+KS_FLAG="${ROOT}/etc/aevora/vpn/killswitch-on"
+PENDING="${ROOT}/run/aevora-vpn/autoconnect-pending"  # root's /run: only root writes here
 TARGET_RE='^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$'
+UUID_RE='^[A-Za-z0-9-]{1,64}$'
 
-[[ "${2:-}" == up && -n "${CONNECTION_UUID:-}" ]] || exit 0
+case "${2:-}" in
+    up) uuid="${CONNECTION_UUID:-}"; [[ -n "${uuid}" ]] || exit 0 ;;
+    down)  # that network is gone: it no longer waits for full connectivity
+        if [[ -n "${CONNECTION_UUID:-}" && -f "${PENDING}" && "$(head -n 1 "${PENDING}")" == "${CONNECTION_UUID}" ]]; then
+            rm -f "${PENDING}"
+        fi
+        exit 0 ;;
+    connectivity-change)  # no interface or connection here: the waiting network is read from the note
+        [[ "${CONNECTIVITY_STATE:-}" == FULL && -f "${PENDING}" ]] || exit 0
+        uuid="$(head -n 1 "${PENDING}")"
+        rm -f "${PENDING}"  # once: a later change to FULL connects nothing
+        [[ "${uuid}" =~ ${UUID_RE} ]] || exit 0 ;;
+    *) exit 0 ;;
+esac
 [[ -f "${CHOICE}" ]] || exit 0
 # One property per nmcli call (-g prints its value only), so no other field of the connection,
 # such as a name with a line break in it, can be read as one of these.
-prop() { nmcli -g "$1" connection show "${CONNECTION_UUID}" 2>/dev/null; }
+prop() { nmcli -g "$1" connection show "${uuid}" 2>/dev/null; }
 type="$(prop connection.type)" || exit 0
 [[ "${type}" == 802-11-wireless ]] || exit 0
 key_mgmt="$(prop 802-11-wireless-security.key-mgmt)" || exit 0
@@ -41,6 +67,26 @@ if command -v nordvpn >/dev/null 2>&1 \
 fi
 if timeout 10 nmcli -t -f NAME,TYPE connection show --active 2>/dev/null | grep -q '^Surfshark .*:wireguard$'; then
     exit 0
+fi
+
+killswitch_on() {
+    [[ -e "${KS_FLAG}" ]] && return 0
+    nft list table inet aevora_killswitch >/dev/null 2>&1 && return 0
+    command -v nordvpn >/dev/null 2>&1 \
+        && timeout 10 nordvpn settings 2>/dev/null | sed -e 's/.*\r//' -e 's/^[-\\|/[:space:]]*//' \
+            | grep -qiE '^kill ?switch: *enabled'
+}
+# On "up" with the kill switch off, wait for full connectivity (a captive portal passed).
+if [[ "${2}" == up ]] && ! killswitch_on; then
+    connectivity="$(timeout 15 nmcli networking connectivity check 2>/dev/null)"
+    case "${connectivity}" in
+        full|unknown) ;;
+        *)  # portal, limited, none, or no answer in time: connect on the change to FULL
+            [[ "${uuid}" =~ ${UUID_RE} ]] || exit 0
+            { mkdir -p "$(dirname "${PENDING}")" && tmp="$(mktemp "${PENDING}.XXXXXX")" \
+                && printf '%s\n' "${uuid}" > "${tmp}" && mv -f "${tmp}" "${PENDING}"; } || rm -f "${tmp:-}"
+            exit 0 ;;
+    esac
 fi
 
 if [[ "${provider}" == nordvpn ]]; then

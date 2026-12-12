@@ -1795,6 +1795,11 @@ grep -q '^print("aevora-widgets: " + aevoraAddDesktopWidgets());' "${PLASMA_UPDA
     || { echo "Aevora desktop widgets update script missing" >&2; exit 1; }
 grep -q '^print("aevora-weather-power: " + aevoraAddDesktopWidgets(21));' "${PLASMA_UPDATES}/aevora-2026-12-weather-power.js" \
     || { echo "Aevora Weather and Battery update script missing" >&2; exit 1; }
+# Aevora Weather's "Use my location" (Release twenty-two): QtPositioning's QML module and its GeoClue
+# backend (qt6-qtpositioning, in the base image) and GeoClue itself (geoclue2).
+{ test -s /usr/lib64/qt6/plugins/position/libqtposition_geoclue2.so && test -s /usr/lib64/qt6/qml/QtPositioning/qmldir \
+    && rpm -q geoclue2 >/dev/null; } \
+    || { echo "Aevora Weather: QtPositioning's GeoClue backend or GeoClue missing" >&2; exit 1; }
 { test -s /usr/lib/aevora/dock-apply.js && grep -q 'aevora-dock: apply' /usr/lib/aevora/dock-apply.js; } \
     || { echo "aevora-dock apply script missing" >&2; exit 1; }
 { test -x /usr/bin/aevora-dock && test -s "${PLASMA_UPDATES}/aevora-2026-12-dock.js"; } \

@@ -268,9 +268,21 @@ check("r22 update: the battery in the tray's own Applets shows its charge", live
 check("r22 update: the tray is told", live.reloads, 1);
 const chosen = nested({ shownItems: ["discord"], hiddenItems: ["org.aevora.vpn", "org.kde.plasma.cameraindicator"], aevoraAppIconLimit: 2 });
 runR22([topPanel(chosen)]);
-check("r22 update: the person's own choices and limit are kept; the camera indicator leaves the arrow",
+check("r22 update: the person's own choices and limit are kept (VPN and the camera indicator stay behind the arrow)",
       [G(chosen).shownItems, G(chosen).hiddenItems, G(chosen).aevoraAppIconLimit],
-      [["discord", "org.kde.plasma.battery", "org.aevora.storage", "org.aevora.shield", "org.aevora.vpn"], [], 2]);
+      [["discord", "org.kde.plasma.battery", "org.aevora.storage", "org.aevora.shield"],
+       ["org.aevora.vpn", "org.kde.plasma.cameraindicator"], 2]);
+const offShield = nested({ shownItems: ["org.kde.plasma.battery", "org.aevora.storage", "org.aevora.vpn"],
+                           extraItems: ["org.kde.plasma.battery", "org.aevora.storage", "org.aevora.vpn"],
+                           knownItems: ["org.kde.plasma.battery", "org.aevora.storage", "org.aevora.shield", "org.aevora.vpn"] });
+runR22([{ location: "bottom", widgets: (w) => w === "org.kde.plasma.systemtray" ? [offShield] : [] }]);
+check("r22 update: a Shield the person disabled (known, not in extraItems) stays disabled; the lists are unchanged",
+      [G(offShield).shownItems, G(offShield).extraItems],
+      [["org.kde.plasma.battery", "org.aevora.storage", "org.aevora.vpn"], ["org.kde.plasma.battery", "org.aevora.storage", "org.aevora.vpn"]]);
+const noPct = nested({ shownItems: ["org.kde.plasma.battery"] },
+                     { "Applets/42": { plugin: "org.kde.plasma.battery" }, "Applets/42/Configuration/General": { showPercentage: false } });
+runR22([{ location: "bottom", widgets: (w) => w === "org.kde.plasma.systemtray" ? [noPct] : [] }]);
+check("r22 update: a battery percentage the person turned off stays off", noPct.cfg["Applets/42/Configuration/General"], { showPercentage: false });
 const old4 = inner({ aevoraAppIconLimit: 4 });
 check("r22 update: an older Plasma's separate containment is found too, and four becomes six",
       [runR22([{ location: "bottom", widgets: (w) => w === "org.kde.plasma.systemtray" ? [widget(w, { "": { SystrayContainmentId: 1 } })] : [] }],

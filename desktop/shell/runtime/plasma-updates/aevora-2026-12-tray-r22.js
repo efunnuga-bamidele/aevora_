@@ -5,12 +5,17 @@
 // [Containments][<panel>][Applets][<tray>][General], which the tray's own script object reads.
 // Those scripts did nothing and Plasma will not run them again, so this one does it all:
 //  * every tray: at most six background-app icons (aevoraAppIconLimit 6, read by aevora-tray-cap;
-//    a limit other than Aevora's old four is kept); battery, Storage, Shield and VPN always shown,
-//    and the battery shows its charge as a number;
+//    a limit other than Aevora's old four is kept); battery, Storage, Shield and VPN shown, and the
+//    battery shows its charge as a number;
 //  * Aevora's top bar (the top panel holding Aevora Home): the tidy tray of the Signature layout
 //    (phone, sound, network, battery, Storage, Shield, VPN shown; clipboard, media, Bluetooth,
 //    brightness and the rest behind the arrow), but only where the person has not chosen anything
-//    yet (no shownItems and no hiddenItems); the camera indicator is never behind the arrow.
+//    yet (no shownItems and no hiddenItems).
+// The person's choices always win. The earlier scripts never ran on 6.8, so whatever is in
+// hiddenItems was put there by the person ("Show only in popup"), and an item in knownItems but not
+// in extraItems is one they disabled. An item is added only where it is in none of shownItems,
+// hiddenItems or the disabled; hiddenItems is never touched outside the tidy top bar, and the
+// battery's showPercentage is set only where the key is absent.
 // It also works on an older Plasma's separate containment. It prints what it found and did.
 var AEVORA_LIMIT = 6, AEVORA_OLD_LIMIT = 4;
 var AEVORA_ALWAYS = ["org.kde.plasma.battery", "org.aevora.storage", "org.aevora.shield", "org.aevora.vpn"];
@@ -43,6 +48,7 @@ function aevoraTrayR22() {
             }
             var shown = aevoraList(inner.readConfig("shownItems", [])), hidden = aevoraList(inner.readConfig("hiddenItems", []));
             var extra = aevoraList(inner.readConfig("extraItems", []));
+            var known = aevoraList(inner.readConfig("knownItems", []));
             var add = AEVORA_ALWAYS;
             if (top && shown.length === 0 && hidden.length === 0) {
                 add = AEVORA_TOP_SHOWN;
@@ -50,11 +56,10 @@ function aevoraTrayR22() {
                 done.push("tidy top bar");
             }
             add.forEach(function (id) {
-                if (shown.indexOf(id) < 0) shown.push(id);
+                var disabled = known.indexOf(id) >= 0 && extra.indexOf(id) < 0;
+                if (shown.indexOf(id) >= 0 || hidden.indexOf(id) >= 0 || disabled) return;
+                shown.push(id);
                 if (extra.length > 0 && extra.indexOf(id) < 0) extra.push(id);
-            });
-            hidden = hidden.filter(function (id) {
-                return add.indexOf(id) < 0 && !(top && id === "org.kde.plasma.cameraindicator");
             });
             inner.writeConfig("shownItems", shown);
             inner.writeConfig("hiddenItems", hidden);
@@ -75,7 +80,7 @@ function aevoraTrayR22() {
                 if (battery) inner.currentConfigGroup = ["Applets", battery, "Configuration", "General"];
                 battery = battery ? inner : null;
             }
-            if (battery) {
+            if (battery && battery.readConfig("showPercentage", "aevora-unset") === "aevora-unset") {
                 battery.writeConfig("showPercentage", true);
                 done.push("battery percentage");
             }

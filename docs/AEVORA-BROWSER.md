@@ -26,7 +26,7 @@ update. Nobody at Aevora builds or signs a browser.
 | Piece | Where |
 |-------|-------|
 | Google Chrome (RPM `google-chrome-stable`, R20) is in the image; the Chromium Flatpak is no longer preinstalled (R21, [below](#chromium-is-removed-r21)) | `desktop/image/build_files/build.sh` |
-| Default for web pages and links, so the dock's browser icon (`preferred://browser`) opens it; each web type lists `google-chrome.desktop` only (R20; Firefox went in R19) | `desktop/shell/runtime/kde-mimeapps.list` |
+| Default for web pages and links, so the dock's browser icon (`preferred://browser`) opens it; each web type lists `com.google.Chrome.desktop` only (R21: the entry Chrome's windows resolve to, through the base image's KWin rule `chrome-fix`; `google-chrome.desktop` is hidden; Firefox went in R19) | `desktop/shell/runtime/kde-mimeapps.list` |
 | Opening a link from the AI launchers | `aevora-open-web` runs `google-chrome-stable`; if it is somehow missing, it says so and falls back to `xdg-open` |
 | Home favourite | `bin/aevora-home` |
 | Aevora settings (policies) | `desktop/shell/runtime/browser/chromium/policies/recommended/aevora.json` |
@@ -138,7 +138,7 @@ Flatpak. Not yet seen on the Chuwi: install one page as an app and check it open
 ### The name "Aevora Browser" (the Chromium Flatpak launcher; R20)
 
 Since R20 this describes the old Chromium launcher: the default browser is Chrome, whose own
-`google-chrome.desktop` is renamed to "Aevora Browser" in the image by `build.sh`. The build no longer ships that Chromium entry, and the login
+`google-chrome.desktop` and `com.google.Chrome.desktop` are renamed to "Aevora Browser" in the image by `build.sh`. The build no longer ships that Chromium entry, and the login
 unit now only removes its own unedited copy of it from the person's `~/.local/share/applications`; it writes nothing.
 The rest of this section describes how that copy worked before R20.
 

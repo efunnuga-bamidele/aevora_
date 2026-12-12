@@ -122,15 +122,15 @@ defaults="$(sed -n '/^\[Default Applications\]$/,/^\[/p' "${MIME}")"
 added="$(sed -n '/^\[Added Associations\]$/,$p' "${MIME}")"
 ok=0
 for t in text/html application/xhtml+xml x-scheme-handler/http x-scheme-handler/https; do
-    grep -qxF "${t}=google-chrome.desktop;" <<<"${defaults}" || ok=1
-    grep -qxF "${t}=google-chrome.desktop;" <<<"${added}" || ok=1
+    grep -qxF "${t}=com.google.Chrome.desktop;" <<<"${defaults}" || ok=1
+    grep -qxF "${t}=com.google.Chrome.desktop;" <<<"${added}" || ok=1
 done
-! grep -qE 'org\.mozilla\.firefox|org\.chromium\.Chromium' "${MIME}" || ok=1
-result "R20: Chrome is the default for web pages and links (both sections), with no Chromium or Firefox fallback" "${ok}"
+! grep -qE 'org\.mozilla\.firefox|org\.chromium\.Chromium|=google-chrome\.desktop' "${MIME}" || ok=1
+result "R20/R21: Chrome (com.google.Chrome.desktop, the entry its windows resolve to) is the default for web pages and links (both sections), with no Chromium or Firefox fallback" "${ok}"
 [[ ! -e "${RT}/applications/first-boot/org.chromium.Chromium.desktop" ]]; st=$?
 result "no first-start stand-in for the browser (aevora-open-web offers it until it has downloaded)" "${st}"
-grep -qF '    "google-chrome.desktop",' "${RT}/bin/aevora-home" && ! grep -qE '"org\.mozilla\.firefox|"org\.chromium\.Chromium' "${RT}/bin/aevora-home"
-result "R20: Home favourites show the Aevora browser (Chrome)" $?
+grep -qF '    "com.google.Chrome.desktop",' "${RT}/bin/aevora-home" && ! grep -qE '"org\.mozilla\.firefox|"org\.chromium\.Chromium|"google-chrome\.desktop' "${RT}/bin/aevora-home"
+result "R20/R21: Home favourites show the Aevora browser (com.google.Chrome.desktop)" $?
 [[ ! -e "${RT}/bundles/browser.list" ]] && ! grep -qF 'install browser' "${RT}/bin/aevora-open-web" "${RT}/bin/aevora-home" \
     && ! grep -qF 'for bundle in ai engineering developer browser' "${BUILD}"
 result "R21: no Chromium fallback bundle, no install offer" $?
@@ -178,7 +178,7 @@ grep -qF 'org.chromium.Chromium is still preinstalled: R21 removed it' "${BUILD}
     && grep -qF 'the Chromium Flatpak policy extension rule is shipped: R21 removed it' "${BUILD}"
 result "R21: build.sh asserts Chromium is not preinstalled and no Chromium policy extension is installed" $?
 builds "build.sh asserts the default browser" \
-    "assert_line /etc/xdg/kde-mimeapps.list 'x-scheme-handler/https=google-chrome.desktop;'"
+    "assert_line /etc/xdg/kde-mimeapps.list 'x-scheme-handler/https=com.google.Chrome.desktop;'"
 grep -qF 'kicker-extra-favoritesrc names Chromium or Firefox' "${BUILD}"
 result "R20: build.sh checks the menu favourites name no Chromium or Firefox entry" $?
 grep -qF '"browser policies do not point at the Aevora start page and colour"' "${BUILD}"
@@ -505,14 +505,25 @@ builds "build.sh links /opt/google/chrome back at boot, without replacing /var/o
 result "build.sh never uses L+ on /var/opt/google" $?
 builds "build.sh re-points Chrome's links and files that name /opt/google/chrome" \
     "done < <({ rpm -ql google-chrome-stable; find /usr/bin /etc/alternatives -maxdepth 1 -lname '/opt/google/chrome/*'; } | sort -u)"
-builds "build.sh names Chrome's entry Aevora Browser" 'rename_app /usr/share/applications/google-chrome.desktop "Aevora Browser"'
+# R21: Chrome's windows resolve to com.google.Chrome.desktop (the base image's KWin rule chrome-fix
+# gives class google-chrome that desktop file), so both of Chrome's entries are renamed and drawn
+# alike, com.google.Chrome.desktop is shown and google-chrome.desktop hidden.
+builds "build.sh renames both of Chrome's entries" 'for entry in google-chrome com.google.Chrome; do'
+builds "build.sh names them Aevora Browser" "    rename_app \"/usr/share/applications/\${entry}.desktop\" \"Aevora Browser\""
+builds "build.sh shows com.google.Chrome.desktop in Start" \
+    "sed -i -e '/^\\[Desktop Entry\\]\$/,/^\\[/{/^NoDisplay=/d}' /usr/share/applications/com.google.Chrome.desktop"
+builds "build.sh hides google-chrome.desktop" \
+    "sed -i -e '/^\\[Desktop Entry\\]\$/,/^\\[/{/^NoDisplay=/d;s/^Icon=.*/&\\nNoDisplay=true/}' /usr/share/applications/google-chrome.desktop"
 builds "build.sh installs the policies for Chrome" \
     "for f in managed/aevora-quiet.json managed/aevora-privacy.json managed/aevora-echo.json recommended/aevora.json; do"
 st=0
 for msg in '"Chrome is not installed under /usr/lib/google/chrome"' "Chrome policies block Google sign-in, sync or passwords: {found}" \
            "Chrome policies do not point at the host's Aevora folder" "Google's Chrome repository or its cron job left enabled" \
-           "assert_line /usr/share/applications/google-chrome.desktop 'Icon=org.aevora.browser'" \
-           "assert_line /etc/xdg/kde-mimeapps.list 'text/html=google-chrome.desktop;'"; do
+           "    assert_line \"/usr/share/applications/\${entry}.desktop\" 'Icon=org.aevora.browser'" \
+           "assert_line /usr/share/applications/google-chrome.desktop 'NoDisplay=true'" \
+           "com.google.Chrome.desktop, the browser's entry, is hidden from Start" \
+           "the base image's KWin rule giving Chrome's windows com.google.Chrome is gone" \
+           "assert_line /etc/xdg/kde-mimeapps.list 'text/html=com.google.Chrome.desktop;'"; do
     grep -qF -- "${msg}" "${BUILD}" || { echo "     build.sh lacks: ${msg}"; st=1; }
 done
 result "build.sh asserts Chrome under /usr/lib/google/chrome, its policies, no sign-in block, the default" "${st}"

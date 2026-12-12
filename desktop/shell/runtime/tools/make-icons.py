@@ -23,6 +23,7 @@ HUES = {
     "green": ("#5ad27e", "#24a253"), "amber": ("#ffc55a", "#f0962e"), "coral": ("#ff8a7a", "#e5534b"),
     "pink": ("#ff8fc7", "#e0559c"), "violet": ("#a98bff", "#7356e8"), "slate": ("#8c96a8", "#5d6678"),
     "ink": ("#41444f", "#24262d"), "silver": ("#b9c0cd", "#8790a3"), "sand": ("#d9b58c", "#b0855a"),
+    "red": ("#d8202a", "#b1060f"),
 }
 
 
@@ -148,6 +149,7 @@ APP_GLYPHS = {
     "store": (f'<path {LINE} d="M21 27h22l-2 17a3 3 0 0 1-3 2.6H26a3 3 0 0 1-3-2.6zM27 27v-2a5 5 0 0 1 10 0v2"/>'),
     "monitor": f'<path {LINE} d="M18 23h28v18H18zM27 47h10M32 41v6"/>',
     "help": (f'<path {LINE} d="M27 27a5 5 0 1 1 6.5 4.8c-1 .3-1.5 1.2-1.5 2.2v2"/><circle cx="32" cy="42" r="2" fill="#fff"/>'),
+    "play": '<path fill="#ffffff" stroke="#ffffff" stroke-width="2" stroke-linejoin="round" d="M26 21.5v21l18-10.5z"/>',
 }
 
 ICONS = {
@@ -230,6 +232,8 @@ ICONS = {
     "apps/org.aevora.ai.vscode.svg": lambda: letter_tile("sky", "VS"),
     # The Aevora Browser (Google Chrome's own entry under Aevora's name; docs/AEVORA-BROWSER.md)
     "apps/org.aevora.browser.svg": lambda: letter_tile("blue", "A"),
+    # Netflix as a web app (aevora-web-app netflix): an Aevora play tile, not Netflix's logo
+    "apps/org.aevora.netflix.svg": lambda: tile("red", APP_GLYPHS["play"]),
 }
 
 INDEX = """[Icon Theme]

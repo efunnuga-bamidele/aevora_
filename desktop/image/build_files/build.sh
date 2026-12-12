@@ -186,6 +186,9 @@ done
 for app in gemini perplexity deepseek copilot install-local; do
     put "${RUNTIME}/ai/applications/org.aevora.ai.${app}.desktop" "/usr/share/applications/org.aevora.ai.${app}.desktop"
 done
+# R21: Netflix opens through the same helper as a Chrome web app (Chrome's Widevine plays it); it is
+# in Start under Media, not in the AI menu.
+put "${RUNTIME}/applications/org.aevora.netflix.desktop" /usr/share/applications/org.aevora.netflix.desktop
 put "${RUNTIME}/ai/menu/aevora-ai.menu" /etc/xdg/menus/applications-merged/aevora-ai.menu
 put "${RUNTIME}/ai/menu/aevora-ai.directory" /usr/share/desktop-directories/aevora-ai.directory
 
@@ -1438,6 +1441,7 @@ done
 for icon in chatgpt claude gemini deepseek copilot perplexity github-copilot vscode; do
     put "${RUNTIME}/icons/Aevora/scalable/apps/org.aevora.ai.${icon}.svg" "/usr/share/icons/hicolor/scalable/apps/org.aevora.ai.${icon}.svg"
 done
+put "${RUNTIME}/icons/Aevora/scalable/apps/org.aevora.netflix.svg" /usr/share/icons/hicolor/scalable/apps/org.aevora.netflix.svg
 gtk-update-icon-cache -f /usr/share/icons/hicolor 2>/dev/null || true
 # More looks (Dele, 6 Dec: "the feel of macOS, Windows 11 ... more good looking options").
 # Open-source themes, each from a reviewed tag checked against its commit, so an update never
@@ -2162,6 +2166,14 @@ assert_line /usr/share/applications/org.aevora.ai.gemini.desktop 'Exec=aevora-we
 assert_line /usr/share/applications/org.aevora.ai.deepseek.desktop 'Exec=aevora-web-app deepseek'
 assert_line /usr/share/applications/org.aevora.ai.copilot.desktop 'Exec=aevora-web-app copilot'
 assert_line /usr/share/applications/org.aevora.ai.perplexity.desktop 'Exec=aevora-web-app perplexity'
+assert_line /usr/share/applications/org.aevora.netflix.desktop 'Exec=aevora-web-app netflix'
+assert_line /usr/share/applications/org.aevora.netflix.desktop 'StartupWMClass=chrome-www.netflix.com__-Default'
+assert_line /usr/share/applications/org.aevora.netflix.desktop 'Categories=AudioVideo;Video;'
+grep -qxF '    netflix) url=https://www.netflix.com/ ;;' /usr/bin/aevora-web-app || { echo "aevora-web-app doesn't open Netflix" >&2; exit 1; }
+for theme in hicolor Aevora AevoraDark; do
+    test -s "/usr/share/icons/${theme}/scalable/apps/org.aevora.netflix.svg" \
+        || { echo "icon org.aevora.netflix missing in ${theme}" >&2; exit 1; }
+done
 assert_line /usr/share/applications/org.aevora.github-copilot.desktop 'Exec=aevora-github-copilot'
 # VS Code with GitHub Copilot: preinstalled from Flathub on first start, never in the image.
 test -x /usr/bin/aevora-vscode || { echo "VS Code launcher missing" >&2; exit 1; }

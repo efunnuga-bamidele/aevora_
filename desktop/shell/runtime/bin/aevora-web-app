@@ -1,18 +1,20 @@
 #!/usr/bin/bash
-# aevora-web-app NAME: open an AI assistant from a fixed list as a web app: its own window
+# aevora-web-app NAME: open an AI assistant or Netflix (a fixed list) as a web app: its own window
 # without tabs or an address bar, in the Aevora browser's default profile so a sign-in is kept.
+# Netflix plays through Chrome's own Widevine (R21).
 # Chrome (R20: Google Chrome, in the image) names such a window chrome-<host>_<path>-Default (the
 # entries' StartupWMClass), so the dock and task switcher show it as its own app. Without Chrome
 # the page opens through aevora-open-web instead.
 set -euo pipefail
 
-usage() { echo "usage: aevora-web-app gemini|deepseek|copilot|perplexity" >&2; exit 2; }
+usage() { echo "usage: aevora-web-app gemini|deepseek|copilot|perplexity|netflix" >&2; exit 2; }
 [[ $# -eq 1 ]] || usage
 case "$1" in
     gemini) url=https://gemini.google.com/ ;;
     deepseek) url=https://chat.deepseek.com/ ;;
     copilot) url=https://copilot.microsoft.com/ ;;
     perplexity) url=https://www.perplexity.ai/ ;;
+    netflix) url=https://www.netflix.com/ ;;
     *) usage ;;
 esac
 

@@ -192,11 +192,13 @@ jobs:
         run: bash tools/tests/test-looks.sh
       - name: Dolphin defaults (compact Places, icon-only toolbar, no selection badges)
         run: bash tools/tests/test-dolphin-defaults.sh
-      - name: Aevora Dock (magnification maths, one-time dock update, aevora-dock helper)
+      - name: Aevora Dock (magnification maths, one-time dock and stacks updates, stacks, aevora-dock helper)
         run: |
           node tools/tests/test-dock-magnify.js
           node tools/tests/test-plasma-update-dock.js
           node tools/tests/test-plasma-update-dock-strut.js
+          node tools/tests/test-plasma-update-stacks.js
+          node tools/tests/test-stack-plasmoid.js
           node tools/tests/test-dock-apply.js
           node tools/tests/test-dock-reorder.js
           node tools/tests/test-signature-layout.js

@@ -1280,6 +1280,8 @@ put_exec "${RUNTIME}/bin/aevora-home" /usr/bin/aevora-home
 # Every file of the plasmoid (R8-1: a fixed list here missed release seven's reorder.js, and the
 # dock failed to load on the Chuwi); AEVORA_DOCK_FILES below names the ones the checks assert.
 install_plasmoid org.aevora.dock
+# Aevora Stack (R21): folder stacks; the dock loads its grid from beside it.
+install_plasmoid org.aevora.stack
 # Aevora Dock Space (R8-3): the widget in the thin panel that keeps windows clear of the dock.
 install_plasmoid org.aevora.dockstrut
 # Aevora Start: the Eleven taskbar's Start menu (pinned apps, All apps, search, power), in place of Kickoff.

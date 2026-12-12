@@ -39,6 +39,24 @@ function aevoraCurrentPins() {
     return null;
 }
 var aevoraPins = aevoraCurrentPins() || AEVORA_LAUNCHERS;
+// Downloads and Documents stacks before the trash (R21, Aevora Stack's folder format); an
+// existing Aevora Dock's own stacks, removals included, are kept.
+var AEVORA_STACKS = ["xdg:DOWNLOAD", "xdg:DOCUMENTS"];
+function aevoraCurrentStacks() {
+    var all = panels();
+    for (var p = 0; p < all.length; p++) {
+        if (all[p].location !== "bottom") continue;
+        var found = all[p].widgets("org.aevora.dock");
+        if (found.length === 0) continue;
+        found[0].currentConfigGroup = ["General"];
+        if ((found[0].configKeys || []).indexOf("stacks") < 0) return null;
+        var stacks = found[0].readConfig("stacks", []);
+        if (typeof stacks === "string") stacks = stacks === "" ? [] : stacks.split(",");
+        return stacks;
+    }
+    return null;
+}
+var aevoraStacks = aevoraCurrentStacks() || AEVORA_STACKS;
 // Likewise the top bar clock's own settings (R7-4, Dele 6 Dec: his 12-hour clock went back to
 // the default): every Appearance key of the clock in the existing top panel, laid over Aevora's
 // clock settings below. {} when there is no top bar clock yet.
@@ -147,7 +165,7 @@ aevoraDock.floating = true;
 aevoraDock.lengthMode = "fit";
 aevoraDock.alignment = "center";
 aevoraTranslucent(aevoraDock);
-aevoraSet(aevoraDock.addWidget("org.aevora.dock"), ["General"], {"launchers": aevoraPins});
+aevoraSet(aevoraDock.addWidget("org.aevora.dock"), ["General"], {"launchers": aevoraPins, "stacks": aevoraStacks});
 
 // The room windows keep clear of the dock: a thin, invisible panel at the bottom left holding the
 // Aevora Dock Space widget (a pixel wide, no background; an empty panel reserves nothing). Its

@@ -19,6 +19,10 @@
     <entry name="maxScale" type="Double">
       <default>1.75</default>
     </entry>
+    <!-- Folder stacks before the trash (R21), in Aevora Stack's folder format (xdg:DOWNLOAD, a path). -->
+    <entry name="stacks" type="StringList">
+      <default></default>
+    </entry>
     <entry name="showTrash" type="Bool">
       <default>true</default>
     </entry>

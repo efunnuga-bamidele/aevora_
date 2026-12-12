@@ -36,6 +36,9 @@ aevoraSet(aevoraBar.addWidget("org.aevora.start"), ["General"], {"icon": "aevora
 aevoraBar.addWidget("org.kde.milou");
 aevoraSet(aevoraBar.addWidget("org.kde.plasma.icontasks"), ["General"],
           {"launchers": AEVORA_LAUNCHERS, "iconSpacing": 0, "maxStripes": 1});
+// Downloads and Documents stacks after the apps (R21; Aevora Stack, its folder setting).
+aevoraSet(aevoraBar.addWidget("org.aevora.stack"), ["General"], {"folder": "xdg:DOWNLOAD"});
+aevoraSet(aevoraBar.addWidget("org.aevora.stack"), ["General"], {"folder": "xdg:DOCUMENTS"});
 aevoraBar.addWidget("org.kde.plasma.panelspacer");
 // The battery is always shown in the tray, with its charge as a number (Dele, 7 Dec).
 (function (tray) {

@@ -1,0 +1,18 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Aevora project"
+            }
+        ],
+        "Category": "Environment and Weather",
+        "Description": "The weather now and for the next five days, from Open-Meteo",
+        "Icon": "weather-few-clouds",
+        "Id": "org.aevora.weather",
+        "License": "GPL-2.0-or-later",
+        "Name": "Weather",
+        "Version": "0.1"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

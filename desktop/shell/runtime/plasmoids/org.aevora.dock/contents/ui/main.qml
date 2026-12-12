@@ -205,7 +205,7 @@ PlasmoidItem {
         }
         fitPanelInput(!!want);
     }
-    onClearsPanelChanged: syncPanelBackground()
+    onClearsPanelChanged: { fitTries = 0; syncPanelBackground(); }
 
     // Input (R8-3): Plasma's input region for a panel runs from the top of its background's mask to
     // the screen edge (panelview.cpp updateMask); with the background off that mask is empty and
@@ -220,13 +220,16 @@ PlasmoidItem {
     property var panelHolder: null    // containmentParent: centred in the band
     property Item dockItem: null      // the view (fullRepresentation is its own component scope)
     // The view is parented into the panel after it completes, so the walk up is tried again on
-    // each parent change and, until it reaches the panel's root, every half second.
+    // each parent change and, until it reaches the panel's root, every half second, at most
+    // fitRetryMax times (about 20 s); a change of clearsPanel starts the count again.
+    readonly property int fitRetryMax: 40
+    property int fitTries: 0
     Timer {
         id: fitRetry
         interval: 500
         repeat: true
-        running: root.clearsPanel && !root.panelView && !!root.dockItem
-        onTriggered: root.fitPanelInput(true)
+        running: root.clearsPanel && !root.panelView && !!root.dockItem && root.fitTries < root.fitRetryMax
+        onTriggered: { root.fitTries++; root.fitPanelInput(true); }
     }
     function fitPanelInput(on) {
         if (on && !dockItem) return;   // before the view is built; the view calls again once it is

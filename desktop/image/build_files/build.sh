@@ -2377,4 +2377,8 @@ done
 ! grep -qE '^Before=.*(multi-user|graphical)\.target' "${FP_DROPIN}" /usr/lib/systemd/system/flatpak-preinstall.service \
     || { echo "flatpak-preinstall is ordered before a boot target: boot would wait for it" >&2; exit 1; }
 systemctl is-enabled flatpak-preinstall.service >/dev/null || { echo "flatpak-preinstall.service no longer runs at boot" >&2; exit 1; }
+# R22: plugdev, which the u2f, zsa and Logitech udev rules name, is declared (sysusers.d).
+assert_line /usr/lib/sysusers.d/aevora-plugdev.conf 'g plugdev -'
+grep -rqE 'GROUP[[:space:]]*:?=[[:space:]]*"plugdev"' /usr/lib/udev/rules.d \
+    || echo "note: no udev rule names plugdev any more; aevora-plugdev.conf may go" >&2
 echo "Aevora defaults verified"

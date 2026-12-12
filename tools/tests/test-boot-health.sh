@@ -2,6 +2,7 @@
 # R22 boot health: faults a live audit found at boot, fixed image-side.
 #  1. flatpak-preinstall no longer holds the boot target (drop-in sets DefaultDependencies=no,
 #     so multi-user.target adds no After= on it) but is still pulled in and still a oneshot.
+#  3. plugdev, named by udev rules in the image, is declared in sysusers.d.
 # Usage: bash tools/tests/test-boot-health.sh
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -28,6 +29,14 @@ result "it stays the vendor oneshot (aevora-bundle reads ActiveState=activating 
 grep -qF 'FP_DROPIN=/usr/lib/systemd/system/flatpak-preinstall.service.d/50-aevora.conf' "${BUILD}" \
     && grep -qF 'systemctl is-enabled flatpak-preinstall.service' "${BUILD}"
 result "build.sh asserts the drop-in and that the preinstall is still enabled" $?
+
+# --- 3. plugdev is declared --------------------------------------------------------------------
+SU="${SYS}/usr/lib/sysusers.d/aevora-plugdev.conf"
+grep -qE '^g[[:space:]]+plugdev[[:space:]]+-$' "${SU}" 2>/dev/null
+result "sysusers.d declares the plugdev group the u2f, zsa and Logitech udev rules name" $?
+grep -qF "assert_line /usr/lib/sysusers.d/aevora-plugdev.conf 'g plugdev -'" "${BUILD}" \
+    && grep -qF 'GROUP[[:space:]]*:?=[[:space:]]*"plugdev"' "${BUILD}"
+result "build.sh asserts plugdev is declared" $?
 
 echo "boot health: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]

@@ -63,12 +63,65 @@ current_theme() {  # one of THEMES or EXTRA_LOOKS (dawn for anything else)
     esac
 }
 
-sync_style() {  # point Kvantum at the active look's theme; leaves other Kvantum settings alone
-    local family before kdeglobals="${XDG_CONFIG_HOME:-${HOME}/.config}/kdeglobals"
-    local kvconfig="${XDG_CONFIG_HOME:-${HOME}/.config}/Kvantum/kvantum.kvconfig"
-    local lock="${XDG_RUNTIME_DIR:-/tmp}/aevora-style-bounce"
+sync_style() {  # match the style to the look; a burst of look changes is handled by one run
+    local run="${XDG_RUNTIME_DIR:-/tmp}" kdeglobals="${XDG_CONFIG_HOME:-${HOME}/.config}/kdeglobals"
+    local lock="${XDG_RUNTIME_DIR:-/tmp}/aevora-style-bounce" fd restart_due=0 delegated=0 gap last now
+    local pending="${run}/aevora-shell-restart.pending"
+    # Three looks in 30 s restarted plasmashell three times and systemd gave up on it
+    # (start-limit-hit): no panels, no wallpaper until a reboot (R23). Every call marks the style
+    # dirty first, even one that steps aside below, and only the run holding the lock acts on it;
+    # a run that finds the lock taken leaves its change to that one. The lock is let go before the
+    # last look for "dirty", so a change marked in between is never left behind.
+    mark_style_dirty
     # A bounce (below) is rewriting kdeglobals; aevora-style-sync.path must not undo it mid-way.
     if [[ -e "${lock}" ]] && (( $(date +%s) - $(stat -c %Y "${lock}") < 10 )); then return 0; fi
+    exec {fd}>>"${run}/aevora-style-sync.lock"
+    while flock -n "${fd}"; do
+        # The children below do not get the lock's descriptor ({fd}>&-): one left running would
+        # otherwise hold the lock after this run has gone.
+        while [[ -e "${STYLE_DIRTY}" ]]; do
+            wait_quiet "${kdeglobals}"   # changes marked meanwhile are read below with this one
+            rm -f "${STYLE_DIRTY}"
+            apply_style "${kdeglobals}" "${lock}"
+            [[ -e "${pending}" ]] && restart_due=1   # a run that could not restart the shell asked for it
+            (( restart_due )) || continue
+            # At most one shell restart per 30 s: a later one waits out the gap, then the look is
+            # read again (it may have changed meanwhile) and the shell restarts once. A stamp in the
+            # future (the clock stepped back) is moved to now: the gap is 0-30 s, never until the
+            # clock gets back there.
+            last="$(stat -c %Y "${run}/aevora-shell-restart" 2>/dev/null || echo 0)" now="$(date +%s)"
+            if (( last > now )); then : > "${run}/aevora-shell-restart"; last="${now}"; fi
+            gap=$(( 30 - (now - last) ))
+            if (( gap > 0 )); then sleep "${gap}"; mark_style_dirty; continue; fi
+            restart_shell "${run}/aevora-shell-restart" "${pending}" || delegated=1
+            restart_due=0
+            # The path unit does not start this service again while it runs, so a look chosen during
+            # the restart would otherwise be left on the old Kvantum theme.
+            [[ "$(family_of "$(current_theme)")" == "${APPLIED_FAMILY}" ]] || mark_style_dirty
+        done {fd}>&-
+        flock -u "${fd}"
+        [[ -e "${STYLE_DIRTY}" ]] || break
+    done
+    exec {fd}>&-
+    # Started only now that the lock is free, so the service's run acts instead of leaving it to this one.
+    if (( delegated )); then
+        systemctl --user start --no-block aevora-style-sync.service 2>/dev/null || true
+    fi
+}
+
+STYLE_DIRTY="${XDG_RUNTIME_DIR:-/tmp}/aevora-style-sync.dirty"
+mark_style_dirty() { : > "${STYLE_DIRTY}"; }
+
+wait_quiet() {  # until FILE has gone 3 s without a change (a look switch writes it many times); 30 s at most
+    local file="$1" deadline=$(( $(date +%s) + 30 )) changed
+    while changed="$(stat -c %Y "${file}" 2>/dev/null)" && (( $(date +%s) - changed < 3 && $(date +%s) < deadline )); do
+        sleep 0.5
+    done
+}
+
+apply_style() {  # point Kvantum at the active look's theme; leaves other Kvantum settings alone
+    local family before kdeglobals="$1" lock="$2"
+    local kvconfig="${XDG_CONFIG_HOME:-${HOME}/.config}/Kvantum/kvantum.kvconfig"
     family="$(family_of "$(current_theme)")"
     # GTK 3 apps read gtk-theme-name from here (kwriteconfig6 writes any ini file).
     mkdir -p "${XDG_CONFIG_HOME:-${HOME}/.config}/gtk-3.0"
@@ -82,11 +135,17 @@ sync_style() {  # point Kvantum at the active look's theme; leaves other Kvantum
     before="$(${T} kreadconfig6 --file "${kvconfig}" --group General --key theme 2>/dev/null)"
     mkdir -p "${XDG_CONFIG_HOME:-${HOME}/.config}/Kvantum"
     kwriteconfig6 --file "${kvconfig}" --group General --key theme "${family}"
-    # No personal kvconfig yet means apps run on /etc/xdg's theme=Aevora.
-    [[ "${before:-Aevora}" == "${family}" ]] || bounce_style "${kdeglobals}" "${lock}"
+    APPLIED_FAMILY="${family}"
+    # No personal kvconfig yet means apps run on /etc/xdg's theme=Aevora. Only a changed theme
+    # bounces and restarts the shell, so the restart's own writes to kdeglobals (if any) bring the
+    # path unit back to an unchanged theme and stop there: no loop.
+    if [[ "${before:-Aevora}" != "${family}" ]]; then
+        bounce_style "${kdeglobals}" "${lock}"
+        restart_due=1
+    fi
 }
 
-bounce_style() {  # make running apps pick up the Kvantum theme that sync_style just changed
+bounce_style() {  # make running apps pick up the Kvantum theme that apply_style just changed
     # Kvantum reads its theme once, when an app creates the style, so after a look change every
     # running app, plasmashell's own dialogs included, keeps the old theme's controls on the new
     # colours (Chuwi, 6 Dec: Dusk fields and buttons in a Dawn clock dialog, R7-9). plasma-integration
@@ -101,10 +160,56 @@ bounce_style() {  # make running apps pick up the Kvantum theme that sync_style 
     kwriteconfig6 --file "${kdeglobals}" --group KDE --key widgetStyle kvantum
     "${gdbus}" emit --session --object-path /KGlobalSettings --signal org.kde.KGlobalSettings.notifyChange 2 0
     rm -f "${lock}"
+}
+
+in_shell_cgroup() {  # is this process inside plasma-plasmashell.service (AEVORA_QUICK_CGROUP: tests)?
+    grep -Eq '/plasma-plasmashell\.service(/|$)' "${AEVORA_QUICK_CGROUP:-/proc/self/cgroup}" 2>/dev/null
+}
+
+settled_state() {  # UNIT's state once it is not activating or reloading any more; 10 s at most
+    local unit="$1" state tries=0
+    state="$(systemctl --user is-active "${unit}" 2>/dev/null)"
+    while [[ "${state}" == activating || "${state}" == reloading ]] && (( tries++ < 20 )); do
+        sleep 0.5
+        state="$(systemctl --user is-active "${unit}" 2>/dev/null)"
+    done
+    echo "${state}"
+}
+
+restart_shell() {  # restart plasmashell's service once, and never leave the desktop without it
     # plasmashell's own menus (the desktop and panel right-click menus) ignore the bounce and keep
     # the old theme: a light Dawn menu with Dusk's white icons after a switch to Dusk (Dele, 8 Dec,
     # R14-1). Restarting the shell's service reloads them; panels and widgets come back in a second.
-    systemctl --user try-restart plasma-plasmashell.service 2>/dev/null || true
+    # Only a shell systemd runs, or ran, is restarted or brought back: a session without systemd's
+    # Plasma units must not get a second plasmashell.
+    local stamp="$1" pending="$2" unit=plasma-plasmashell.service try state
+    # A run inside the shell's own cgroup (the Control Centre runs commands from plasmashell) would
+    # be killed by the restart before it could bring the shell back. It leaves the restart to
+    # aevora-style-sync.service, which the caller starts once the lock is free (R23).
+    if in_shell_cgroup; then
+        : > "${pending}"
+        return 1
+    fi
+    rm -f "${pending}"
+    # A shell still starting is waited for (is-active fails while it is activating), then restarted.
+    state="$(settled_state "${unit}")"
+    case "${state}" in
+        active | activating | reloading)
+            : > "${stamp}"
+            systemctl --user try-restart "${unit}" 2>/dev/null || true ;;
+        *)  # inactive or failed: brought back only if systemd ran it before (a black desktop)
+            [[ "$(systemctl --user show -p ActiveEnterTimestampMonotonic --value "${unit}" 2>/dev/null)" =~ ^[1-9] ]] \
+                || return 0
+            : > "${stamp}" ;;
+    esac
+    # A refused restart (start-limit-hit) or a shell that died on the way up is started again.
+    for try in 1 2; do
+        sleep 1
+        [[ "$(settled_state "${unit}")" == active ]] && return 0
+        echo "aevora-quick: ${unit} is not running after the restart; starting it (try ${try})" >&2
+        systemctl --user reset-failed "${unit}" 2>/dev/null || true
+        systemctl --user start "${unit}" 2>/dev/null || true
+    done
 }
 
 # System Settings' animation speed: "off" at Instant (kdeglobals [KDE] AnimationDurationFactor=0),
@@ -177,7 +282,11 @@ case "${1:-}" in
             *) echo "expected one of: ${THEMES}" >&2; exit 2 ;;
         esac
         plasma-apply-lookandfeel -a "org.aevora.$2.desktop"
-        sync_style
+        # The Control Centre runs this inside plasmashell's own cgroup, where a shell restart kills
+        # this very run before it can bring the shell back (R23). The style, and the restart with
+        # it, is left to aevora-style-sync.service (the path unit would start it as well).
+        mark_style_dirty
+        systemctl --user start --no-block aevora-style-sync.service 2>/dev/null || true
         # The file picker and other portal dialogs that apps open live in long-running helper
         # processes; they keep the old look until restarted (Chuwi, 6 Dec: a Dusk dialog on Dawn).
         systemctl --user try-restart plasma-xdg-desktop-portal-kde.service 2>/dev/null || true ;;

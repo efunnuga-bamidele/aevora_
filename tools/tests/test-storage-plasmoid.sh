@@ -37,7 +37,7 @@ timers = re.findall(r"Timer \{(.*?)\n    \}", src, re.S)
 ok = (len(timers) == 1 and "10 * 60 * 1000" in timers[0] and "checkDrives()" in timers[0]
       and "refreshAll" not in timers[0]
       and re.search(r'function checkDrives\(\) \{[^}]*"overview", "--drives-only"', src)
-      and "onExpandedChanged: if (expanded) refreshAll()" in src)
+      and "onExpandedChanged: if (root.expanded) refreshAll()" in src)
 sys.exit(0 if ok else 1)
 PY
 result "scans: full scans when the popup opens, a drives-only check every 10 minutes" $?
@@ -190,6 +190,10 @@ grep -qxF "put \"\${RUNTIME}/kwinrulesrc\" /etc/xdg/kwinrulesrc" "${BUILD}" \
     && grep -qF "Shield's, VPN's, Storage's or Files' window would show as Plasma Windowed in the dock" "${BUILD}" \
     && grep -qF 'for app in ("shield", "vpn", "storage", "files"):' "${BUILD}"
 result "R21: build.sh installs the window rules as /etc/xdg/kwinrulesrc and checks this app's rule" $?
+
+# R22: an injected-parameter-style bare `expanded` in a handler logs "Parameter "expanded" is not declared".
+! grep -qE 'on[A-Za-z]+Changed: *(\{ *)?if \(expanded\)' "${PLASMOID}/contents/ui/main.qml"
+result "R22: onExpandedChanged reads root.expanded, not a bare expanded" $?
 
 echo "${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]

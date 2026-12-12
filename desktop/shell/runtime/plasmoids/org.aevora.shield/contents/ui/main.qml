@@ -232,7 +232,7 @@ PlasmoidItem {
         running: root.viewOpen
         onTriggered: root.refreshAll()
     }
-    onExpandedChanged: if (expanded) refreshAll()
+    onExpandedChanged: if (root.expanded) refreshAll()
     Component.onCompleted: refreshScore()  // once, for the tray icon's colour
 
     // The tray icon's right-click menu (the tray builds it from these, after emitting

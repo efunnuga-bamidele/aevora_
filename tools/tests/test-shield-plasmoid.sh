@@ -113,7 +113,7 @@ src = open(sys.argv[1], encoding="utf-8").read()
 timers = re.findall(r"Timer \{(.*?)\n    \}", src, re.S)
 ok = (len(timers) == 1 and "60 * 1000" in timers[0] and "running: root.viewOpen" in timers[0]
       and "readonly property bool viewOpen: expanded || windowed" in src
-      and "onExpandedChanged: if (expanded) refreshAll()" in src)
+      and "onExpandedChanged: if (root.expanded) refreshAll()" in src)
 sys.exit(0 if ok else 1)
 PY
 result "polling: every 60 s while open, nothing while closed" $?
@@ -262,6 +262,10 @@ result "R21: main.qml leaves the window title at the plasmoid's name, which the 
 grep -qxF "put \"\${RUNTIME}/kwinrulesrc\" /etc/xdg/kwinrulesrc" "${BUILD}" \
     && grep -qF "Shield's, VPN's, Storage's or Files' window would show as Plasma Windowed in the dock" "${BUILD}"
 result "R21: build.sh installs the window rules as /etc/xdg/kwinrulesrc and checks them" $?
+
+# R22: an injected-parameter-style bare `expanded` in a handler logs "Parameter "expanded" is not declared".
+! grep -qE 'on[A-Za-z]+Changed: *(\{ *)?if \(expanded\)' "${PLASMOID}/contents/ui/main.qml"
+result "R22: onExpandedChanged reads root.expanded, not a bare expanded" $?
 
 echo "${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]

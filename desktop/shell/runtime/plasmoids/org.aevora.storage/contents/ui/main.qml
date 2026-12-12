@@ -153,7 +153,7 @@ PlasmoidItem {
         triggeredOnStart: true
         onTriggered: root.checkDrives()
     }
-    onExpandedChanged: if (expanded) refreshAll()
+    onExpandedChanged: if (root.expanded) refreshAll()
 
     compactRepresentation: MouseArea {
         hoverEnabled: true

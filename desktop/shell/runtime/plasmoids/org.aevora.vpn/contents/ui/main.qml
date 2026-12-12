@@ -230,7 +230,7 @@ PlasmoidItem {
         running: root.viewOpen && root.vpnState === "connected"
         onTriggered: root.now = Date.now()
     }
-    onExpandedChanged: if (expanded) refreshAll()
+    onExpandedChanged: if (root.expanded) refreshAll()
     Component.onCompleted: refreshStatus()  // once, for the tray icon's colour
 
     // The tray icon's right-click menu (the tray builds it from these, after emitting

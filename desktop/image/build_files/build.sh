@@ -2330,4 +2330,13 @@ for unit in systemd-oomd.service fstrim.timer tuned-ppd.service; do
     systemctl is-enabled "${unit}" >/dev/null || { echo "${unit} not enabled" >&2; exit 1; }
 done
 assert_line /etc/tuned/ppd.conf 'battery_detection=true'
+# R22: boot never waits for the Flatpak preinstall (no implicit Before=multi-user.target), and it still runs.
+FP_DROPIN=/usr/lib/systemd/system/flatpak-preinstall.service.d/50-aevora.conf
+test -s /usr/lib/systemd/system/flatpak-preinstall.service || { echo "flatpak-preinstall.service missing" >&2; exit 1; }
+for line in 'DefaultDependencies=no' 'Requires=sysinit.target' 'After=sysinit.target basic.target' 'Conflicts=shutdown.target' 'Before=shutdown.target'; do
+    assert_line "${FP_DROPIN}" "${line}"
+done
+! grep -qE '^Before=.*(multi-user|graphical)\.target' "${FP_DROPIN}" /usr/lib/systemd/system/flatpak-preinstall.service \
+    || { echo "flatpak-preinstall is ordered before a boot target: boot would wait for it" >&2; exit 1; }
+systemctl is-enabled flatpak-preinstall.service >/dev/null || { echo "flatpak-preinstall.service no longer runs at boot" >&2; exit 1; }
 echo "Aevora defaults verified"

@@ -124,6 +124,18 @@ fresh; mkdir -p "${H}/.local/share/flatpak/app/org.chromium.Chromium"
 run "${BIN}"
 [[ -e "${APPS}/org.chromium.Chromium.flextop.chrome-Netflix-Default.desktop" ]]
 result "flextop launchers are kept when the Chromium Flatpak is installed (user)" "$?"
+fresh; XD="${WORK}/xdg-data"; rm -rf "${XD}"; mkdir -p "${XD}/flatpak/app/org.chromium.Chromium" "${XD}/applications"
+cp "${APPS}/org.chromium.Chromium.flextop.chrome-Netflix-Default.desktop" "${XD}/applications/"
+env -i PATH="${BIN}" HOME="${H}" XDG_DATA_HOME="${XD}" XDG_DATA_DIRS="${SYS}" AEVORA_FLATPAK_DIR="${FLAT}" "${PY}" -I "${SCRIPT}"
+[[ -e "${XD}/applications/org.chromium.Chromium.flextop.chrome-Netflix-Default.desktop" ]]
+result "flextop launchers are kept when the Chromium Flatpak is installed (user, under XDG_DATA_HOME)" "$?"
+fresh; FBIN="${WORK}/flatpak-bin"; mkdir -p "${FBIN}"
+printf '#!/bin/sh
+[ "$*" = "info --user org.chromium.Chromium" ]
+' > "${FBIN}/flatpak"; chmod +x "${FBIN}/flatpak"
+run "${FBIN}:${BIN}"
+[[ -e "${APPS}/org.chromium.Chromium.flextop.chrome-Netflix-Default.desktop" ]]
+result "flextop launchers are kept when flatpak info --user finds Chromium elsewhere" "$?"
 
 # --- Chromium launcher still exists: mimeapps stays ---------------------------------------
 fresh; printf '[Desktop Entry]\nName=Chromium\nExec=chromium\n' > "${SYS}/applications/org.chromium.Chromium.desktop"
@@ -145,7 +157,7 @@ fresh; chmod 0500 "${APPS}"
 run "${BIN}" 2>/dev/null; st=$?
 chmod 0700 "${APPS}"
 [[ "${st}" -eq 1 && ! -e "${STAMP}" ]]
-result "an error exits 1 and writes no stamp, so the next login tries again" "$?"
+result "an error exits 1 and writes no stamp" "$?"
 
 # --- Registered -------------------------------------------------------------------------------
 grep -q 'aevora-2026-12-chromium-leftovers' "${UPD}" && grep -q 'aevora-chromium-leftovers.py,python3' "${UPD}"

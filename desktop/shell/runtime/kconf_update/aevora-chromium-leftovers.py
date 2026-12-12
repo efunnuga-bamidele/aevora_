@@ -2,15 +2,20 @@
 """Aevora R22: clean up what the removed Chromium left in a person's home.
 
 1. ~/.local/share/applications/org.chromium.Chromium.flextop.chrome-*.desktop whose Exec runs
-   org.chromium.Chromium are removed, only while that Flatpak is installed nowhere (system or user).
+   org.chromium.Chromium are removed, only while that Flatpak is installed nowhere: not in
+   /var/lib/flatpak, $XDG_DATA_HOME/flatpak or ~/.local/share/flatpak, and, where flatpak is on the
+   PATH, neither "flatpak info --user" nor "flatpak info" finds it (no answer counts as installed).
 2. The user's mimeinfo.cache is refreshed (update-desktop-database) or, without that tool, deleted;
    the system cache stays authoritative. Only when it names a Chromium launcher that is gone.
 3. ~/.config/mimeapps.list: in [Default Applications] and [Added Associations], org.chromium.Chromium.desktop
    and chromium-browser.desktop are dropped from a list when that launcher no longer exists. Nothing else.
 4. ~/.config/kdeglobals: keys with an empty value in [ColorEffects:Disabled] and [ColorEffects:Inactive]
    are removed, so the scheme defaults apply.
-Other launchers are never touched. Runs once per person: a stamp in ~/.local/state/aevora keeps it from
-running again, written only when nothing failed; on an error the script exits 1 and the next run tries again.
+Other launchers are never touched. Runs once per person: kconf_update (named at each login by
+aevora-user-updates) records the update's Id as done after the script ends, whatever its exit code
+(kconfig's kconf_update.cpp leaves an Id for another try only when its script runs over 60 seconds),
+so a run that fails is not tried again. On an error the script prints what failed to stderr, exits 1
+and writes no stamp; the stamp in ~/.local/state/aevora only keeps a successful run from repeating.
 Test hook: AEVORA_FLATPAK_DIR replaces /var/lib/flatpak.
 """
 import glob
@@ -86,12 +91,11 @@ def main():
     if os.path.exists(stamp):
         return 0
     flat_sys = os.environ.get("AEVORA_FLATPAK_DIR") or "/var/lib/flatpak"
-    flat_usr = os.path.join(home, ".local", "share", "flatpak")
-    installed = any(os.path.exists(os.path.join(d, "app", CHROMIUM)) for d in (flat_sys, flat_usr))
+    flat_usr = list(dict.fromkeys([os.path.join(data, "flatpak"), os.path.join(home, ".local", "share", "flatpak")]))
     xdg_dirs = (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":")
     apps = os.path.join(data, "applications")
-    app_dirs = [apps, os.path.join(flat_sys, "exports", "share", "applications"),
-                os.path.join(flat_usr, "exports", "share", "applications")]
+    app_dirs = [apps, os.path.join(flat_sys, "exports", "share", "applications")]
+    app_dirs += [os.path.join(d, "exports", "share", "applications") for d in flat_usr]
     app_dirs += [os.path.join(d, "applications") for d in xdg_dirs if d]
     errors = 0
 
@@ -103,13 +107,31 @@ def main():
             print(f"aevora-chromium-leftovers: {label}: {e}", file=sys.stderr)
             errors += 1
 
+    def chromium_installed():
+        if any(os.path.exists(os.path.join(d, "app", CHROMIUM)) for d in [flat_sys] + flat_usr):
+            return True
+        tool = shutil.which("flatpak")
+        if not tool:
+            return False
+        for args in (["info", "--user", CHROMIUM], ["info", CHROMIUM]):
+            try:
+                if subprocess.run([tool] + args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                  check=False, timeout=15).returncode == 0:
+                    return True
+            except subprocess.TimeoutExpired:
+                return True
+        return False
+
     def launchers():
-        if installed:
-            return
+        stale = []
         for path in sorted(glob.glob(os.path.join(glob.escape(apps), f"{CHROMIUM}.flextop.chrome-*.desktop"))):
             lines = read_lines(path)
             if lines and any(l.startswith("Exec=") and CHROMIUM in l for l in lines):
-                os.unlink(path)
+                stale.append(path)
+        if not stale or chromium_installed():
+            return
+        for path in stale:
+            os.unlink(path)
 
     def mimeapps():
         def keep(body):

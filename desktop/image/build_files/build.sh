@@ -1465,6 +1465,9 @@ fetch_pinned vinceliuice/Fluent-kde 2021-11-04 e2ee2e76f94168eb7158c4d873be6484a
 for set in WhiteSur Fluent Colloid; do
     (cd "${LOOKS_SRC}/${set}-icon-theme" && ./install.sh -d /usr/share/icons >/dev/null)
 done
+# Fluent inherits only hicolor; fall back to Breeze for any icon it lacks (R22).
+sed -i 's/^Inherits=hicolor$/Inherits=breeze,hicolor/' /usr/share/icons/Fluent/index.theme /usr/share/icons/Fluent-light/index.theme
+sed -i 's/^Inherits=hicolor$/Inherits=breeze-dark,hicolor/' /usr/share/icons/Fluent-dark/index.theme
 rpm -q papirus-icon-theme >/dev/null || dnf -y install --setopt=install_weak_deps=False papirus-icon-theme
 AURORAE_DIR=/usr/share/aurorae/themes
 for color in "" -dark; do  # WhiteSur's own install_aurorae, round variant at 1x
@@ -2255,6 +2258,15 @@ grep -q 'autoFontAndSize": false' /usr/share/plasma/look-and-feel/org.aevora.daw
 for set in WhiteSur Fluent Colloid Papirus; do
     test -s "/usr/share/icons/${set}/index.theme" || { echo "icon set ${set} missing" >&2; exit 1; }
 done
+# R22: Fluent's icons live in hidden shared bases (.Fluent-base); pruning them once left every
+# Fluent icon a dangling link. No link may dangle, and a tray battery and network icon resolve.
+FLUENT_DANGLING="$(find /usr/share/icons/Fluent* /usr/share/icons/.Fluent* -xtype l 2>/dev/null | head -5)"
+[[ -z "${FLUENT_DANGLING}" ]] || { echo "Fluent icons are dangling links: ${FLUENT_DANGLING}" >&2; exit 1; }
+for icon in 22/panel/battery-060.svg 22/panel/network-wireless-100.svg; do
+    test -s "/usr/share/icons/Fluent/${icon}" || { echo "Fluent icon ${icon} does not resolve" >&2; exit 1; }
+done
+assert_line /usr/share/icons/Fluent/index.theme 'Inherits=breeze,hicolor'
+assert_line /usr/share/icons/Fluent-dark/index.theme 'Inherits=breeze-dark,hicolor'
 for deco in WhiteSur WhiteSur-dark Fluent-round Fluent-round-dark; do
     test -s "/usr/share/aurorae/themes/${deco}/decoration.svg" || { echo "window style ${deco} missing" >&2; exit 1; }
 done

@@ -53,7 +53,10 @@ def is_aevora(name):
 
 
 def is_look_set(name):
-    return name.startswith(LOOK_SETS)
+    # Fluent's install.sh keeps the icons in hidden shared bases (.Fluent-base, .Fluent-light-base,
+    # .Fluent-dark-base) that Fluent, Fluent-light and Fluent-dark link into (R22: pruning them
+    # left every Fluent icon a dangling link).
+    return name.lstrip(".").startswith(LOOK_SETS)
 
 
 def remove(path):

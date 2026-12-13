@@ -85,7 +85,7 @@ MAX_BYTES = 64 * 1024 * 1024
 # new hash is reviewed and committed with this file.
 PNG_SHA256 = {
     "grub/novrin/background.png": "6161f2e0033ebeb74cfead599de64ab95e0165b34582a35942806fa184e3467a",
-    "grub/novrin/logo.png": "fb65b260f84e7b3ab1da013845e06f6079143afc04b0eefbffecfc805d82b180",
+    "grub/novrin/logo.png": "c6a334e181e9b2fae21cdd45e265d2174cedab5f304d118a04355bb000416f34",
     "grub/novrin/select_nw.png": "de6422284430c513102da7f6c66ed85052de5cb4b1be2f5f6d827d198e4e71b1",
     "grub/novrin/select_n.png": "8341ff4435ac97a2e2e9c885cef2479c814d9f4c77eb7cf2644f650d82922827",
     "grub/novrin/select_ne.png": "e62ebf25f2e14670b16558f9b72ed02443d6b3c767bc8e9d03be643600812080",

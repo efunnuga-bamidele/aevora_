@@ -1,6 +1,9 @@
-# Build the Aevora image and publish it to the private GitHub registry.
-# Runs when main changes (and on demand). An installed Aevora follows
-# ghcr.io/<owner>/aevora:latest with `bootc upgrade`; each build is also kept under its commit.
+# Build the Novrin image and publish it to the private GitHub registry.
+# Runs when main changes (and on demand). An installed Novrin follows
+# ghcr.io/<owner>/novrin:latest with `bootc upgrade`; each build is also kept under its commit.
+# The same build is also pushed as ghcr.io/<owner>/aevora, because the Chuwi still follows that
+# name. The aevora name is kept until the Chuwi has switched to novrin and run one Novrin build;
+# a later release drops it.
 name: Publish image
 
 on:
@@ -24,7 +27,8 @@ jobs:
     name: Build and publish
     runs-on: ubuntu-24.04
     env:
-      IMAGE: ghcr.io/${{ github.repository_owner }}/aevora
+      IMAGE: ghcr.io/${{ github.repository_owner }}/novrin
+      OLD_IMAGE: ghcr.io/${{ github.repository_owner }}/aevora
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -38,7 +42,7 @@ jobs:
           df -h /
 
       - name: Build the image
-        run: podman build -f desktop/image/Containerfile --tag "${IMAGE}:latest" --tag "${IMAGE}:${GITHUB_SHA}" .
+        run: podman build -f desktop/image/Containerfile --tag "${IMAGE}:latest" --tag "${IMAGE}:${GITHUB_SHA}" --tag "${OLD_IMAGE}:latest" --tag "${OLD_IMAGE}:${GITHUB_SHA}" .
 
       - name: Publish
         env:
@@ -48,4 +52,6 @@ jobs:
           printf '%s' "${REGISTRY_TOKEN}" | podman login ghcr.io --username "${REGISTRY_USER}" --password-stdin
           podman push "${IMAGE}:${GITHUB_SHA}"
           podman push "${IMAGE}:latest"
+          podman push "${OLD_IMAGE}:${GITHUB_SHA}"
+          podman push "${OLD_IMAGE}:latest"
           podman logout ghcr.io

@@ -68,7 +68,7 @@ OLD_SOURCE="$(head -n 1 "${RT}/compat/claude-code-old-source")"
 [[ -n "${OLD_SOURCE}" && "${OLD_SOURCE}" != */* ]]; result "the old source folder name is one plain folder name" $?
 builds "build.sh installs the old source folder name" \
     "put \"\${RUNTIME}/compat/claude-code-old-source\" /usr/share/novrin/compat/claude-code-old-source"
-mkdir -p "${WORK}/bin" "${WORK}/home/novrin" "${WORK}/nobin"
+mkdir -p "${WORK}/bin" "${WORK}/home/novrin_" "${WORK}/nobin"
 cat > "${WORK}/bin/claude" <<'EOF'
 #!/usr/bin/bash
 echo "claude $* in $(pwd)" >> "${CALLS}"
@@ -81,17 +81,17 @@ run_launcher() {  # run_launcher PATH-DIR [ENV...]
         "$(command -v bash)" "${LAUNCHER}" < /dev/null > "${WORK}/out" 2>&1
 }
 : > "${WORK}/calls"; run_launcher "${WORK}/bin"
-has "${WORK}/calls" "claude --continue in ${WORK}/home/novrin" && [[ "$(wc -l < "${WORK}/calls")" -eq 1 ]]
-result "continues the last conversation in ~/novrin" $?
+has "${WORK}/calls" "claude --continue in ${WORK}/home/novrin_" && [[ "$(wc -l < "${WORK}/calls")" -eq 1 ]]
+result "continues the last conversation in ~/novrin_" $?
 
 : > "${WORK}/calls"; run_launcher "${WORK}/bin" NO_CONVERSATION=1
-has "${WORK}/calls" "claude  in ${WORK}/home/novrin"; result "starts a new conversation when there is none" $?
+has "${WORK}/calls" "claude  in ${WORK}/home/novrin_"; result "starts a new conversation when there is none" $?
 
 mkdir -p "${WORK}/home/${OLD_SOURCE}"
 : > "${WORK}/calls"; run_launcher "${WORK}/bin"
-has "${WORK}/calls" "claude --continue in ${WORK}/home/novrin"; result "with both source folders it opens ~/novrin" $?
+has "${WORK}/calls" "claude --continue in ${WORK}/home/novrin_"; result "with both source folders it opens ~/novrin_" $?
 
-rmdir "${WORK}/home/novrin"
+rmdir "${WORK}/home/novrin_"
 : > "${WORK}/calls"; run_launcher "${WORK}/bin"
 has "${WORK}/calls" "claude --continue in ${WORK}/home/${OLD_SOURCE}" && ! grep -q 'home folder' "${WORK}/out"
 result "with only the pre-rename source folder it opens that one" $?
@@ -99,14 +99,14 @@ result "with only the pre-rename source folder it opens that one" $?
 rmdir "${WORK}/home/${OLD_SOURCE}"
 : > "${WORK}/calls"; run_launcher "${WORK}/bin"
 has "${WORK}/calls" "claude --continue in ${WORK}/home" \
-    && grep -qF "not in ${WORK}/home/novrin: starting in your home folder" "${WORK}/out"
+    && grep -qF "not in ${WORK}/home/novrin_: starting in your home folder" "${WORK}/out"
 result "with neither source folder it says so and starts in the home folder" $?
 
 mkdir -p "${WORK}/home/${OLD_SOURCE}"
 : > "${WORK}/calls"; run_launcher "${WORK}/bin" NOVRIN_SOURCE="${WORK}/home/missing"
 has "${WORK}/calls" "claude --continue in ${WORK}/home" && grep -q 'starting in your home folder' "${WORK}/out"
 result "NOVRIN_SOURCE wins: a missing one starts in the home folder, not the old folder" $?
-rmdir "${WORK}/home/${OLD_SOURCE}"; mkdir -p "${WORK}/home/novrin"
+rmdir "${WORK}/home/${OLD_SOURCE}"; mkdir -p "${WORK}/home/novrin_"
 
 : > "${WORK}/calls"; run_launcher "${WORK}/bin" NO_CONVERSATION=1 NOVRIN_CLAUDE_RETRY_WINDOW=0
 [[ "$(wc -l < "${WORK}/calls")" -eq 1 ]] && grep -q 'stopped with an error' "${WORK}/out"

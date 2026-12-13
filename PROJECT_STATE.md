@@ -28,14 +28,15 @@ aevora.com is a cybersecurity firm.
 - **Two image names for now:** `publish.yml` pushes the same build to `.../novrin` and
   `.../aevora` (each as `:latest` and by commit), so `bootc upgrade` on the old name still gets a
   build. The `aevora` name is dropped once the Chuwi has run one Novrin build.
-- **After merge:** the folder renames (`~/aevora_` to `~/novrin` and the others) are done by hand.
+- **After merge:** the folder renames (`~/aevora_` to `~/novrin_`, the folder the Claude Code launcher opens, and the others) are done by hand.
 
 ## Where things stand
 
 - **Aevora 0.1** is installed and running on Dele's Chuwi laptop (NVMe only: EFI, `/boot`,
   btrfs root). User `ebamidele`. Keyboard is US with Portuguese second legends.
-- **Build home:** `efunnuga-bamidele/aevora_` (private). `premerge.yml` checks every pull
-  request and `main`; `publish.yml` pushes `ghcr.io/efunnuga-bamidele/aevora:latest`.
+- **Build home:** `efunnuga-bamidele/novrin` (public, by choice; renamed from `aevora_`). `premerge.yml`
+  checks every pull request and `main`; `publish.yml` pushes `ghcr.io/efunnuga-bamidele/novrin:latest`
+  (public) and, for now, the old private `.../aevora:latest`.
 - **Updates:** the laptop was switched to that image on 6 Dec 2026 and booted it. From here
   `sudo bootc upgrade` and a restart deliver changes; the previous build stays in the boot menu.
 - Windows and the old WSL workshop are gone and its files are not recoverable (the SSD was

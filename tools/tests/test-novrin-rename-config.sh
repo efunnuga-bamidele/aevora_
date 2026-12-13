@@ -326,6 +326,7 @@ migrated=true
 
 [Containments][2823][Applets][2829][General]
 aevoraAppIconLimit=6
+aevoraLastWritten={"hidden":["org.kde.plasma.clipboard"\\,"org.kde.plasma.mediacontroller"]\\,"capped":[]}
 extraItems=org.kde.plasma.volume,org.novrin.shield,org.aevora.shield,org.kde.plasma.weather
 hiddenItems=org.kde.plasma.clipboard,org.kde.plasma.mediacontroller
 shownItems=org.kde.kdeconnect,org.kde.plasma.volume,org.kde.plasma.networkmanagement,org.kde.plasma.battery,org.aevora.storage,org.aevora.shield,org.aevora.vpn
@@ -362,6 +363,7 @@ NESTED_LAUNCHERS='launchers=preferred://filemanager,applications:com.google.Chro
 nested_want() {  # nested_want OUT: the fixture as it should be with every twin installed
     sed -e "s|^shownItems=.*|${NESTED_SHOWN}|" -e "s|^launchers=.*|${NESTED_LAUNCHERS}|" \
         -e 's|^extraItems=.*|extraItems=org.kde.plasma.volume,org.novrin.shield,org.kde.plasma.weather|' \
+        -e 's#^aevora\(AppIconLimit\|LastWritten\)=#novrin\1=#' \
         -e 's|^favorites=.*|favorites=applications:org.novrin.echo.desktop,org.novrin.files.desktop,applications:org.aevora.gone.desktop|' \
         "${A}" > "$1"
 }
@@ -388,6 +390,46 @@ grep -qxF 'shownItems=org.kde.kdeconnect,org.kde.plasma.volume,org.kde.plasma.ne
     && grep -qF 'applications:org.novrin.echo.desktop,applications:org.novrin.claude-desktop.desktop,applications:org.aevora.chatgpt-desktop.desktop,' "${A}" \
     && grep -qF 'org.aevora.vpn' "${WORK}/log" && grep -qF 'org.aevora.chatgpt-desktop.desktop' "${WORK}/log"
 result "nested_tray_and_pins: an item whose twin is not installed stays where it is, and is logged" $?
+
+# tray_cap_keys: the tray cap (lib/novrin/tray-cap.js) reads novrinAppIconLimit, novrinCappedItems,
+# novrinUserReleased and novrinLastWritten from the tray's General group; machines renamed from the
+# old brand still store them under the old prefix, so the cap saw no limit. Same groups as the lists
+# (inner and nested); the value stays byte for byte; a key already at the new name wins and the old
+# line goes; nothing else changes.
+fresh; nested_twins; nested_fixture; nested_want "${WORK}/nested.want"
+run
+grep -qxF 'novrinAppIconLimit=6' "${A}" \
+    && grep -qxF 'novrinLastWritten={"hidden":["org.kde.plasma.clipboard"\\,"org.kde.plasma.mediacontroller"]\\,"capped":[]}' "${A}" \
+    && ! grep -q '^aevora\(AppIconLimit\|CappedItems\|UserReleased\|LastWritten\)=' "${A}" && cmp -s "${A}" "${WORK}/nested.want"
+result "tray_cap_keys: the nested tray's aevoraAppIconLimit and aevoraLastWritten become novrin keys, values intact, nothing else changes" $?
+run
+cmp -s "${A}" "${WORK}/nested.want"
+result "tray_cap_keys: a second run changes nothing" $?
+fresh; nested_twins; nested_fixture
+sed -i -e 's|^aevoraAppIconLimit=6$|aevoraAppIconLimit=6\nnovrinAppIconLimit=3\naevoraCappedItems=a;b\naevoraUserReleased=x|' "${A}"
+run
+grep -qxF 'novrinAppIconLimit=3' "${A}" && ! grep -q '^aevoraAppIconLimit=' "${A}" \
+    && [[ "$(grep -c '^novrinAppIconLimit=' "${A}")" -eq 1 ]] && grep -qxF 'novrinCappedItems=a;b' "${A}" \
+    && grep -qxF 'novrinUserReleased=x' "${A}" && grep -qxF 'novrinLastWritten={"hidden":["org.kde.plasma.clipboard"\\,"org.kde.plasma.mediacontroller"]\\,"capped":[]}' "${A}"
+result "tray_cap_keys: a key already at the new name is kept and the old line is dropped; the other keys are renamed" $?
+cp "${A}" "${WORK}/keys.once"; run
+cmp -s "${A}" "${WORK}/keys.once"
+result "tray_cap_keys: a second run over that file changes nothing" $?
+fresh; nested_twins
+cat > "${C}/plasma-org.kde.plasma.desktop-appletsrc" <<'EOT'
+[Containments][8][General]
+aevoraAppIconLimit=5
+
+[Containments][9][Applets][4][Configuration][General]
+aevoraAppIconLimit=7
+
+[Containments][9][General]
+aevoraAppIconLimit=8
+EOT
+A="${C}/plasma-org.kde.plasma.desktop-appletsrc"
+run
+printf '[Containments][8][General]\nnovrinAppIconLimit=5\n\n[Containments][9][Applets][4][Configuration][General]\naevoraAppIconLimit=7\n\n[Containments][9][General]\nnovrinAppIconLimit=8\n' | cmp -s - "${A}"
+result "tray_cap_keys: the inner containment's keys are renamed too; a group that is not a tray General is left alone" $?
 
 # rename_lists_rerun: machines where the first pass already ran (kconf_update keeps its Id) get the
 # list rewrite from a second update with its own Id, which touches nothing but those lists.

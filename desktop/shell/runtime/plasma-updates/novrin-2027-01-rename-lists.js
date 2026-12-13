@@ -55,6 +55,24 @@ function novrinListsRewrite(target, key, map) {
     target.writeConfig(key, after);
     return true;
 }
+// The tray cap's four keys (lib/novrin/tray-cap.js) sit in the same General group, still under the
+// old prefix on a renamed machine. Each is copied to the new name when the new name is absent, value
+// as read. Plasma's scripting API has no way to delete a key, so the old one stays (nothing reads
+// it); a key already at the new name wins, so a second run finds nothing to do.
+var NOVRIN_LISTS_CAP_KEYS = ["AppIconLimit", "CappedItems", "UserReleased", "LastWritten"];
+function novrinListsCapKeys(target) {
+    var changed = false;
+    NOVRIN_LISTS_CAP_KEYS.forEach(function (suffix) {
+        var old = NOVRIN_LISTS_PAIRS[0][0] + suffix, now = NOVRIN_LISTS_PAIRS[0][1] + suffix;
+        var value = target.readConfig(old, null);
+        if (value === null || value === undefined) return;
+        var present = target.readConfig(now, null);
+        if (present !== null && present !== undefined) return;
+        target.writeConfig(now, value);
+        changed = true;
+    });
+    return changed;
+}
 // The tray's own settings: the inner containment, or the tray itself (desktopById of anything but
 // an id is an Error object, not null, so it is only asked for an id).
 function novrinListsTrayOf(tray) {
@@ -77,6 +95,8 @@ function novrinListsTray(target) {
             changed = true;
         }
     });
+    target.currentConfigGroup = ["General"];
+    if (novrinListsCapKeys(target)) changed = true;
     if (changed) {
         target.currentConfigGroup = ["General"];
         target.reloadConfig();

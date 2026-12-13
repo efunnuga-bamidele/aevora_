@@ -122,6 +122,10 @@ TRAY_LISTS = ("shownItems", "hiddenItems", "extraItems", "knownItems")
 # comma-separated, each applications:<desktop ID> or a bare desktop ID.
 PIN_SECTION = r"^\[Containments\]\[[^]]+\](\[Applets\]\[[^]]+\])*\[Configuration\]\[General\]$"
 PIN_LISTS = ("launchers", "favorites")
+# The tray cap (lib/novrin/tray-cap.js) keeps its state in four keys of the same General group; on a
+# renamed machine they are still stored under the old prefix, so the cap saw no limit.
+TRAY_KEYS = tuple(PAIRS[0][0] + suffix for suffix in ("AppIconLimit", "CappedItems", "UserReleased", "LastWritten"))
+DROP = object()  # edit() returns it to delete the line
 PIN = re.compile(r"^(applications:)?(org\.novrin\.[^/:,]+\.desktop)$")
 
 
@@ -195,6 +199,9 @@ def edit_file(path, edit):
         elif "=" in body and not body.lstrip().startswith("#"):
             key, _, value = body.partition("=")
             new = edit(current, key.strip(), value, keys.get(current, set()))
+            if new is DROP:
+                changed = True
+                continue
             if new is not None and new != (key.strip(), value):
                 line = f"{new[0]}={new[1]}" + line[len(body):]
                 changed = True
@@ -262,7 +269,7 @@ def app_check(home):
 
 
 def lists(home):
-    """The tray's item lists and the launcher pins and favourites in the applets file."""
+    """The tray's item lists and cap keys and the launcher pins and favourites in the applets file."""
     appletsrc = os.path.join(home.config, "plasma-org.kde.plasma.desktop-appletsrc")
     plasmoid = twin_check(home, "plasmoid")
     apps = app_check(home)
@@ -271,7 +278,10 @@ def lists(home):
         match = PIN.match(item)
         return match is not None and apps(match.group(2))
 
-    def edit(current, key, value, _keys):
+    def edit(current, key, value, keys):
+        if key in TRAY_KEYS and section_matches(TRAY_SECTION, current):
+            # the value stays as it is; a key already at the new name wins and the old line goes
+            return DROP if renamed(key) in keys else (renamed(key), value)
         if key in TRAY_LISTS and section_matches(TRAY_SECTION, current):
             return key, tray_items(value, plasmoid, f"{appletsrc} {current} {key}")
         if key in PIN_LISTS and section_matches(PIN_SECTION, current):

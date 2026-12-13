@@ -172,6 +172,7 @@ const APPS_ALL = APPS.concat(["org.novrin.claude-desktop.desktop", "org.novrin.c
 // The Chuwi's lines, as readConfig gives a list entry: one comma-separated string.
 const CHUWI_SHOWN = "org.kde.kdeconnect,org.kde.plasma.volume,org.kde.plasma.networkmanagement,org.kde.plasma.battery,org.aevora.storage,org.aevora.shield,org.aevora.vpn";
 const CHUWI_LAUNCHERS = "preferred://filemanager,applications:com.google.Chrome.desktop,applications:org.kde.konsole.desktop,applications:io.github.kolunmi.Bazaar.desktop,applications:org.aevora.echo.desktop,applications:org.aevora.claude-desktop.desktop,applications:org.aevora.chatgpt-desktop.desktop,applications:org.kde.plasma-systemmonitor.desktop,applications:systemsettings.desktop,applications:brave-browser.desktop";
+const CHUWI_LAST = '{"hidden":["org.kde.plasma.clipboard"],"capped":[]}';
 const novrinOf = (csv) => csv.split(",").map((i) => i.replace("org.aevora.", "org.novrin."));
 // Plasma 6.8: the tray is a containment nested in the panel's applet slot. Applet::config() of a
 // containment is its own group ([Containments][P][Applets][T]), so currentConfigGroup ["General"]
@@ -180,7 +181,7 @@ const novrinOf = (csv) => csv.split(",").map((i) => i.replace("org.aevora.", "or
 function chuwi() {
     const top = makePanel({ location: "top" }, [["org.kde.plasma.systemtray", { groups: {
         "": { formfactor: 0, plugin: "org.kde.plasma.systemtray", wallpaperplugin: "org.kde.image" },
-        General: { shownItems: CHUWI_SHOWN, extraItems: "org.kde.plasma.volume,org.novrin.shield,org.aevora.shield",
+        General: { aevoraAppIconLimit: 6, aevoraLastWritten: CHUWI_LAST, shownItems: CHUWI_SHOWN, extraItems: "org.kde.plasma.volume,org.novrin.shield,org.aevora.shield",
             hiddenItems: "org.kde.plasma.clipboard" },
         "Applets/2830": { plugin: "org.novrin.shield" }, "Applets/2846": { plugin: "org.kde.plasma.volume" } } }]]);
     const bottom = makePanel({}, [["org.novrin.dock", { groups: { General: { launchers: CHUWI_LAUNCHERS, stacks: "xdg:DOWNLOAD" } } }]]);
@@ -200,9 +201,24 @@ function chuwi() {
     check("lists_nested_tray: the tray reloads its config", top.widgets()[0].reloaded, true);
     check("lists_dock_pins: the dock's launchers (on the panel after the tray's) name the Novrin launchers",
         [dg.General.launchers, dg.General.stacks], [novrinOf(CHUWI_LAUNCHERS), "xdg:DOWNLOAD"]);
+    check("lists_tray_cap_keys: the tray cap's limit and last-written keys are copied to the novrin names, values intact",
+        [tg.General.novrinAppIconLimit, tg.General.novrinLastWritten], [6, CHUWI_LAST]);
     const once = snapshot([top, bottom]);
     const r2 = runLists([top, bottom]);
     check("lists_idempotent: a second run changes nothing", [snapshot([top, bottom]), r2.threw], [once, null]);
+}
+{
+    // A key already at the new name wins; the other old keys are still copied.
+    const [top, bottom] = chuwi();
+    const g = top.widgets()[0].cfg.General;
+    g.novrinAppIconLimit = 3; g.aevoraUserReleased = ["a"];
+    runLists([top, bottom]);
+    check("lists_tray_cap_keys_existing: an existing novrin key is kept, a missing one is filled in",
+        [g.novrinAppIconLimit, g.novrinUserReleased, g.novrinLastWritten], [3, ["a"], CHUWI_LAST]);
+    const inner3 = makeContainment(9, { General: { aevoraAppIconLimit: 5 } });
+    const tray3 = makePanel({ location: "top" }, [["org.kde.plasma.systemtray", { groups: { "": { SystrayContainmentId: 9 }, General: {} } }]]);
+    runLists([tray3], { byId: { 9: inner3 } });
+    check("lists_tray_cap_keys_inner: the inner containment's key is copied too", inner3.cfg.General.novrinAppIconLimit, 5);
 }
 {
     const [top, bottom] = chuwi();

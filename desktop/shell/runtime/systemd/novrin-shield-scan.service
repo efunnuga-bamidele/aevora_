@@ -1,0 +1,14 @@
+[Unit]
+Description=Novrin Shield weekly quick scan
+Documentation=file:///usr/bin/novrin-shield
+# Best effort: skipped on battery (the next weekly run tries again).
+ConditionACPower=true
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/novrin-shield scan quick
+# A threat found is reported by notification, not as a failed unit.
+SuccessExitStatus=1
+Nice=19
+IOSchedulingClass=idle
+CPUWeight=idle

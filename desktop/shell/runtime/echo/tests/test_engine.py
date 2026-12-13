@@ -75,7 +75,7 @@ class EngineTest(unittest.TestCase):
         with self.assertRaisesRegex(EngineError, "exit code 3"):
             self.engine.start("/models/m.gguf")
         self.assertFalse(self.engine.running)
-        self.assertEqual(list(Path(self.tmp.name, "aevora-echo").glob("*.key")), [])
+        self.assertEqual(list(Path(self.tmp.name, "novrin-echo").glob("*.key")), [])
 
     def test_missing_binary_raises(self):
         engine = Engine(server_bin=os.path.join(self.tmp.name, "nope"), threads=1)

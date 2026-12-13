@@ -1,7 +1,7 @@
 """ECHO's master key and the sub-keys derived from it (ARCHITECTURE section 8).
 
 One random 256-bit master key per user lives in the Secret Service (KWallet on Plasma) under
-application=org.aevora.echo, purpose=memory-v1. HKDF-SHA256 derives separate keys for field
+application=org.novrin.echo, purpose=memory-v1. HKDF-SHA256 derives separate keys for field
 sealing (AES-256-GCM), the blind search index (HMAC-SHA256) and action grants. A locked or
 missing wallet raises LockedError: there is no plaintext fallback.
 """
@@ -10,7 +10,7 @@ import os
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
-APPLICATION = "org.aevora.echo"
+APPLICATION = "org.novrin.echo"
 PURPOSE = "memory-v1"
 KEY_BYTES = 32
 
@@ -85,9 +85,9 @@ class Keys:
     def __init__(self, master):
         if len(master) != KEY_BYTES:
             raise ValueError("the master key must be 32 bytes")
-        self.seal_key = _derive(master, b"aevora.echo.v1/seal")
-        self.index_key = _derive(master, b"aevora.echo.v1/index")
-        self.grant_key = _derive(master, b"aevora.echo.v1/grants")
+        self.seal_key = _derive(master, b"novrin.echo.v1/seal")
+        self.index_key = _derive(master, b"novrin.echo.v1/index")
+        self.grant_key = _derive(master, b"novrin.echo.v1/grants")
 
 
 def _derive(master, info):

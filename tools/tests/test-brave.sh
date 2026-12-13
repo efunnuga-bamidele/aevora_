@@ -11,7 +11,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="${HERE}/../.."
 RT="${ROOT}/desktop/shell/runtime"
 BUILD="${ROOT}/desktop/image/build_files/build.sh"
-POLICY="${RT}/browser/brave/policies/managed/aevora-brave.json"
+POLICY="${RT}/browser/brave/policies/managed/novrin-brave.json"
 PREFS="${RT}/browser/brave/initial_preferences"
 pass=0; fail=0
 result() {  # result DESCRIPTION STATUS
@@ -38,9 +38,9 @@ want = {
     "BraveNewsDisabled": True,
     "TorDisabled": True,
     "DnsOverHttpsMode": "off",   # Shield's Quad9-over-TLS resolver answers instead
-    "ExtensionInstallForcelist": ["@ECHO_ID@;file:///usr/share/aevora/brave/echo/update.xml"],
+    "ExtensionInstallForcelist": ["@ECHO_ID@;file:///usr/share/novrin/brave/echo/update.xml"],
     "AutoLaunchProtocolsFromOrigins": [
-        {"protocol": "aevora-echo", "allowed_origins": ["chrome-extension://@ECHO_ID@"]}],
+        {"protocol": "novrin-echo", "allowed_origins": ["chrome-extension://@ECHO_ID@"]}],
 }
 if p != want:
     sys.exit(f"keys {sorted(p)} or values differ from {sorted(want)}")
@@ -74,14 +74,14 @@ result "Shields keep their defaults (no Shields policy set)" $?
 python3 -I - "${POLICY}" <<'PY'
 import json, sys
 p = json.load(open(sys.argv[1], encoding="utf-8"))
-sys.exit(0 if p.get("ExtensionInstallForcelist") == ["@ECHO_ID@;file:///usr/share/aevora/brave/echo/update.xml"] else 1)
+sys.exit(0 if p.get("ExtensionInstallForcelist") == ["@ECHO_ID@;file:///usr/share/novrin/brave/echo/update.xml"] else 1)
 PY
 result "ECHO forcelist entry present (the image's ECHO id, Brave's update manifest)" $?
-in_install 'sed "s/@ECHO_ID@/${ECHO_ID}/g" "${RUNTIME}/browser/brave/policies/managed/aevora-brave.json"' \
-    && in_install 'install -D -m 0644 /dev/stdin /etc/brave/policies/managed/aevora-brave.json'
+in_install 'sed "s/@ECHO_ID@/${ECHO_ID}/g" "${RUNTIME}/browser/brave/policies/managed/novrin-brave.json"' \
+    && in_install 'install -D -m 0644 /dev/stdin /etc/brave/policies/managed/novrin-brave.json'
 result "build.sh fills in pack-echo.py's ECHO id and installs the policies in /etc/brave/policies/managed" $?
-in_install "sed 's#file:///app/chromium/policies/aevora/#file:///usr/share/aevora/chromium/#' /usr/share/aevora/chromium/echo/update.xml" \
-    && in_install 'install -D -m 0644 /dev/stdin /usr/share/aevora/brave/echo/update.xml'
+in_install "sed 's#file:///app/chromium/policies/novrin/#file:///usr/share/novrin/chromium/#' /usr/share/novrin/chromium/echo/update.xml" \
+    && in_install 'install -D -m 0644 /dev/stdin /usr/share/novrin/brave/echo/update.xml'
 result "Brave's ECHO update manifest is the browser's, pointing at the CRX outside the sandbox" $?
 
 # --- Vertical tabs ----------------------------------------------------------------------------
@@ -108,7 +108,7 @@ in_install 'mv /opt/brave.com /usr/lib/brave.com' \
     && in_install "sed -i 's#/opt/brave\\.com/#/usr/lib/brave.com/#g' \"\${path}\""
 result "Brave moves from /opt to /usr/lib/brave.com, its links and entry paths with it" $?
 in_install "'L /var/opt/brave.com - - - - /usr/lib/brave.com'" && ! in_install "'L+ /var/opt/brave.com" \
-    && in_asserts "aevora-brave.conf 'L /var/opt/brave.com - - - - /usr/lib/brave.com'"
+    && in_asserts "novrin-brave.conf 'L /var/opt/brave.com - - - - /usr/lib/brave.com'"
 result "/var/opt/brave.com is linked back with L, never L+ (which would delete what is there)" $?
 in_install 'if [[ -n "${BRAVE_OPT_LINK}" ]]; then ln -s "${BRAVE_OPT_LINK}" /opt; else mkdir /opt; fi'
 result "/opt is put back as it was" $?
@@ -126,7 +126,7 @@ result "no dock pin, web-app launcher or other runtime file names Brave" $?
 # --- Asserts ----------------------------------------------------------------------------------
 in_asserts 'test -x /usr/lib/brave.com/brave/brave'
 result "build.sh asserts the Brave binary is in /usr/lib/brave.com" $?
-in_asserts '/etc/brave/policies/managed /usr/share/aevora/brave/echo/update.xml' \
+in_asserts '/etc/brave/policies/managed /usr/share/novrin/brave/echo/update.xml' \
     && in_asserts 'sys.exit("Brave policies missing or changed")'
 result "build.sh asserts the policies are installed" $?
 in_asserts "! grep -rlis 'brave' /etc/yum.repos.d"

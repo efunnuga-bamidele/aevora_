@@ -1,6 +1,6 @@
-"""Aevora status icons: the small monochrome icons in the top bar's tray (Wi-Fi, battery,
+"""Novrin status icons: the small monochrome icons in the top bar's tray (Wi-Fi, battery,
 Bluetooth, sound, microphone, brightness, night light, notifications, clipboard, media,
-phone, and the Aevora Storage, Shield and VPN entries). Imported by make-icons.py, which writes them into both icon themes.
+phone, and the Novrin Storage, Shield and VPN entries). Imported by make-icons.py, which writes them into both icon themes.
 
 One visual language, in the spirit of the system symbols on macOS: a 22 px grid, 1.6 px
 rounded strokes, no outlines doubled up, and levels shown by fading the unused parts to 30 %.
@@ -12,7 +12,7 @@ muted speaker greyed. Those accent parts carry fixed colours (ACCENT, the Dawn v
 make-icons.py swaps in ACCENT_DUSK for the dark theme), so Plasma leaves them as they are;
 each is at least 3:1 against its theme's surface. The names are the ones the Plasma 6.8 tray
 widgets ask for (plasma-nm, bluedevil, powerdevil, plasma-pa, the camera indicator), each
-written with and without "-symbolic". Original Aevora work.
+written with and without "-symbolic". Original Novrin work.
 """
 import math
 
@@ -229,18 +229,18 @@ def phone(connected=True):
 
 
 def drive():
-    """A drive: a rounded case with an activity light and a vent line (Aevora Storage's tray icon)."""
+    """A drive: a rounded case with an activity light and a vent line (Novrin Storage's tray icon)."""
     return svg(path("M5 7h12a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2zM6.5 11h5")
                + el("circle", {"cx": "15.5", "cy": "11", "r": "1.1"}, style=FILL))
 
 
 def shield():
-    """A shield with a tick (Aevora Shield's tray icon; the plasmoid tints it by the score)."""
+    """A shield with a tick (Novrin Shield's tray icon; the plasmoid tints it by the score)."""
     return svg(path("M11 3.5l6 2.2v4.6c0 3.9-2.5 6.6-6 8.2-3.5-1.6-6-4.3-6-8.2V5.7zM8.3 11l1.9 1.9 3.6-3.8"))
 
 
 def vpn():
-    """A padlock (Aevora VPN's tray icon; the plasmoid tints it by the connection state)."""
+    """A padlock (Novrin VPN's tray icon; the plasmoid tints it by the connection state)."""
     return svg(path("M7.5 10V7.5a3.5 3.5 0 0 1 7 0V10M7 10h8a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-5"
                     "a2 2 0 0 1 2-2zM11 13.6v2"))
 
@@ -317,14 +317,14 @@ def _table():
     both("kdeconnect-tray", lambda: phone(True))
     both("kdeconnect", lambda: phone(True))
     both("kdeconnect-tray-off", lambda: phone(False))
-    # Aevora Storage in the tray; also the symbolic drive the panel asks for (the full-colour
+    # Novrin Storage in the tray; also the symbolic drive the panel asks for (the full-colour
     # drive-harddisk stays the places icon, so only the -symbolic name is written for it).
-    both("aevora-storage", drive)
+    both("novrin-storage", drive)
     t["drive-harddisk-symbolic"] = drive
-    # Aevora Shield in the tray.
-    both("aevora-shield", shield)
-    # Aevora VPN in the tray.
-    both("aevora-vpn", vpn)
+    # Novrin Shield in the tray.
+    both("novrin-shield", shield)
+    # Novrin VPN in the tray.
+    both("novrin-vpn", vpn)
     return t
 
 

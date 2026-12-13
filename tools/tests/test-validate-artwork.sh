@@ -26,24 +26,24 @@ svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="
        '  <title>Test mark</title>\n  <path fill="currentColor" d="M2 12.8 6.75 2.7Z"/>\n</svg>\n')
 files = {
     "LICENSE.md": b"# Artwork licences\n\nCC BY 4.0 for wallpapers.\n",
-    "logos/aevora-logo-256.png": png(256, 256),
-    "logos/aevora-boot-white-256.png": png(256, 256),
-    "logos/aevora-mark.svg": svg.encode(),
-    "logos/aevora-launcher-symbolic.svg": svg.encode(),
-    "wallpapers/Aevora/metadata.json":
-        b'{"KPlugin": {"Authors": [{"Name": "Aevora project"}], "Id": "Aevora", '
-        b'"License": "CC-BY-4.0", "Name": "Aevora Dawn and Dusk"}}',
+    "logos/novrin-logo-256.png": png(256, 256),
+    "logos/novrin-boot-white-256.png": png(256, 256),
+    "logos/novrin-mark.svg": svg.encode(),
+    "logos/novrin-launcher-symbolic.svg": svg.encode(),
+    "wallpapers/Novrin/metadata.json":
+        b'{"KPlugin": {"Authors": [{"Name": "Novrin project"}], "Id": "Novrin", '
+        b'"License": "CC-BY-4.0", "Name": "Novrin Dawn and Dusk"}}',
 }
-files["grub/aevora/theme.txt"] = b'desktop-image: "background.png"\n'
+files["grub/novrin/theme.txt"] = b'desktop-image: "background.png"\n'
 for n in ["background", "logo"] + [f"{b}_{p}" for b in ("select", "menu")
                                    for p in ("nw", "n", "ne", "w", "c", "e", "sw", "s", "se")]:
-    files[f"grub/aevora/{n}.png"] = b""  # replaced by the committed PNG below
-for t, name in (("Coast", "Aevora Coast"), ("Sage", "Aevora Sage"), ("Ember", "Aevora Ember"),
-                ("Graphite", "Aevora Graphite")):
-    files[f"wallpapers/Aevora{t}/metadata.json"] = (
-        '{"KPlugin": {"Authors": [{"Name": "Aevora project"}], "Id": "Aevora%s", '
+    files[f"grub/novrin/{n}.png"] = b""  # replaced by the committed PNG below
+for t, name in (("Coast", "Novrin Coast"), ("Sage", "Novrin Sage"), ("Ember", "Novrin Ember"),
+                ("Graphite", "Novrin Graphite")):
+    files[f"wallpapers/Novrin{t}/metadata.json"] = (
+        '{"KPlugin": {"Authors": [{"Name": "Novrin project"}], "Id": "Novrin%s", '
         '"License": "CC-BY-4.0", "Name": "%s"}}' % (t, name)).encode()
-for wp in ("Aevora", "AevoraCoast", "AevoraSage", "AevoraEmber", "AevoraGraphite"):
+for wp in ("Novrin", "NovrinCoast", "NovrinSage", "NovrinEmber", "NovrinGraphite"):
     for d in ("images", "images_dark"):
         for w, h in ((3840, 2160), (5120, 2880)):
             files[f"wallpapers/{wp}/contents/{d}/{w}x{h}.png"] = png(w, h)
@@ -97,11 +97,11 @@ case_() {
     fi
 }
 
-M=logos/aevora-mark.svg
+M=logos/novrin-mark.svg
 case_ valid-tree accept true
 case_ extra-file reject 'echo x > logos/extra.png'
-case_ missing-file reject 'rm logos/aevora-logo-256.png'
-case_ symlink-file reject 'rm logos/aevora-logo-256.png && ln -s aevora-boot-white-256.png logos/aevora-logo-256.png'
+case_ missing-file reject 'rm logos/novrin-logo-256.png'
+case_ symlink-file reject 'rm logos/novrin-logo-256.png && ln -s novrin-boot-white-256.png logos/novrin-logo-256.png'
 case_ symlink-outside reject 'rm LICENSE.md && ln -s /etc/hostname LICENSE.md'
 # shellcheck disable=SC2016  # expanded by eval inside the case
 case_ symlink-parent reject 'mv wallpapers ../wp-${RANDOM} && ln -s "$(ls -d ../wp-* | head -1)" wallpapers'
@@ -120,21 +120,21 @@ case_ svg-image reject "sed -i 's#</svg>#<image/></svg>#' ${M}"
 case_ svg-other-namespace reject "sed -i 's#</svg>#<x:a xmlns:x=\"urn:x\"/></svg>#' ${M}"
 case_ svg-malformed reject "sed -i 's#</svg>##' ${M}"
 case_ svg-not-utf8 reject "printf '\\xff\\xfe' >> ${M}"
-case_ png-valid-but-unreviewed reject 'plain_png logos/aevora-logo-256.png && touch .expect-pin'
-case_ png-bad-crc reject 'printf "\x00" | dd of=logos/aevora-logo-256.png bs=1 seek=30 conv=notrunc 2>/dev/null'
-case_ png-wrong-size reject 'cp logos/aevora-logo-256.png wallpapers/Aevora/contents/images/3840x2160.png'
-case_ png-trailing-data reject 'echo junk >> logos/aevora-logo-256.png'
-case_ png-not-png reject 'echo "<svg/>" > logos/aevora-logo-256.png'
+case_ png-valid-but-unreviewed reject 'plain_png logos/novrin-logo-256.png && touch .expect-pin'
+case_ png-bad-crc reject 'printf "\x00" | dd of=logos/novrin-logo-256.png bs=1 seek=30 conv=notrunc 2>/dev/null'
+case_ png-wrong-size reject 'cp logos/novrin-logo-256.png wallpapers/Novrin/contents/images/3840x2160.png'
+case_ png-trailing-data reject 'echo junk >> logos/novrin-logo-256.png'
+case_ png-not-png reject 'echo "<svg/>" > logos/novrin-logo-256.png'
 case_ png-text-chunk reject "python3 -c \"
-import struct,zlib;p='logos/aevora-logo-256.png';d=open(p,'rb').read();b=b'Comment\x00hi';c=struct.pack('>I',len(b))+b'tEXt'+b+struct.pack('>I',zlib.crc32(b'tEXt'+b)&0xFFFFFFFF);open(p,'wb').write(d[:33]+c+d[33:])\""
-case_ meta-extra-key reject "sed -i 's#\"Name\": \"Aevora Dawn and Dusk\"#\"Name\": \"Aevora Dawn and Dusk\", \"X-Exec\": \"sh\"#' wallpapers/Aevora/metadata.json"
-case_ meta-id-not-folder reject "sed -i 's#\"Id\": \"AevoraSage\"#\"Id\": \"Aevora\"#' wallpapers/AevoraSage/metadata.json"
-case_ meta-wrong-licence reject "sed -i 's#CC-BY-4.0#MIT#' wallpapers/Aevora/metadata.json"
-case_ meta-not-json reject 'echo "{" > wallpapers/Aevora/metadata.json'
+import struct,zlib;p='logos/novrin-logo-256.png';d=open(p,'rb').read();b=b'Comment\x00hi';c=struct.pack('>I',len(b))+b'tEXt'+b+struct.pack('>I',zlib.crc32(b'tEXt'+b)&0xFFFFFFFF);open(p,'wb').write(d[:33]+c+d[33:])\""
+case_ meta-extra-key reject "sed -i 's#\"Name\": \"Novrin Dawn and Dusk\"#\"Name\": \"Novrin Dawn and Dusk\", \"X-Exec\": \"sh\"#' wallpapers/Novrin/metadata.json"
+case_ meta-id-not-folder reject "sed -i 's#\"Id\": \"NovrinSage\"#\"Id\": \"Novrin\"#' wallpapers/NovrinSage/metadata.json"
+case_ meta-wrong-licence reject "sed -i 's#CC-BY-4.0#MIT#' wallpapers/Novrin/metadata.json"
+case_ meta-not-json reject 'echo "{" > wallpapers/Novrin/metadata.json'
 case_ text-control-chars reject "printf '\\x1b[31m' >> LICENSE.md"
 if [[ "$(id -u)" != 0 ]]; then
-    case_ unreadable-file reject 'chmod 000 logos/aevora-mark.svg'
-    case_ unreadable-dir reject 'chmod 000 wallpapers/Aevora/contents/images_dark'
+    case_ unreadable-file reject 'chmod 000 logos/novrin-mark.svg'
+    case_ unreadable-dir reject 'chmod 000 wallpapers/Novrin/contents/images_dark'
 else
     echo "SKIP unreadable-file, unreadable-dir (running as root)"
 fi

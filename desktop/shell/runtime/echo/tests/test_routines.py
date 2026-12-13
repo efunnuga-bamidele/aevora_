@@ -40,7 +40,7 @@ class RoutinesTest(unittest.TestCase):
         self.audit = AuditLog(":memory:")
         self.addCleanup(self.audit.close)
         self.guardian = Guardian(self.audit)
-        self.db = self.tmp / "data" / "aevora" / "echo" / "routines.db"
+        self.db = self.tmp / "data" / "novrin" / "echo" / "routines.db"
         self.store = routines.RoutineStore(self.db, Keys(KEY))
         self.addCleanup(self.store.close)
         inner = Toolbox(self.guardian, now=lambda: NOW, dirs=[], drafts_dir=self.tmp / "drafts")
@@ -55,22 +55,22 @@ class RoutinesTest(unittest.TestCase):
         return plan, self.box.execute(plan, grant)
 
     def unit_files(self):
-        return sorted(self.units.glob("aevora-echo-*")) if self.units.exists() else []
+        return sorted(self.units.glob("novrin-echo-*")) if self.units.exists() else []
 
     def test_unit_files_hold_no_reminder_text(self):
         _, result = self.set_reminder()
         self.assertTrue(result.ok, result.text)
         files = self.unit_files()
-        self.assertEqual([f.name for f in files], ["aevora-echo-0123abcd.service", "aevora-echo-0123abcd.timer"])
+        self.assertEqual([f.name for f in files], ["novrin-echo-0123abcd.service", "novrin-echo-0123abcd.timer"])
         for f in files:
             self.assertNotIn("quokka", f.read_text())
         self.assertNotIn(b"quokka", self.db.read_bytes())  # sealed in routines.db too
         self.assertIn("--fire 0123abcd", files[0].read_text())
-        self.assertIn("systemctl --user enable --now aevora-echo-0123abcd.timer", self.calls())
+        self.assertIn("systemctl --user enable --now novrin-echo-0123abcd.timer", self.calls())
 
     def test_timer_is_persistent_for_catch_up(self):
         self.set_reminder()
-        timer = (self.units / "aevora-echo-0123abcd.timer").read_text()
+        timer = (self.units / "novrin-echo-0123abcd.timer").read_text()
         self.assertIn("\nPersistent=true\n", timer)
         self.assertIn("\nOnCalendar=2026-12-06 19:00:00\n", timer)
 
@@ -78,7 +78,7 @@ class RoutinesTest(unittest.TestCase):
         plan = self.box.plan(intents.parse("every weekday at 8 remind me to stretch", now=NOW))
         self.assertEqual((plan.tool, plan.args["calendar"]), ("routine.set", "Mon..Fri *-*-* 08:00:00"))
         self.box.execute(plan, self.guardian.approve(plan, self.guardian.evaluate(plan)))
-        self.assertTrue((self.units / "aevora-echo-0123abcd.timer").exists())
+        self.assertTrue((self.units / "novrin-echo-0123abcd.timer").exists())
 
     def test_no_reminder_without_a_grant(self):
         plan = self.box.plan(intents.parse("remind me at 7pm to " + SECRET, now=NOW))

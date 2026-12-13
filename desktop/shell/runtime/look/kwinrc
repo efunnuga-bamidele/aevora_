@@ -9,8 +9,8 @@ Name_3=Studio
 blurEnabled=true
 contrastEnabled=true
 kwin4_effect_shapecornersEnabled=true
-# Snap layouts and snap assist (Aevora KWin script, D10/D11).
-org.aevora.snaplayoutsEnabled=true
+# Snap layouts and snap assist (Novrin KWin script, D10/D11).
+org.novrin.snaplayoutsEnabled=true
 
 # R5-motion: macOS-like motion, on for every look. Keys are KWin effect ids + "Enabled"
 # (KWin: src/effect/effectloader.cpp readConfig). The global animation speed is left alone
@@ -55,7 +55,7 @@ InactiveShadowAlpha=40
 
 [org.kde.kdecoration2]
 library=org.kde.kwin.aurorae
-theme=__aurorae__svg__AevoraDawn
+theme=__aurorae__svg__NovrinDawn
 ButtonsOnLeft=XIA
 ButtonsOnRight=
 BorderSize=None

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Acceptance cases for aevora-claude-desktop (Claude Desktop in an Ubuntu Distrobox), with
+# Acceptance cases for novrin-claude-desktop (Claude Desktop in an Ubuntu Distrobox), with
 # stand-ins for distrobox, kdialog and notify-send.
-# Usage: bash tools/tests/test-claude-desktop.sh [path-to-aevora-claude-desktop]
+# Usage: bash tools/tests/test-claude-desktop.sh [path-to-novrin-claude-desktop]
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
-SCRIPT="${1:-${HERE}/../../desktop/shell/runtime/bin/aevora-claude-desktop}"
+SCRIPT="${1:-${HERE}/../../desktop/shell/runtime/bin/novrin-claude-desktop}"
 WORK="$(mktemp -d)"
 trap 'rm -rf "${WORK}"' EXIT
 pass=0; fail=0
@@ -118,16 +118,16 @@ fake curl <<'BODY'
 exit 0
 BODY
 export PATH="${WORK}/bin:${PATH}" CALLS="${LOG}" F KEY
-STATE="${WORK}/home/.local/state/aevora"
-EXPORTED="${WORK}/home/.local/share/applications/aevora-claude-com.anthropic.Claude.desktop"
-AEVORA_LAUNCHER="${WORK}/data/applications/org.aevora.claude-desktop.desktop"
+STATE="${WORK}/home/.local/state/novrin"
+EXPORTED="${WORK}/home/.local/share/applications/novrin-claude-com.anthropic.Claude.desktop"
+NOVRIN_LAUNCHER="${WORK}/data/applications/org.novrin.claude-desktop.desktop"
 
-reset() {  # a fresh person, no container, on an Aevora image with the Claude Desktop launcher
+reset() {  # a fresh person, no container, on an Novrin image with the Claude Desktop launcher
     rm -rf "${WORK:?}/home" "${F:?}" "${WORK:?}/data"; mkdir -p "${WORK}/home" "${F}" "${WORK}/data/applications"
     echo 31DDDE24DDFAB679F42D7BD2BAA929FF1A7ECACE > "${F}/fingerprint"
-    printf '[Desktop Entry]\nName=Claude Desktop\n' > "${AEVORA_LAUNCHER}"
+    printf '[Desktop Entry]\nName=Claude Desktop\n' > "${NOVRIN_LAUNCHER}"
     export HOME="${WORK}/home" XDG_DATA_DIRS="${WORK}/data"
-    unset XDG_STATE_HOME DISTROBOX_HOST_HOME AEVORA_CLAUDE_BOX
+    unset XDG_STATE_HOME DISTROBOX_HOST_HOME NOVRIN_CLAUDE_BOX
     : > "${LOG}"
 }
 logged() { grep -qxF -- "$1" "${LOG}"; }
@@ -141,12 +141,12 @@ in_order() {  # in_order TEXT...: each TEXT first appears after the one before i
     done
 }
 IMAGE="docker.io/library/ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391"
-E="distrobox enter --name aevora-claude --"
+E="distrobox enter --name novrin-claude --"
 DPKG="sudo env DEBIAN_FRONTEND=noninteractive dpkg --configure -a --force-confdef --force-confold"
 APT="sudo env DEBIAN_FRONTEND=noninteractive apt-get -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold"
 set_up_already() {  # a person who set Claude Desktop up earlier today
-    echo aevora-claude > "${F}/box"; echo 1.0 > "${F}/version"; touch "${F}/key" "${F}/repo"
-    mkdir -p "${STATE}"; echo aevora-claude > "${STATE}/claude-desktop.ready"; date +%s > "${STATE}/claude-desktop.checked"
+    echo novrin-claude > "${F}/box"; echo 1.0 > "${F}/version"; touch "${F}/key" "${F}/repo"
+    mkdir -p "${STATE}"; echo novrin-claude > "${STATE}/claude-desktop.ready"; date +%s > "${STATE}/claude-desktop.checked"
     mkdir -p "$(dirname "${EXPORTED}")"; printf '[Desktop Entry]\nNoDisplay=true\nName=Claude\n' > "${EXPORTED}"
 }
 
@@ -162,8 +162,8 @@ result "declined: nothing is created, installed or opened" $?
 # 2. Accepted: the container, Anthropic's repository as documented, export, then open.
 reset; echo yes > "${F}/answer-Set_up"
 bash "${SCRIPT}" >/dev/null 2>&1; rc=$?
-{ [[ ${rc} -eq 0 ]] && logged "distrobox create --yes --no-entry --name aevora-claude --image ${IMAGE}"; }
-result "accepted: creates aevora-claude from the Ubuntu 24.04 image, pinned by digest" $?
+{ [[ ${rc} -eq 0 ]] && logged "distrobox create --yes --no-entry --name novrin-claude --image ${IMAGE}"; }
+result "accepted: creates novrin-claude from the Ubuntu 24.04 image, pinned by digest" $?
 grep -q -- '--image docker.io/library/ubuntu:24.04@sha256:[0-9a-f]\{64\}$' <<< "$(grep '^distrobox create' "${LOG}")"
 result "the image is pinned by a sha256 digest" $?
 in_order "kdialog " "distrobox create" \
@@ -193,11 +193,11 @@ if [[ ! -s "${F}/held-lock" && ! -e "${F}/upgraded" ]]; then ok=0; else ok=1; fi
 result "no container command holds the lock; no update check straight after installing" "${ok}"
 
 # R7-1: the hidden export must not claim the window either (it made the vendor's orange logo a
-# second dock icon); Aevora's launcher names the window class instead.
+# second dock icon); Novrin's launcher names the window class instead.
 ! grep -q '^StartupWMClass=' "${EXPORTED}"
-result "the hidden export drops StartupWMClass, so windows group under Aevora's tile" $?
-grep -qx 'StartupWMClass=com.anthropic.Claude' "${HERE}/../../desktop/shell/runtime/applications/org.aevora.claude-desktop.desktop"
-result "Aevora's Claude Desktop launcher claims the window class com.anthropic.Claude" $?
+result "the hidden export drops StartupWMClass, so windows group under Novrin's tile" $?
+grep -qx 'StartupWMClass=com.anthropic.Claude' "${HERE}/../../desktop/shell/runtime/applications/org.novrin.claude-desktop.desktop"
+result "Novrin's Claude Desktop launcher claims the window class com.anthropic.Claude" $?
 
 # 3. Second run: opens straight away.
 : > "${LOG}"; rm -f "${F}/launched"
@@ -209,7 +209,7 @@ result "second run: opens directly, passing its arguments on, no questions" $?
 reset; set_up_already
 bash "${SCRIPT}" >/dev/null 2>&1
 { [[ -e "${F}/launched" ]] && ! grep -q 'claude-desktop' "${F}/held-lock" 2>/dev/null; }
-result "the opened app does not hold aevora-claude-desktop's lock" $?
+result "the opened app does not hold novrin-claude-desktop's lock" $?
 mkdir -p "${STATE}"; : > "${LOG}"
 flock "${STATE}/claude-desktop.lock" bash "${SCRIPT}" >/dev/null 2>&1
 { grep -q '^notify-send .*getting ready' "${LOG}" && ! grep -q -e '^kdialog' -e '^distrobox' "${LOG}"; }
@@ -274,7 +274,7 @@ PATH="${WORK}/minbin" "${WORK}/minbin/bash" "${SCRIPT}" >/dev/null 2>&1; rc=$?
 result "no Distrobox: says so" $?
 
 # Interrupted setup (container there, not finished): asks again and carries on without re-creating.
-reset; echo aevora-claude > "${F}/box"; echo yes > "${F}/answer-Set_up"
+reset; echo novrin-claude > "${F}/box"; echo yes > "${F}/answer-Set_up"
 bash "${SCRIPT}" >/dev/null 2>&1
 { grep -q '^kdialog .*--yesno' "${LOG}" && ! grep -q '^distrobox create' "${LOG}" && [[ -e "${F}/launched" ]]; }
 result "unfinished setup: asks, then finishes it in the existing container" $?
@@ -299,23 +299,23 @@ if [[ -e "${F}/launched" && -e "${STATE}/claude-desktop.ready" ]]; then ok=0; el
 result "back online: the next click sets it up and opens it" "${ok}"
 
 # A container of the same name that isn't the Ubuntu one: left alone, and the person is told.
-reset; echo yes > "${F}/answer-Set_up"; echo aevora-claude > "${F}/box"
+reset; echo yes > "${F}/answer-Set_up"; echo novrin-claude > "${F}/box"
 echo registry.fedoraproject.org/fedora-toolbox:45 > "${F}/image"
 bash "${SCRIPT}" >/dev/null 2>&1; rc=$?
-{ [[ ${rc} -ne 0 ]] && grep -q "^kdialog .*--error .*already a container called aevora-claude.*fedora-toolbox" "${LOG}" \
+{ [[ ${rc} -ne 0 ]] && grep -q "^kdialog .*--error .*already a container called novrin-claude.*fedora-toolbox" "${LOG}" \
     && ! grep -q -e '^kdialog .*--yesno' -e '^distrobox enter' -e '^distrobox create' "${LOG}"; }
 result "existing container from another image: left alone, says so" $?
 
-# Without Aevora's launcher on the host (an older image), the export is the menu entry: shown.
-reset; echo yes > "${F}/answer-Set_up"; rm -f "${AEVORA_LAUNCHER}"
+# Without Novrin's launcher on the host (an older image), the export is the menu entry: shown.
+reset; echo yes > "${F}/answer-Set_up"; rm -f "${NOVRIN_LAUNCHER}"
 bash "${SCRIPT}" >/dev/null 2>&1
 { [[ -e "${F}/launched" && -f "${EXPORTED}" ]] && ! grep -q '^NoDisplay=true' "${EXPORTED}"; }
-result "no Aevora launcher: the exported entry stays visible" $?
-# The image later brings Aevora's launcher: the next open hides the export, so one entry shows.
-printf '[Desktop Entry]\nName=Claude Desktop\n' > "${AEVORA_LAUNCHER}"; rm -f "${F}/launched"
+result "no Novrin launcher: the exported entry stays visible" $?
+# The image later brings Novrin's launcher: the next open hides the export, so one entry shows.
+printf '[Desktop Entry]\nName=Claude Desktop\n' > "${NOVRIN_LAUNCHER}"; rm -f "${F}/launched"
 bash "${SCRIPT}" >/dev/null 2>&1
 if [[ -e "${F}/launched" && "$(grep -c '^NoDisplay=true' "${EXPORTED}")" -eq 1 ]]; then ok=0; else ok=1; fi
-result "Aevora launcher installed later: the next open hides the export" "${ok}"
+result "Novrin launcher installed later: the next open hides the export" "${ok}"
 bash "${SCRIPT}" >/dev/null 2>&1
 [[ "$(grep -c '^NoDisplay' "${EXPORTED}")" -eq 1 ]]
 result "opening again leaves the hidden export as it is" $?
@@ -326,12 +326,12 @@ printf '[Desktop Entry]\nNoDisplay=true\nName=Claude\nStartupWMClass=com.anthrop
 bash "${SCRIPT}" >/dev/null 2>&1
 { [[ -e "${F}/launched" ]] && ! grep -q '^StartupWMClass' "${EXPORTED}" && grep -qx 'NoDisplay=true' "${EXPORTED}"; }
 result "an earlier hidden export that still names the window class is repaired on the next open" $?
-# Without Aevora's launcher the export is the only entry: it keeps its window class.
-reset; set_up_already; rm -f "${AEVORA_LAUNCHER}"
+# Without Novrin's launcher the export is the only entry: it keeps its window class.
+reset; set_up_already; rm -f "${NOVRIN_LAUNCHER}"
 printf '[Desktop Entry]\nName=Claude\nStartupWMClass=com.anthropic.Claude\n' > "${EXPORTED}"
 bash "${SCRIPT}" >/dev/null 2>&1
 grep -qx 'StartupWMClass=com.anthropic.Claude' "${EXPORTED}"
-result "no Aevora launcher: the visible export keeps its StartupWMClass" $?
+result "no Novrin launcher: the visible export keeps its StartupWMClass" $?
 
 # Exported entry removed after setup (it carries the claude:// sign-in handler): exported again.
 reset; set_up_already; rm -f "${EXPORTED}"
@@ -367,25 +367,25 @@ wait_for "${F}/upgraded"; ok=$?; sleep 0.5
 result "update: dpkg --configure -a runs first, so an interrupted dpkg doesn't block the upgrade" $?
 
 # Interrupted dpkg during setup: repaired before apt-get update, which would fail otherwise.
-reset; echo yes > "${F}/answer-Set_up"; echo aevora-claude > "${F}/box"; touch "${F}/dpkg-broken"
+reset; echo yes > "${F}/answer-Set_up"; echo novrin-claude > "${F}/box"; touch "${F}/dpkg-broken"
 bash "${SCRIPT}" >/dev/null 2>&1
 { [[ -e "${F}/launched" ]] && in_order "${E} ${DPKG}" "${E} sudo apt-get update"; }
 result "setup: dpkg --configure -a runs before the first apt-get update" $?
 
 # Resume with other containers listed after ours: distrobox must not die of SIGPIPE.
-reset; echo aevora-claude > "${F}/box"; echo yes > "${F}/answer-Set_up"; echo 3000 > "${F}/other-rows"
+reset; echo novrin-claude > "${F}/box"; echo yes > "${F}/answer-Set_up"; echo 3000 > "${F}/other-rows"
 bash "${SCRIPT}" >/dev/null 2>&1; rc=$?
 { [[ ${rc} -eq 0 && -e "${F}/launched" ]] && grep -q '^kdialog .*--yesno' "${LOG}" && ! grep -q '^distrobox create' "${LOG}"; }
 result "unfinished setup, many containers listed after ours: asks, finishes in the existing one" $?
-reset; echo aevora-claude > "${F}/box"; echo yes > "${F}/answer-Set_up"; echo 3000 > "${F}/other-rows"
+reset; echo novrin-claude > "${F}/box"; echo yes > "${F}/answer-Set_up"; echo 3000 > "${F}/other-rows"
 echo registry.fedoraproject.org/fedora-toolbox:45 > "${F}/image"
 bash "${SCRIPT}" >/dev/null 2>&1; rc=$?
-{ [[ ${rc} -ne 0 ]] && grep -q "^kdialog .*--error .*already a container called aevora-claude.*fedora-toolbox" "${LOG}"; }
+{ [[ ${rc} -ne 0 ]] && grep -q "^kdialog .*--error .*already a container called novrin-claude.*fedora-toolbox" "${LOG}"; }
 result "other image, many containers listed after ours: still told, not a silent exit" $?
 
 # A container made earlier from the bare tag (or shown with the digest) is still ours.
 for img in docker.io/library/ubuntu:24.04 "${IMAGE}" docker.io/library/ubuntu@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391; do
-    reset; echo aevora-claude > "${F}/box"; echo yes > "${F}/answer-Set_up"; echo "${img}" > "${F}/image"
+    reset; echo novrin-claude > "${F}/box"; echo yes > "${F}/answer-Set_up"; echo "${img}" > "${F}/image"
     bash "${SCRIPT}" >/dev/null 2>&1
     { grep -q '^kdialog .*--yesno' "${LOG}" && ! grep -q -e '^kdialog .*--error' -e '^distrobox create' "${LOG}" && [[ -e "${F}/launched" ]]; }
     result "existing container from ${img}: recognised as ours" $?
@@ -411,5 +411,5 @@ wait_for "${F}/upgraded"; sleep 0.5
     && in_order "${E} ${APT} upgrade --with-new-pkgs" "${E} sudo rm -f ${KEY} /etc/apt/sources.list.d/claude-desktop.list"; }
 result "upgrade fails after the key changed: Anthropic's repository removed all the same" $?
 
-echo "aevora-claude-desktop: ${pass} passed, ${fail} failed"
+echo "novrin-claude-desktop: ${pass} passed, ${fail} failed"
 exit $(( fail > 0 ))

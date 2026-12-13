@@ -1,4 +1,4 @@
-// Aevora start-up splash (KSplash): logo on Dusk background with a progress line.
+// Novrin start-up splash (KSplash): logo on Dusk background with a progress line.
 import QtQuick
 
 Rectangle {
@@ -10,7 +10,7 @@ Rectangle {
     Image {
         id: logo
         anchors.centerIn: parent
-        source: "images/aevora-boot-white.png"
+        source: "images/novrin-boot-white.png"
         width: 128
         height: 128
         fillMode: Image.PreserveAspectFit

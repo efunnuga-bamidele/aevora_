@@ -48,7 +48,7 @@ class BriefingTest(unittest.TestCase):
         self.addCleanup(env.stop)
         self.units = routines.unit_dir()
         self.assertTrue(str(self.units).startswith(str(self.tmp)))  # never the real ~/.config
-        self.data = self.tmp / "data" / "aevora" / "echo"
+        self.data = self.tmp / "data" / "novrin" / "echo"
         self.store = routines.RoutineStore(self.data / "routines.db", Keys(KEY))
         self.addCleanup(self.store.close)
         self.source = self.tmp / "marsupial-calendar.ics"
@@ -58,7 +58,7 @@ class BriefingTest(unittest.TestCase):
         return self.log.read_text().splitlines() if self.log.exists() else []
 
     def timer(self):
-        return self.units / "aevora-echo-briefing.timer"
+        return self.units / "novrin-echo-briefing.timer"
 
     def test_off_by_default_at_eight(self):
         state = briefing.Briefing(self.store).state()
@@ -71,14 +71,14 @@ class BriefingTest(unittest.TestCase):
         timer = self.timer().read_text()
         self.assertIn("\nOnCalendar=*-*-* 07:45:00\n", timer)
         self.assertIn("\nPersistent=true\n", timer)
-        service = (self.units / "aevora-echo-briefing.service").read_text()
-        self.assertIn("/usr/libexec/aevora/aevora-echo-daemon --briefing\n", service)
+        service = (self.units / "novrin-echo-briefing.service").read_text()
+        self.assertIn("/usr/libexec/novrin/novrin-echo-daemon --briefing\n", service)
         self.assertNotIn("marsupial", timer + service)
-        self.assertIn("systemctl --user enable aevora-echo-briefing.timer", self.calls())
+        self.assertIn("systemctl --user enable novrin-echo-briefing.timer", self.calls())
         self.assertEqual(box.state()["source"], "marsupial-calendar.ics")
         self.assertEqual(box.save(False, "07:45", ""), "")
-        self.assertEqual(sorted(self.units.glob("aevora-echo-*")), [])
-        self.assertIn("systemctl --user disable --now aevora-echo-briefing.timer", self.calls())
+        self.assertEqual(sorted(self.units.glob("novrin-echo-*")), [])
+        self.assertIn("systemctl --user disable --now novrin-echo-briefing.timer", self.calls())
         self.assertEqual(self.store.briefing()["source"], str(self.source))  # kept for next time
 
     def test_only_https_or_a_file(self):
@@ -129,7 +129,7 @@ class BriefingTest(unittest.TestCase):
                               fetch=lambda s: fetched.append(s) or CALENDAR)
         self.assertEqual(fetched, [])
         notes = [c for c in self.calls() if c.startswith("notify-send")]
-        self.assertEqual(notes, ["notify-send --app-name=ECHO --icon=org.aevora.echo -- "
+        self.assertEqual(notes, ["notify-send --app-name=ECHO --icon=org.novrin.echo -- "
                                  "Morning briefing " + briefing.LOCKED_TEXT])
         self.assertFalse((self.data / "chats.db").exists())
 

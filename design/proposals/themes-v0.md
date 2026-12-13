@@ -6,7 +6,7 @@
 
 ## 1. Principles
 
-1. **Inspired, not copied.** Translucent, layered surfaces over soft colour-field wallpapers. Aevora's own
+1. **Inspired, not copied.** Translucent, layered surfaces over soft colour-field wallpapers. Novrin's own
    wallpapers, icons, window controls and names; no Apple artwork, icons, wallpapers or trademarks.
 2. **Three material levels**, user-selectable: **Clear**, **Frosted** (default) and **Solid**.
    Solid uses fully opaque surfaces and no blur.

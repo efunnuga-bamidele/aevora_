@@ -29,7 +29,7 @@ MAX_OUTPUT_TOKENS = 1024
 DEFAULT_CAP_USD = 5.0
 CAP_MAX_USD = 1000.0
 KEY_PURPOSE = "cloud-key-v1"
-SPEND_AAD = b"aevora.echo/cloud-spend"
+SPEND_AAD = b"novrin.echo/cloud-spend"
 
 
 @dataclass(frozen=True)
@@ -92,7 +92,7 @@ def build_request(provider_id, model, key, text, max_tokens=MAX_OUTPUT_TOKENS):
                 "messages": [{"role": "user", "content": text}]}
     else:
         raise CloudRefused(f"no provider called {provider_id!r}")
-    headers = dict(headers, **{"Content-Type": "application/json", "User-Agent": "Aevora-ECHO"})
+    headers = dict(headers, **{"Content-Type": "application/json", "User-Agent": "Novrin-ECHO"})
     return url, headers, json.dumps(body, ensure_ascii=False).encode("utf-8")
 
 
@@ -218,7 +218,7 @@ class MemoryKeyStore:
 
 
 class SecretServiceKeyStore:
-    """One Secret Service item per provider (application org.aevora.echo, purpose cloud-key-v1)."""
+    """One Secret Service item per provider (application org.novrin.echo, purpose cloud-key-v1)."""
 
     def _collection(self):
         try:

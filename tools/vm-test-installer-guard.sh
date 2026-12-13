@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# VM check for aevora-disk-guard against real (virtual) disks. Files only: every disk is an
+# VM check for novrin-disk-guard against real (virtual) disks. Files only: every disk is an
 # image file in WORKDIR, inside a rootless container, attached to a QEMU guest. Nothing on
 # the host's own disks is read or written.
 #
@@ -17,15 +17,15 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 
 if [[ "${1:-}" != --inner ]]; then
     WORK="$(cd "$1" && pwd)"; CLOUD="$(cd "$(dirname "$2")" && pwd)/$(basename "$2")"
-    cp "${HERE}/../desktop/installer/aevora-disk-guard" "${WORK}/aevora-disk-guard"
+    cp "${HERE}/../desktop/installer/novrin-disk-guard" "${WORK}/novrin-disk-guard"
     cp "$0" "${WORK}/vm-test.sh"
-    podman build -q -t localhost/aevora-guard-vm - > /dev/null <<'EOF'
+    podman build -q -t localhost/novrin-guard-vm - > /dev/null <<'EOF'
 FROM registry.fedoraproject.org/fedora:45
 RUN dnf -y install --setopt=install_weak_deps=False qemu-system-x86-core qemu-img gdisk \
         dosfstools mtools ntfsprogs xorriso expect edk2-ovmf && dnf clean all
 EOF
     podman run --rm --privileged --device /dev/kvm --security-opt label=disable \
-        -v "${WORK}:/work" -v "${CLOUD}:/cloud.qcow2:ro" localhost/aevora-guard-vm \
+        -v "${WORK}:/work" -v "${CLOUD}:/cloud.qcow2:ro" localhost/novrin-guard-vm \
         bash /work/vm-test.sh --inner
     exit $?
 fi
@@ -55,7 +55,7 @@ cp /usr/share/edk2/ovmf/OVMF_VARS.fd vars.fd
 # cloud-init: a root password for the serial console and the guard at /root.
 mkdir -p seed
 cat > seed/meta-data <<EOF
-instance-id: aevora-guard-vm
+instance-id: novrin-guard-vm
 local-hostname: guardvm
 EOF
 cat > seed/user-data <<EOF
@@ -65,12 +65,12 @@ ssh_pwauth: false
 chpasswd:
   expire: false
   users:
-    - {name: root, password: aevora-vm, type: text}
+    - {name: root, password: novrin-vm, type: text}
 write_files:
-  - path: /root/aevora-disk-guard
+  - path: /root/novrin-disk-guard
     permissions: '0755'
     encoding: b64
-    content: $(base64 -w0 aevora-disk-guard)
+    content: $(base64 -w0 novrin-disk-guard)
 EOF
 xorriso -as mkisofs -quiet -o seed.iso -V cidata -J -r seed/user-data seed/meta-data
 
@@ -90,11 +90,11 @@ spawn qemu-system-x86_64 -enable-kvm -machine q35 -m 2048 -smp 2 -nographic -nic
     -device qemu-xhci -drive if=none,id=usb,file=/work/usb.raw,format=raw \
     -device usb-storage,drive=usb
 expect "finished at"; send "\r"; expect "login:"
-send "root\r"; expect "Password:"; send "aevora-vm\r"
+send "root\r"; expect "Password:"; send "novrin-vm\r"
 expect "# "
 send "export PS1='VM# '; lsblk -o NAME,TRAN,SIZE,MODEL,FSTYPE,PARTTYPENAME\r"
 expect "VM# "
-send "AEVORA_GUARD_REBOOT=true AEVORA_GUARD_PAUSE=0 bash /root/aevora-disk-guard\r"
+send "NOVRIN_GUARD_REBOOT=true NOVRIN_GUARD_PAUSE=0 bash /root/novrin-disk-guard\r"
 expect -re {\n +([0-9]+) +Samsung SSD 870 EVO[^\n]*has Windows on it}
 set win $expect_out(1,string)
 expect "> "; send "$win\r"
@@ -102,8 +102,8 @@ expect "type ERASE WINDOWS"; expect "> "; send "ERASE\r"
 expect "ERASE alone is not enough"
 expect "> "; send "$win\r"
 expect "> "; send "ERASE WINDOWS\r"
-expect "Aevora will be installed on"
-expect "VM# "; send "echo guard-rc=\$?; cat /tmp/aevora-storage.ks; findmnt -rn -o TARGET | grep -c aevora-esp\r"
+expect "Novrin will be installed on"
+expect "VM# "; send "echo guard-rc=\$?; cat /tmp/novrin-storage.ks; findmnt -rn -o TARGET | grep -c novrin-esp\r"
 expect "VM# "; send "poweroff\r"
 expect eof
 EOF

@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Generate the Aevora icon theme ("Aevora").
+"""Generate the Novrin icon theme ("Novrin").
 
 Usage: make-icons.py <output-dir>
 
-Writes <output-dir>/Aevora/ and <output-dir>/AevoraDark/ with index.theme and scalable SVG icons for places (folders,
+Writes <output-dir>/Novrin/ and <output-dir>/NovrinDark/ with index.theme and scalable SVG icons for places (folders,
 home, trash, drives), common file types and the core apps (files, terminal, browser,
 settings, text editor, software store). Everything else falls back to Breeze through
 Inherits=. One visual language: soft rounded shapes, a gentle top-to-bottom gradient,
-a 1 px light edge, and white line glyphs. Original Aevora work (artwork licence per D28);
+a 1 px light edge, and white line glyphs. Original Novrin work (artwork licence per D28);
 output is deterministic (UTF-8, LF, no BOM).
 """
 import math
@@ -17,7 +17,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from status_icons import ACCENT, ACCENT_DUSK, STATUS_ICONS  # noqa: E402  (tray icons, own module)
 
-# Aevora palette: (top, bottom) gradient stops per hue.
+# Novrin palette: (top, bottom) gradient stops per hue.
 HUES = {
     "blue": ("#5b9cff", "#2f6fe4"), "sky": ("#58c3f0", "#2b8fd0"), "teal": ("#3fcfb4", "#159a86"),
     "green": ("#5ad27e", "#24a253"), "amber": ("#ffc55a", "#f0962e"), "coral": ("#ff8a7a", "#e5534b"),
@@ -83,7 +83,7 @@ def tile(hue, glyph_svg):
 
 
 def letter_tile(hue, letters):
-    """AI service icon: an app tile with the service's initial(s) in white. Aevora artwork,
+    """AI service icon: an app tile with the service's initial(s) in white. Novrin artwork,
     not the company's logo; each service has its own hue so they tell apart in the menu."""
     size, baseline = (30, 43) if len(letters) == 1 else (24, 40.5)
     return tile(hue, f'<text x="32" y="{f(baseline)}" text-anchor="middle" font-family="Inter, sans-serif" '
@@ -91,7 +91,7 @@ def letter_tile(hue, letters):
 
 
 # A page's hairline edge: a dark line sets the white page off a light surface (Dawn); on Dusk's
-# dark surfaces a black line is lost, so AevoraDark draws it light, like the tiles' edges.
+# dark surfaces a black line is lost, so NovrinDark draws it light, like the tiles' edges.
 PAGE_EDGE = 'stroke="#000000" stroke-opacity="0.08"'
 PAGE_EDGE_DARK = 'stroke="#ffffff" stroke-opacity="0.35"'
 
@@ -207,7 +207,7 @@ ICONS = {
     "mimetypes/application-octet-stream.svg": lambda: page("slate"),
     "mimetypes/unknown.svg": lambda: page("slate"),
     # apps
-    "apps/org.aevora.files.svg": lambda: tile("blue", APP_GLYPHS["files"]),
+    "apps/org.novrin.files.svg": lambda: tile("blue", APP_GLYPHS["files"]),
     "apps/system-file-manager.svg": lambda: tile("blue", APP_GLYPHS["files"]),
     "apps/org.kde.dolphin.svg": lambda: tile("blue", APP_GLYPHS["files"]),
     "apps/utilities-terminal.svg": lambda: tile("ink", APP_GLYPHS["terminal"]),
@@ -222,23 +222,23 @@ ICONS = {
     "apps/org.kde.plasma-systemmonitor.svg": lambda: tile("green", APP_GLYPHS["monitor"]),
     "apps/help-browser.svg": lambda: tile("sky", APP_GLYPHS["help"]),
     # AI assistants (also installed in hicolor by build.sh, so they show under other icon themes)
-    "apps/org.aevora.ai.chatgpt.svg": lambda: letter_tile("teal", "C"),
-    "apps/org.aevora.ai.claude.svg": lambda: letter_tile("coral", "C"),
-    "apps/org.aevora.ai.gemini.svg": lambda: letter_tile("blue", "G"),
-    "apps/org.aevora.ai.deepseek.svg": lambda: letter_tile("violet", "D"),
-    "apps/org.aevora.ai.copilot.svg": lambda: letter_tile("amber", "M"),
-    "apps/org.aevora.ai.perplexity.svg": lambda: letter_tile("teal", "P"),
-    "apps/org.aevora.ai.github-copilot.svg": lambda: letter_tile("ink", "GH"),
-    "apps/org.aevora.ai.vscode.svg": lambda: letter_tile("sky", "VS"),
-    # The Aevora Browser (Google Chrome's own entry under Aevora's name; docs/AEVORA-BROWSER.md)
-    "apps/org.aevora.browser.svg": lambda: letter_tile("blue", "A"),
-    # Netflix as a web app (aevora-web-app netflix): an Aevora play tile, not Netflix's logo
-    "apps/org.aevora.netflix.svg": lambda: tile("red", APP_GLYPHS["play"]),
+    "apps/org.novrin.ai.chatgpt.svg": lambda: letter_tile("teal", "C"),
+    "apps/org.novrin.ai.claude.svg": lambda: letter_tile("coral", "C"),
+    "apps/org.novrin.ai.gemini.svg": lambda: letter_tile("blue", "G"),
+    "apps/org.novrin.ai.deepseek.svg": lambda: letter_tile("violet", "D"),
+    "apps/org.novrin.ai.copilot.svg": lambda: letter_tile("amber", "M"),
+    "apps/org.novrin.ai.perplexity.svg": lambda: letter_tile("teal", "P"),
+    "apps/org.novrin.ai.github-copilot.svg": lambda: letter_tile("ink", "GH"),
+    "apps/org.novrin.ai.vscode.svg": lambda: letter_tile("sky", "VS"),
+    # The Novrin Browser (Google Chrome's own entry under Novrin's name; docs/NOVRIN-BROWSER.md)
+    "apps/org.novrin.browser.svg": lambda: letter_tile("blue", "A"),
+    # Netflix as a web app (novrin-web-app netflix): an Novrin play tile, not Netflix's logo
+    "apps/org.novrin.netflix.svg": lambda: tile("red", APP_GLYPHS["play"]),
 }
 
 INDEX = """[Icon Theme]
 Name={name}
-Comment=Aevora icons (original Aevora artwork); other icons come from {parent_label}
+Comment=Novrin icons (original Novrin artwork); other icons come from {parent_label}
 Inherits={parent},hicolor
 Example=folder
 DisplayDepth=32
@@ -289,10 +289,10 @@ Type=Scalable
 # camera) and battery colours stay as they are. Skipped, so keeping the default blue: an accent
 # under 3:1 on the look's surface, or one too close to the plain glyph to tell apart (CIELAB chroma
 # under 10 or a distance under 20 from the scheme's text colour), as Graphite's near-white grey.
-LOOKS = (("Coast", "Aevora"), ("Sage", "Aevora"), ("Ember", "AevoraDark"), ("Graphite", "AevoraDark"))
+LOOKS = (("Coast", "Novrin"), ("Sage", "Novrin"), ("Ember", "NovrinDark"), ("Graphite", "NovrinDark"))
 LOOK_INDEX = """[Icon Theme]
 Name={name}
-Comment=Aevora tray icons in the {look} accent; everything else comes from {parent}
+Comment=Novrin tray icons in the {look} accent; everything else comes from {parent}
 Inherits={parent}
 DisplayDepth=32
 Directories=scalable/status
@@ -307,8 +307,8 @@ Type=Scalable
 
 
 def scheme_colour(look, group, key):
-    """#rrggbb of [group] key in the look's generated colour scheme (color-schemes/Aevora<look>.colors)."""
-    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "color-schemes", f"Aevora{look}.colors")
+    """#rrggbb of [group] key in the look's generated colour scheme (color-schemes/Novrin<look>.colors)."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "color-schemes", f"Novrin{look}.colors")
     section = None
     with open(path, encoding="utf-8") as fh:
         for line in fh:
@@ -365,14 +365,14 @@ def write(path, text):
 def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__.strip().splitlines()[2])
-    # Aevora (Dawn) falls back to Breeze; AevoraDark (Dusk) carries the same icons and falls
+    # Novrin (Dawn) falls back to Breeze; NovrinDark (Dusk) carries the same icons and falls
     # back to Breeze Dark, so inherited monochrome icons stay readable on dark surfaces.
-    for name, parent, label in (("Aevora", "breeze", "Breeze"), ("AevoraDark", "breeze-dark", "Breeze Dark")):
+    for name, parent, label in (("Novrin", "breeze", "Breeze"), ("NovrinDark", "breeze-dark", "Breeze Dark")):
         root = os.path.join(sys.argv[1], name)
         write(os.path.join(root, "index.theme"), INDEX.format(name=name, parent=parent, parent_label=label))
         for rel, make in sorted(ICONS.items()):
             text = make()
-            if name == "AevoraDark":
+            if name == "NovrinDark":
                 text = text.replace(PAGE_EDGE, PAGE_EDGE_DARK)
             write(os.path.join(root, "scalable", rel), text)
         # Tray icons are monochrome; Plasma recolours them, and this is only their colour
@@ -380,7 +380,7 @@ def main():
         # accents are fixed colours: Dusk takes the dark-appearance values.
         for icon, make in sorted(STATUS_ICONS.items()):
             text = make()
-            if name == "AevoraDark":
+            if name == "NovrinDark":
                 text = text.replace(".ColorScheme-Text{color:#232629;}", ".ColorScheme-Text{color:#fcfcfc;}")
                 for key, colour in ACCENT.items():
                     text = text.replace(colour, ACCENT_DUSK[key])
@@ -389,18 +389,18 @@ def main():
     for look, parent in LOOKS:
         accent, why = look_accent(look)
         if not accent:
-            print(f"Aevora{look}: no tray theme, the default blue stays ({why})")
+            print(f"Novrin{look}: no tray theme, the default blue stays ({why})")
             continue
-        root = os.path.join(sys.argv[1], f"Aevora{look}")
-        write(os.path.join(root, "index.theme"), LOOK_INDEX.format(name=f"Aevora{look}", look=look, parent=parent))
-        blue = (ACCENT_DUSK if parent == "AevoraDark" else ACCENT)["blue"]
+        root = os.path.join(sys.argv[1], f"Novrin{look}")
+        write(os.path.join(root, "index.theme"), LOOK_INDEX.format(name=f"Novrin{look}", look=look, parent=parent))
+        blue = (ACCENT_DUSK if parent == "NovrinDark" else ACCENT)["blue"]
         for icon in sorted(STATUS_ICONS):
             with open(os.path.join(sys.argv[1], parent, "scalable", "status", icon + ".svg"), encoding="utf-8") as fh:
                 text = fh.read().replace(blue, accent.upper())
             text = text.replace(".ColorScheme-Highlight{color:#2f6feb;}", f".ColorScheme-Highlight{{color:{accent};}}")
             write(os.path.join(root, "scalable", "status", icon + ".svg"), text)
-        looks.append(f"Aevora{look}")
-    print(f"Aevora icons: {len(ICONS)} + {len(STATUS_ICONS)} status in Aevora and AevoraDark;"
+        looks.append(f"Novrin{look}")
+    print(f"Novrin icons: {len(ICONS)} + {len(STATUS_ICONS)} status in Novrin and NovrinDark;"
           f" status only in {', '.join(looks)}")
 
 

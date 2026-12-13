@@ -1,4 +1,4 @@
-# Aevora's KWin window rules, installed as /etc/xdg/kwinrulesrc (R21). KWin reads it beside the base
+# Novrin's KWin window rules, installed as /etc/xdg/kwinrulesrc (R21). KWin reads it beside the base
 # image's kde-settings kwinrulesrc and the person's own; a rule group not in their Order is still
 # loaded (RuleBookSettings::usrRead prepends it), so existing users get these too.
 #
@@ -9,38 +9,38 @@
 # window the right entry, which is also the app id KWin hands Plasma's task manager. Each rule is
 # narrow: the class org.kde.plasmawindowed exactly (wmclassmatch 1) and the window's title exactly
 # (titlematch 1), which plasmawindowed sets to the plasmoid's name (metadata.json KPlugin.Name).
-[aevora-shield-window]
-Description=Aevora Shield window: Shield's own entry
-desktopfile=org.aevora.shield
+[novrin-shield-window]
+Description=Novrin Shield window: Shield's own entry
+desktopfile=org.novrin.shield
 desktopfilerule=2
-title=Aevora Shield
+title=Novrin Shield
 titlematch=1
 wmclass=org.kde.plasmawindowed
 wmclassmatch=1
 
-[aevora-vpn-window]
-Description=Aevora VPN window: Aevora VPN's own entry
-desktopfile=org.aevora.vpn
+[novrin-vpn-window]
+Description=Novrin VPN window: Novrin VPN's own entry
+desktopfile=org.novrin.vpn
 desktopfilerule=2
-title=Aevora VPN
+title=Novrin VPN
 titlematch=1
 wmclass=org.kde.plasmawindowed
 wmclassmatch=1
 
-[aevora-storage-window]
-Description=Aevora Storage window: Storage's own entry
-desktopfile=org.aevora.storage
+[novrin-storage-window]
+Description=Novrin Storage window: Storage's own entry
+desktopfile=org.novrin.storage
 desktopfilerule=2
-title=Aevora Storage
+title=Novrin Storage
 titlematch=1
 wmclass=org.kde.plasmawindowed
 wmclassmatch=1
 
-[aevora-files-window]
-Description=Aevora Files window: Aevora Files' own entry
-desktopfile=org.aevora.files
+[novrin-files-window]
+Description=Novrin Files window: Novrin Files' own entry
+desktopfile=org.novrin.files
 desktopfilerule=2
-title=Aevora Files
+title=Novrin Files
 titlematch=1
 wmclass=org.kde.plasmawindowed
 wmclassmatch=1

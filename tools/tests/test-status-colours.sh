@@ -6,7 +6,7 @@
 # at least 3:1 on its theme's surface; and each Control Centre tile binds its own ON colour
 # with a glyph at least 3:1 on it, in Dawn and Dusk; each look with an accent of its own (Coast,
 # Sage, Ember) names a status-only tray theme with that accent in the connected states, privacy and
-# battery colours unchanged, inheriting its base (R13; Graphite keeps AevoraDark and the blue).
+# battery colours unchanged, inheriting its base (R13; Graphite keeps NovrinDark and the blue).
 # Usage: bash tools/tests/test-status-colours.sh
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -56,7 +56,7 @@ PLAIN = (["network-wireless-disconnected", "network-wireless-off", "network-wire
          + [f"battery-{lvl:03d}" for lvl in range(20, 101, 10)])
 ALL_ACCENTS = {v.lower() for v in list(ACCENT.values()) + list(ACCENT_DUSK.values())}
 
-for theme, scheme, palette in (("Aevora", "AevoraDawn", ACCENT), ("AevoraDark", "AevoraDusk", ACCENT_DUSK)):
+for theme, scheme, palette in (("Novrin", "NovrinDawn", ACCENT), ("NovrinDark", "NovrinDusk", ACCENT_DUSK)):
     bg = surface(scheme)
     for key, colour in palette.items():
         if contrast(colour, bg) < 3:
@@ -96,7 +96,7 @@ for theme, scheme, palette in (("Aevora", "AevoraDawn", ACCENT), ("AevoraDark", 
 # of its own carries a status-only theme with that accent baked into the connected states (Wi-Fi,
 # Bluetooth) and the new-notification dot, inheriting the theme the look used before. Privacy cues
 # and battery colours stay. Graphite's near-white grey cannot be told from the plain glyph, so
-# Graphite keeps AevoraDark and the default blue.
+# Graphite keeps NovrinDark and the default blue.
 def scheme_rgb(scheme, group, key):
     c = configparser.RawConfigParser()
     c.read(rt / f"color-schemes/{scheme}.colors")
@@ -104,7 +104,7 @@ def scheme_rgb(scheme, group, key):
 
 
 def defaults(look, group, key):
-    lines = (rt / f"look-and-feel/org.aevora.{look}.desktop/contents/defaults").read_text().splitlines()
+    lines = (rt / f"look-and-feel/org.novrin.{look}.desktop/contents/defaults").read_text().splitlines()
     inside = False
     for line in lines:
         if line.startswith("["):
@@ -114,8 +114,8 @@ def defaults(look, group, key):
     return None
 
 
-LOOK_THEMES = {"coast": ("AevoraCoast", "Aevora"), "sage": ("AevoraSage", "Aevora"),
-               "ember": ("AevoraEmber", "AevoraDark"), "graphite": ("AevoraDark", "AevoraDark")}
+LOOK_THEMES = {"coast": ("NovrinCoast", "Novrin"), "sage": ("NovrinSage", "Novrin"),
+               "ember": ("NovrinEmber", "NovrinDark"), "graphite": ("NovrinDark", "NovrinDark")}
 for look, (theme, base) in LOOK_THEMES.items():
     scheme = defaults(look, "[kdeglobals][General]", "ColorScheme")
     accent = scheme_rgb(scheme, "Colors:Selection", "DecorationHover")  # the accent; dark schemes select on a deeper shade
@@ -135,7 +135,7 @@ for look, (theme, base) in LOOK_THEMES.items():
         fails.append(f"{theme}: does not inherit {base}")
     if contrast(accent, scheme_rgb(scheme, "Colors:Window", "BackgroundNormal")) < 3:
         fails.append(f"{theme}: accent {accent} under 3:1 on {scheme}'s surface")
-    palette = ACCENT_DUSK if base == "AevoraDark" else ACCENT
+    palette = ACCENT_DUSK if base == "NovrinDark" else ACCENT
     status, base_status = rt / f"icons/{theme}/scalable/status", rt / f"icons/{base}/scalable/status"
     if sorted(p.name for p in status.glob("*.svg")) != sorted(p.name for p in base_status.glob("*.svg")):
         fails.append(f"{theme}: does not carry exactly {base}'s status icons")
@@ -163,7 +163,7 @@ for look, (theme, base) in LOOK_THEMES.items():
             fails.append(f"{theme}: plain state {name} carries colours {sorted(used)}")
 
 # --- Control Centre tiles ------------------------------------------------------------------
-ui = rt / "plasmoids/org.aevora.controlcentre/contents/ui"
+ui = rt / "plasmoids/org.novrin.controlcentre/contents/ui"
 tile = (ui / "Tile.qml").read_text()
 if "color: tile.on ? tile.onColor" not in tile:
     fails.append("Tile.qml: the icon well does not fill with onColor when on")
@@ -180,7 +180,7 @@ else:
     parse = lambda t: dict(re.findall(r'(\w+):\s*"(#[0-9A-Fa-f]{6})"', t))
     palettes = {"Dusk": parse(m.group(1)), "Dawn": parse(m.group(2))}
 WANT = {'i18n("Wi-Fi")': "blue", 'i18n("Bluetooth")': "blue", 'i18n("Light")': "orange",
-        'i18n("Auto updates")': "green", 'i18n("Aevora Agent")': "redOrange", 'i18n("Phone")': "green",
+        'i18n("Auto updates")': "green", 'i18n("Novrin Agent")': "redOrange", 'i18n("Phone")': "green",
         'i18n("Limit charge to 80%")': "green"}
 blocks = re.split(r"\n\s*Tile \{", main)[1:]
 for title, key in WANT.items():

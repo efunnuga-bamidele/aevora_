@@ -1,11 +1,11 @@
 """One ECHO window per person: a second start hands its question to the window already open.
 
-  aevora-echo-native                 open ECHO (or bring the open window forward)
-  aevora-echo-native --ask TEXT      the same, with TEXT in the composer (Home, the browser's
+  novrin-echo-native                 open ECHO (or bring the open window forward)
+  novrin-echo-native --ask TEXT      the same, with TEXT in the composer (Home, the browser's
                                      ECHO side panel); TEXT is one argument and only ever data
 
 The first ECHO holds a lock file and listens on a Unix socket, both in the person's private
-runtime folder ($XDG_RUNTIME_DIR/aevora-echo, mode 0700). A later start finds the lock taken,
+runtime folder ($XDG_RUNTIME_DIR/novrin-echo, mode 0700). A later start finds the lock taken,
 sends {"ask": TEXT or null} as one JSON line and exits. No Qt here, so it is unit-tested alone.
 """
 import fcntl
@@ -17,7 +17,7 @@ import time
 
 from echo_core import paths
 
-QUESTION_LIMIT = 2000  # characters, as aevora-home keeps from an aevora-echo: link
+QUESTION_LIMIT = 2000  # characters, as novrin-home keeps from an novrin-echo: link
 MESSAGE_LIMIT = 64 * 1024  # bytes read from one connection
 
 
@@ -30,7 +30,7 @@ def parse_args(argv):
         return None
     if len(argv) == 2 and argv[0] == "--ask":
         return argv[1][:QUESTION_LIMIT]
-    raise ValueError("usage: aevora-echo-native [--ask TEXT]")
+    raise ValueError("usage: novrin-echo-native [--ask TEXT]")
 
 
 def _private_dir():

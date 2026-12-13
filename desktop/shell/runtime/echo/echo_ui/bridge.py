@@ -27,7 +27,7 @@ from echo_core.engine import EngineError
 from echo_core.sse import StreamError
 
 HISTORY_TURNS = 20  # messages sent back to the model as context
-LLAMA_NOTE = "/usr/share/licenses/aevora/llama.cpp.txt"  # build.sh: "llama.cpp TAG (COMMIT), ..."
+LLAMA_NOTE = "/usr/share/licenses/novrin/llama.cpp.txt"  # build.sh: "llama.cpp TAG (COMMIT), ..."
 
 
 def size_text(size):
@@ -1637,7 +1637,7 @@ class EchoBridge(QObject):
             threading.Thread(target=self._answer, daemon=True,
                              args=(self.library.path(model_id), context, opts.temperature)).start()
     # --- end digest (E22) ---------------------------------------------------------------
-    # --- pet (E24): the companion on the desktop (echo_core/pet.py, aevora-echo-pet) ---------
+    # --- pet (E24): the companion on the desktop (echo_core/pet.py, novrin-echo-pet) ---------
     # ECHO's mood goes to the companion over pet.sock (state names only, never text), from one
     # worker thread, in order, so a companion slow to answer never holds up the window. The kill
     # switch (stop) leaves the companion alone: only "hold", Settings and quitting change it.

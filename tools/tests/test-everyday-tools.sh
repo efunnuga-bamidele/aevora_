@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Everyday tools (PROJECT_STATE item 10): Task Manager, Claude Code – Aevora, media players,
+# Everyday tools (PROJECT_STATE item 10): Task Manager, Claude Code – Novrin, media players,
 # phone link. Checks the runtime files, runs the Claude Code launcher with stand-ins, and checks
 # that build.sh installs each piece and asserts it in the built image.
 # Cheap and CI-safe: reads the repository only, no image build.
@@ -9,11 +9,11 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="${HERE}/../.."
 RT="${ROOT}/desktop/shell/runtime"
 BUILD="${ROOT}/desktop/image/build_files/build.sh"
-LAUNCHER="${RT}/bin/aevora-claude-code"
-ENTRY="${RT}/applications/aevora-claude-code.desktop"
-MEDIA="${RT}/flatpak/aevora-media.preinstall"
+LAUNCHER="${RT}/bin/novrin-claude-code"
+ENTRY="${RT}/applications/novrin-claude-code.desktop"
+MEDIA="${RT}/flatpak/novrin-media.preinstall"
 MIME="${RT}/kde-mimeapps.list"
-QML="${RT}/plasmoids/org.aevora.controlcentre/contents/ui/main.qml"
+QML="${RT}/plasmoids/org.novrin.controlcentre/contents/ui/main.qml"
 WORK="$(mktemp -d)"
 trap 'rm -rf "${WORK}"' EXIT
 pass=0; fail=0
@@ -51,18 +51,18 @@ bash -c "source '${WORK}/rename.sh' && rename_app '${WORK}/app.desktop' 'Task Ma
     && has "${WORK}/app.desktop" 'Name=Open Overview Page' && has "${WORK}/app.desktop" 'Name[pt]=Abrir'
 result "rename_app renames the app in every language and keeps its actions' names" $?
 
-# --- Claude Code – Aevora -------------------------------------------------------------
-has "${ENTRY}" 'Name=Claude Code – Aevora' && has "${ENTRY}" 'Icon=aevora' \
-    && has "${ENTRY}" 'Exec=konsole -e bash -l /usr/bin/aevora-claude-code'
+# --- Claude Code – Novrin -------------------------------------------------------------
+has "${ENTRY}" 'Name=Claude Code – Novrin' && has "${ENTRY}" 'Icon=novrin' \
+    && has "${ENTRY}" 'Exec=konsole -e bash -l /usr/bin/novrin-claude-code'
 result "launcher entry: owner's name and icon, Konsole with a login shell" $?
-builds "build.sh installs the launcher helper" "put_exec \"\${RUNTIME}/bin/aevora-claude-code\" /usr/bin/aevora-claude-code"
+builds "build.sh installs the launcher helper" "put_exec \"\${RUNTIME}/bin/novrin-claude-code\" /usr/bin/novrin-claude-code"
 builds "build.sh installs the launcher entry" \
-    "put \"\${RUNTIME}/applications/aevora-claude-code.desktop\" /usr/share/applications/aevora-claude-code.desktop"
+    "put \"\${RUNTIME}/applications/novrin-claude-code.desktop\" /usr/share/applications/novrin-claude-code.desktop"
 builds "build.sh asserts the launcher command" \
-    "assert_line /usr/share/applications/aevora-claude-code.desktop 'Exec=konsole -e bash -l /usr/bin/aevora-claude-code'"
-! grep -q 'aevora-claude-code' "${RT}/layouts/signature.js"; result "the launcher is not added to the dock" $?
+    "assert_line /usr/share/applications/novrin-claude-code.desktop 'Exec=konsole -e bash -l /usr/bin/novrin-claude-code'"
+! grep -q 'novrin-claude-code' "${RT}/layouts/signature.js"; result "the launcher is not added to the dock" $?
 
-mkdir -p "${WORK}/bin" "${WORK}/home/aevora_" "${WORK}/nobin"
+mkdir -p "${WORK}/bin" "${WORK}/home/novrin_" "${WORK}/nobin"
 cat > "${WORK}/bin/claude" <<'EOF'
 #!/usr/bin/bash
 echo "claude $* in $(pwd)" >> "${CALLS}"
@@ -75,17 +75,17 @@ run_launcher() {  # run_launcher PATH-DIR [ENV...]
         "$(command -v bash)" "${LAUNCHER}" < /dev/null > "${WORK}/out" 2>&1
 }
 : > "${WORK}/calls"; run_launcher "${WORK}/bin"
-has "${WORK}/calls" "claude --continue in ${WORK}/home/aevora_" && [[ "$(wc -l < "${WORK}/calls")" -eq 1 ]]
-result "continues the last conversation in ~/aevora_" $?
+has "${WORK}/calls" "claude --continue in ${WORK}/home/novrin_" && [[ "$(wc -l < "${WORK}/calls")" -eq 1 ]]
+result "continues the last conversation in ~/novrin_" $?
 
 : > "${WORK}/calls"; run_launcher "${WORK}/bin" NO_CONVERSATION=1
-has "${WORK}/calls" "claude  in ${WORK}/home/aevora_"; result "starts a new conversation when there is none" $?
+has "${WORK}/calls" "claude  in ${WORK}/home/novrin_"; result "starts a new conversation when there is none" $?
 
-: > "${WORK}/calls"; run_launcher "${WORK}/bin" AEVORA_SOURCE="${WORK}/home/missing"
+: > "${WORK}/calls"; run_launcher "${WORK}/bin" NOVRIN_SOURCE="${WORK}/home/missing"
 has "${WORK}/calls" "claude --continue in ${WORK}/home" && grep -q 'starting in your home folder' "${WORK}/out"
 result "without the source it says so and starts in the home folder" $?
 
-: > "${WORK}/calls"; run_launcher "${WORK}/bin" NO_CONVERSATION=1 AEVORA_CLAUDE_RETRY_WINDOW=0
+: > "${WORK}/calls"; run_launcher "${WORK}/bin" NO_CONVERSATION=1 NOVRIN_CLAUDE_RETRY_WINDOW=0
 [[ "$(wc -l < "${WORK}/calls")" -eq 1 ]] && grep -q 'stopped with an error' "${WORK}/out"
 result "a conversation that ran and then failed is not followed by a second one" $?
 
@@ -103,9 +103,9 @@ has "${MEDIA}" '[Flatpak Preinstall org.videolan.VLC]' && has "${MEDIA}" '[Flatp
     && [[ "$(grep -c '^Branch=stable$' "${MEDIA}")" -eq 2 && "$(grep -c '^IsRuntime=false$' "${MEDIA}")" -eq 2 ]]
 result "VLC and Elisa preinstall from Flathub (stable apps)" $?
 builds "build.sh installs the media preinstall" \
-    "put \"\${RUNTIME}/flatpak/aevora-media.preinstall\" /usr/share/flatpak/preinstall.d/aevora-media.preinstall"
+    "put \"\${RUNTIME}/flatpak/novrin-media.preinstall\" /usr/share/flatpak/preinstall.d/novrin-media.preinstall"
 builds "build.sh asserts the media preinstall" \
-    "assert_line /usr/share/flatpak/preinstall.d/aevora-media.preinstall '[Flatpak Preinstall org.kde.elisa]'"
+    "assert_line /usr/share/flatpak/preinstall.d/novrin-media.preinstall '[Flatpak Preinstall org.kde.elisa]'"
 grep -qF 'is not a known MIME type' "${BUILD}"; result "build.sh checks every media type is known to shared-mime-info" $?
 defaults="$(sed -n '/^\[Default Applications\]$/,/^\[/p' "${MIME}")"
 added="$(sed -n '/^\[Added Associations\]$/,$p' "${MIME}")"
@@ -121,19 +121,19 @@ for t in audio/mpeg audio/mp4 audio/flac audio/ogg audio/vnd.wave audio/x-opus+o
     grep -qxF "${t}=org.kde.elisa.desktop;" <<<"${added}" || ok=1
 done
 result "Elisa is the default for common music types" "${ok}"
-grep -qxF 'application/x-ms-dos-executable=org.aevora.windows-app.desktop' <<<"${defaults}"
+grep -qxF 'application/x-ms-dos-executable=org.novrin.windows-app.desktop' <<<"${defaults}"
 result "existing Windows-program defaults are kept" $?
 # A key appears once in each section (the two sections may carry the same line).
 [[ -z "$(grep -E '^[a-z]+/[^=]+=' <<<"${defaults}" | cut -d= -f1 | sort | uniq -d)" \
    && -z "$(grep -E '^[a-z]+/[^=]+=' <<<"${added}" | cut -d= -f1 | sort | uniq -d)" ]]; result "no duplicate entries" $?
 
 # --- Phone link ------------------------------------------------------------------------
-builds "build.sh names KDE Connect Aevora Link" \
-    'rename_app /usr/share/applications/org.kde.kdeconnect.app.desktop "Aevora Link"'
+builds "build.sh names KDE Connect Novrin Link" \
+    'rename_app /usr/share/applications/org.kde.kdeconnect.app.desktop "Novrin Link"'
 builds "build.sh opens kdeconnect in the default firewall zone" \
     "firewall-offline-cmd --zone=\"\${FW_ZONE}\" --add-service=kdeconnect"
-builds "build.sh asserts the Aevora Link name" \
-    "assert_line /usr/share/applications/org.kde.kdeconnect.app.desktop 'Name=Aevora Link'"
+builds "build.sh asserts the Novrin Link name" \
+    "assert_line /usr/share/applications/org.kde.kdeconnect.app.desktop 'Name=Novrin Link'"
 grep -qF -- '--query-service=kdeconnect' "${BUILD}" && grep -qF 'ports: 1714-1764/tcp 1714-1764/udp' "${BUILD}"
 result "build.sh checks the zone has kdeconnect and its ports" $?
 grep -qF 'KDE Connect is no longer a default system tray entry' "${BUILD}"; result "build.sh checks the tray entry is on by default" $?
@@ -142,12 +142,12 @@ grep -qF 'KDE Connect is no longer a default system tray entry' "${BUILD}"; resu
 tray_ok=0
 for f in "${RT}"/layouts/signature.js "${RT}"/plasma-updates/aevora-2026-12-tray.js; do
     grep -qE '"org\.kde\.kdeconnect"' "$f" || { echo "     no kdeconnect in $f"; tray_ok=1; }
-    if grep -qE '"org\.kde\.kdeconnect"' <<<"$(grep -A6 -E '(AEVORA_TRAY_HIDDEN|var hidden) =' "$f")"; then
+    if grep -qE '"org\.kde\.kdeconnect"' <<<"$(grep -A6 -E '(NOVRIN_TRAY_HIDDEN|var hidden) =' "$f")"; then
         echo "     kdeconnect hidden in $f"; tray_ok=1
     fi
 done
 result "the tidy tray keeps the phone link shown" "${tray_ok}"
-grep -qF 'root.run("aevora-quick phone")' "${QML}" && grep -qF 'title: i18n("Phone")' "${QML}" \
+grep -qF 'root.run("novrin-quick phone")' "${QML}" && grep -qF 'title: i18n("Phone")' "${QML}" \
     && grep -qF 'visible: root.phone !== ""' "${QML}" && grep -qF 'else if (key === "phone") phone = value;' "${QML}"
 result "Control Centre has a Phone tile, shown when KDE Connect is installed" $?
 

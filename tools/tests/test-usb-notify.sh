@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# Acceptance cases for aevora-usb-notify (a notification with Allow / Keep blocked when USBGuard
+# Acceptance cases for novrin-usb-notify (a notification with Allow / Keep blocked when USBGuard
 # blocks a newly plugged-in device), fed recorded "usbguard watch" output through a stand-in, and
 # for its user unit and build.sh lines.
-# Usage: bash tools/tests/test-usb-notify.sh [path-to-aevora-usb-notify]
+# Usage: bash tools/tests/test-usb-notify.sh [path-to-novrin-usb-notify]
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 RUNTIME="${HERE}/../../desktop/shell/runtime"
 BUILD="${HERE}/../../desktop/image/build_files/build.sh"
-SCRIPT="${1:-${RUNTIME}/libexec/aevora-usb-notify}"
-UNIT="${RUNTIME}/systemd/aevora-usb-notify.service"
+SCRIPT="${1:-${RUNTIME}/libexec/novrin-usb-notify}"
+UNIT="${RUNTIME}/systemd/novrin-usb-notify.service"
 WORK="$(mktemp -d)"
 trap 'rm -rf "${WORK}"' EXIT
 pass=0; fail=0
@@ -32,7 +32,7 @@ cat "${STATE}/choice" 2>/dev/null
 BODY
 fake pkexec <<< 'exit 0'
 fake sleep <<< 'exit 0'
-export PATH="${WORK}/bin:${PATH}" CALLS="${LOG}" STATE="${WORK}/state" AEVORA_USB_NOTIFY_ONCE=1 AEVORA_USB_NOTIFY_WAIT=0
+export PATH="${WORK}/bin:${PATH}" CALLS="${LOG}" STATE="${WORK}/state" NOVRIN_USB_NOTIFY_ONCE=1 NOVRIN_USB_NOTIFY_WAIT=0
 run() { : > "${LOG}"; timeout 10 bash "${SCRIPT}"; }
 
 # Recorded "usbguard watch" (usbguard 1.1.x format): a keyboard plugged in and allowed by the
@@ -69,21 +69,21 @@ printf '%s\n%s\n%s\n' "${ALLOWED_INSERT}" "${BLOCKED_INSERT}" "${ALLOWED_BY_HAND
 echo keep > "${STATE}/choice"
 run; rc=$?
 [[ ${rc} -eq 0 && "$(grep -c '^notify-send ' "${LOG}")" -eq 1 ]] \
-    && grep -qF 'USB device blocked Ultra USB 3.0 was blocked by Aevora Shield.' "${LOG}" \
+    && grep -qF 'USB device blocked Ultra USB 3.0 was blocked by Novrin Shield.' "${LOG}" \
     && grep -qF -- '--action=allow=Allow --action=keep=Keep blocked' "${LOG}"
 result "a blocked device: one notification naming it, with Allow and Keep blocked" $?
 ! grep -q '^pkexec' "${LOG}"; result "Keep blocked runs nothing" $?
 
 echo allow > "${STATE}/choice"; run
-grep -qx 'pkexec /usr/libexec/aevora-shield-net usb allow 22' "${LOG}"
-result "Allow runs pkexec aevora-shield-net usb allow <id>" $?
+grep -qx 'pkexec /usr/libexec/novrin-shield-net usb allow 22' "${LOG}"
+result "Allow runs pkexec novrin-shield-net usb allow <id>" $?
 
 printf '%s\n%s\n' "${ALLOWED_INSERT}" "${ALLOWED_BY_HAND}" > "${STATE}/watch"; run
 ! grep -q '^notify-send' "${LOG}"; result "allowed devices, insert events and a person's own allow notify nothing" $?
 
 printf '[device] PolicyApplied: id=23\n target_new=block\n device_rule=block id 1234:5678 serial "" name "<b>x</b>&" hash "h"\n rule_id=4294967294\n' > "${STATE}/watch"
 echo keep > "${STATE}/choice"; run
-grep -qF 'USB device blocked bx/b was blocked by Aevora Shield.' "${LOG}"
+grep -qF 'USB device blocked bx/b was blocked by Novrin Shield.' "${LOG}"
 result "markup characters in a device name are dropped" $?
 
 rm "${STATE}/active"; run; rc=$?
@@ -91,12 +91,12 @@ rm "${STATE}/active"; run; rc=$?
 result "usbguard not running: no watch, no notification, a quiet wait" $?
 
 grep -qx 'Restart=on-failure' "${UNIT}" && grep -qE '^RestartSec=[1-9][0-9]*$' "${UNIT}" \
-    && grep -qx 'ExecStart=/usr/libexec/aevora/aevora-usb-notify' "${UNIT}" && grep -qx 'WantedBy=plasma-workspace.target' "${UNIT}" \
+    && grep -qx 'ExecStart=/usr/libexec/novrin/novrin-usb-notify' "${UNIT}" && grep -qx 'WantedBy=plasma-workspace.target' "${UNIT}" \
     && grep -qx 'ConditionUser=!plasma-setup' "${UNIT}"
 result "user unit: restarts only on failure, after a pause, in the Plasma session" $?
-grep -qF "put_exec \"\${RUNTIME}/libexec/aevora-usb-notify\" /usr/libexec/aevora/aevora-usb-notify" "${BUILD}" \
-    && grep -qx 'systemctl --global enable aevora-usb-notify.service' "${BUILD}" \
-    && grep -q 'plasma-workspace.target.wants/aevora-usb-notify.service' "${BUILD}"
+grep -qF "put_exec \"\${RUNTIME}/libexec/novrin-usb-notify\" /usr/libexec/novrin/novrin-usb-notify" "${BUILD}" \
+    && grep -qx 'systemctl --global enable novrin-usb-notify.service' "${BUILD}" \
+    && grep -q 'plasma-workspace.target.wants/novrin-usb-notify.service' "${BUILD}"
 result "build.sh installs the notifier and enables it for everyone" $?
 grep -qx 'Devices=list,listen' "${RUNTIME}/usbguard/IPCAccessControl-wheel" \
     && ! grep -qE 'modify|Policy|Parameters' "${RUNTIME}/usbguard/IPCAccessControl-wheel" \

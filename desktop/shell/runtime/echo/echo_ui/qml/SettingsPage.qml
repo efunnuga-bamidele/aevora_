@@ -189,7 +189,7 @@ Kirigami.ScrollablePage {
             text: qsTr("ECHO keeps notifications that arrive while it is open, in memory only, hides codes and passwords, and sorts them into Urgent, Reply needed and Noise. A digest is shown in the chat but not kept in your chat history. Nothing is saved or sent.")
         }
 
-        // Companion (E24): ECHO's companion on the desktop (aevora-echo-pet), off by default.
+        // Companion (E24): ECHO's companion on the desktop (novrin-echo-pet), off by default.
         Kirigami.Separator {
             Kirigami.FormData.isSection: true
             Kirigami.FormData.label: qsTr("Companion")

@@ -3,7 +3,7 @@
 The recovery key is 32 random bytes, shown once as base64url without padding; it is the AES key
 itself and is never stored. The header is the associated data. Payload at most 8 MiB, as on
 Android. NOTE: the Android key derivation and JSON layout are not documented in INVENTORY or
-ARCHITECTURE, so this is Aevora's own layout; a phone backup may not import until checked
+ARCHITECTURE, so this is Novrin's own layout; a phone backup may not import until checked
 against a real file (ARCHITECTURE section 13, Phase 1 acceptance 8).
 """
 import base64
@@ -17,7 +17,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 HEADER = b"ECHOMEM\x01"
 NONCE_BYTES = 12
 PAYLOAD_LIMIT = 8 * 1024 * 1024
-FORMAT = "aevora-echo-memory"
+FORMAT = "novrin-echo-memory"
 
 
 class BackupError(Exception):
@@ -66,5 +66,5 @@ def restore(store, path, recovery_key):
     except ValueError as e:
         raise BackupError("The backup is damaged.") from e
     if snapshot.get("format") != FORMAT:
-        raise BackupError("This backup was made in a format ECHO for Aevora cannot read yet.")
+        raise BackupError("This backup was made in a format ECHO for Novrin cannot read yet.")
     return store.merge(snapshot)

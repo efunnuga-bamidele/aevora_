@@ -236,7 +236,7 @@ class PresetLocked(Exception):
 
 # --- audit ---------------------------------------------------------------------------------
 class AuditLog:
-    """One row per decision or outcome in $XDG_DATA_HOME/aevora/echo/audit.db."""
+    """One row per decision or outcome in $XDG_DATA_HOME/novrin/echo/audit.db."""
 
     def __init__(self, path, clock=time.time):
         self.clock = clock

@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
-"""Generate the Aevora application style (Kvantum themes for every Aevora theme).
+"""Generate the Novrin application style (Kvantum themes for every Novrin theme).
 
 Usage: make-kvantum-themes.py [<output-dir>]   (default: the runtime kvantum/ folder)
 
 Source of values: design/components/application-style/README.md (ChatGPT, message 044,
-governance commit 33cee15). Every shape here is original Aevora geometry written for this
+governance commit 33cee15). Every shape here is original Novrin geometry written for this
 script; no artwork from any Kvantum theme is used. Kvantum itself is GPL-3.0-or-later (D20).
 The output is two folders per theme, <Name>/<Name>.kvconfig and <Name>/<Name>.svg, ready for
 /usr/share/Kvantum. Re-run this script rather than editing the output by hand.
 
-Control shapes come from SHAPES: "aevora" (the original values, used by Aevora and every accent
-family), "mac" (AevoraMacDawn/AevoraMacDusk: pill buttons with a soft vertical gradient, 6 px
+Control shapes come from SHAPES: "novrin" (the original values, used by Novrin and every accent
+family), "mac" (NovrinMacDawn/NovrinMacDusk: pill buttons with a soft vertical gradient, 6 px
 fields with a wide focus ring, overlay scroll bars) and "eleven"
-(AevoraElevenDawn/AevoraElevenDusk: flat, 4 px corners, an accent underline on focused fields).
+(NovrinElevenDawn/NovrinElevenDusk: flat, 4 px corners, an accent underline on focused fields).
 Context menus are the same in every theme (R13): 10 px corners, a blurred translucent surface,
 24 px rows whose highlight is an inset accent pill with white text, inset separators.
 """
@@ -38,17 +38,17 @@ PALETTES = {
         menuShadowAlpha=0.36),
 }
 
-THEME_NAMES = {"Dawn": "Aevora", "Dusk": "AevoraDark"}
+THEME_NAMES = {"Dawn": "Novrin", "Dusk": "NovrinDark"}
 
-# Accent families for the other Aevora themes (design/tokens.json "themes" and "accents").
+# Accent families for the other Novrin themes (design/tokens.json "themes" and "accents").
 # Each family gets a light theme <Family> and a dark theme <Family>Dark built on the Dawn and
-# Dusk palettes; only the accent and the colours tinted by it change. "Aevora" (blue) is the
+# Dusk palettes; only the accent and the colours tinted by it change. "Novrin" (blue) is the
 # Dawn/Dusk pair above, kept exactly as specified.
 FAMILIES = {
-    "AevoraCoast": {"light": "#0F766E", "dark": "#5EC4B8"},     # Coast: teal (#0F766E in tokens)
-    "AevoraEmber": {"light": "#B8560E", "dark": "#F2A65A"},     # Ember: accents.orange
-    "AevoraSage": {"light": "#465B50", "dark": "#A8B9AB"},      # Sage: accents.sage
-    "AevoraGraphite": {"light": "#5B6170", "dark": "#D1D5DB"},  # Graphite: accents.graphite
+    "NovrinCoast": {"light": "#0F766E", "dark": "#5EC4B8"},     # Coast: teal (#0F766E in tokens)
+    "NovrinEmber": {"light": "#B8560E", "dark": "#F2A65A"},     # Ember: accents.orange
+    "NovrinSage": {"light": "#465B50", "dark": "#A8B9AB"},      # Sage: accents.sage
+    "NovrinGraphite": {"light": "#5B6170", "dark": "#D1D5DB"},  # Graphite: accents.graphite
 }
 
 
@@ -113,16 +113,16 @@ def family_palette(mode, accent):
     return p
 
 
-# Shaped styles: one Dawn and one Dusk theme each, on the Aevora (blue) palettes.
-SHAPED = {"AevoraMac": "mac", "AevoraEleven": "eleven"}
+# Shaped styles: one Dawn and one Dusk theme each, on the Novrin (blue) palettes.
+SHAPED = {"NovrinMac": "mac", "NovrinEleven": "eleven"}
 
 
 def all_themes():
     """(name, palette, is_dark, shape) for every theme this script writes, in a fixed order."""
-    out = [(THEME_NAMES[mode], PALETTES[mode], mode == "Dusk", "aevora") for mode in ("Dawn", "Dusk")]
+    out = [(THEME_NAMES[mode], PALETTES[mode], mode == "Dusk", "novrin") for mode in ("Dawn", "Dusk")]
     for family, accents in FAMILIES.items():
-        out.append((family, family_palette("Dawn", accents["light"]), False, "aevora"))
-        out.append((family + "Dark", family_palette("Dusk", accents["dark"]), True, "aevora"))
+        out.append((family, family_palette("Dawn", accents["light"]), False, "novrin"))
+        out.append((family + "Dark", family_palette("Dusk", accents["dark"]), True, "novrin"))
     for family, shape in SHAPED.items():
         for mode in ("Dawn", "Dusk"):
             out.append((family + mode, PALETTES[mode], mode == "Dusk", shape))
@@ -455,7 +455,7 @@ PROGRESS = 8
 # List rows (R8-9): transparent margin around each row's highlight.
 ROW_GAP = 2
 
-# Control shapes per style. "aevora" holds the values above and draws exactly what it always
+# Control shapes per style. "novrin" holds the values above and draws exactly what it always
 # did. Keys: radii (button, tbutton, field, tab, menu, item, group, check_rx), button_frame
 # (kvconfig frame width of push buttons), expansion (Kvantum frame.expansion of push buttons:
 # a button no taller than this is drawn fully rounded), gradient (how far the bottom of a
@@ -463,7 +463,7 @@ ROW_GAP = 2
 # ring width), underline (accent line under a focused field, 0 = none), transient (overlay
 # scroll bars). Menu rows are not per shape (R13): see MENU_* above.
 SHAPES = {
-    "aevora": dict(button=R_BUTTON, tbutton=R_ITEM + 2, field=R_FIELD, tab=R_TAB, menu=R_MENU,
+    "novrin": dict(button=R_BUTTON, tbutton=R_ITEM + 2, field=R_FIELD, tab=R_TAB, menu=R_MENU,
                    item=R_ITEM, group=R_GROUP, check_rx=3.5, button_frame=R_BUTTON, expansion=0,
                    gradient=0, soft_edge=0, ring=2, underline=0, transient=False),
     "mac": dict(button=16, tbutton=6, field=6, tab=6, menu=R_MENU, item=5, group=8, check_rx=3.5,
@@ -475,7 +475,7 @@ SHAPES = {
 }
 
 
-def build_svg(p, shape="aevora"):
+def build_svg(p, shape="novrin"):
     sh = SHAPES[shape]
     s = Sheet()
     ring = (p["focus"], sh["ring"], 0)
@@ -699,7 +699,7 @@ def only_buttons_expand(text):
     return "\n".join(out)
 
 
-def build_kvconfig(name, p, dark, shape="aevora"):
+def build_kvconfig(name, p, dark, shape="novrin"):
     text = only_buttons_focus_frame(_kvconfig(name, p, dark, SHAPES[shape]))
     return only_buttons_expand(text) if SHAPES[shape]["expansion"] else text
 
@@ -716,7 +716,7 @@ LAYOUT_MARGIN = 14
 SPLITTER_WIDTH = 2
 
 
-def _kvconfig(name, p, dark, sh=SHAPES["aevora"]):
+def _kvconfig(name, p, dark, sh=SHAPES["novrin"]):
     fg, on = p["foreground"], p["onAccent"]
     sel, sel_text = selection(p)
     frame = lambda r: f"frame.top={r}\nframe.bottom={r}\nframe.left={r}\nframe.right={r}\n"
@@ -724,8 +724,8 @@ def _kvconfig(name, p, dark, sh=SHAPES["aevora"]):
     row_frame = (f"frame.top={MENU_ROW_FRAME}\nframe.bottom={MENU_ROW_FRAME}\n"
                  f"frame.left={MENU_ROW_SIDE}\nframe.right={MENU_ROW_SIDE}\n")
     return f"""[%General]
-author=Aevora
-comment=Aevora application style, {name} ({"Dusk" if dark else "Dawn"}); generated by make-kvantum-themes.py. Do not edit.
+author=Novrin
+comment=Novrin application style, {name} ({"Dusk" if dark else "Dawn"}); generated by make-kvantum-themes.py. Do not edit.
 x11drag=all
 alt_mnemonic=true
 left_tabs=false

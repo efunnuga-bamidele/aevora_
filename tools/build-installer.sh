@@ -1,22 +1,22 @@
 #!/usr/bin/env bash
-# Build the Aevora installer (an Anaconda ISO) from a local Aevora image.
+# Build the Novrin installer (an Anaconda ISO) from a local Novrin image.
 #
 #   sudo bash tools/build-installer.sh [IMAGE] [OUTDIR]
-#     IMAGE   container image to install (default localhost/aevora:dev)
-#     OUTDIR  where the ISO is written (default /root/aevora-installer)
+#     IMAGE   container image to install (default localhost/novrin:dev)
+#     OUTDIR  where the ISO is written (default /root/novrin-installer)
 #
 # The person installing chooses the disk on the stick, before the installer's screens: a text
-# dialogue (desktop/installer/aevora-disk-guard, run from the kickstart %pre, see
+# dialogue (desktop/installer/novrin-disk-guard, run from the kickstart %pre, see
 # tools/installer-config.sh) lists the internal disks with none chosen, names any with
 # Windows on it, and erases nothing until ERASE (or ERASE WINDOWS) is typed.
 # Nothing in this script selects or wipes a disk.
-# No user is created by the installer: Aevora's first-start setup (plasma-setup) asks for
+# No user is created by the installer: Novrin's first-start setup (plasma-setup) asks for
 # the account, as on the base image.
 # Run as root (rootful podman), on Linux or in WSL, with the image already built.
 set -euo pipefail
 
-IMAGE="${1:-localhost/aevora:dev}"
-OUT="${2:-/root/aevora-installer}"
+IMAGE="${1:-localhost/novrin:dev}"
+OUT="${2:-/root/novrin-installer}"
 # bootc-image-builder, pinned by digest (same build as the VM disk).
 BIB="quay.io/centos-bootc/bootc-image-builder@sha256:851523884a476a8131415c07084bd73d8d7d9ed084e3d3faf210feda59b64332"
 
@@ -30,7 +30,7 @@ if ! podman image exists "${IMAGE}"; then
 fi
 
 # bootc-image-builder picks the installer's package repositories from the image's os-release
-# ID. Aevora identifies as "aurora" (Fedora underneath), which it does not know, so the Fedora
+# ID. Novrin identifies as "aurora" (Fedora underneath), which it does not know, so the Fedora
 # repositories for the same VERSION_ID are given explicitly. They are used only to assemble the
 # installer environment; the installed system is the image itself, unchanged.
 os_id="$(podman run --rm --network=none "${IMAGE}" sh -c '. /usr/lib/os-release && echo "$ID"')"

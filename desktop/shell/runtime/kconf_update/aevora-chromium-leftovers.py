@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Aevora R22: clean up what the removed Chromium left in a person's home.
+"""Novrin R22: clean up what the removed Chromium left in a person's home.
 
 1. ~/.local/share/applications/org.chromium.Chromium.flextop.chrome-*.desktop whose Exec runs
    org.chromium.Chromium are removed, only while that Flatpak is installed nowhere: not in
@@ -12,11 +12,11 @@
 4. ~/.config/kdeglobals: keys with an empty value in [ColorEffects:Disabled] and [ColorEffects:Inactive]
    are removed, so the scheme defaults apply.
 Other launchers are never touched. Runs once per person: kconf_update (named at each login by
-aevora-user-updates) records the update's Id as done after the script ends, whatever its exit code
+novrin-user-updates) records the update's Id as done after the script ends, whatever its exit code
 (kconfig's kconf_update.cpp leaves an Id for another try only when its script runs over 60 seconds),
 so a run that fails is not tried again. On an error the script prints what failed to stderr, exits 1
-and writes no stamp; the stamp in ~/.local/state/aevora only keeps a successful run from repeating.
-Test hook: AEVORA_FLATPAK_DIR replaces /var/lib/flatpak.
+and writes no stamp; the stamp in ~/.local/state/novrin only keeps a successful run from repeating.
+Test hook: NOVRIN_FLATPAK_DIR replaces /var/lib/flatpak.
 """
 import glob
 import os
@@ -43,7 +43,7 @@ def read_lines(path):
 
 def write_lines(path, lines):
     mode = os.stat(path).st_mode & 0o7777
-    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".aevora-cleanup-")
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".novrin-cleanup-")
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="") as fh:
             fh.writelines(lines)
@@ -87,10 +87,10 @@ def main():
     data = os.environ.get("XDG_DATA_HOME") or os.path.join(home, ".local", "share")
     state = os.environ.get("XDG_STATE_HOME") or os.path.join(home, ".local", "state")
     config = os.environ.get("XDG_CONFIG_HOME") or os.path.join(home, ".config")
-    stamp = os.path.join(state, "aevora", "chromium-leftovers-cleaned")
+    stamp = os.path.join(state, "novrin", "chromium-leftovers-cleaned")
     if os.path.exists(stamp):
         return 0
-    flat_sys = os.environ.get("AEVORA_FLATPAK_DIR") or "/var/lib/flatpak"
+    flat_sys = os.environ.get("NOVRIN_FLATPAK_DIR") or "/var/lib/flatpak"
     flat_usr = list(dict.fromkeys([os.path.join(data, "flatpak"), os.path.join(home, ".local", "share", "flatpak")]))
     xdg_dirs = (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":")
     apps = os.path.join(data, "applications")

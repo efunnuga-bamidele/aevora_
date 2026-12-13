@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# novrin-browser-launcher: take back the per-person "Novrin Browser" copy of Chromium's entry
+# (docs/NOVRIN-BROWSER.md, R20). Until R20 this login step copied Novrin's entry for Flathub's
+# Chromium into the person's applications folder under Chromium's own id, named "Novrin Browser".
+# R20 makes Google Chrome the Novrin browser (google-chrome.desktop, renamed in the image), so
+# that copy would show a second "Novrin Browser". Runs at login, before the desktop starts:
+#   - Novrin's copy, still exactly what was last written (the stamp holds its sha256), is removed,
+#     so Chromium, if it is still installed, shows under its own name from Flatpak's entry;
+#   - a copy the person edited, a file they made themselves (no mark), or a link, is left alone;
+#   - nothing is written any more.
+set -euo pipefail
+APPS="${XDG_DATA_HOME:-${HOME}/.local/share}/applications"
+DEST="${APPS}/org.chromium.Chromium.desktop"
+STAMP="${XDG_STATE_HOME:-${HOME}/.local/state}/novrin/browser-launcher-written"
+MARK="X-Novrin-Managed=browser"
+
+[[ -f "${DEST}" && ! -L "${DEST}" && -f "${STAMP}" ]] || exit 0
+grep -qxF "${MARK}" "${DEST}" || exit 0
+[[ "$(sha256sum < "${DEST}" | cut -d' ' -f1)" == "$(cat "${STAMP}")" ]] || exit 0
+rm -f "${DEST}"

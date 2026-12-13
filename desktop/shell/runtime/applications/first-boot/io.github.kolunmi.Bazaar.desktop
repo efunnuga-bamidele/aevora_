@@ -6,5 +6,5 @@ Name=Bazaar
 GenericName=App Store
 Comment=Still installing on first start
 Icon=io.github.kolunmi.Bazaar
-Exec=notify-send --app-name=Aevora --icon=io.github.kolunmi.Bazaar "Bazaar is still installing" "It arrives a few minutes after the first start. Please try again shortly."
+Exec=notify-send --app-name=Novrin --icon=io.github.kolunmi.Bazaar "Bazaar is still installing" "It arrives a few minutes after the first start. Please try again shortly."
 Categories=System;PackageManager;

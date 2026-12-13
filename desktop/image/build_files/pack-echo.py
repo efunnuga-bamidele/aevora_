@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Pack the ECHO side-panel extension for the Aevora browser and write the policies naming it.
+"""Pack the ECHO side-panel extension for the Novrin browser and write the policies naming it.
 
   pack-echo.py SOURCE-DIR CHROMIUM-DIR      prints the extension id on standard output
 
-CHROMIUM-DIR is /usr/share/aevora/chromium in the image, seen by Flathub's Chromium as
-/app/chromium/policies/aevora (docs/AEVORA-BROWSER.md). Written there:
+CHROMIUM-DIR is /usr/share/novrin/chromium in the image, seen by Flathub's Chromium as
+/app/chromium/policies/novrin (docs/NOVRIN-BROWSER.md). Written there:
   echo/echo.crx                       the extension, a signed CRX3 file
   echo/update.xml                     the update manifest pointing at it (file://)
-  policies/managed/aevora-echo.json   ExtensionInstallForcelist (install it from update.xml,
+  policies/managed/novrin-echo.json   ExtensionInstallForcelist (install it from update.xml,
                                       and uBlock Origin Lite from the Chrome Web Store) and
-                                      AutoLaunchProtocolsFromOrigins (aevora-echo: links open
+                                      AutoLaunchProtocolsFromOrigins (novrin-echo: links open
                                       without a prompt from this extension's origin only)
 
 uBlock Origin Lite is in the same list because Chromium takes a policy from one file only: with
@@ -38,7 +38,7 @@ import sys
 import tempfile
 import zipfile
 
-SANDBOX_DIR = "/app/chromium/policies/aevora"  # CHROMIUM-DIR as the sandbox sees it
+SANDBOX_DIR = "/app/chromium/policies/novrin"  # CHROMIUM-DIR as the sandbox sees it
 # Ad and tracker blocking: uBlock Origin Lite (open source, Manifest V3), id from its own project
 # page (github.com/uBlockOrigin/uBOL-home, "Chrome Web Store" link), installed and updated from the
 # Web Store's update service. Force-installed: the person cannot remove it, but can turn
@@ -117,10 +117,10 @@ def main(argv):
     policy = {
         "ExtensionInstallForcelist": [f"{ext_id};file://{SANDBOX_DIR}/echo/update.xml", UBLOCK_LITE],
         "AutoLaunchProtocolsFromOrigins": [
-            {"protocol": "aevora-echo", "allowed_origins": [f"chrome-extension://{ext_id}"]},
+            {"protocol": "novrin-echo", "allowed_origins": [f"chrome-extension://{ext_id}"]},
         ],
     }
-    (dest / "policies" / "managed" / "aevora-echo.json").write_text(
+    (dest / "policies" / "managed" / "novrin-echo.json").write_text(
         json.dumps(policy, indent=2) + "\n", encoding="utf-8")
     print(ext_id)
 

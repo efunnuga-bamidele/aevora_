@@ -1,0 +1,13 @@
+[Unit]
+Description=Re-apply the battery charge limit chosen in Novrin
+Documentation=file:///usr/bin/novrin-power
+# Only once a limit has been chosen ("novrin-power charge-limit"); without a battery threshold
+# the helper does nothing.
+ConditionPathExists=/etc/novrin/power/charge-limit
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/novrin-power-helper apply
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,11 @@
+[Unit]
+Description=Remove the old per-person Chromium copy named Novrin Browser
+Documentation=file:///usr/libexec/novrin/novrin-browser-launcher
+Before=plasma-plasmashell.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/novrin/novrin-browser-launcher
+
+[Install]
+WantedBy=plasma-workspace.target

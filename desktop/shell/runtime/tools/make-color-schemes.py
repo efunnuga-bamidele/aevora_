@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Generate KDE colour schemes for the six Aevora themes from design/tokens.json.
+"""Generate KDE colour schemes for the six Novrin themes from design/tokens.json.
 
 Usage: make-color-schemes.py <tokens.json> <output-dir>
-Themes: Aevora Dawn, Aevora Dusk, Coast, Ember, Sage, Graphite (tokens.json "themes").
+Themes: Novrin Dawn, Novrin Dusk, Coast, Ember, Sage, Graphite (tokens.json "themes").
 Mapping follows tokens.json "kde.schemeSections" (ChatGPT, message 035).
 A theme's "defaultAccent" is either an accent name from "accents" or a #RRGGBB colour.
 """
@@ -11,12 +11,12 @@ import sys
 from pathlib import Path
 
 THEMES = {
-    "aevora-dawn": "AevoraDawn",
-    "aevora-dusk": "AevoraDusk",
-    "coast": "AevoraCoast",
-    "ember": "AevoraEmber",
-    "sage": "AevoraSage",
-    "graphite": "AevoraGraphite",
+    "novrin-dawn": "NovrinDawn",
+    "novrin-dusk": "NovrinDusk",
+    "coast": "NovrinCoast",
+    "ember": "NovrinEmber",
+    "sage": "NovrinSage",
+    "graphite": "NovrinGraphite",
 }
 
 

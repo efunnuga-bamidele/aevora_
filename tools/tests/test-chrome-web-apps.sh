@@ -21,7 +21,7 @@ builds() { grep -qF -- "$1" "${BUILD}"; }
 
 H="${WORK}/home"
 APPS="${H}/data/applications"
-STAMP="${H}/state/aevora/chrome-web-apps-migrated"
+STAMP="${H}/state/novrin/chrome-web-apps-migrated"
 migrate() {  # migrate: run the update as kconf_update would, against the scratch home
     env -i PATH="${PATH}" HOME="${H}" XDG_DATA_HOME="${H}/data" XDG_STATE_HOME="${H}/state" python3 -I "${SCRIPT}"
 }
@@ -63,7 +63,7 @@ entry brave 'flatpak run com.brave.Browser --app=https://example.org/'
 entry plain 'chromium-browser --app=https://example.org/'
 entry noapp "${FLATPAK} https://example.org/"
 entry empty "${FLATPAK} --app="
-entry mentions 'aevora-open-web https://example.org/?org.chromium.Chromium&--app=x'
+entry mentions 'novrin-open-web https://example.org/?org.chromium.Chromium&--app=x'
 printf '%s\n' '[Desktop Entry]' "Exec=${FLATPAK} --app=https://example.org/" > "${WORK}/target.desktop"
 ln -s "${WORK}/target.desktop" "${APPS}/link.desktop"
 printf '[Desktop Entry]\nExec=%s --app=https://example.org/\nName=\xff\n' "${FLATPAK}" > "${APPS}/latin1.desktop"
@@ -114,7 +114,7 @@ result "after the folder is writable again the next run migrates and stamps" $?
 # --- Installed and run once per person ---------------------------------------------------
 has "${UPD}" 'Id=aevora-2026-12-chrome-web-apps' && has "${UPD}" 'Script=aevora-chrome-web-apps.py,python3' \
     && has "${UPD}" 'Version=6'
-result "the kconf_update file names the script (run once per person by aevora-user-updates)" $?
+result "the kconf_update file names the script (run once per person by novrin-user-updates)" $?
 builds "put \"\${RUNTIME}/kconf_update/aevora-chrome-web-apps.upd\" /usr/share/kconf_update/aevora-chrome-web-apps.upd" \
     && builds "put \"\${RUNTIME}/kconf_update/aevora-chrome-web-apps.py\" /usr/share/kconf_update/aevora-chrome-web-apps.py" \
     && builds 'echo "one-time Chrome web-app update missing"'

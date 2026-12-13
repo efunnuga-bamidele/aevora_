@@ -1,0 +1,15 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Novrin project"
+            }
+        ],
+        "Description": "Novrin frosted, flat panels and pop-ups with small corners, for Dawn and Dusk",
+        "Id": "novrin-eleven",
+        "License": "GPL-2.0-or-later",
+        "Name": "Novrin Eleven",
+        "Version": "0.1"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

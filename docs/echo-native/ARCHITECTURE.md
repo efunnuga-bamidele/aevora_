@@ -1,12 +1,12 @@
-# ECHO for Aevora — native Linux design
+# ECHO for Novrin — native Linux design
 
 ## In plain words
 
-Native ECHO (`aevora-echo-native`) is the ECHO on Aevora; the Android "phone" copy was removed in
-E15. It is a proper Aevora app that looks and behaves like the rest of the desktop and does what the phone app
+Native ECHO (`novrin-echo-native`) is the ECHO on Novrin; the Android "phone" copy was removed in
+E15. It is a proper Novrin app that looks and behaves like the rest of the desktop and does what the phone app
 does (see `INVENTORY.md`), written fresh because the original source code is lost.
 
-- **What you see:** an ECHO window in the Aevora style, opened from the dock, from Home's
+- **What you see:** an ECHO window in the Novrin style, opened from the dock, from Home's
   "Ask ECHO" box, or with a keyboard shortcut. Answers appear word by word.
 - **The brain:** the same open engine the phone uses (llama.cpp), running on the laptop's
   processor now and on a graphics card later. Models are downloaded once, when you first need them,
@@ -29,16 +29,16 @@ choice. Decisions that need Dele are listed at the end.
 
 ## 1. Constraints
 
-- Aevora: bootc image on `ghcr.io/ublue-os/aurora` (KDE Plasma 6, Fedora base), see
+- Novrin: bootc image on `ghcr.io/ublue-os/aurora` (KDE Plasma 6, Fedora base), see
   `desktop/image/PARENT.md`. Target machine now: the Chuwi (Intel i7, 16 GB RAM, no usable GPU
   for inference); later an AI PC with a GPU.
 - No closed-source binaries in the image; models are downloaded on first use, never baked in.
 - Privacy as on Android: no network except model downloads (two allow-listed hosts) and opt-in,
   reviewed cloud questions (three providers).
-- Existing integration points that must keep working: Home plasmoid `org.aevora.home`
-  (`echoKind` = `native` | `missing`, `aevora-home ask`), the `aevora-echo:ask?q=`
-  link used by the browser side panel (`aevora-home ask-url`), dock launcher
-  `org.aevora.echo.desktop`.
+- Existing integration points that must keep working: Home plasmoid `org.novrin.home`
+  (`echoKind` = `native` | `missing`, `novrin-home ask`), the `novrin-echo:ask?q=`
+  link used by the browser side panel (`novrin-home ask-url`), dock launcher
+  `org.novrin.echo.desktop`.
 
 ## 2. UI
 
@@ -50,12 +50,12 @@ choice. Decisions that need Dele are listed at the end.
 
 **Recommendation: A.** One window (`Kirigami.ApplicationWindow`) with pages mirroring the inventory:
 Chat, Library (models), Memory, Routines & Briefing, Guardian, Settings. Review cards are inline
-`Kirigami.Card`s in the chat. App id `org.aevora.echo`; single instance (`KDBusService` unique),
+`Kirigami.Card`s in the chat. App id `org.novrin.echo`; single instance (`KDBusService` unique),
 so a second launch hands its question to the running window.
 
-Home integration: Home keeps its box and chips; `aevora-home ask` calls the native app over D-Bus
-(`org.aevora.Echo /Echo Ask(s question)`), falling back to launching `aevora-echo-native --ask`.
-`aevora-home info` reports `echo=native` when the native app is installed.
+Home integration: Home keeps its box and chips; `novrin-home ask` calls the native app over D-Bus
+(`org.novrin.Echo /Echo Ask(s question)`), falling back to launching `novrin-echo-native --ask`.
+`novrin-home info` reports `echo=native` when the native app is installed.
 
 ## 3. Engine
 
@@ -78,13 +78,13 @@ release under Aurora: Fedora 44 ships b6153, Fedora 45 b9840, Rawhide b12651
 (packages.fedoraproject.org, 6 Dec 2026). b6153 predates Qwen3.5 and Gemma 4. Recommendation:
 build a **pinned llama.cpp tag from source** in a builder stage of the Containerfile (MIT;
 CPU backend with native x86-64-v3 variants now, `-DGGML_VULKAN=ON` added for the AI PC), installing
-only `llama-server` and its libraries under `/usr/libexec/aevora/echo/`. Switch to the Fedora
+only `llama-server` and its libraries under `/usr/libexec/novrin/echo/`. Switch to the Fedora
 package once Aurora's Fedora ships a version at or above the pin. Check the Fedora release with
 `rpm -E %fedora` on the Chuwi before choosing.
 
 ## 4. Models
 
-Keep the Android idea exactly: a catalogue file (`/usr/share/aevora/echo/catalogue.json`) listing
+Keep the Android idea exactly: a catalogue file (`/usr/share/novrin/echo/catalogue.json`) listing
 for each model its pinned URL (Hugging Face `resolve/<commit>/…`), byte size, SHA-256, role,
 licence and optional projector. The download goes to a staging file, is size- and hash-checked,
 then renamed. The Gemma 4 and Qwen3.5 entries can reuse the APK's pinned commits and hashes
@@ -115,14 +115,14 @@ prompt above. The
 benchmark from Android (`ModelBenchmark`, 48 tokens) runs once after the first download and
 decides E4B vs E2B. Speed figures here are not measured yet; the Chuwi run is an acceptance test.
 
-Models live in `$XDG_DATA_HOME/aevora/models/` so other Aevora tools can share them; a "use
+Models live in `$XDG_DATA_HOME/novrin/models/` so other Novrin tools can share them; a "use
 existing folder" option scans by hash as Android's `ModelFolder` does.
 
 ## 5. Backend language
 
 | Option | Pros | Cons |
 |---|---|---|
-| **A. Python 3 + PySide6** (Fedora `python3-pyside6`) | Same language as `aevora-home`; quick to build and review; sqlite3, `cryptography`, `secretstorage`/D-Bus all available as Fedora RPMs; heavy work is in llama.cpp anyway | Slower start-up (~1 s); PySide6 must be added to the image |
+| **A. Python 3 + PySide6** (Fedora `python3-pyside6`) | Same language as `novrin-home`; quick to build and review; sqlite3, `cryptography`, `secretstorage`/D-Bus all available as Fedora RPMs; heavy work is in llama.cpp anyway | Slower start-up (~1 s); PySide6 must be added to the image |
 | B. C++ / Qt 6 / KF6 | Native speed, smallest memory | Slower to write; fewer people (and agents) can change it safely |
 
 **Recommendation: A**, with the core (Guardian, memory, tools, catalogue) as a plain Python
@@ -134,10 +134,10 @@ catalogue, cloud), `echo_ui/` (QML + bridge), `tests/`, packaging files.
 
 ## 6. Packaging inside the image
 
-- Python package installed to `/usr/lib/aevora/echo/`, launcher `/usr/bin/aevora-echo-native`,
-  desktop file `org.aevora.echo.desktop` (exec switched to the native app once it ships),
-  icon, D-Bus service file `org.aevora.Echo.service` for activation.
-- `llama-server` from the pinned source build (§3) in `/usr/libexec/aevora/echo/`.
+- Python package installed to `/usr/lib/novrin/echo/`, launcher `/usr/bin/novrin-echo-native`,
+  desktop file `org.novrin.echo.desktop` (exec switched to the native app once it ships),
+  icon, D-Bus service file `org.novrin.Echo.service` for activation.
+- `llama-server` from the pinned source build (§3) in `/usr/libexec/novrin/echo/`.
 - RPM dependencies added in `build_files/build.sh`: `python3-pyside6`, `python3-cryptography`,
   `python3-secretstorage` (or jeepney), `kf6-kirigami` (present in Plasma), `poppler-utils`.
   Exact availability on Aurora's Fedora to be confirmed in phase 1.
@@ -148,18 +148,18 @@ catalogue, cloud), `echo_ui/` (QML + bridge), `tests/`, packaging files.
 
 | What | Where |
 |---|---|
-| Settings, Guardian rules | `$XDG_CONFIG_HOME/aevora/echo/` (`settings.json`, `guardian.json`) |
-| Chats, memory, routines, audit | `$XDG_DATA_HOME/aevora/echo/` (`chats.db`, `memory.db`, `routines.db`, `audit.db`) |
-| Models | `$XDG_DATA_HOME/aevora/models/` |
-| Download staging, thumbnails | `$XDG_CACHE_HOME/aevora/echo/` |
-| Logs (no prompt text) | `$XDG_STATE_HOME/aevora/echo/` |
+| Settings, Guardian rules | `$XDG_CONFIG_HOME/novrin/echo/` (`settings.json`, `guardian.json`) |
+| Chats, memory, routines, audit | `$XDG_DATA_HOME/novrin/echo/` (`chats.db`, `memory.db`, `routines.db`, `audit.db`) |
+| Models | `$XDG_DATA_HOME/novrin/models/` |
+| Download staging, thumbnails | `$XDG_CACHE_HOME/novrin/echo/` |
+| Logs (no prompt text) | `$XDG_STATE_HOME/novrin/echo/` |
 
-The existing `~/.config/aevora/echo.conf` belonged to the Android launcher and is removed by the E15 cleanup (kconf_update `aevora-echo-android-cleanup`).
+The existing `~/.config/novrin/echo.conf` belonged to the Android launcher and is removed by the E15 cleanup (kconf_update `aevora-echo-android-cleanup`).
 
 ## 8. Encryption
 
 - One random 256-bit **master key** per user, stored in the Secret Service (KWallet implements
-  `org.freedesktop.secrets` on Plasma) with attributes `application=org.aevora.echo`,
+  `org.freedesktop.secrets` on Plasma) with attributes `application=org.novrin.echo`,
   `purpose=memory-v1`. Sub-keys derived with HKDF for: field sealing (AES-256-GCM, as
   `AesGcmCipherer`), index hashing (HMAC-SHA256, 16-byte, as `TokenHasher`), action grants
   (HMAC, as `ActionGrants`).
@@ -180,14 +180,14 @@ grants bound to tool + arguments, single use, expiry, and an audit row for every
 Desktop specifics:
 - **Approval surface:** a review card in the ECHO window; if the window is hidden, a notification
   with "Review" that raises it. Approval is never possible from the notification alone for tier ≥ 2.
-- **Protected rules / privacy switches:** re-authentication through polkit (an Aevora polkit
+- **Protected rules / privacy switches:** re-authentication through polkit (an Novrin polkit
   action with `auth_self`), replacing Android's screen-lock prompt.
 - **Sensitive apps:** matched by `.desktop` id and name heuristic (password managers, banking
   web apps, KWallet manager, System Settings security pages).
 - **Kill switch:** Stop button, `Esc` in the window, tray action, global shortcut, D-Bus
   `Stop()`, and the spoken phrases. Bumps the stop epoch, cancels the stream, kills the engine.
-- **Operator preset** (typing/clicking in other apps) only through Aevora Agent's existing
-  safety model (`docs/AEVORA-AGENT.md`), never on by default.
+- **Operator preset** (typing/clicking in other apps) only through Novrin Agent's existing
+  safety model (`docs/NOVRIN-AGENT.md`), never on by default.
 
 ## 10. Privacy and network
 
@@ -211,11 +211,11 @@ Desktop specifics:
 | B. Replace immediately | Loses voice/pet/briefing until later phases |
 | C. Keep Waydroid as primary | No native integration |
 
-**Recommendation: A.** `aevora-home echo_kind` returns `native` when `/usr/bin/aevora-echo-native`
+**Recommendation: A.** `novrin-home echo_kind` returns `native` when `/usr/bin/novrin-echo-native`
 exists, else `missing`. The phone (POCO X7) keeps the Android app.
 
 **Outcome:** option A was followed, and the Android ECHO was then removed from the image in E15
-(launcher `aevora-echo`, its desktop entry and the Waydroid helper; a one-time cleanup removes
+(launcher `novrin-echo`, its desktop entry and the Waydroid helper; a one-time cleanup removes
 leftovers from a person's home). Waydroid stays installed for other Android apps.
 
 ## 12. Migration of Dele's data
@@ -249,7 +249,7 @@ Acceptance:
 2. First token in under 5 s and at least 6 tokens/s with Gemma 4 E4B on the Chuwi, or E2B
    chosen automatically (benchmark recorded).
 3. Stop during a long answer halts output within 1 s and frees the engine within 3 s.
-4. "Ask ECHO" from Home and an `aevora-echo:ask?q=` link both open the window with the question.
+4. "Ask ECHO" from Home and an `novrin-echo:ask?q=` link both open the window with the question.
 5. "set a timer for 1 minute" shows a review card; approving fires a notification after 60 s;
    rejecting leaves no timer (`systemctl --user list-timers`).
 6. A grant cannot be replayed (unit test) and every decision appears in Guardian activity.
@@ -272,7 +272,7 @@ it; a photo of a nameplate is described correctly; mic indicator visible wheneve
 
 ### Phase 3 — Routines, briefing, plans, background daemon
 
-Scope: move scheduling into a user service (`aevora-echo.service`, D-Bus `org.aevora.Echo`);
+Scope: move scheduling into a user service (`novrin-echo.service`, D-Bus `org.novrin.Echo`);
 routines and spoken reminders as `systemd` user timers; morning/evening briefing (calendar from
 Akonadi if present, else an `.ics`/CalDAV source); plan drafts with JSON-schema output; nightly
 consolidation (on AC power, idle) and duplicate review.
@@ -280,8 +280,8 @@ Acceptance: a reminder set for 2 minutes fires after a reboot in between (missed
 the 08:00 briefing lists today's events; a 3-step plan is shown, approved step by step, and logged.
 Status (Dec 2026): reminders and routines are persistent user timers with the text sealed in
 `routines.db` (E19). The morning briefing (E20) is a Settings switch writing a persistent
-`aevora-echo-briefing.timer`; it reads an `.ics` address or file (sealed in `routines.db`; Akonadi
-and CalDAV out of scope) and keeps the briefing as a sealed chat. Open: the `org.aevora.Echo` D-Bus
+`novrin-echo-briefing.timer`; it reads an `.ics` address or file (sealed in `routines.db`; Akonadi
+and CalDAV out of scope) and keeps the briefing as a sealed chat. Open: the `org.novrin.Echo` D-Bus
 service and the evening briefing; plans deferred to later.
 
 ### Phase 4 — Pet companion and screen help
@@ -291,7 +291,7 @@ screen questions about one approved window via AT-SPI labels or the portal scree
 Acceptance: avatar stays above windows without stealing clicks outside itself; hides on
 "Hold"; a screen question requires KDE's portal consent each time; System Settings and password
 managers are refused.
-Status (Dec 2026): the companion is a separate layer-shell process `aevora-echo-pet` (E24, off by
+Status (Dec 2026): the companion is a separate layer-shell process `novrin-echo-pet` (E24, off by
 default; moods over a private socket, state names only; "hold" hides it; the kill switch leaves it
 alone). Screen help (E21) goes through the portal every time and checks KWin's list of showing windows
 before and after the shot; it refuses when that list cannot be read.
@@ -319,12 +319,12 @@ for semantic memory search (the Android `Embedder` interface was never implement
 1. Default model: Gemma 4 E4B with automatic fall-back to E2B — agreed, or prefer the smaller
    E2B always for speed?
 2. May the companion art (16 characters, including the 8 Dele versions) be copied from the APK
-   into the Aevora repository?
+   into the Novrin repository?
 3. Seal chat history too (recommended), even though the phone app keeps it plain?
 4. ~~When the native app reaches MVP, should the dock's ECHO open the native one by default and
    Waydroid ECHO become optional?~~ Answered: the dock's ECHO opens the native one (E6), and the
    Android ECHO was removed from the image (E15).
 5. Keep the three cloud providers at all on the desktop, given Claude Desktop and the other AI
    apps are already installed?
-6. Is KDE PIM (Akonadi/Merkuro) wanted on Aevora for the calendar, or should the briefing read a
+6. Is KDE PIM (Akonadi/Merkuro) wanted on Novrin for the calendar, or should the briefing read a
    Google Calendar `.ics` link instead?

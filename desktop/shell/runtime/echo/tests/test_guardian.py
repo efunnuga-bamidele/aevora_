@@ -8,7 +8,7 @@ from echo_core.guardian import (AuditLog, Category, Decision, Guardian, GrantRef
                                 ToolPlan, is_sensitive_app, looks_secret)
 from echo_core.library import Settings
 
-TIMER = ToolPlan("timer.set", {"seconds": 60, "label": "", "unit": "aevora-echo-timer-1"},
+TIMER = ToolPlan("timer.set", {"seconds": 60, "label": "", "unit": "novrin-echo-timer-1"},
                  "Set a 1 minute timer", Category.CREATE_EVENT)
 CALC = ToolPlan("calc.evaluate", {"expression": "23*19"}, "Work out 23*19", Category.COMPUTE)
 

@@ -1,12 +1,12 @@
 [KDE]
-LookAndFeelPackage=org.aevora.dawn.desktop
-DefaultLightLookAndFeel=org.aevora.dawn.desktop
-DefaultDarkLookAndFeel=org.aevora.dusk.desktop
+LookAndFeelPackage=org.novrin.dawn.desktop
+DefaultLightLookAndFeel=org.novrin.dawn.desktop
+DefaultDarkLookAndFeel=org.novrin.dusk.desktop
 SingleClick=false
 widgetStyle=kvantum
 
 [General]
-ColorScheme=AevoraDawn
+ColorScheme=NovrinDawn
 font=Inter,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
 menuFont=Inter,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
 toolBarFont=Inter,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
@@ -17,4 +17,4 @@ fixed=Noto Sans Mono,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
 activeFont=Inter,10,-1,5,600,0,0,0,0,0,0,0,0,0,0,1
 
 [Icons]
-Theme=Aevora
+Theme=Novrin

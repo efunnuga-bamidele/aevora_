@@ -1,11 +1,11 @@
-// Checks the Aevora Dock's geometry (plasmoids/org.aevora.dock/contents/code/magnify.js) under
+// Checks the Novrin Dock's geometry (plasmoids/org.novrin.dock/contents/code/magnify.js) under
 // node: magnification, sideways push, the reserved width and the panel height the layouts use;
 // and its other decisions (code/dock.js): reduced motion, the bounce's pace, the pin menu entry.
 // Usage: node tools/tests/test-dock-magnify.js
 "use strict";
 const fs = require("fs"), path = require("path"), vm = require("vm");
 const RT = path.join(__dirname, "../../desktop/shell/runtime");
-const src = fs.readFileSync(path.join(RT, "plasmoids/org.aevora.dock/contents/code/magnify.js"), "utf8")
+const src = fs.readFileSync(path.join(RT, "plasmoids/org.novrin.dock/contents/code/magnify.js"), "utf8")
     .replace(/^\.pragma library$/m, "");
 const M = {};
 vm.runInNewContext(src, M);
@@ -82,22 +82,22 @@ check("no magnification: the panel still holds the whole glass", M.thickness(fla
 // The layout scripts set the dock panel to this thickness.
 for (const f of ["layouts/signature.js", "plasma-updates/aevora-2026-12-dock.js"]) {
     const text = fs.readFileSync(path.join(RT, f), "utf8");
-    const m = text.match(/AEVORA_DOCK_HEIGHT = (\d+);/);
+    const m = text.match(/NOVRIN_DOCK_HEIGHT = (\d+);/);
     check(`${f} sets the dock panel to ${t} px`, m !== null && Number(m[1]) === t, m && m[1]);
 }
 // R8-3: windows stop at the resting dock plus a small gap; the layout and update scripts set the
-// strut panel (Aevora Dock Space) to this height.
+// strut panel (Novrin Dock Space) to this height.
 const strut = M.strutThickness(o);
 check("the strut panel is the resting glass plus the gap (94 px)", strut === M.glassHeight(o) + o.strutGap && strut === 94, strut);
 check("the strut panel is well below the dock's own panel", strut < t, `${strut} vs ${t}`);
 for (const f of ["layouts/signature.js", "plasma-updates/aevora-2026-12-dock.js", "plasma-updates/aevora-2026-12-dock-strut.js"]) {
     const text = fs.readFileSync(path.join(RT, f), "utf8");
-    const m = text.match(/AEVORA_DOCK_STRUT = (\d+);/);
+    const m = text.match(/NOVRIN_DOCK_STRUT = (\d+);/);
     check(`${f} sets the strut panel to ${strut} px`, m !== null && Number(m[1]) === strut, m && m[1]);
 }
 // dock.js: reduced motion, bounce pace and the pin entry.
 const D = {};
-vm.runInNewContext(fs.readFileSync(path.join(RT, "plasmoids/org.aevora.dock/contents/code/dock.js"), "utf8")
+vm.runInNewContext(fs.readFileSync(path.join(RT, "plasmoids/org.novrin.dock/contents/code/dock.js"), "utf8")
     .replace(/^\.pragma library$/m, ""), D);
 // Plasma's Kirigami units at animation speed "instant" (AnimationDurationFactor=0): longDuration is
 // clamped to 1 ms, never 0 (libplasma kirigamiplasmastyle/units.cpp).
@@ -139,7 +139,7 @@ check("dots: one per window, at least one, at most three",
     D.dotCount(1) === 1 && D.dotCount(2) === 2 && D.dotCount(3) === 3 && D.dotCount(7) === 3 && D.dotCount(0) === 1);
 
 // main.qml uses these (and libplasma's destroyedChanged for the panel background).
-const qml = fs.readFileSync(path.join(RT, "plasmoids/org.aevora.dock/contents/ui/main.qml"), "utf8");
+const qml = fs.readFileSync(path.join(RT, "plasmoids/org.novrin.dock/contents/ui/main.qml"), "utf8");
 const activateFn = (qml.match(/function activate\(row, m\) \{[\s\S]*?\n    \}\n/) || [""])[0];
 check("main.qml: a click follows dock.js clickAction with Window View's availability",
     /Dock\.clickAction\(m, windows, windowView\.registered\)/.test(activateFn));
@@ -153,7 +153,7 @@ check("main.qml: the menu lists an app's windows above its items and a choice ac
     /menu\.addWindows\(index, root\.windowsOf\(index\)\)/.test(qml) && /menu\.addMenuItem\(item, openItem\)/.test(qml)
     && /root\.activateWindow\(row, w\.id\)/.test(qml) && /checked: w\.active/.test(qml));
 check("main.qml: the icon is told how many windows the app has", /windowCount: model\.IsGroupParent === true \? \(model\.ChildCount \|\| 0\) : 1/.test(qml));
-const iconQml = fs.readFileSync(path.join(RT, "plasmoids/org.aevora.dock/contents/ui/DockIcon.qml"), "utf8");
+const iconQml = fs.readFileSync(path.join(RT, "plasmoids/org.novrin.dock/contents/ui/DockIcon.qml"), "utf8");
 check("DockIcon.qml: one dot per window (dock.js dotCount)", /Dock\.dotCount\(icon\.windowCount\)/.test(iconQml));
 check("main.qml: reduced motion from dock.js", /reducedMotion: Dock\.reducedMotion\(Kirigami\.Units\.longDuration\)/.test(qml));
 check("main.qml: pin entry from the HasLauncher role", /Dock\.pinAction\(url, model\.HasLauncher === true,/.test(qml));

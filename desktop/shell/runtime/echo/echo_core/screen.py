@@ -40,7 +40,7 @@ PORTAL_TIMEOUT = 300.0      # seconds the person has to answer KDE's dialog
 SHOT_LIMIT = 64_000_000     # bytes of a screenshot file (a 4K PNG is well under)
 SUCCESS, CANCELLED = 0, 1   # org.freedesktop.portal.Request::Response codes (2 = other error)
 KWIN = "org.kde.KWin"
-REPORT_IFACE = "org.aevora.EchoWindows"
+REPORT_IFACE = "org.novrin.EchoWindows"
 REPORT_XML = (f'<node><interface name="{REPORT_IFACE}"><method name="Report">'
               '<arg type="s" name="windows" direction="in"/></method></interface></node>')
 LIST_TIMEOUT = 3.0          # seconds KWin has to report its windows
@@ -383,8 +383,8 @@ def kwin_windows(timeout=LIST_TIMEOUT, directory=None):
         raise ScreenError(CANT_CHECK)
     with _session_bus() as (Gio, GLib, bus, context):
         token = secrets.token_hex(8)
-        object_path = f"/org/aevora/echo/windows_{token}"
-        plugin = f"aevora-echo-windows-{token}"
+        object_path = f"/org/novrin/echo/windows_{token}"
+        plugin = f"novrin-echo-windows-{token}"
         script = Path(directory) / f"windows-{token}.js"
         got = []
 

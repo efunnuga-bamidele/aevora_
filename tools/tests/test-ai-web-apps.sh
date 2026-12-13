@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# AI web apps, Netflix and GitHub Copilot. Runs aevora-web-app with stand-ins for flatpak and
-# aevora-open-web, and aevora-github-copilot with stand-ins for Homebrew, Konsole and kdialog;
+# AI web apps, Netflix and GitHub Copilot. Runs novrin-web-app with stand-ins for flatpak and
+# novrin-open-web, and novrin-github-copilot with stand-ins for Homebrew, Konsole and kdialog;
 # checks the desktop entries, the icons and that build.sh installs and asserts each piece.
 # Nothing is downloaded or installed.
 # Usage: bash tools/tests/test-ai-web-apps.sh
@@ -9,8 +9,8 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="${HERE}/../.."
 RT="${ROOT}/desktop/shell/runtime"
 BUILD="${ROOT}/desktop/image/build_files/build.sh"
-WEBAPP="${RT}/bin/aevora-web-app"
-GHC="${RT}/bin/aevora-github-copilot"
+WEBAPP="${RT}/bin/novrin-web-app"
+GHC="${RT}/bin/novrin-github-copilot"
 WORK="$(mktemp -d)"
 trap 'rm -rf "${WORK}"' EXIT
 pass=0; fail=0
@@ -31,16 +31,16 @@ fake() {  # fake NAME < body: a stand-in that logs its arguments on one line, th
     chmod +x "${WORK}/bin/$1"
 }
 
-# --- aevora-web-app -------------------------------------------------------------------
+# --- novrin-web-app -------------------------------------------------------------------
 # R20: Google Chrome (in the image) opens the web apps. A second folder holds only the fallback,
 # for the run without Chrome.
 fake google-chrome-stable <<'BODY'
 exit 0
 BODY
-fake aevora-open-web <<'BODY'
+fake novrin-open-web <<'BODY'
 exit 0
 BODY
-mkdir -p "${WORK}/nochrome"; cp "${WORK}/bin/aevora-open-web" "${WORK}/nochrome/"
+mkdir -p "${WORK}/nochrome"; cp "${WORK}/bin/novrin-open-web" "${WORK}/nochrome/"
 web_app() {  # web_app [ENV...] -- ARGS...
     local envs=()
     while [[ "$1" != -- ]]; do envs+=("$1"); shift; done; shift
@@ -58,90 +58,90 @@ web_app -- gemini --class=x; st=$?
 [[ "${st}" -eq 2 && ! -s "${CALLS}" ]] || { echo "     accepted: gemini --class=x"; odd=1; }
 web_app --; st=$?
 [[ "${st}" -eq 2 && ! -s "${CALLS}" ]] || { echo "     accepted: no name"; odd=1; }
-result "aevora-web-app refuses unknown names and odd input (exit 2, runs nothing)" "${odd}"
+result "novrin-web-app refuses unknown names and odd input (exit 2, runs nothing)" "${odd}"
 
 declare -A URL=([gemini]=https://gemini.google.com/ [deepseek]=https://chat.deepseek.com/ [copilot]=https://copilot.microsoft.com/ [perplexity]=https://www.perplexity.ai/ [netflix]=https://www.netflix.com/)
 chrome=0; fallback=0; class=0
 for name in gemini deepseek copilot perplexity netflix; do
     web_app -- "${name}" || chrome=1
     has "${CALLS}" "google-chrome-stable --app=${URL[${name}]}" || chrome=1
-    grep -q '^aevora-open-web' "${CALLS}" && chrome=1
+    grep -q '^novrin-open-web' "${CALLS}" && chrome=1
     grep -q -- '--class' "${CALLS}" && class=1
     # No system dirs on PATH: a machine (a CI runner) may have google-chrome-stable in /usr/bin.
     BIN="${WORK}/nochrome" SYSPATH="" web_app -- "${name}" || fallback=1
-    has "${CALLS}" "aevora-open-web ${URL[${name}]}" || fallback=1
+    has "${CALLS}" "novrin-open-web ${URL[${name}]}" || fallback=1
     grep -q '^google-chrome-stable' "${CALLS}" && fallback=1
     grep -q -- '--class' "${CALLS}" && class=1
 done
-result "aevora-web-app opens Chrome's --app window for gemini, deepseek, copilot, perplexity and netflix" "${chrome}"
+result "novrin-web-app opens Chrome's --app window for gemini, deepseek, copilot, perplexity and netflix" "${chrome}"
 command -v google-chrome-stable >/dev/null 2>&1 && echo "     note: this machine has google-chrome-stable in /usr/bin"
-result "aevora-web-app falls back to aevora-open-web when Chrome is missing" "${fallback}"
+result "novrin-web-app falls back to novrin-open-web when Chrome is missing" "${fallback}"
 ! grep -q -- '--class' "${WEBAPP}" && [[ "${class}" -eq 0 ]]
-result "aevora-web-app never passes --class" $?
+result "novrin-web-app never passes --class" $?
 
 entries=0
 for pair in "gemini gemini.google.com_" "deepseek chat.deepseek.com_" "copilot copilot.microsoft.com_" "perplexity www.perplexity.ai_"; do
     read -r name app_id <<< "${pair}"
-    e="${RT}/ai/applications/org.aevora.ai.${name}.desktop"
-    has "${e}" "Exec=aevora-web-app ${name}" && has "${e}" "StartupWMClass=chrome-${app_id}_-Default" \
-        && has "${e}" "Icon=org.aevora.ai.${name}" && has "${e}" 'GenericName=AI assistant' || entries=1
+    e="${RT}/ai/applications/org.novrin.ai.${name}.desktop"
+    has "${e}" "Exec=novrin-web-app ${name}" && has "${e}" "StartupWMClass=chrome-${app_id}_-Default" \
+        && has "${e}" "Icon=org.novrin.ai.${name}" && has "${e}" 'GenericName=AI assistant' || entries=1
 done
-result "web app entries: aevora-web-app, Chrome's window class, Aevora icon, generic name" "${entries}"
-builds "build.sh installs aevora-web-app" "put_exec \"\${RUNTIME}/bin/aevora-web-app\" /usr/bin/aevora-web-app"
-builds "build.sh asserts the Gemini entry" "assert_line /usr/share/applications/org.aevora.ai.gemini.desktop 'Exec=aevora-web-app gemini'"
-builds "build.sh asserts the Perplexity entry" "assert_line /usr/share/applications/org.aevora.ai.perplexity.desktop 'Exec=aevora-web-app perplexity'"
+result "web app entries: novrin-web-app, Chrome's window class, Novrin icon, generic name" "${entries}"
+builds "build.sh installs novrin-web-app" "put_exec \"\${RUNTIME}/bin/novrin-web-app\" /usr/bin/novrin-web-app"
+builds "build.sh asserts the Gemini entry" "assert_line /usr/share/applications/org.novrin.ai.gemini.desktop 'Exec=novrin-web-app gemini'"
+builds "build.sh asserts the Perplexity entry" "assert_line /usr/share/applications/org.novrin.ai.perplexity.desktop 'Exec=novrin-web-app perplexity'"
 
 # R21: Netflix, as a Chrome web app (Chrome's Widevine plays it). In Start under Media, not in the
-# AI menu; its own Aevora tile (a play triangle, not Netflix's logo).
-NFX="${RT}/applications/org.aevora.netflix.desktop"
-has "${NFX}" 'Name=Netflix' && has "${NFX}" 'Comment=Watch Netflix' && has "${NFX}" 'Exec=aevora-web-app netflix' \
-    && has "${NFX}" 'StartupWMClass=chrome-www.netflix.com__-Default' && has "${NFX}" 'Icon=org.aevora.netflix' \
-    && has "${NFX}" 'Categories=AudioVideo;Video;' && ! grep -q 'X-Aevora-AI' "${NFX}"
-result "R21: Netflix entry: aevora-web-app netflix, Chrome's window class, Aevora tile, Media not AI" $?
-has "${WEBAPP}" 'usage() { echo "usage: aevora-web-app gemini|deepseek|copilot|perplexity|netflix" >&2; exit 2; }'
-result "R21: aevora-web-app's usage line names netflix" $?
-[[ -s "${RT}/icons/Aevora/scalable/apps/org.aevora.netflix.svg" && -s "${RT}/icons/AevoraDark/scalable/apps/org.aevora.netflix.svg" ]] \
-    && grep -qF '"apps/org.aevora.netflix.svg": lambda: tile("red", APP_GLYPHS["play"]),' "${RT}/tools/make-icons.py" \
-    && ! grep -qE '<text|font-family' "${RT}/icons/Aevora/scalable/apps/org.aevora.netflix.svg"
-result "R21: Netflix has its own play tile (no lettering) in both Aevora icon themes" $?
+# AI menu; its own Novrin tile (a play triangle, not Netflix's logo).
+NFX="${RT}/applications/org.novrin.netflix.desktop"
+has "${NFX}" 'Name=Netflix' && has "${NFX}" 'Comment=Watch Netflix' && has "${NFX}" 'Exec=novrin-web-app netflix' \
+    && has "${NFX}" 'StartupWMClass=chrome-www.netflix.com__-Default' && has "${NFX}" 'Icon=org.novrin.netflix' \
+    && has "${NFX}" 'Categories=AudioVideo;Video;' && ! grep -q 'X-Novrin-AI' "${NFX}"
+result "R21: Netflix entry: novrin-web-app netflix, Chrome's window class, Novrin tile, Media not AI" $?
+has "${WEBAPP}" 'usage() { echo "usage: novrin-web-app gemini|deepseek|copilot|perplexity|netflix" >&2; exit 2; }'
+result "R21: novrin-web-app's usage line names netflix" $?
+[[ -s "${RT}/icons/Novrin/scalable/apps/org.novrin.netflix.svg" && -s "${RT}/icons/NovrinDark/scalable/apps/org.novrin.netflix.svg" ]] \
+    && grep -qF '"apps/org.novrin.netflix.svg": lambda: tile("red", APP_GLYPHS["play"]),' "${RT}/tools/make-icons.py" \
+    && ! grep -qE '<text|font-family' "${RT}/icons/Novrin/scalable/apps/org.novrin.netflix.svg"
+result "R21: Netflix has its own play tile (no lettering) in both Novrin icon themes" $?
 builds "build.sh installs the Netflix entry" \
-    "put \"\${RUNTIME}/applications/org.aevora.netflix.desktop\" /usr/share/applications/org.aevora.netflix.desktop"
+    "put \"\${RUNTIME}/applications/org.novrin.netflix.desktop\" /usr/share/applications/org.novrin.netflix.desktop"
 builds "build.sh installs the Netflix tile in hicolor" \
-    "put \"\${RUNTIME}/icons/Aevora/scalable/apps/org.aevora.netflix.svg\" /usr/share/icons/hicolor/scalable/apps/org.aevora.netflix.svg"
-builds "build.sh asserts the Netflix entry" "assert_line /usr/share/applications/org.aevora.netflix.desktop 'Exec=aevora-web-app netflix'"
+    "put \"\${RUNTIME}/icons/Novrin/scalable/apps/org.novrin.netflix.svg\" /usr/share/icons/hicolor/scalable/apps/org.novrin.netflix.svg"
+builds "build.sh asserts the Netflix entry" "assert_line /usr/share/applications/org.novrin.netflix.desktop 'Exec=novrin-web-app netflix'"
 builds "build.sh asserts the Netflix window class" \
-    "assert_line /usr/share/applications/org.aevora.netflix.desktop 'StartupWMClass=chrome-www.netflix.com__-Default'"
-grep -qF "grep -qxF '    netflix) url=https://www.netflix.com/ ;;' /usr/bin/aevora-web-app" "${BUILD}" \
-    && grep -qF "echo \"icon org.aevora.netflix missing in \${theme}\"" "${BUILD}"
-result "build.sh checks the helper opens Netflix and the tile is in hicolor, Aevora and AevoraDark" $?
+    "assert_line /usr/share/applications/org.novrin.netflix.desktop 'StartupWMClass=chrome-www.netflix.com__-Default'"
+grep -qF "grep -qxF '    netflix) url=https://www.netflix.com/ ;;' /usr/bin/novrin-web-app" "${BUILD}" \
+    && grep -qF "echo \"icon org.novrin.netflix missing in \${theme}\"" "${BUILD}"
+result "build.sh checks the helper opens Netflix and the tile is in hicolor, Novrin and NovrinDark" $?
 
 # --- Icons ----------------------------------------------------------------------------
 icons=0
 for icon in chatgpt claude gemini deepseek copilot perplexity github-copilot; do
-    for theme in Aevora AevoraDark; do
-        [[ -s "${RT}/icons/${theme}/scalable/apps/org.aevora.ai.${icon}.svg" ]] || icons=1
+    for theme in Novrin NovrinDark; do
+        [[ -s "${RT}/icons/${theme}/scalable/apps/org.novrin.ai.${icon}.svg" ]] || icons=1
     done
 done
-result "AI tiles are in both Aevora icon themes" "${icons}"
+result "AI tiles are in both Novrin icon themes" "${icons}"
 builds "build.sh installs the tiles in hicolor" \
-    "    put \"\${RUNTIME}/icons/Aevora/scalable/apps/org.aevora.ai.\${icon}.svg\" \"/usr/share/icons/hicolor/scalable/apps/org.aevora.ai.\${icon}.svg\""
-grep -qF "echo \"icon org.aevora.ai.\${icon} missing in \${theme}\"" "${BUILD}"
-result "build.sh checks the tiles in hicolor, Aevora and AevoraDark" $?
+    "    put \"\${RUNTIME}/icons/Novrin/scalable/apps/org.novrin.ai.\${icon}.svg\" \"/usr/share/icons/hicolor/scalable/apps/org.novrin.ai.\${icon}.svg\""
+grep -qF "echo \"icon org.novrin.ai.\${icon} missing in \${theme}\"" "${BUILD}"
+result "build.sh checks the tiles in hicolor, Novrin and NovrinDark" $?
 
 # --- GitHub Copilot -------------------------------------------------------------------
-ENTRY="${RT}/applications/org.aevora.github-copilot.desktop"
-has "${ENTRY}" 'Name=GitHub Copilot' && has "${ENTRY}" 'Icon=org.aevora.ai.github-copilot' \
-    && has "${ENTRY}" 'Exec=aevora-github-copilot' \
-    && grep -qE '^Categories=.*X-Aevora-AI;' "${ENTRY}"
-result "GitHub Copilot entry: its own helper (which opens Konsole), Aevora tile, in the AI menu" $?
+ENTRY="${RT}/applications/org.novrin.github-copilot.desktop"
+has "${ENTRY}" 'Name=GitHub Copilot' && has "${ENTRY}" 'Icon=org.novrin.ai.github-copilot' \
+    && has "${ENTRY}" 'Exec=novrin-github-copilot' \
+    && grep -qE '^Categories=.*X-Novrin-AI;' "${ENTRY}"
+result "GitHub Copilot entry: its own helper (which opens Konsole), Novrin tile, in the AI menu" $?
 builds "build.sh installs the GitHub Copilot launcher" \
-    "put_exec \"\${RUNTIME}/bin/aevora-github-copilot\" /usr/bin/aevora-github-copilot"
+    "put_exec \"\${RUNTIME}/bin/novrin-github-copilot\" /usr/bin/novrin-github-copilot"
 builds "build.sh installs the GitHub Copilot entry" \
-    "put \"\${RUNTIME}/applications/org.aevora.github-copilot.desktop\" /usr/share/applications/org.aevora.github-copilot.desktop"
+    "put \"\${RUNTIME}/applications/org.novrin.github-copilot.desktop\" /usr/share/applications/org.novrin.github-copilot.desktop"
 builds "build.sh asserts the GitHub Copilot entry" \
-    "assert_line /usr/share/applications/org.aevora.github-copilot.desktop 'Exec=aevora-github-copilot'"
+    "assert_line /usr/share/applications/org.novrin.github-copilot.desktop 'Exec=novrin-github-copilot'"
 ! grep -qE 'curl|wget|SHA256SUMS|releases/download|api\.github\.com|sudo|pkexec' "${GHC}"
-result "aevora-github-copilot downloads nothing itself and never asks for root (Homebrew only)" $?
+result "novrin-github-copilot downloads nothing itself and never asks for root (Homebrew only)" $?
 
 # Homebrew lives in ${LB} (standing in for /home/linuxbrew/.linuxbrew). The fake brew installs
 # a fake copilot next to itself; Konsole runs its command in place; kdialog answers ${ANSWER}.
@@ -173,7 +173,7 @@ homebrew() {  # homebrew [none|path]: Homebrew in /home/linuxbrew (default), now
 }
 ghc() {  # ghc [ENV...]: run the launcher as the menu does
     : > "${CALLS}"
-    env -i HOME="${WORK}/home" PATH="${WORK}/bin:/usr/bin:/bin" AEVORA_LINUXBREW="${LB}" CALLS="${CALLS}" "$@" \
+    env -i HOME="${WORK}/home" PATH="${WORK}/bin:/usr/bin:/bin" NOVRIN_LINUXBREW="${LB}" CALLS="${CALLS}" "$@" \
         "${BASH_BIN}" "${GHC}" < /dev/null > "${WORK}/out" 2>&1
 }
 line_of() {  # line_of PATTERN: number of the first call matching PATTERN (0 when none)

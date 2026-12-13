@@ -1,0 +1,12 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Novrin project"
+            }
+        ],
+        "Id": "NovrinCoast",
+        "License": "CC-BY-4.0",
+        "Name": "Novrin Coast"
+    }
+}

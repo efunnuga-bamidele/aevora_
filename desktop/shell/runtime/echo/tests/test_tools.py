@@ -66,10 +66,10 @@ class ToolboxTest(unittest.TestCase):
         plan = self.box.plan_timer(60)
         self.assertEqual(plan.summary, "Set a 1 minute timer")
         self.assertEqual(self.box.commands(plan), [[
-            "systemd-run", "--user", "--expand-environment=no", "--unit=aevora-echo-timer-abcd1234",
+            "systemd-run", "--user", "--expand-environment=no", "--unit=novrin-echo-timer-abcd1234",
             "--description=ECHO timer: 1 minute", "--on-active=60s",
             "--timer-property=AccuracySec=1s", "--",
-            "notify-send", "--app-name=ECHO", "--icon=org.aevora.echo", "--urgency=critical",
+            "notify-send", "--app-name=ECHO", "--icon=org.novrin.echo", "--urgency=critical",
             "--hint=string:sound-name:alarm-clock-elapsed", "--", "Timer", "1 minute is up."]])
         self.assertEqual(self.ran, [])  # nothing runs at planning time
         self.assertEqual(self.approve_and_run(plan).text, "Timer set for 1 minute.")
@@ -82,13 +82,13 @@ class ToolboxTest(unittest.TestCase):
         self.assertEqual(argv[-2:], ["Reminder", "call mum"])
         self.assertEqual(self.box.commands(self.box.plan_timer_list()),
                          [["systemctl", "--user", "list-timers", "--all", "--output=json",
-                           "aevora-echo-timer-*.timer", "aevora-echo-alarm-*.timer"]])
+                           "novrin-echo-timer-*.timer", "novrin-echo-alarm-*.timer"]])
         cancel = self.box.commands(self.box.plan_timer_cancel())
-        self.assertEqual(cancel, [["systemctl", "--user", "stop", "aevora-echo-timer-*.timer",
-                                   "aevora-echo-alarm-*.timer"]])
+        self.assertEqual(cancel, [["systemctl", "--user", "stop", "novrin-echo-timer-*.timer",
+                                   "novrin-echo-alarm-*.timer"]])
         # cancelling timers never touches reminders or the briefing (E19, E20)
         from fnmatch import fnmatch
-        for unit in ("aevora-echo-briefing.timer", "aevora-echo-0123456789abcdef.timer"):
+        for unit in ("novrin-echo-briefing.timer", "novrin-echo-0123456789abcdef.timer"):
             self.assertFalse(any(fnmatch(unit, pat) for pat in cancel[0][3:]), unit)
         with self.assertRaises(ToolError):
             self.box.plan_alarm(datetime(2026, 12, 6, 7, 0))  # already passed
@@ -157,7 +157,7 @@ class ToolboxTest(unittest.TestCase):
         runtime = self.tmp / "run"
         runtime.mkdir()
         with unittest.mock.patch.dict(os.environ, {"XDG_RUNTIME_DIR": str(runtime)}):
-            stale = runtime / "aevora-echo" / "drafts" / "echo-old.ics"
+            stale = runtime / "novrin-echo" / "drafts" / "echo-old.ics"
             stale.parent.mkdir(parents=True)
             stale.write_text("x")
             fresh = stale.with_name("echo-new.ics")
@@ -173,7 +173,7 @@ class ToolboxTest(unittest.TestCase):
             verdict = self.guardian.evaluate(plan)
             box.execute(plan, self.guardian.approve(plan, verdict))
         ics = Path(self.ran[-1][1])
-        self.assertEqual(ics.parent, runtime / "aevora-echo" / "drafts")
+        self.assertEqual(ics.parent, runtime / "novrin-echo" / "drafts")
         self.assertEqual(ics.stat().st_mode & 0o777, 0o600)
         self.assertEqual(ics.parent.stat().st_mode & 0o777, 0o700)
 

@@ -1,4 +1,4 @@
-"""Chat history in SQLite ($XDG_DATA_HOME/aevora/echo/chats.db).
+"""Chat history in SQLite ($XDG_DATA_HOME/novrin/echo/chats.db).
 
 Text columns are BLOBs written through a codec. PlainCodec stores UTF-8 as is; seal.SealedCodec
 seals each one with AES-256-GCM (key from the Secret Service, ARCHITECTURE section 8). A plain
@@ -14,7 +14,7 @@ import time
 from dataclasses import dataclass
 
 SCHEMA_VERSION = 2
-CHECK_TEXT = "aevora-echo chats"
+CHECK_TEXT = "novrin-echo chats"
 # Every codec-written column, as (table, column): the one-time seal of a plain db walks this list.
 SEALED_COLUMNS = (("conversations", "title"), ("messages", "body"), ("projects", "name"),
                   ("projects", "instructions"), ("attachments", "name"), ("attachments", "body"))

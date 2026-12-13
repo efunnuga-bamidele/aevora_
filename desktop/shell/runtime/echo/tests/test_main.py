@@ -26,7 +26,7 @@ class OneWalletPromptTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         env = {f"XDG_{name}_HOME": os.path.join(tmp.name, name.lower())
                for name in ("DATA", "CONFIG", "CACHE", "STATE")}
-        env["AEVORA_ECHO_CATALOGUE"] = str(CATALOGUE)
+        env["NOVRIN_ECHO_CATALOGUE"] = str(CATALOGUE)
         asked = []
 
         class CountingWallet:

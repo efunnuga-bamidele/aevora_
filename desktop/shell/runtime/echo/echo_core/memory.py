@@ -1,4 +1,4 @@
-"""ECHO's memory ($XDG_DATA_HOME/aevora/echo/memory.db, INVENTORY section 8).
+"""ECHO's memory ($XDG_DATA_HOME/novrin/echo/memory.db, INVENTORY section 8).
 
 Notes and imported text documents, every text sealed with AES-256-GCM (seal.Sealer). Search
 uses a blind index: each word is stored only as a 16-byte HMAC token (seal.TokenHasher), ranked
@@ -18,7 +18,7 @@ from echo_core.keys import LockedError
 from echo_core.seal import Sealer, SealError, TokenHasher, words
 
 SCHEMA_VERSION = 1
-CHECK_TEXT = "aevora-echo memory"
+CHECK_TEXT = "novrin-echo memory"
 NOTE_LIMIT = 320                   # characters, as on Android
 DOCUMENT_LIMIT = 5 * 1024 * 1024   # bytes
 DOCUMENT_SUFFIXES = (".txt", ".md", ".markdown")
@@ -56,7 +56,7 @@ class MemoryStore:
         if keys is None:
             raise LockedError("Memory needs the key from the wallet.")
         self.clock = clock
-        self._sealer = Sealer(keys.seal_key, b"aevora.echo/memory")
+        self._sealer = Sealer(keys.seal_key, b"novrin.echo/memory")
         self._hasher = TokenHasher(keys.index_key)
         if str(path) != ":memory:":
             Path(path).parent.mkdir(parents=True, exist_ok=True)

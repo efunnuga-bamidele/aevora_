@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Install Engineering Kit
+Comment=Choose and install KiCad, Arduino IDE 2 and DSView from Flathub
+Exec=novrin-bundle --choose engineering
+Icon=novrin
+Categories=Development;Electronics;
+Keywords=kicad;arduino;electronics;pcb;embedded;logic analyser;dsview;

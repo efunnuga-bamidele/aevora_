@@ -1,0 +1,12 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Novrin project"
+            }
+        ],
+        "Id": "Novrin",
+        "License": "CC-BY-4.0",
+        "Name": "Novrin Dawn and Dusk"
+    }
+}

@@ -1,12 +1,12 @@
 <!DOCTYPE html>
 <!--
-  Aevora start page for the Aevora browser (Chrome, docs/AEVORA-BROWSER.md; the Chromium Flatpak reads it too).
-  Shipped in the image at /usr/share/aevora/chromium/start/index.html and seen by the browser
-  inside its Flatpak sandbox as /app/chromium/policies/aevora/start/index.html (the policy
+  Novrin start page for the Novrin browser (Chrome, docs/NOVRIN-BROWSER.md; the Chromium Flatpak reads it too).
+  Shipped in the image at /usr/share/novrin/chromium/start/index.html and seen by the browser
+  inside its Flatpak sandbox as /app/chromium/policies/novrin/start/index.html (the policy
   extension). Offline: nothing is loaded from the network. Search is the address bar's job,
   so the page has no search box and never picks a search provider for the user.
   Shortcuts are the person's own, kept in this browser's local storage.
-  Colours: Aevora Dawn (light) and Dusk (dark), from desktop/shell/runtime/color-schemes; the page
+  Colours: Novrin Dawn (light) and Dusk (dark), from desktop/shell/runtime/color-schemes; the page
   follows the system's light or dark setting (prefers-color-scheme) as the browser reports it.
 -->
 <html lang="en-GB">
@@ -15,7 +15,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
-<title>Aevora</title>
+<title>Novrin</title>
 <style>
   :root {
     --bg: #f5f5f7; --card: #ffffff; --text: #1d1d1f; --muted: #6e6e73;
@@ -71,7 +71,7 @@
   .add { box-shadow: none; background: transparent; }
   .tile button.add { background: transparent; box-shadow: none; border-style: dashed; }
   .add .badge { background: transparent; color: var(--accent); border: 2px dashed var(--accent); }
-  /* The Aevora wordmark: quiet, at the foot of the page. */
+  /* The Novrin wordmark: quiet, at the foot of the page. */
   #wordmark {
     position: fixed; bottom: 1.4rem; left: 0; right: 0; text-align: center; color: var(--muted);
     font-size: 0.75rem; font-weight: 600; letter-spacing: 0.42em; text-indent: 0.42em; opacity: 0.7;
@@ -104,7 +104,7 @@
   <div id="date"></div>
 </header>
 <ul id="tiles" aria-label="Your shortcuts"></ul>
-<div id="wordmark" aria-hidden="true">AEVORA</div>
+<div id="wordmark" aria-hidden="true">NOVRIN</div>
 
 <dialog id="editor">
   <form method="dialog" id="editor-form">
@@ -121,9 +121,9 @@
 
 <script>
 "use strict";
-const KEY = "aevora.start.tiles";
+const KEY = "novrin.start.tiles";
 const MAX_TILES = 12;
-// Each shortcut's badge takes one of the Aevora icon hues (tools/make-icons.py), chosen from its
+// Each shortcut's badge takes one of the Novrin icon hues (tools/make-icons.py), chosen from its
 // address, so a site keeps its colour.
 const HUES = ["#2f6fe4", "#2b8fd0", "#159a86", "#24a253", "#f0962e", "#e5534b", "#e0559c", "#7356e8", "#5d6678"];
 

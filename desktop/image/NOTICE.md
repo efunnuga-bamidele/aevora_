@@ -7,5 +7,5 @@ the Universal Blue **image-template** (<https://github.com/ublue-os/image-templa
 **Before any distribution of this derived code:** add the template's `LICENSE` text to this
 directory and complete the component licence review (R62). Not yet done; nothing is distributed.
 
-Aevora's own licence choices (D20: GPL-3.0 for system components, Apache-2.0 for the SDK) are
+Novrin's own licence choices (D20: GPL-3.0 for system components, Apache-2.0 for the SDK) are
 subject to that same review.

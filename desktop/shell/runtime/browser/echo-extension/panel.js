@@ -1,8 +1,8 @@
 "use strict";
-// The ECHO side panel (docs/AEVORA-BROWSER.md). Questions leave the browser only as an
-// aevora-echo: link built by echo-link.js; the desktop's handler (aevora-home ask-url) accepts the
+// The ECHO side panel (docs/NOVRIN-BROWSER.md). Questions leave the browser only as an
+// novrin-echo: link built by echo-link.js; the desktop's handler (novrin-home ask-url) accepts the
 // "ask" action alone and hands the question to ECHO as data. Chrome (and Chromium) opens the link without
-// asking because policy allows aevora-echo from this extension's own origin only; web pages that
+// asking because policy allows novrin-echo from this extension's own origin only; web pages that
 // try it still get the browser's prompt.
 // Page text is read only when the person presses one of the page actions, from the tab in front,
 // through activeTab (granted when they click the ECHO button while that page is open) and

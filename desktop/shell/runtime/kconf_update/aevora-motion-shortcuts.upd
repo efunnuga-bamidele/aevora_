@@ -1,4 +1,4 @@
-# Aevora R5-motion: Meta+Tab opens Overview (Mission Control). Runs once per user (kconf_update).
+# Novrin R5-motion: Meta+Tab opens Overview (Mission Control). Runs once per user (kconf_update).
 Version=6
 
 # R8-8: a new Id, so the update runs again for everyone. The first one never ran at login (mtime 0)

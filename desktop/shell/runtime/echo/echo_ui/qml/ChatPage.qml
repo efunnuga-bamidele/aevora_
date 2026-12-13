@@ -244,8 +244,8 @@ Kirigami.Page {
                     spacing: Kirigami.Units.largeSpacing
                     Kirigami.Icon {
                         Layout.alignment: Qt.AlignHCenter
-                        source: "org.aevora.echo"  // Dele's companion avatar
-                        fallback: "aevora"
+                        source: "org.novrin.echo"  // Dele's companion avatar
+                        fallback: "novrin"
                         implicitWidth: Kirigami.Units.iconSizes.enormous
                         implicitHeight: Kirigami.Units.iconSizes.enormous
                     }

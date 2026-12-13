@@ -42,7 +42,7 @@ def px(expr):
 
 if which == "theme":
     MIN = {"dialogs/background.svg": 14, "widgets/background.svg": 14, "widgets/tooltip.svg": 10}
-    for style in ("aevora", "aevora-mac", "aevora-eleven"):
+    for style in ("novrin", "novrin-mac", "novrin-eleven"):
         for variant in ("", "translucent", "solid"):
             for rel, least in MIN.items():
                 svg = rt / "desktoptheme" / style / variant / rel
@@ -65,18 +65,18 @@ elif which == "plasmoids":
              "QQC2.ScrollView", "PlasmaComponents3.ScrollView", "Kirigami.Heading"}
     # file: line text of the type opening the block -> reason it may fill its parent.
     ALLOW = {
-        ("org.aevora.start/contents/ui/main.qml", "ColumnLayout"):
+        ("org.novrin.start/contents/ui/main.qml", "ColumnLayout"):
             "the Start pop-up's root column; every child sets Layout.margins root.pad (24 px)",
-        ("org.aevora.files/contents/ui/FilesView.qml", "RowLayout"):
+        ("org.novrin.files/contents/ui/FilesView.qml", "RowLayout"):
             "the Files split (places | content); each side pads its own content",
-        ("org.aevora.files/contents/ui/FilesView.qml", "GridView"):
+        ("org.novrin.files/contents/ui/FilesView.qml", "GridView"):
             "the file grid sits in the content column's 8 px margins; cells inset and centre their labels",
-        ("org.aevora.files/contents/ui/FilesView.qml", "ListView"):
+        ("org.novrin.files/contents/ui/FilesView.qml", "ListView"):
             "the file list sits in the content column's 8 px margins; ItemRow pads 8 px each side",
     }
     PLASMOIDS = ["controlcentre", "home", "files", "workspaces", "start", "dock"]
     for name in PLASMOIDS:
-        for qml in sorted((rt / "plasmoids" / f"org.aevora.{name}").rglob("*.qml")):
+        for qml in sorted((rt / "plasmoids" / f"org.novrin.{name}").rglob("*.qml")):
             rel = str(qml.relative_to(rt / "plasmoids"))
             lines = qml.read_text(encoding="utf-8").splitlines()
             stack = []  # [type, has_fill, has_margin, start line]; None for a code block

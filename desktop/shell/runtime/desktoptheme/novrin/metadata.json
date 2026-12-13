@@ -1,0 +1,15 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Novrin project"
+            }
+        ],
+        "Description": "Novrin glass panels, pop-ups and widgets for Dawn and Dusk",
+        "Id": "novrin",
+        "License": "GPL-2.0-or-later",
+        "Name": "Novrin",
+        "Version": "0.1"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

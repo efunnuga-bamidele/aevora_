@@ -1,8 +1,8 @@
-"""aevora-echo-pet: ECHO's companion on the desktop (E24). Its own process, so it never blocks
+"""novrin-echo-pet: ECHO's companion on the desktop (E24). Its own process, so it never blocks
 the chat window.
 
-  aevora-echo-pet              show the companion (if it is switched on in ECHO's Settings)
-  aevora-echo-pet --self-test  load the windows' QML and exit (0 when they load cleanly)
+  novrin-echo-pet              show the companion (if it is switched on in ECHO's Settings)
+  novrin-echo-pet --self-test  load the windows' QML and exit (0 when they load cleanly)
 
 On Wayland it is a layer-shell surface (PetLayer.qml: top layer, no keyboard, no space reserved);
 elsewhere a frameless always-on-top tool window (PetFloating.qml). Either way the window is only
@@ -31,9 +31,9 @@ SAVE_MS = 1_000   # a dropped spot is saved once it has stayed put this long
 
 
 def native_command():
-    """aevora-echo-native beside this program when it is there (the repository), else from PATH."""
-    sibling = Path(sys.argv[0]).resolve().with_name("aevora-echo-native")
-    return str(sibling) if sibling.is_file() else "aevora-echo-native"
+    """novrin-echo-native beside this program when it is there (the repository), else from PATH."""
+    sibling = Path(sys.argv[0]).resolve().with_name("novrin-echo-native")
+    return str(sibling) if sibling.is_file() else "novrin-echo-native"
 
 
 class Pet(QObject):
@@ -229,20 +229,20 @@ def self_test(pet):
         engine.rootContext().setContextProperty("pet", pet)
         failed += load_window(engine, name)
     for line in failed:
-        print(f"aevora-echo-pet: {line}", file=sys.stderr)
+        print(f"novrin-echo-pet: {line}", file=sys.stderr)
     return 1 if failed else 0
 
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     if argv not in ([], ["--self-test"]):
-        print("usage: aevora-echo-pet [--self-test]", file=sys.stderr)
+        print("usage: novrin-echo-pet [--self-test]", file=sys.stderr)
         return 2
     testing = argv == ["--self-test"]
     settings_path = paths.config_dir() / "settings.json"
     if not testing:
         if not core.load(settings_path).enabled:
-            print("aevora-echo-pet: the companion is off (ECHO, Settings)", file=sys.stderr)
+            print("novrin-echo-pet: the companion is off (ECHO, Settings)", file=sys.stderr)
             return 0
         lock = handoff.claim(core.lock_path())
         if lock is None:

@@ -1,0 +1,14 @@
+{
+  "BrowserThemeColor": "#2F6FEB",
+  "HomepageLocation": "file:///app/chromium/policies/novrin/start/index.html",
+  "HomepageIsNewTabPage": false,
+  "ShowHomeButton": true,
+  "RestoreOnStartup": 4,
+  "RestoreOnStartupURLs": ["file:///app/chromium/policies/novrin/start/index.html"],
+  "NewTabPageLocation": "file:///app/chromium/policies/novrin/start/index.html",
+  "BlockThirdPartyCookies": true,
+  "HttpsOnlyMode": "force_balanced_enabled",
+  "MetricsReportingEnabled": false,
+  "SearchSuggestEnabled": false,
+  "SafeBrowsingProtectionLevel": 1
+}

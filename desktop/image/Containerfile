@@ -1,4 +1,4 @@
-# Aevora desktop image (ADR-0001 v0.3, section 1)
+# Novrin desktop image (ADR-0001 v0.3, section 1)
 # Derived from the Universal Blue image-template (Apache-2.0). See NOTICE.md.
 # Build from the repository root:
 #   podman build -f desktop/image/Containerfile .
@@ -16,18 +16,18 @@ COPY desktop/shell/runtime /shell/runtime
 FROM ghcr.io/ublue-os/aurora@sha256:275b08c681fde94cbc6edd3497e7f28c19c077c5db6c82f2e5d03639db1e9bce
 
 # Editions are build arguments from one Containerfile; G-D1 measures "personal".
-ARG AEVORA_EDITION=personal
+ARG NOVRIN_EDITION=personal
 
 # Layer order (ADR-0001 section 1):
-#   audit-driven removals -> Aevora services -> shell assets -> branding -> defaults.
+#   audit-driven removals -> Novrin services -> shell assets -> branding -> defaults.
 # See build_files/build.sh.
 RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
     --mount=type=cache,dst=/var/cache \
     --mount=type=cache,dst=/var/log \
     --mount=type=tmpfs,dst=/tmp \
-    AEVORA_EDITION="${AEVORA_EDITION}" /ctx/build.sh
+    NOVRIN_EDITION="${NOVRIN_EDITION}" /ctx/build.sh
 
-# The initramfs, rebuilt with the Aevora boot mark (FIXES H4) once every file it copies is final.
+# The initramfs, rebuilt with the Novrin boot mark (FIXES H4) once every file it copies is final.
 # A step of its own: the 240 MB file is then a layer that stays byte-identical, and is not
 # downloaded again, when an update changes nothing dracut reads. See build_files/initramfs.sh.
 RUN --mount=type=bind,from=ctx,source=/,target=/ctx \

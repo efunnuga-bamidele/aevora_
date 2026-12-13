@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Render an Aevora Plasma look in a disposable nested KDE session and save a 1920x1080 shot.
+# Render an Novrin Plasma look in a disposable nested KDE session and save a 1920x1080 shot.
 #
 #   tools/look-screenshot.sh <look-id> <out.png> [--open-start] [--open-app <command>]
 #
-# <look-id> is the part of org.aevora.<look-id>.desktop (dawn, eleven, mac, ...).
+# <look-id> is the part of org.novrin.<look-id>.desktop (dawn, eleven, mac, ...).
 # --open-app starts <command> (dolphin, systemsettings, konsole, ...) in the session once the shell is
 # up and waits for its main window before the shot. There is no right click / context menu option:
 # nothing available in the nested session can synthesise input (no ydotool/kdotool; uinput would
@@ -14,7 +14,7 @@
 # XDG_RUNTIME_DIR and activates nothing), a fresh HOME and XDG_* directories, an empty environment
 # (no WAYLAND_DISPLAY, DISPLAY or DBUS_SESSION_BUS_ADDRESS of the live desktop) and a virtual KWin
 # output. Nothing talks to the live session's bus. KWin and Plasma run on the host (through
-# distrobox-host-exec when run from a container: an Aevora host has dbus-broker, which needs
+# distrobox-host-exec when run from a container: an Novrin host has dbus-broker, which needs
 # systemd, but no dbus-daemon, so the bus daemon comes from where this script runs). Every process of the
 # session is recorded by pid and any still running at the end is stopped by that pid.
 set -euo pipefail
@@ -45,7 +45,7 @@ done
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 RUNTIME=${REPO}/desktop/shell/runtime
 ART=${REPO}/desktop/shell/artwork
-LNF=org.aevora.${LOOK}.desktop
+LNF=org.novrin.${LOOK}.desktop
 [[ -d ${RUNTIME}/look-and-feel/${LNF} ]] || die "no look ${LNF} in ${RUNTIME}/look-and-feel"
 mkdir -p "$(dirname "${OUT}")"
 OUT=$(cd "$(dirname "${OUT}")" && pwd)/$(basename "${OUT}")
@@ -59,19 +59,19 @@ rm -rf "${SHARE}" "${SESSION}" "${ROOT}/inner.sh" "${ROOT}/host.sh" "${ROOT}/bus
 
 # --- the look's runtime pieces, where build.sh puts them under /usr/share ----------------------
 mkdir -p "${SHARE}/plasma/look-and-feel" "${SHARE}/plasma/desktoptheme" "${SHARE}/plasma/plasmoids" \
-    "${SHARE}/color-schemes" "${SHARE}/wallpapers" "${SHARE}/aevora/layouts" "${SHARE}/icons"
+    "${SHARE}/color-schemes" "${SHARE}/wallpapers" "${SHARE}/novrin/layouts" "${SHARE}/icons"
 cp -r "${RUNTIME}/desktoptheme/." "${SHARE}/plasma/desktoptheme/"
 cp -r "${RUNTIME}/plasmoids/." "${SHARE}/plasma/plasmoids/"
 cp "${RUNTIME}/color-schemes/"*.colors "${SHARE}/color-schemes/"
 cp "${RUNTIME}/layouts/signature.js" "${RUNTIME}/layouts/classic.js" "${RUNTIME}/layouts/developer.js" \
-    "${SHARE}/aevora/layouts/"
+    "${SHARE}/novrin/layouts/"
 cp -r "${RUNTIME}/icons/." "${SHARE}/icons/"
 # Task Manager's Startup apps page and its face (build.sh: /usr/share/ksysguard/sensorfaces and
 # /usr/share/plasma-systemmonitor), and the helper the face runs, first on the session's PATH.
 mkdir -p "${SHARE}/ksysguard/sensorfaces" "${SHARE}/plasma-systemmonitor" "${ROOT}/bin"
 cp -r "${RUNTIME}/sensorfaces/." "${SHARE}/ksysguard/sensorfaces/"
 cp "${RUNTIME}/systemmonitor/"*.page "${SHARE}/plasma-systemmonitor/"
-cp "${RUNTIME}/bin/aevora-startup" "${ROOT}/bin/"
+cp "${RUNTIME}/bin/novrin-startup" "${ROOT}/bin/"
 for wp in "${ART}"/wallpapers/*/; do
     wp=$(basename "${wp}")
     mkdir -p "${SHARE}/wallpapers/${wp}/contents/images" "${SHARE}/wallpapers/${wp}/contents/images_dark"
@@ -87,7 +87,7 @@ for lnf_dir in "${RUNTIME}"/look-and-feel/*/; do
     cp "${lnf_dir}/contents/defaults" "${dest}/contents/"
     # As build.sh: Eleven has the Classic (taskbar) layout, every other look the Signature one.
     layout=signature.js
-    [[ ${lnf} == org.aevora.eleven.desktop ]] && layout=classic.js
+    [[ ${lnf} == org.novrin.eleven.desktop ]] && layout=classic.js
     cat "${RUNTIME}/layouts/global-theme-prelude.js" "${RUNTIME}/layouts/${layout}" \
         > "${dest}/contents/layouts/org.kde.plasma.desktop-layout.js"
 done
@@ -98,7 +98,7 @@ mkdir -p "${SESSION}/home" "${SESSION}/config" "${SESSION}/data" "${SESSION}/cac
 # aliases). Kvantum looks for themes only in $XDG_CONFIG_HOME/Kvantum, ~/.themes and a built-in
 # /usr/share, never in XDG_DATA_DIRS, so they go in the session's own config: otherwise Qt apps
 # would draw the host's installed themes. The theme the look picks is written into
-# kvantum.kvconfig by aevora-quick sync-style in the session, as aevora-style-sync does.
+# kvantum.kvconfig by novrin-quick sync-style in the session, as novrin-style-sync does.
 KV=${SESSION}/config/Kvantum
 mkdir -p "${KV}"
 cp "${RUNTIME}/kvantum/kvantum.kvconfig" "${KV}/kvantum.kvconfig"
@@ -120,14 +120,14 @@ done
 printf '%s\n' "${OPEN_APP}" > "${ROOT}/app.cmd"
 # The runtime directory holds the bus and Wayland sockets, whose paths must stay under 108 bytes,
 # so it is a fresh 0700 directory in /tmp (shared with the host), removed again on exit.
-RUNTIME_DIR=$(mktemp -d /tmp/aevora-look-XXXXXX)
+RUNTIME_DIR=$(mktemp -d /tmp/novrin-look-XXXXXX)
 trap 'rm -rf "${RUNTIME_DIR}"' EXIT
 
 # Runs inside the nested KWin, on its private bus: apply the look, start the shell, take the shot.
 cat > "${ROOT}/inner.sh" <<'EOF_INNER'
 #!/bin/sh
 # $1 scratch root, $2 look package, $3 output file, $4 open the launcher (1/0),
-# $5 aevora-quick of this checkout; $S/app.cmd the app to open (empty: none)
+# $5 novrin-quick of this checkout; $S/app.cmd the app to open (empty: none)
 S=$1 LNF=$2 OUT=$3 OPEN=$4 QUICK=$5
 APP=$(cat "$S/app.cmd")
 log() { echo "[look-screenshot] $*" >&2; }
@@ -145,7 +145,7 @@ snapshot() {  # every descendant of the recorded session root: "pid comm" lines
 }
 log "bus $DBUS_SESSION_BUS_ADDRESS, wayland $WAYLAND_DISPLAY"
 plasma-apply-lookandfeel -a "$LNF" >&2 || log "plasma-apply-lookandfeel failed"
-bash "$QUICK" sync-style >&2 || log "aevora-quick sync-style failed"
+bash "$QUICK" sync-style >&2 || log "novrin-quick sync-style failed"
 log "kvantum $(grep '^theme=' "$XDG_CONFIG_HOME/Kvantum/kvantum.kvconfig")"
 wait_name() {  # $1 bus name: up to 60 s
     i=0
@@ -158,7 +158,7 @@ wait_name() {  # $1 bus name: up to 60 s
 /usr/libexec/kactivitymanagerd >"$S/kactivitymanagerd.log" 2>&1 &
 KAMD_PID=$!
 wait_name org.kde.ActivityManager
-# The System widget (org.aevora.sysmon) reads its sensors from ksystemstats.
+# The System widget (org.novrin.sysmon) reads its sensors from ksystemstats.
 ksystemstats >"$S/ksystemstats.log" 2>&1 &
 KSS_PID=$!
 wait_name org.kde.ksystemstats1
@@ -259,7 +259,7 @@ status=0
 env -i PATH=/usr/bin:/bin dbus-daemon --config-file="${ROOT}/bus.conf" --fork
 "${HOST[@]}" /bin/sh "${ROOT}/host.sh" "${ROOT}" "${LNF}" "${OUT}" "${OPEN_START}" \
     "${SHARE}:/usr/local/share:/usr/share" "unix:path=${BUS_SOCKET}" "${RUNTIME_DIR}" \
-    "${RUNTIME}/bin/aevora-quick" > "${ROOT}/session.log" 2>&1 || status=$?
+    "${RUNTIME}/bin/novrin-quick" > "${ROOT}/session.log" 2>&1 || status=$?
 # Stop the private bus daemon by its recorded pid (if the pid still names dbus-daemon).
 bus_pid=$(cat "${SESSION}/bus.pid")
 [[ $(cat "/proc/${bus_pid}/comm" 2>/dev/null) == dbus-daemon ]] && kill "${bus_pid}"

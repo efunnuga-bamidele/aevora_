@@ -1,8 +1,8 @@
 """ECHO's companion on the desktop (E24, ARCHITECTURE section 13 phase 4). No Qt here.
 
-The companion is its own small process (aevora-echo-pet), so it never blocks the chat window.
+The companion is its own small process (novrin-echo-pet), so it never blocks the chat window.
 ECHO tells it how it is doing over a second Unix socket in the same private runtime folder as the
-one-window hand-over ($XDG_RUNTIME_DIR/aevora-echo, mode 0700): pet.sock, which the companion
+one-window hand-over ($XDG_RUNTIME_DIR/novrin-echo, mode 0700): pet.sock, which the companion
 listens on. One connection carries one JSON line {"state": NAME}; NAME is one of STATES and
 nothing else, so no chat text can ever travel this way. The companion's own lock is pet.lock.
 
@@ -31,12 +31,12 @@ MOODS = ("idle", "listening", "thinking", "speaking")  # ECHO's own state, mirro
 COMMANDS = ("hold", "show", "refresh", "quit")         # refresh: read settings.json again
 STATES = MOODS + COMMANDS
 SLEEP_AFTER = 10 * 60  # seconds of idle before the companion falls asleep
-DEFAULT_COMPANION = "dele-aevora"  # ECHO's avatar (its icon is made from it)
+DEFAULT_COMPANION = "dele-novrin"  # ECHO's avatar (its icon is made from it)
 SHEETS = frozenset({"pet", "pet-activities", "pet-role-activities"})  # not characters
-INSTALLED_COMPANIONS = Path("/usr/share/aevora/echo/companions")
-AUTOSTART_NAME = "org.aevora.echo-pet.desktop"
-AUTOSTART_MARK = "X-Aevora-Echo-Pet=true"  # only a file with this line is ours to remove
-PROGRAM = "aevora-echo-pet"
+INSTALLED_COMPANIONS = Path("/usr/share/novrin/echo/companions")
+AUTOSTART_NAME = "org.novrin.echo-pet.desktop"
+AUTOSTART_MARK = "X-Novrin-Echo-Pet=true"  # only a file with this line is ours to remove
+PROGRAM = "novrin-echo-pet"
 
 
 # --- the socket ------------------------------------------------------------------------------
@@ -280,7 +280,7 @@ Type=Application
 Name=ECHO companion
 Comment=ECHO's companion on the desktop. Turn it off in ECHO, Settings.
 Exec={PROGRAM}
-Icon=org.aevora.echo
+Icon=org.novrin.echo
 NoDisplay=true
 X-KDE-autostart-phase=2
 {AUTOSTART_MARK}

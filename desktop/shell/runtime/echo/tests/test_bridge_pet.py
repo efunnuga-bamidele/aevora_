@@ -58,7 +58,7 @@ class BridgePetTest(unittest.TestCase):
         self.bridge.attach_voice(FakeVoice())
         self.sent, self.started = [], []
         self.running = True  # whether a companion answers on pet.sock
-        self.autostart = self.root / "autostart" / "org.aevora.echo-pet.desktop"
+        self.autostart = self.root / "autostart" / "org.novrin.echo-pet.desktop"
         self.bridge.attach_pet(self.settings, COMPANIONS, autostart=self.autostart,
                                push=self.push, start=lambda: self.started.append(True))
         self.composer = []
@@ -82,7 +82,7 @@ class BridgePetTest(unittest.TestCase):
         self.assertEqual(len(pet["companions"]), 16)
         self.assertTrue(pet["companions"][0]["url"].startswith("file:///"))
         self.bridge.setPetEnabled(True)
-        self.assertEqual(self.saved(), {"enabled": True, "companion": "dele-aevora", "held": False,
+        self.assertEqual(self.saved(), {"enabled": True, "companion": "dele-novrin", "held": False,
                                         "walk": True, "size": 100, "spot_x": None, "spot_y": None})
         self.assertTrue(self.autostart.is_file())
         self.assertEqual(self.started, [True])
@@ -215,7 +215,7 @@ class BridgePetTest(unittest.TestCase):
         self.bridge.stop()
         self.wait()
         self.assertFalse({"hold", "quit"} & set(self.sent), self.sent)
-        self.assertEqual(self.saved(), {"enabled": True, "companion": "dele-aevora", "held": False,
+        self.assertEqual(self.saved(), {"enabled": True, "companion": "dele-novrin", "held": False,
                                         "walk": True, "size": 100, "spot_x": None, "spot_y": None})
 
 

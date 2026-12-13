@@ -4,7 +4,7 @@ calendar draft, map hand-off; texts and dialling through KDE Connect (E23, phone
 Each planner returns a guardian.ToolPlan (tool, args, summary, category); Toolbox.execute runs a
 plan only after Guardian redeems a grant for exactly that tool and those arguments. Commands are
 argument lists run without a shell. Timers and alarms are ECHO-owned transient systemd user
-timers named aevora-echo-*, so `systemctl --user list-timers` shows them and stopping removes them.
+timers named novrin-echo-*, so `systemctl --user list-timers` shows them and stopping removes them.
 """
 import json
 import os
@@ -22,9 +22,9 @@ from urllib.parse import quote
 from . import paths
 from .guardian import Category, ToolPlan, is_sensitive_app
 
-UNIT_PREFIX = "aevora-echo-"
+UNIT_PREFIX = "novrin-echo-"
 TRANSIENT_TIMERS = (f"{UNIT_PREFIX}timer-*.timer", f"{UNIT_PREFIX}alarm-*.timer")
-ICON = "org.aevora.echo"
+ICON = "org.novrin.echo"
 DRAFT_MAX_AGE = 3600  # seconds a calendar draft may linger
 
 
@@ -290,7 +290,7 @@ class Toolbox:
 
     def plan_calendar(self, title, start, minutes=60):
         args = {"title": title, "start": start.strftime("%Y-%m-%dT%H:%M"), "minutes": int(minutes),
-                "uid": f"{self.token()}{self.token()}@echo.aevora"}
+                "uid": f"{self.token()}{self.token()}@echo.novrin"}
         return ToolPlan("calendar.draft", args,
                         f"Draft “{title}” on {start.strftime('%a %d %b at %H:%M')} in your "
                         "calendar app (you save it)", Category.DRAFT, audit="calendar.draft 1 event")
@@ -332,7 +332,7 @@ class Toolbox:
                      *TRANSIENT_TIMERS]]
         if plan.tool == "timer.cancel":
             # only the transient timers and alarms: reminders and the briefing (E19, E20) are
-            # aevora-echo-<token> / aevora-echo-briefing and have their own cancel
+            # novrin-echo-<token> / novrin-echo-briefing and have their own cancel
             return [["systemctl", "--user", "stop", *TRANSIENT_TIMERS]]
         if plan.tool == "app.open":
             if self.which("gtk-launch"):
@@ -360,7 +360,7 @@ class Toolbox:
         title = re.sub(r"([,;\\])", r"\\\1", a["title"]).replace("\n", " ")
         stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
         return "\r\n".join([
-            "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Aevora//ECHO//EN", "BEGIN:VEVENT",
+            "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Novrin//ECHO//EN", "BEGIN:VEVENT",
             f"UID:{a['uid']}", f"DTSTAMP:{stamp}", f"DTSTART:{start:%Y%m%dT%H%M%S}",
             f"DTEND:{end:%Y%m%dT%H%M%S}", f"SUMMARY:{title}", "END:VEVENT", "END:VCALENDAR", ""])
 

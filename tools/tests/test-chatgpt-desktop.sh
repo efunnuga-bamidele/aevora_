@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Acceptance cases for aevora-chatgpt-desktop (OpenAI's ChatGPT app in an Ubuntu Distrobox),
+# Acceptance cases for novrin-chatgpt-desktop (OpenAI's ChatGPT app in an Ubuntu Distrobox),
 # with stand-ins for distrobox, kdialog, notify-send and the host's curl. The .deb's signature
 # check is the helper's own script, run for real (ar and gpg) on small signed test packages: the
 # helper is copied with a test key in place of OpenAI's, since only OpenAI holds theirs.
-# Usage: bash tools/tests/test-chatgpt-desktop.sh [path-to-aevora-chatgpt-desktop]
+# Usage: bash tools/tests/test-chatgpt-desktop.sh [path-to-novrin-chatgpt-desktop]
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
-SCRIPT="${1:-${HERE}/../../desktop/shell/runtime/bin/aevora-chatgpt-desktop}"
-LIBRARY="${SCRIPT%/*}/../lib/aevora/distrobox-app.sh"
+SCRIPT="${1:-${HERE}/../../desktop/shell/runtime/bin/novrin-chatgpt-desktop}"
+LIBRARY="${SCRIPT%/*}/../lib/novrin/distrobox-app.sh"
 SHIPPED_KEY="${HERE}/../../desktop/shell/runtime/keys/openai-codex-linux.asc"
 WORK="$(mktemp -d)"
 GH="${WORK}/gnupg"
@@ -40,11 +40,11 @@ OURS="$(gen_key ours)"; OTHER="$(gen_key other)"
 [[ -n "${OURS}" && -n "${OTHER}" ]] || { echo "test-chatgpt-desktop: couldn't make test keys" >&2; exit 2; }
 # The helper as installed (bin, lib, share), with the test key for OpenAI's.
 T="${WORK}/usr"
-mkdir -p "${T}/bin" "${T}/lib/aevora" "${T}/share/aevora/keys"
-sed "s/^KEY_FINGERPRINT=.*/KEY_FINGERPRINT=${OURS}/" "${SCRIPT}" > "${T}/bin/aevora-chatgpt-desktop"
-cp "${LIBRARY}" "${T}/lib/aevora/distrobox-app.sh"
-gpg --homedir "${GH}" --batch --armor --export "${OURS}" > "${T}/share/aevora/keys/openai-codex-linux.asc"
-HELPER="${T}/bin/aevora-chatgpt-desktop"
+mkdir -p "${T}/bin" "${T}/lib/novrin" "${T}/share/novrin/keys"
+sed "s/^KEY_FINGERPRINT=.*/KEY_FINGERPRINT=${OURS}/" "${SCRIPT}" > "${T}/bin/novrin-chatgpt-desktop"
+cp "${LIBRARY}" "${T}/lib/novrin/distrobox-app.sh"
+gpg --homedir "${GH}" --batch --armor --export "${OURS}" > "${T}/share/novrin/keys/openai-codex-linux.asc"
+HELPER="${T}/bin/novrin-chatgpt-desktop"
 
 # Test packages: the members a .deb has, signed debsig-style (_gpgorigin) over the first three.
 make_deb() {  # make_deb NAME SIGNER|none [tamper]
@@ -68,7 +68,7 @@ fake() {  # fake NAME < body: a stand-in that logs its arguments on one line, th
     { echo '#!/usr/bin/bash'; printf '%s\n' "line=\"$1 \$*\"; echo \"\${line//\$'\\n'/ }\" >> \"\${CALLS}\""; cat; } > "${WORK}/bin/$1"
     chmod +x "${WORK}/bin/$1"
 }
-DEB=/var/cache/aevora/chatgpt_amd64.deb
+DEB=/var/cache/novrin/chatgpt_amd64.deb
 DEB_URL=https://persistent.oaistatic.com/codex-app-prod/linux/deb/latest/chatgpt_amd64.deb
 KEY=/usr/share/keyrings/chatgpt-archive-keyring.gpg
 REPO_LINE="/etc/apt/sources.list.d/chatgpt.sources /var/lib/chatgpt/repository.sources /etc/default/chatgpt"
@@ -148,16 +148,16 @@ fake notify-send <<< 'exit 0'
 fake update-desktop-database <<< 'exit 0'
 fake curl <<< 'exit 0'   # on the host: OpenAI's server is reachable
 export PATH="${WORK}/bin:${PATH}" CALLS="${LOG}" F DEB DEB_URL KEY REPO_LINE
-STATE="${WORK}/home/.local/state/aevora"
-EXPORTED="${WORK}/home/.local/share/applications/aevora-chatgpt-chatgpt.desktop"
+STATE="${WORK}/home/.local/state/novrin"
+EXPORTED="${WORK}/home/.local/share/applications/novrin-chatgpt-chatgpt.desktop"
 
-reset() {  # a fresh person, no container, on an Aevora image with the ChatGPT launcher
+reset() {  # a fresh person, no container, on an Novrin image with the ChatGPT launcher
     rm -rf "${WORK:?}/home" "${F:?}" "${WORK:?}/data"; mkdir -p "${WORK}/home" "${F}" "${WORK}/data/applications"
     echo "${OURS}" > "${F}/fingerprint"
     echo "${WORK}/debs/good.deb" > "${F}/deb-source"
-    printf '[Desktop Entry]\nName=ChatGPT\n' > "${WORK}/data/applications/org.aevora.chatgpt-desktop.desktop"
+    printf '[Desktop Entry]\nName=ChatGPT\n' > "${WORK}/data/applications/org.novrin.chatgpt-desktop.desktop"
     export HOME="${WORK}/home" XDG_DATA_DIRS="${WORK}/data"
-    unset XDG_STATE_HOME DISTROBOX_HOST_HOME AEVORA_CHATGPT_BOX
+    unset XDG_STATE_HOME DISTROBOX_HOST_HOME NOVRIN_CHATGPT_BOX
     : > "${LOG}"
 }
 line_of() { grep -nF -- "$1" "${LOG}" | head -1 | cut -d: -f1; }
@@ -170,13 +170,13 @@ in_order() {  # in_order TEXT...: each TEXT first appears after the one before i
     done
 }
 repository_gone() { [[ -z "$(ls -A "${F}/files" 2>/dev/null)" ]]; }
-E="distrobox enter --name aevora-chatgpt --"
+E="distrobox enter --name novrin-chatgpt --"
 APT="sudo env DEBIAN_FRONTEND=noninteractive apt-get -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold"
 INSTALL="${E} ${APT} install --no-install-recommends --reinstall ${DEB}"
 set_up_already() {  # a person who set ChatGPT up earlier today
-    echo aevora-chatgpt > "${F}/box"; echo 26.1 > "${F}/version"
+    echo novrin-chatgpt > "${F}/box"; echo 26.1 > "${F}/version"
     mkdir -p "${F}/files"; touch "${F}/files/key" "${F}/files/sources" "${F}/files/repository" "${F}/files/default"
-    mkdir -p "${STATE}"; echo aevora-chatgpt > "${STATE}/chatgpt-desktop.ready"; date +%s > "${STATE}/chatgpt-desktop.checked"
+    mkdir -p "${STATE}"; echo novrin-chatgpt > "${STATE}/chatgpt-desktop.ready"; date +%s > "${STATE}/chatgpt-desktop.checked"
     mkdir -p "$(dirname "${EXPORTED}")"; printf '[Desktop Entry]\nNoDisplay=true\nName=ChatGPT\nMimeType=x-scheme-handler/codex;\n' > "${EXPORTED}"
 }
 
@@ -210,12 +210,12 @@ grep -q -- "--homedir" <<< "$(grep -F "${E} sh -c set -f" "${LOG}")"
 result "the signature is checked in a throwaway gpg home, not the person's ~/.gnupg" $?
 { grep -qx 'MimeType=x-scheme-handler/codex;' "${EXPORTED}" && [[ "$(grep -c '^MimeType=' "${EXPORTED}")" -eq 1 ]] \
     && grep -qx 'NoDisplay=true' "${EXPORTED}"; }
-result "the exported entry handles codex:// links only, and is hidden behind Aevora's launcher" $?
+result "the exported entry handles codex:// links only, and is hidden behind Novrin's launcher" $?
 
 ! grep -q '^StartupWMClass=' "${EXPORTED}"
-result "the hidden export drops StartupWMClass, so windows group under Aevora's ChatGPT tile" $?
-grep -qx 'StartupWMClass=ChatGPT' "${HERE}/../../desktop/shell/runtime/applications/org.aevora.chatgpt-desktop.desktop"
-result "Aevora's ChatGPT launcher names the window class" $?
+result "the hidden export drops StartupWMClass, so windows group under Novrin's ChatGPT tile" $?
+grep -qx 'StartupWMClass=ChatGPT' "${HERE}/../../desktop/shell/runtime/applications/org.novrin.chatgpt-desktop.desktop"
+result "Novrin's ChatGPT launcher names the window class" $?
 
 # 3. Second run: opens straight away, passing the link on.
 : > "${LOG}"; rm -f "${F}/launched"
@@ -237,16 +237,16 @@ refused "changed after signing: refused, .deb deleted, nothing installed" tamper
 refused "no signature: refused, .deb deleted, nothing installed" unsigned
 # The key file in the image holding a second key: a .deb that key signed is still refused,
 # since the signature must be by the pinned fingerprint, not by any key in the file.
-SHIPPED_TEST_KEY="${T}/share/aevora/keys/openai-codex-linux.asc"
+SHIPPED_TEST_KEY="${T}/share/novrin/keys/openai-codex-linux.asc"
 cp "${SHIPPED_TEST_KEY}" "${WORK}/one-key.asc"
 gpg --homedir "${GH}" --batch --armor --export "${OURS}" "${OTHER}" > "${SHIPPED_TEST_KEY}"
 refused "key file with a second key, .deb signed by that one: refused, .deb deleted, nothing installed" other-signer
 mv "${WORK}/one-key.asc" "${SHIPPED_TEST_KEY}"
 
 # 5. The key missing from the image: stops before downloading anything.
-reset; echo yes > "${F}/answer-Set_up"; mv "${T}/share/aevora/keys/openai-codex-linux.asc" "${WORK}/key.away"
+reset; echo yes > "${F}/answer-Set_up"; mv "${T}/share/novrin/keys/openai-codex-linux.asc" "${WORK}/key.away"
 bash "${HELPER}" >/dev/null 2>&1; rc=$?
-mv "${WORK}/key.away" "${T}/share/aevora/keys/openai-codex-linux.asc"
+mv "${WORK}/key.away" "${T}/share/novrin/keys/openai-codex-linux.asc"
 { [[ ${rc} -ne 0 ]] && grep -q "^kdialog .*--error .*signing key isn't on this computer" "${LOG}" \
     && ! grep -q 'sudo curl' "${LOG}" && [[ ! -e "${F}/version" ]]; }
 result "OpenAI's key missing from the image: says so, downloads and installs nothing" $?
@@ -254,7 +254,7 @@ result "OpenAI's key missing from the image: says so, downloads and installs not
 # 6. The package installs a key that isn't the pinned one: all four files removed, setup stops.
 reset; echo yes > "${F}/answer-Set_up"; echo 0000000000000000000000000000000000000000 > "${F}/fingerprint"
 bash "${HELPER}" >/dev/null 2>&1; rc=$?
-{ [[ ${rc} -ne 0 ]] && grep -q "^kdialog .*--error .*isn't OpenAI's known key, so Aevora removed OpenAI's software source" "${LOG}" \
+{ [[ ${rc} -ne 0 ]] && grep -q "^kdialog .*--error .*isn't OpenAI's known key, so Novrin removed OpenAI's software source" "${LOG}" \
     && grep -qxF "${E} sudo rm -f ${KEY} ${REPO_LINE}" "${LOG}" && repository_gone \
     && [[ ! -e "${F}/launched" && ! -e "${STATE}/chatgpt-desktop.ready" ]]; }
 result "unexpected key after install: key, sources, repository.sources and defaults removed; stops" $?
@@ -306,7 +306,7 @@ bash "${HELPER}" >/dev/null 2>&1; rc=$?
 result "install fails after the package wrote another key: OpenAI's repository removed all the same" $?
 # A run that ended before the check (an older helper, a crash) left the bad key: the next run
 # removes it before any apt-get update.
-reset; echo yes > "${F}/answer-Set_up"; echo aevora-chatgpt > "${F}/box"; echo "${BAD}" > "${F}/fingerprint"
+reset; echo yes > "${F}/answer-Set_up"; echo novrin-chatgpt > "${F}/box"; echo "${BAD}" > "${F}/fingerprint"
 mkdir -p "${F}/files"; touch "${F}/files/key" "${F}/files/sources" "${F}/files/repository" "${F}/files/default"
 touch "${F}/fail-install"
 bash "${HELPER}" >/dev/null 2>&1
@@ -325,5 +325,5 @@ wait_for "${F}/upgraded"; sleep 0.5
     && grep -q '^notify-send .*ChatGPT updates stopped' "${LOG}"; }
 result "upgrade fails after the key changed: OpenAI's repository removed all the same" $?
 
-echo "aevora-chatgpt-desktop: ${pass} passed, ${fail} failed"
+echo "novrin-chatgpt-desktop: ${pass} passed, ${fail} failed"
 exit $(( fail > 0 ))

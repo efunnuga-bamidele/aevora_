@@ -1,10 +1,10 @@
 """Persistent reminders and routines (E19, ARCHITECTURE section 13, Phase 3).
 
-A reminder is a pair of user units in ~/.config/systemd/user, aevora-echo-<token>.timer and
+A reminder is a pair of user units in ~/.config/systemd/user, novrin-echo-<token>.timer and
 .service, written only after Guardian redeems a grant. The timer has OnCalendar= and
 Persistent=true, so a run missed while the computer was off fires at the next start. The unit
 files never hold what the person typed: the text is sealed in routines.db (AES-256-GCM, the
-wallet key, as chats) and the service runs `aevora-echo-daemon --fire <token>`, which opens it
+wallet key, as chats) and the service runs `novrin-echo-daemon --fire <token>`, which opens it
 and shows the notification; with the wallet locked it shows a generic one. One-shot reminders
 remove their units after firing; routines ("every weekday at 8") stay until cancelled.
 """
@@ -22,7 +22,7 @@ from .guardian import Category, ToolPlan
 from .seal import Sealer, SealError
 from .tools import ICON, UNIT_PREFIX, ToolError, ToolResult
 
-HELPER = "/usr/libexec/aevora/aevora-echo-daemon"
+HELPER = "/usr/libexec/novrin/novrin-echo-daemon"
 LOCKED_TEXT = "ECHO reminder (unlock wallet to read)"
 DAYS = {"day": "", "weekday": "Mon..Fri", "weekend": "Sat,Sun", "monday": "Mon", "tuesday": "Tue",
         "wednesday": "Wed", "thursday": "Thu", "friday": "Fri", "saturday": "Sat", "sunday": "Sun"}
@@ -44,7 +44,7 @@ class RoutineStore:
     def __init__(self, path, keys):
         if str(path) != ":memory:":
             Path(path).parent.mkdir(parents=True, exist_ok=True)
-        self.sealer = Sealer(keys.seal_key, b"aevora.echo/routines")
+        self.sealer = Sealer(keys.seal_key, b"novrin.echo/routines")
         self.db = sqlite3.connect(str(path))
         with self.db:
             self.db.execute("CREATE TABLE IF NOT EXISTS reminders (token TEXT PRIMARY KEY, "
@@ -55,7 +55,7 @@ class RoutineStore:
             self.db.execute("CREATE TABLE IF NOT EXISTS briefing (id INTEGER PRIMARY KEY "
                             "CHECK (id = 1), enabled INTEGER NOT NULL, at TEXT NOT NULL, "
                             "source BLOB)")
-        self.source_sealer = Sealer(keys.seal_key, b"aevora.echo/briefing")
+        self.source_sealer = Sealer(keys.seal_key, b"novrin.echo/briefing")
 
     def add(self, token, kind, calendar, about, text):
         with self.db:

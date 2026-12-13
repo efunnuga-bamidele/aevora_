@@ -1,0 +1,12 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Novrin project"
+            }
+        ],
+        "Id": "NovrinSage",
+        "License": "CC-BY-4.0",
+        "Name": "Novrin Sage"
+    }
+}

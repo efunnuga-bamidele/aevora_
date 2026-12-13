@@ -1,4 +1,4 @@
-"""The companion process's own logic (E24, aevora-echo-pet): switched off means gone (PySide6)."""
+"""The companion process's own logic (E24, novrin-echo-pet): switched off means gone (PySide6)."""
 import os
 import tempfile
 import unittest

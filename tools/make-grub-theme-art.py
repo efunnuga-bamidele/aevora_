@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Make the bitmaps of the Aevora GRUB theme (FIXES L9) from the validated artwork.
+"""Make the bitmaps of the Novrin GRUB theme (FIXES L9) from the validated artwork.
 
 Usage: python3 tools/make-grub-theme-art.py   (from the repository root; needs Pillow)
 
-Writes into desktop/shell/artwork/grub/aevora/:
+Writes into desktop/shell/artwork/grub/novrin/:
   background.png  the Dusk (dark) wallpaper at 1920x1080, a little darker so text reads
-  logo.png        the white Aevora mark at 96x96
+  logo.png        the white Novrin mark at 96x96
   select_*.png    the selected-entry highlight: a rounded glass box in nine slices
   menu_*.png      the panel behind the menu: a fainter rounded glass box in nine slices
 The PNGs are pinned by SHA-256 in validate-artwork.py: after running this, review the images
@@ -15,7 +15,7 @@ import os
 from PIL import Image, ImageDraw, ImageEnhance
 
 ART = "desktop/shell/artwork"
-OUT = os.path.join(ART, "grub/aevora")
+OUT = os.path.join(ART, "grub/novrin")
 
 
 def save(im, name):
@@ -39,9 +39,9 @@ def nine_slices(prefix, radius, fill, border):
 
 
 os.makedirs(OUT, exist_ok=True)
-wall = Image.open(os.path.join(ART, "wallpapers/Aevora/contents/images_dark/3840x2160.png")).convert("RGB")
+wall = Image.open(os.path.join(ART, "wallpapers/Novrin/contents/images_dark/3840x2160.png")).convert("RGB")
 save(ImageEnhance.Brightness(wall.resize((1920, 1080), Image.Resampling.LANCZOS)).enhance(0.85), "background.png")
-mark = Image.open(os.path.join(ART, "logos/aevora-boot-white-256.png")).convert("RGBA")
+mark = Image.open(os.path.join(ART, "logos/novrin-boot-white-256.png")).convert("RGBA")
 save(mark.resize((96, 96), Image.Resampling.LANCZOS), "logo.png")
 nine_slices("select", 14, (255, 255, 255, 38), (255, 255, 255, 72))
 nine_slices("menu", 22, (16, 18, 40, 92), (255, 255, 255, 26))

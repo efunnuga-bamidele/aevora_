@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Release seven: the native ECHO is "the" ECHO. Its launcher keeps the id the dock and Home pin
-# (org.aevora.echo.desktop), the icon is Dele's companion avatar, and the old Android icon copy of
-# org.aevora.echo.desktop is dropped once per user. E15: the Android ECHO (Waydroid) is removed,
+# (org.novrin.echo.desktop), the icon is Dele's companion avatar, and the old Android icon copy of
+# org.novrin.echo.desktop is dropped once per user. E15: the Android ECHO (Waydroid) is removed,
 # and its launcher copy and state files are dropped once per user too.
 # Usage: bash tools/tests/test-echo-native-launcher.sh
 set -uo pipefail
@@ -18,33 +18,33 @@ result() {  # result DESCRIPTION STATUS
 has() { grep -qxF -- "$2" "$1"; }
 builds() { grep -qF -- "$1" "${BUILD}"; }
 
-NATIVE="${RT}/applications/org.aevora.echo.desktop"
-{ has "${NATIVE}" 'Name=ECHO' && has "${NATIVE}" 'Exec=aevora-echo-native' && has "${NATIVE}" 'Icon=org.aevora.echo' \
-  && has "${NATIVE}" 'StartupWMClass=org.aevora.echo'; }
-result "org.aevora.echo.desktop is ECHO: the native window, with the avatar icon" $?
-{ [[ ! -e "${RT}/applications/org.aevora.echo-android.desktop" && ! -e "${RT}/bin/aevora-echo" \
-     && ! -e "${RT}/libexec/aevora-echo-arm" ]]; }
-result "the Android ECHO (launcher, aevora-echo, aevora-echo-arm) is gone (E15)" $?
-[[ ! -e "${RT}/applications/org.aevora.echo-native.desktop" ]]
+NATIVE="${RT}/applications/org.novrin.echo.desktop"
+{ has "${NATIVE}" 'Name=ECHO' && has "${NATIVE}" 'Exec=novrin-echo-native' && has "${NATIVE}" 'Icon=org.novrin.echo' \
+  && has "${NATIVE}" 'StartupWMClass=org.novrin.echo'; }
+result "org.novrin.echo.desktop is ECHO: the native window, with the avatar icon" $?
+{ [[ ! -e "${RT}/applications/org.novrin.echo-android.desktop" && ! -e "${RT}/bin/novrin-echo" \
+     && ! -e "${RT}/libexec/novrin-echo-arm" ]]; }
+result "the Android ECHO (launcher, novrin-echo, novrin-echo-arm) is gone (E15)" $?
+[[ ! -e "${RT}/applications/org.novrin.echo-native.desktop" ]]
 result "no second native launcher (ECHO (native) is gone)" $?
-grep -q 'app.setDesktopFileName("org.aevora.echo")' "${RT}/echo/echo_ui/main.py"
-result "the window says it is org.aevora.echo, so the dock's pin lights up for it" $?
-has "${RT}/applications/org.aevora.echo-link.desktop" 'Icon=org.aevora.echo'
+grep -q 'app.setDesktopFileName("org.novrin.echo")' "${RT}/echo/echo_ui/main.py"
+result "the window says it is org.novrin.echo, so the dock's pin lights up for it" $?
+has "${RT}/applications/org.novrin.echo-link.desktop" 'Icon=org.novrin.echo'
 result "the browser's ECHO link handler shows the avatar too" $?
 
 # The dock and Home keep their pin: the id did not change, so nothing needs moving.
-{ grep -qF '"applications:org.aevora.echo.desktop"' "${RT}/layouts/signature.js" \
-  && grep -qF '"org.aevora.echo.desktop"' "${RT}/bin/aevora-home"; }
-result "the dock layout and Home's favourites still pin org.aevora.echo.desktop" $?
+{ grep -qF '"applications:org.novrin.echo.desktop"' "${RT}/layouts/signature.js" \
+  && grep -qF '"org.novrin.echo.desktop"' "${RT}/bin/novrin-home"; }
+result "the dock layout and Home's favourites still pin org.novrin.echo.desktop" $?
 
 # The installed files.
-{ builds "put \"\${RUNTIME}/applications/org.aevora.echo.desktop\" /usr/share/applications/org.aevora.echo.desktop" \
-  && ! builds 'org.aevora.echo-android.desktop" /usr' && ! builds '/bin/aevora-echo" /usr' && ! builds 'aevora-echo-arm" /usr' \
-  && ! builds 'org.aevora.echo-native.desktop" /usr' \
-  && builds "grep -qxF 'Exec=aevora-echo-native' /usr/share/applications/org.aevora.echo.desktop"; }
+{ builds "put \"\${RUNTIME}/applications/org.novrin.echo.desktop\" /usr/share/applications/org.novrin.echo.desktop" \
+  && ! builds 'org.novrin.echo-android.desktop" /usr' && ! builds '/bin/novrin-echo" /usr' && ! builds 'novrin-echo-arm" /usr' \
+  && ! builds 'org.novrin.echo-native.desktop" /usr' \
+  && builds "grep -qxF 'Exec=novrin-echo-native' /usr/share/applications/org.novrin.echo.desktop"; }
 result "build.sh installs ECHO, not the Android ECHO, and checks ECHO starts the native window" $?
-{ builds "find \"\${RUNTIME}/echo/icons/hicolor\" -type f -name 'org.aevora.echo.png' -print0" \
-  && builds "put \"\${f}\" \"/usr/share/aevora/echo/companions/\${f##*/}\"" \
+{ builds "find \"\${RUNTIME}/echo/icons/hicolor\" -type f -name 'org.novrin.echo.png' -print0" \
+  && builds "put \"\${f}\" \"/usr/share/novrin/echo/companions/\${f##*/}\"" \
   && builds "put \"\${RUNTIME}/kconf_update/aevora-echo-native-launcher.upd\" /usr/share/kconf_update/aevora-echo-native-launcher.upd" \
   && builds "put \"\${RUNTIME}/kconf_update/aevora-echo-native-launcher.py\" /usr/share/kconf_update/aevora-echo-native-launcher.py" \
   && builds "put \"\${RUNTIME}/kconf_update/aevora-echo-android-cleanup.upd\" /usr/share/kconf_update/aevora-echo-android-cleanup.upd" \
@@ -52,30 +52,30 @@ result "build.sh installs ECHO, not the Android ECHO, and checks ECHO starts the
   && builds 'for f in aevora-echo-native-launcher aevora-echo-android-cleanup; do'; }
 result "build.sh installs the icon sizes, the companion art and the one-time ECHO updates, and asserts the updates" $?
 # E24: the companion on the desktop is its own program, and the image build checks what it needs.
-{ builds "put_exec \"\${RUNTIME}/bin/aevora-echo-pet\" /usr/bin/aevora-echo-pet" \
-  && [[ -x "${RT}/bin/aevora-echo-pet" ]] && head -1 "${RT}/bin/aevora-echo-pet" | grep -qxF '#!/usr/bin/python3 -I' \
+{ builds "put_exec \"\${RUNTIME}/bin/novrin-echo-pet\" /usr/bin/novrin-echo-pet" \
+  && [[ -x "${RT}/bin/novrin-echo-pet" ]] && head -1 "${RT}/bin/novrin-echo-pet" | grep -qxF '#!/usr/bin/python3 -I' \
   && builds 'test -d /usr/lib64/qt6/qml/org/kde/layershell' && builds 'PetAvatar PetLayer PetFloating'; }
-result "build.sh installs aevora-echo-pet (executable) and checks layer-shell and the companion's QML" $?
+result "build.sh installs novrin-echo-pet (executable) and checks layer-shell and the companion's QML" $?
 
 # Icon: every hicolor size, square PNG of that size (read from the PNG header, no Pillow needed).
 ok=0
 for size in 16 22 24 32 48 64 128 256 512; do
-    png="${RT}/echo/icons/hicolor/${size}x${size}/apps/org.aevora.echo.png"
+    png="${RT}/echo/icons/hicolor/${size}x${size}/apps/org.novrin.echo.png"
     got="$(python3 -I -c 'import struct, sys
 d = open(sys.argv[1], "rb").read(24)
 assert d[:8] == b"\x89PNG\r\n\x1a\n" and d[12:16] == b"IHDR"
 print("%dx%d" % struct.unpack(">II", d[16:24]))' "${png}" 2>/dev/null)"
     [[ "${got}" == "${size}x${size}" ]] || { ok=1; echo "     ${png}: ${got:-not a PNG}"; }
 done
-result "the org.aevora.echo icon is there at every size from 16 to 512" "${ok}"
+result "the org.novrin.echo icon is there at every size from 16 to 512" "${ok}"
 # Made from the avatar by the generator: run it again (where Pillow is installed) and compare.
 if python3 -I -c 'import PIL' 2>/dev/null; then
-    python3 -I "${RT}/tools/make-echo-icon.py" "${RT}/echo/companions/dele-aevora.png" "${WORK}/icons" \
+    python3 -I "${RT}/tools/make-echo-icon.py" "${RT}/echo/companions/dele-novrin.png" "${WORK}/icons" \
         && diff -r "${WORK}/icons/hicolor" "${RT}/echo/icons/hicolor" >/dev/null
-    result "the icon files are what tools/make-echo-icon.py makes from dele-aevora.png" $?
+    result "the icon files are what tools/make-echo-icon.py makes from dele-novrin.png" $?
 fi
 ok=0
-for name in bolt clover dele-aevora dele-engineer dele-maker dele-mono dele-smart dele-tech dele-traveller \
+for name in bolt clover dele-novrin dele-engineer dele-maker dele-mono dele-smart dele-tech dele-traveller \
             dele-weekend ember maple mika orbit pip rowan pet pet-activities pet-role-activities; do
     [[ "$(head -c 8 "${RT}/echo/companions/${name}.png" | od -An -tx1 | tr -d ' \n')" == 89504e470d0a1a0a ]] \
         || { ok=1; echo "     missing: ${name}.png"; }
@@ -83,25 +83,25 @@ done
 [[ "$(find "${RT}/echo/companions" -type f | wc -l)" -eq 19 ]] || ok=1
 result "the 16 companion characters and the 3 pet sheets are in the repository, nothing else" "${ok}"
 
-# The one-time update (kconf_update): drops aevora-echo's old icon copy, keeps anything else.
+# The one-time update (kconf_update): drops novrin-echo's old icon copy, keeps anything else.
 UPD="${RT}/kconf_update/aevora-echo-native-launcher"
 { has "${UPD}.upd" 'Version=6' && has "${UPD}.upd" 'Id=aevora-2026-12-echo-native-launcher' \
   && has "${UPD}.upd" 'Script=aevora-echo-native-launcher.py,python3'; }
 result "the update runs once per user through kconf_update" $?
 APPS="${WORK}/data/applications"; mkdir -p "${APPS}"
-printf '[Desktop Entry]\nType=Application\nName=ECHO\nExec=aevora-echo\nIcon=/home/d/.local/share/waydroid/data/icons/org.aevora.pocket.png\n' \
-    > "${APPS}/org.aevora.echo.desktop"
+printf '[Desktop Entry]\nType=Application\nName=ECHO\nExec=novrin-echo\nIcon=/home/d/.local/share/waydroid/data/icons/org.novrin.pocket.png\n' \
+    > "${APPS}/org.novrin.echo.desktop"
 XDG_DATA_HOME="${WORK}/data" python3 -I "${UPD}.py"
-[[ ! -e "${APPS}/org.aevora.echo.desktop" ]]
-result "aevora-echo's old icon copy of org.aevora.echo.desktop is removed, so the pin opens the native ECHO" $?
-printf '[Desktop Entry]\nType=Application\nName=My ECHO\nExec=aevora-echo-native\n' > "${APPS}/org.aevora.echo.desktop"
+[[ ! -e "${APPS}/org.novrin.echo.desktop" ]]
+result "novrin-echo's old icon copy of org.novrin.echo.desktop is removed, so the pin opens the native ECHO" $?
+printf '[Desktop Entry]\nType=Application\nName=My ECHO\nExec=novrin-echo-native\n' > "${APPS}/org.novrin.echo.desktop"
 XDG_DATA_HOME="${WORK}/data" python3 -I "${UPD}.py"
-has "${APPS}/org.aevora.echo.desktop" 'Name=My ECHO'
+has "${APPS}/org.novrin.echo.desktop" 'Name=My ECHO'
 result "a copy the person made themselves is left alone" $?
 XDG_DATA_HOME="${WORK}/nothing-here" python3 -I "${UPD}.py"
 result "no copy at all: nothing to do, no error" $?
 
-# E15, the one-time cleanup (kconf_update): the Android ECHO's launcher copy (only aevora-echo's
+# E15, the one-time cleanup (kconf_update): the Android ECHO's launcher copy (only novrin-echo's
 # own) and its state files go; the native ECHO's folders and anything else stay.
 CLEAN="${RT}/kconf_update/aevora-echo-android-cleanup"
 { has "${CLEAN}.upd" 'Version=6' && has "${CLEAN}.upd" 'Id=aevora-2026-12-echo-android-cleanup' \
@@ -109,26 +109,26 @@ CLEAN="${RT}/kconf_update/aevora-echo-android-cleanup"
   && [[ "$(grep -h '^Id=' "${RT}"/kconf_update/*.upd | sort | uniq -d)" == "" ]]; }
 result "the cleanup runs once per user through kconf_update, under its own Id" $?
 H="${WORK}/home"
-mkdir -p "${H}/data/applications" "${H}/config/aevora/echo" "${H}/state/aevora" "${H}/data/aevora/echo"
-printf '[Desktop Entry]\nType=Application\nName=ECHO (Android)\nExec=aevora-echo\nIcon=/x/org.aevora.pocket.png\n' \
-    > "${H}/data/applications/org.aevora.echo-android.desktop"
-echo 'package=org.aevora.pocket' > "${H}/config/aevora/echo.conf"
-: > "${H}/state/aevora/echo.lock"; echo 'waydroid output' > "${H}/state/aevora/echo.log"
-echo 'keep' > "${H}/config/aevora/echo/settings.json"; echo 'keep' > "${H}/data/aevora/echo/history.db"
-echo 'keep' > "${H}/config/aevora/home-favourites"; echo 'keep' > "${H}/state/aevora/other.log"
+mkdir -p "${H}/data/applications" "${H}/config/novrin/echo" "${H}/state/novrin" "${H}/data/novrin/echo"
+printf '[Desktop Entry]\nType=Application\nName=ECHO (Android)\nExec=novrin-echo\nIcon=/x/org.novrin.pocket.png\n' \
+    > "${H}/data/applications/org.novrin.echo-android.desktop"
+echo 'package=org.novrin.pocket' > "${H}/config/novrin/echo.conf"
+: > "${H}/state/novrin/echo.lock"; echo 'waydroid output' > "${H}/state/novrin/echo.log"
+echo 'keep' > "${H}/config/novrin/echo/settings.json"; echo 'keep' > "${H}/data/novrin/echo/history.db"
+echo 'keep' > "${H}/config/novrin/home-favourites"; echo 'keep' > "${H}/state/novrin/other.log"
 clean() { env -i PATH="${PATH}" HOME="${H}/nohome" XDG_DATA_HOME="${H}/data" XDG_CONFIG_HOME="${H}/config" \
               XDG_STATE_HOME="${H}/state" python3 -I "${CLEAN}.py"; }
 clean; rc=$?
-{ [[ ${rc} -eq 0 ]] && [[ ! -e "${H}/data/applications/org.aevora.echo-android.desktop" ]] \
-  && [[ ! -e "${H}/config/aevora/echo.conf" && ! -e "${H}/state/aevora/echo.lock" && ! -e "${H}/state/aevora/echo.log" ]]; }
+{ [[ ${rc} -eq 0 ]] && [[ ! -e "${H}/data/applications/org.novrin.echo-android.desktop" ]] \
+  && [[ ! -e "${H}/config/novrin/echo.conf" && ! -e "${H}/state/novrin/echo.lock" && ! -e "${H}/state/novrin/echo.log" ]]; }
 result "the Android ECHO's launcher copy, echo.conf, echo.lock and echo.log are removed" $?
-{ has "${H}/config/aevora/echo/settings.json" keep && has "${H}/data/aevora/echo/history.db" keep \
-  && has "${H}/config/aevora/home-favourites" keep && has "${H}/state/aevora/other.log" keep; }
-result "the native ECHO's folders and other Aevora files are left alone" $?
-printf '[Desktop Entry]\nType=Application\nName=My Android ECHO\nExec=waydroid app launch org.aevora.pocket\n' \
-    > "${H}/data/applications/org.aevora.echo-android.desktop"
+{ has "${H}/config/novrin/echo/settings.json" keep && has "${H}/data/novrin/echo/history.db" keep \
+  && has "${H}/config/novrin/home-favourites" keep && has "${H}/state/novrin/other.log" keep; }
+result "the native ECHO's folders and other Novrin files are left alone" $?
+printf '[Desktop Entry]\nType=Application\nName=My Android ECHO\nExec=waydroid app launch org.novrin.pocket\n' \
+    > "${H}/data/applications/org.novrin.echo-android.desktop"
 clean; rc=$?
-{ [[ ${rc} -eq 0 ]] && has "${H}/data/applications/org.aevora.echo-android.desktop" 'Name=My Android ECHO'; }
+{ [[ ${rc} -eq 0 ]] && has "${H}/data/applications/org.novrin.echo-android.desktop" 'Name=My Android ECHO'; }
 result "a launcher copy the person made themselves is left alone; a second run is quiet" $?
 env -i PATH="${PATH}" HOME="${WORK}/empty-home" python3 -I "${CLEAN}.py"
 result "nothing to clean (no XDG variables, empty home): no error" $?

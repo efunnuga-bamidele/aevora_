@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Novrin Welcome
+Exec=novrin-welcome --first-run
+Icon=novrin
+OnlyShowIn=KDE;
+X-KDE-autostart-phase=2
+NoDisplay=true

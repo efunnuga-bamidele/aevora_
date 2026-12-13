@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Every app pinned by a layout (applications:<id> in desktop/shell/runtime/layouts/*.js) or by
-# Aevora Home's DEFAULT_FAVOURITES is one the image has: an entry the repository ships (under
+# Novrin Home's DEFAULT_FAVOURITES is one the image has: an entry the repository ships (under
 # desktop/shell/runtime), a Flatpak the image preinstalls, or one of the base image's entries
 # listed below. The repository's own pinned entries name an icon the repository ships (or one
 # listed below), so the dock and Home never show a placeholder. build.sh checks the same
@@ -16,17 +16,17 @@ result() {  # result DESCRIPTION STATUS
 # From the base image (Aurora, KDE), not from this repository.
 BASE_IMAGE=(org.kde.konsole.desktop org.kde.dolphin.desktop systemsettings.desktop
             org.kde.plasma-systemmonitor.desktop org.kde.kate.desktop)
-# Packages build.sh installs itself (R20: Google Chrome, the Aevora browser), each entry with the
+# Packages build.sh installs itself (R20: Google Chrome, the Novrin browser), each entry with the
 # dnf line that brings it; build.sh asserts the entry exists in the image.
 declare -A IMAGE_PACKAGE=([com.google.Chrome.desktop]=google-chrome-stable)
 BUILD="${HERE}/../../desktop/image/build_files/build.sh"
-# Icons installed from elsewhere: the Aevora mark (artwork), Bazaar's own (its Flatpak).
-OTHER_ICONS=(aevora io.github.kolunmi.Bazaar)
+# Icons installed from elsewhere: the Novrin mark (artwork), Bazaar's own (its Flatpak).
+OTHER_ICONS=(novrin io.github.kolunmi.Bazaar)
 
 pinned="$( { grep -ho '"applications:[^"]*\.desktop"' "${RT}"/layouts/*.js | sed 's/^"applications:\(.*\)"$/\1/'
-    sed -n '/^DEFAULT_FAVOURITES = \[/,/^\]/s/^ *"\([^"]*\.desktop\)",$/\1/p' "${RT}/bin/aevora-home"; } | sort -u)"
+    sed -n '/^DEFAULT_FAVOURITES = \[/,/^\]/s/^ *"\([^"]*\.desktop\)",$/\1/p' "${RT}/bin/novrin-home"; } | sort -u)"
 [[ "$(wc -l <<< "${pinned}")" -ge 5 ]]
-result "pinned apps are found in the layouts and aevora-home ($(wc -l <<< "${pinned}"))" $?
+result "pinned apps are found in the layouts and novrin-home ($(wc -l <<< "${pinned}"))" $?
 
 missing=0; icons=0
 while IFS= read -r app; do

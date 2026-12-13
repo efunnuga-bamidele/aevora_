@@ -44,7 +44,7 @@ class Settings:
         return new["value"]
 
     def _write(self, change):
-        # E24: the companion (aevora-echo-pet) writes its own key in the same file, so start
+        # E24: the companion (novrin-echo-pet) writes its own key in the same file, so start
         # from what is on disk, not from what this process read at start. The read, the change
         # and the replace happen under a lock on settings.json.lock (both processes, and any
         # thread, take it), and each write goes through its own temporary file.

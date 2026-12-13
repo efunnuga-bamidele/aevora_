@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Checks the Aevora application style (every generated Kvantum theme).
+# Checks the Novrin application style (every generated Kvantum theme).
 #  1. The committed themes are exactly what make-kvantum-themes.py produces.
 #  2. Each SVG is well-formed XML with unique element ids and no byte-order mark.
 #  3. Every element the kvconfig points at exists, in all nine pieces where it is a frame.
-#  4. Every theme defines the same elements (Aevora, the accent families, Mac and Eleven).
+#  4. Every theme defines the same elements (Novrin, the accent families, Mac and Eleven).
 #  5. <Theme>Dark aliases resolve (as build.sh makes them).
 #  6. R13: macOS-like context menus, roomier text margins and 8 px capsule progress bars.
 # Usage: bash tools/tests/test-kvantum-themes.sh
@@ -15,7 +15,7 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "${WORK}"' EXIT
 
 python3 "${RUNTIME}/tools/make-kvantum-themes.py" "${WORK}" >/dev/null || { echo "FAIL generator"; exit 1; }
-list_themes() { find "$1" -mindepth 1 -maxdepth 1 -type d -name 'Aevora*' -printf '%f\n' | sort; }
+list_themes() { find "$1" -mindepth 1 -maxdepth 1 -type d -name 'Novrin*' -printf '%f\n' | sort; }
 for theme in $(list_themes "${WORK}"); do
     for ext in svg kvconfig; do
         if ! cmp -s "${WORK}/${theme}/${theme}.${ext}" "${RUNTIME}/kvantum/${theme}/${theme}.${ext}"; then
@@ -43,19 +43,19 @@ for t in "${KV_THEMES[@]}"; do
     d="${KVROOT}/${t}Dark"
     if [[ ! -s "${d}/${t}Dark.kvconfig" || ! -s "${d}/${t}Dark.svg" ]]; then echo "FAIL kvantum-dark would miss ${t}Dark"; fails=1; fi
 done
-[[ "$(cmp "${KVROOT}/AevoraMacDuskDark/AevoraMacDuskDark.svg" "${KVROOT}/AevoraMacDusk/AevoraMacDusk.svg" && echo same)" == same \
-   && "$(cmp "${KVROOT}/AevoraMacDawnDark/AevoraMacDawnDark.kvconfig" "${KVROOT}/AevoraMacDusk/AevoraMacDusk.kvconfig" && echo same)" == same \
-   && "$(cmp "${KVROOT}/AevoraElevenDawnDark/AevoraElevenDawnDark.svg" "${KVROOT}/AevoraElevenDusk/AevoraElevenDusk.svg" && echo same)" == same \
-   && " ${KV_ALIASES[*]} " == *" AevoraMacDawnDark:AevoraMacDusk "* && " ${KV_ALIASES[*]} " == *" AevoraElevenDuskDark:AevoraElevenDusk "* ]] \
+[[ "$(cmp "${KVROOT}/NovrinMacDuskDark/NovrinMacDuskDark.svg" "${KVROOT}/NovrinMacDusk/NovrinMacDusk.svg" && echo same)" == same \
+   && "$(cmp "${KVROOT}/NovrinMacDawnDark/NovrinMacDawnDark.kvconfig" "${KVROOT}/NovrinMacDusk/NovrinMacDusk.kvconfig" && echo same)" == same \
+   && "$(cmp "${KVROOT}/NovrinElevenDawnDark/NovrinElevenDawnDark.svg" "${KVROOT}/NovrinElevenDusk/NovrinElevenDusk.svg" && echo same)" == same \
+   && " ${KV_ALIASES[*]} " == *" NovrinMacDawnDark:NovrinMacDusk "* && " ${KV_ALIASES[*]} " == *" NovrinElevenDuskDark:NovrinElevenDusk "* ]] \
     || { echo "FAIL a Dark alias doesn't resolve to its Dusk theme, or build.sh's KV_ALIASES list misses one"; fails=1; }
-[[ -L "${KVROOT}/AevoraDark" || ! -f "${KVROOT}/AevoraDark/AevoraDark.kvconfig" || -L "${KVROOT}/AevoraDark/AevoraDark.kvconfig" ]] \
-    && { echo "FAIL a real dark theme (AevoraDark) was replaced by an alias"; fails=1; }
+[[ -L "${KVROOT}/NovrinDark" || ! -f "${KVROOT}/NovrinDark/NovrinDark.kvconfig" || -L "${KVROOT}/NovrinDark/NovrinDark.kvconfig" ]] \
+    && { echo "FAIL a real dark theme (NovrinDark) was replaced by an alias"; fails=1; }
 mkdir -p "${WORK}/prune-root/usr/share"; cp -R "${KVROOT}" "${WORK}/prune-root/usr/share/Kvantum"
 python3 "${HERE}/../../desktop/image/build_files/prune-looks.py" "${WORK}/prune-root" >/dev/null 2>&1
-[[ -s "${WORK}/prune-root/usr/share/Kvantum/AevoraMacDuskDark/AevoraMacDuskDark.svg" ]] \
+[[ -s "${WORK}/prune-root/usr/share/Kvantum/NovrinMacDuskDark/NovrinMacDuskDark.svg" ]] \
     || { echo "FAIL prune-looks removed a Dark alias"; fails=1; }
 (( fails == 0 )) || exit 1
-echo "ok  every Aevora Kvantum theme has a <Theme>Dark that kvantum-dark finds, and prune-looks keeps them"
+echo "ok  every Novrin Kvantum theme has a <Theme>Dark that kvantum-dark finds, and prune-looks keeps them"
 
 python3 - "${RUNTIME}/kvantum" <<'PY'
 import pathlib, re, sys
@@ -83,11 +83,11 @@ SINGLE = ["checkbox-normal", "checkbox-focused", "checkbox-checked-normal", "che
           "scrollbarslider-normal-top", "scrollbarslider-normal-bottom"]
 failures = []
 id_sets = {}
-themes = sorted(d.name for d in root.iterdir() if d.is_dir() and d.name.startswith("Aevora"))
-# Aevora, four accent families and the Mac and Eleven styles, each light and dark.
-WANT = {"Aevora", "AevoraDark"} | {f + v for f in ("AevoraCoast", "AevoraEmber", "AevoraSage", "AevoraGraphite")
+themes = sorted(d.name for d in root.iterdir() if d.is_dir() and d.name.startswith("Novrin"))
+# Novrin, four accent families and the Mac and Eleven styles, each light and dark.
+WANT = {"Novrin", "NovrinDark"} | {f + v for f in ("NovrinCoast", "NovrinEmber", "NovrinSage", "NovrinGraphite")
                                    for v in ("", "Dark")} \
-       | {f + v for f in ("AevoraMac", "AevoraEleven") for v in ("Dawn", "Dusk")}
+       | {f + v for f in ("NovrinMac", "NovrinEleven") for v in ("Dawn", "Dusk")}
 if set(themes) != WANT:
     failures.append(f"expected themes {sorted(WANT)}, found {themes}")
 for theme in themes:
@@ -102,7 +102,7 @@ for theme in themes:
         failures.append(f"{theme}.svg duplicate ids: {sorted(dupes)[:5]}")
     have = set(ids)
     # Parity is over the drawable elements; gradient ids in <defs> depend on the cell layout,
-    # which differs between the Aevora, Mac and Eleven shapes.
+    # which differs between the Novrin, Mac and Eleven shapes.
     id_sets[theme] = {e.get("id") for e in tree.iter() if e.get("id") and e.tag.endswith("}g")}
     for name in FRAMED:
         for piece in ("",) + tuple("-" + p for p in PIECES):
@@ -160,8 +160,8 @@ for theme in themes:
         if not any(i.startswith(value + "-") for i in have):
             failures.append(f"{theme}.kvconfig {key}={value} has no matching elements")
 for theme, have in id_sets.items():
-    if have != id_sets["Aevora"]:
-        failures.append(f"{theme} defines different elements from Aevora")
+    if have != id_sets["Novrin"]:
+        failures.append(f"{theme} defines different elements from Novrin")
 for line in failures:
     print("FAIL", line)
 print(f"ok  svg structure, element coverage and parity across {len(themes)} themes" if not failures else "")
@@ -206,7 +206,7 @@ def contrast(a, b):
     return (la + 0.05) / (lb + 0.05)
 
 
-themes = sorted(d.name for d in root.iterdir() if d.is_dir() and d.name.startswith("Aevora"))
+themes = sorted(d.name for d in root.iterdir() if d.is_dir() and d.name.startswith("Novrin"))
 for theme in themes:
     cfg = (root / theme / f"{theme}.kvconfig").read_text(encoding="utf-8")
     tree = ET.fromstring((root / theme / f"{theme}.svg").read_bytes())

@@ -18,7 +18,7 @@ from pathlib import Path
 from . import paths
 from .sse import chunk_text, iter_chat_chunks
 
-SERVER_BIN = "/usr/libexec/aevora/echo-llama-server"
+SERVER_BIN = "/usr/libexec/novrin/echo-llama-server"
 HOST = "127.0.0.1"
 
 
@@ -45,7 +45,7 @@ class Engine:
     def __init__(self, server_bin=None, context=4096, threads=None, health_timeout=180.0,
                  stop_grace=2.0, idle_seconds=600.0, log_path=None, clock=time.monotonic,
                  free_after=3.0):
-        self.server_bin = server_bin or os.environ.get("AEVORA_ECHO_SERVER", SERVER_BIN)
+        self.server_bin = server_bin or os.environ.get("NOVRIN_ECHO_SERVER", SERVER_BIN)
         self.context = context
         self.threads = threads or physical_cores()
         self.health_timeout = health_timeout

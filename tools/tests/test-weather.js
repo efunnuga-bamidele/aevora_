@@ -1,4 +1,4 @@
-// Aevora Weather (org.aevora.weather, Release twenty-one): the Open-Meteo code in
+// Novrin Weather (org.novrin.weather, Release twenty-one): the Open-Meteo code in
 // contents/code/weather.js, run in node (no Plasma), and the widget's default city.
 //  - Every WMO code Open-Meteo reports maps to a Breeze weather icon, night variants where Breeze
 //    has them, "weather-none-available" for anything else.
@@ -16,7 +16,7 @@
 "use strict";
 const fs = require("fs"), os = require("os"), path = require("path"), vm = require("vm");
 const { execFileSync } = require("child_process");
-const PKG = path.join(__dirname, "../../desktop/shell/runtime/plasmoids/org.aevora.weather/contents");
+const PKG = path.join(__dirname, "../../desktop/shell/runtime/plasmoids/org.novrin.weather/contents");
 let fail = 0;
 function check(name, got, want) {
     const ok = JSON.stringify(got) === JSON.stringify(want);
@@ -143,7 +143,7 @@ check("the kept result belongs to the picked place's coordinates",
 
 // The shell: run the real command lines in bash, in an empty directory, and see nothing else ran.
 const evil = "O'Fallon; $(touch pwned) `touch pwned2` ' ; touch pwned3 #";
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "aevora-weather-test-"));
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "novrin-weather-test-"));
 const sh = (script) => execFileSync("bash", ["-c", script], { cwd: tmp, env: { PATH: process.env.PATH }, encoding: "utf8" });
 try {
     check("sq: a city with ', ; and $() comes back from the shell as it was", sh("printf %s " + W.sq(evil)), evil);

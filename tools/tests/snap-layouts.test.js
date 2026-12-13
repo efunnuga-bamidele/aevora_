@@ -1,10 +1,10 @@
-// Unit tests for the Aevora Snap Layouts geometry (layouts.js). Run by
+// Unit tests for the Novrin Snap Layouts geometry (layouts.js). Run by
 // tools/tests/test-snap-layouts.sh: node tools/tests/snap-layouts.test.js [path-to-layouts.js]
 // Prints one "ok  ..." or "FAIL ..." line per case; exits non-zero on any failure.
 "use strict";
 const path = require("path");
 const L = require(path.resolve(process.argv[2] ||
-    path.join(__dirname, "../../desktop/shell/runtime/kwin-scripts/org.aevora.snaplayouts/contents/code/layouts.js")));
+    path.join(__dirname, "../../desktop/shell/runtime/kwin-scripts/org.novrin.snaplayouts/contents/code/layouts.js")));
 
 let failed = 0;
 function check(name, cond, detail) {
@@ -18,7 +18,7 @@ function overlap(a, b) {
     return w > 0 && h > 0 ? w * h : 0;
 }
 
-// Work areas: common laptop and desktop sizes with a top bar (Aevora's panel), a second
+// Work areas: common laptop and desktop sizes with a top bar (Novrin's panel), a second
 // screen to the right, a bottom panel, odd sizes, and a fractional area (fractional scaling).
 const AREAS = [
     { name: "1366x768 top bar 36", a: { x: 0, y: 36, width: 1366, height: 732 } },

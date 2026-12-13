@@ -1542,6 +1542,10 @@ put "${RUNTIME}/kconf_update/aevora-chromium-leftovers.upd" /usr/share/kconf_upd
 put "${RUNTIME}/kconf_update/aevora-chromium-leftovers.py" /usr/share/kconf_update/aevora-chromium-leftovers.py
 { test -s /usr/share/kconf_update/aevora-chromium-leftovers.upd && test -s /usr/share/kconf_update/aevora-chromium-leftovers.py; } \
     || { echo "one-time Chromium leftovers cleanup missing" >&2; exit 1; }
+# Novrin rename: a person's settings, folders, autostart entries and units carry over from the old
+# names, once per user (kconf_update/novrin-rename.py; widgets and pins: plasma-updates/novrin-2027-01-rename.js).
+put "${RUNTIME}/kconf_update/novrin-rename.upd" /usr/share/kconf_update/novrin-rename.upd
+put "${RUNTIME}/kconf_update/novrin-rename.py" /usr/share/kconf_update/novrin-rename.py
 # R8-8: KDE skips .upd files whose mtime is 0, as every file in the image is; run Novrin's at login.
 put_exec "${RUNTIME}/libexec/novrin-user-updates" /usr/libexec/novrin/novrin-user-updates
 put "${RUNTIME}/systemd/novrin-user-updates.service" /usr/lib/systemd/user/novrin-user-updates.service

@@ -197,6 +197,8 @@ jobs:
         run: bash tools/tests/test-chrome-web-apps.sh
       - name: "R22: leftovers of the removed Chromium are cleaned once per person"
         run: bash tools/tests/test-chromium-leftovers.sh
+      - name: "Novrin rename: settings, folders, autostart entries and units carry over once per person"
+        run: bash tools/tests/test-novrin-rename-config.sh
       - name: VPN apps (Surfshark from Flathub, NordVPN from its signed repository, its group at boot)
         run: bash tools/tests/test-vpn-apps.sh
 
@@ -212,6 +214,7 @@ jobs:
           node tools/tests/test-plasma-update-dock.js
           node tools/tests/test-plasma-update-dock-strut.js
           node tools/tests/test-plasma-update-stacks.js
+          node tools/tests/test-plasma-update-rename.js
           node tools/tests/test-stack-plasmoid.js
           node tools/tests/test-dock-apply.js
           node tools/tests/test-dock-reorder.js
@@ -250,7 +253,7 @@ jobs:
           tools/tests/test-everyday-tools.sh desktop/shell/runtime/bin/novrin-claude-code
           desktop/shell/runtime/bin/novrin-claude-desktop tools/tests/test-claude-desktop.sh
           tools/tests/test-novrin-browser.sh desktop/shell/runtime/bin/novrin-open-web
-          desktop/shell/runtime/libexec/novrin-browser-launcher tools/tests/test-chrome-web-apps.sh tools/tests/test-chromium-leftovers.sh
+          desktop/shell/runtime/libexec/novrin-browser-launcher tools/tests/test-chrome-web-apps.sh tools/tests/test-chromium-leftovers.sh tools/tests/test-novrin-rename-config.sh
           tools/tests/test-novrin-browser.sh tools/tests/test-brave.sh desktop/shell/runtime/bin/novrin-open-web
           desktop/shell/runtime/libexec/novrin-browser-launcher
           desktop/installer/novrin-disk-guard tools/installer-config.sh tools/tests/test-installer-guard.sh tools/vm-test-installer-guard.sh

@@ -12,6 +12,15 @@ function check(name, got, want) {
     if (!ok) fail++;
     console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : `: got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`}`);
 }
+// readConfig as plasmashell's scripting API answers it (measured with evaluateScript on a tray
+// whose General group has shownItems): readConfig(key, null) gives undefined even where the key is
+// there, readConfig(key, []) gives the stored list, and a missing key gives the default given. Asked
+// with no default at all, the stored value (or undefined) comes back.
+function readLikePlasma(group, k, d, argc) {
+    const g = group || {};
+    if (argc >= 2 && (d === null || d === undefined)) return undefined;
+    return k in g ? g[k] : d;
+}
 // makePanel from test-plasma-update-dock.js, with a widget's settings kept per config group as
 // Plasma's scripting API shows them (currentConfigGroup, configKeys, configGroups). cfg is keyed by
 // the group path joined with "/"; a plain object given for a widget is its "General" group.
@@ -22,7 +31,7 @@ function makePanel(props, widgets) {
         const groups = cfg && cfg.groups ? JSON.parse(JSON.stringify(cfg.groups)) : { General: Object.assign({}, cfg || {}) };
         const w = { id: nextId++, type, cfg: groups, currentConfigGroup: [], reloaded: false,
             get g() { return this.currentConfigGroup.join("/"); },
-            readConfig(k, d) { const g = this.cfg[this.g] || {}; return k in g ? g[k] : d; },
+            readConfig(k, d) { return readLikePlasma(this.cfg[this.g], k, d, arguments.length); },
             writeConfig(k, v) { (this.cfg[this.g] ||= {})[k] = v; },
             get configKeys() { return Object.keys(this.cfg[this.g] || {}); },
             get configGroups() {
@@ -92,7 +101,7 @@ function makeContainment(id, groups) {
     return { id, type: "org.kde.plasma.private.systemtray", cfg: JSON.parse(JSON.stringify(groups)), currentConfigGroup: [],
         reloaded: false, widgets: () => [],
         get g() { return this.currentConfigGroup.join("/"); },
-        readConfig(k, d) { const g = this.cfg[this.g] || {}; return k in g ? g[k] : d; },
+        readConfig(k, d) { return readLikePlasma(this.cfg[this.g], k, d, arguments.length); },
         writeConfig(k, v) { (this.cfg[this.g] ||= {})[k] = v; },
         get configGroups() {
             const pre = this.g ? this.g + "/" : "";
@@ -239,6 +248,15 @@ function chuwi() {
         [null, novrinOf(CHUWI_SHOWN), "org.novrin.storage", {}]);
     check("lists_start_favorites: Start favourites renamed, a duplicate keeps its first place, a bare id too",
         tray2.widgets()[1].cfg.General.favorites, ["applications:org.novrin.echo.desktop", "org.novrin.files.desktop"]);
+}
+{
+    // A list that mixes the bare and the applications: form of one launcher: they are one pin, the
+    // first stays. Pins only; a hyphen-style id (aevora-<name>.desktop) is renamed like the others.
+    const mixed = makePanel({ location: "top" }, [["org.novrin.start", { favorites: "org.aevora.files.desktop,applications:org.novrin.files.desktop,applications:org.novrin.echo.desktop,org.aevora.echo.desktop,applications:aevora-claude-code.desktop" }]]);
+    runLists([mixed], { apps: APPS_ALL.concat(["novrin-claude-code.desktop"]) });
+    check("lists_pins_mixed_forms: bare and applications: forms of one launcher are one pin; the first is kept",
+        mixed.widgets()[0].cfg.General.favorites,
+        ["org.novrin.files.desktop", "applications:org.novrin.echo.desktop", "applications:novrin-claude-code.desktop"]);
 }
 {
     const ph2 = makePanel({}, [["", { groups: { General: { launchers: CHUWI_LAUNCHERS } } }]]);

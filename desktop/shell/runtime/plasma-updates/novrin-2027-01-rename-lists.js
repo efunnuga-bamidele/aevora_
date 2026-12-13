@@ -38,19 +38,25 @@ function novrinListsPin(item) {
 function novrinListsWidgetId(item) {
     return novrinListsIsOld(item) && knownWidgetTypes.indexOf(novrinListsRenamed(item)) >= 0 ? novrinListsRenamed(item) : item;
 }
-function novrinListsMap(list, map) {
-    var targets = list.filter(function (i) { return map(i) !== i; }).map(map);
-    var out = [];
+// A pin with and without its applications: prefix is the same launcher.
+function novrinListsPinId(item) { return item.replace(/^applications:/, ""); }
+function novrinListsSame(i) { return i; }
+function novrinListsMap(list, map, same) {
+    var targets = list.filter(function (i) { return map(i) !== i; }).map(function (i) { return same(map(i)); });
+    var out = [], seen = [];
     list.map(map).forEach(function (i) {
-        if (targets.indexOf(i) >= 0 && out.indexOf(i) >= 0) return;
+        if (targets.indexOf(same(i)) >= 0 && seen.indexOf(same(i)) >= 0) return;
         out.push(i);
+        seen.push(same(i));
     });
     return out;
 }
-function novrinListsRewrite(target, key, map) {
-    var before = target.readConfig(key, null);
-    if (before === null || before === undefined) return false;
-    var list = novrinListsSplit(before), after = novrinListsMap(list, map);
+// plasmashell answers readConfig(key, null) with undefined even where the key is set, but a list
+// with a [] default: an empty list is the same as no key.
+function novrinListsRewrite(target, key, map, same) {
+    var list = novrinListsSplit(target.readConfig(key, []));
+    if (list.length === 0) return false;
+    var after = novrinListsMap(list, map, same || novrinListsSame);
     if (JSON.stringify(after) === JSON.stringify(list)) return false;
     target.writeConfig(key, after);
     return true;
@@ -59,15 +65,15 @@ function novrinListsRewrite(target, key, map) {
 // old prefix on a renamed machine. Each is copied to the new name when the new name is absent, value
 // as read. Plasma's scripting API has no way to delete a key, so the old one stays (nothing reads
 // it); a key already at the new name wins, so a second run finds nothing to do.
+var NOVRIN_LISTS_NONE = "\u0000none";  // readConfig's default for a scalar key: nothing stored
 var NOVRIN_LISTS_CAP_KEYS = ["AppIconLimit", "CappedItems", "UserReleased", "LastWritten"];
 function novrinListsCapKeys(target) {
     var changed = false;
     NOVRIN_LISTS_CAP_KEYS.forEach(function (suffix) {
         var old = NOVRIN_LISTS_PAIRS[0][0] + suffix, now = NOVRIN_LISTS_PAIRS[0][1] + suffix;
-        var value = target.readConfig(old, null);
-        if (value === null || value === undefined) return;
-        var present = target.readConfig(now, null);
-        if (present !== null && present !== undefined) return;
+        var value = target.readConfig(old, NOVRIN_LISTS_NONE);
+        if (value === NOVRIN_LISTS_NONE) return;
+        if (target.readConfig(now, NOVRIN_LISTS_NONE) !== NOVRIN_LISTS_NONE) return;
         target.writeConfig(now, value);
         changed = true;
     });
@@ -106,7 +112,7 @@ function novrinListsTray(target) {
 function novrinListsPins(w) {
     var changed = false;
     w.currentConfigGroup = ["General"];
-    ["launchers", "favorites"].forEach(function (k) { if (novrinListsRewrite(w, k, novrinListsPin)) changed = true; });
+    ["launchers", "favorites"].forEach(function (k) { if (novrinListsRewrite(w, k, novrinListsPin, novrinListsPinId)) changed = true; });
     if (changed) w.reloadConfig();
     return changed;
 }

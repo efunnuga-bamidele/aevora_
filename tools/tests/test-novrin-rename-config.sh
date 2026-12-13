@@ -382,6 +382,24 @@ run
 cmp -s "${A}" "${WORK}/nested.want"
 result "nested_tray_and_pins: a second run changes nothing" $?
 
+# pins_mixed_forms_and_any_prefix: bare and applications:-prefixed forms of one launcher are the same
+# pin, so a rename that meets the other form keeps the first; a hyphen-style id (aevora-<name>.desktop)
+# is renamed like org.aevora.<name>.desktop, where its twin is installed, and logged only if it is not.
+fresh
+A="${C}/plasma-org.kde.plasma.desktop-appletsrc"
+printf '%s\n' '[Containments][5][Applets][6]' 'plugin=org.novrin.start' '' '[Containments][5][Applets][6][Configuration][General]' \
+    'favorites=org.aevora.files.desktop,applications:org.novrin.files.desktop,applications:aevora-claude-code.desktop,applications:aevora-gone.desktop' \
+    'launchers=applications:org.novrin.echo.desktop,org.aevora.echo.desktop' > "${A}"
+printf '[Desktop Entry]\nName=x\n' > "${SYS}/applications/org.novrin.files.desktop"
+printf '[Desktop Entry]\nName=x\n' > "${SYS}/applications/novrin-claude-code.desktop"
+printf '[Desktop Entry]\nName=x\n' > "${SYS}/applications/org.novrin.echo.desktop"
+run
+grep -qxF 'favorites=org.novrin.files.desktop,applications:novrin-claude-code.desktop,applications:aevora-gone.desktop' "${A}" \
+    && grep -qxF 'launchers=applications:org.novrin.echo.desktop' "${A}"
+result "pins_mixed_forms_and_any_prefix: bare and applications: forms are one pin (first kept); aevora-<name>.desktop renamed" $?
+! grep -qF 'novrin-claude-code.desktop is not installed' "${WORK}/log" && grep -qF 'aevora-gone.desktop' "${WORK}/log"
+result "pins_mixed_forms_and_any_prefix: only the pin with no twin is logged" $?
+
 fresh; nested_fixture
 for p in storage shield; do mkdir -p "${SYS}/plasma/plasmoids/org.novrin.${p}"; done
 printf '[Desktop Entry]\nName=x\n' > "${SYS}/applications/org.novrin.claude-desktop.desktop"

@@ -126,24 +126,32 @@ PIN_LISTS = ("launchers", "favorites")
 # renamed machine they are still stored under the old prefix, so the cap saw no limit.
 TRAY_KEYS = tuple(PAIRS[0][0] + suffix for suffix in ("AppIconLimit", "CappedItems", "UserReleased", "LastWritten"))
 DROP = object()  # edit() returns it to delete the line
-PIN = re.compile(r"^(applications:)?(org\.novrin\.[^/:,]+\.desktop)$")
+# A pin's desktop ID after the rename: org.novrin.<name>.desktop or novrin-<name>.desktop, as the
+# old ones were org.aevora.<name>.desktop and aevora-<name>.desktop.
+PIN = re.compile(rf"^(applications:)?((?:org\.{PAIRS[0][1]}\.|{PAIRS[0][1]}-)[^/:,]+\.desktop)$")
 
 
-def tray_items(value, installed, where):
+def pin_id(item):
+    """A pin without its applications: prefix, so the bare and the prefixed form compare equal."""
+    return item[len("applications:"):] if item.startswith("applications:") else item
+
+
+def tray_items(value, installed, where, key=lambda item: item):
     """Each old id whose twin is installed takes the new id, in place. When the old and the new id
-    both end up in the list, the first stays and the later ones go. Every other item stays."""
+    both end up in the list, the first stays and the later ones go (items compare by key(item)).
+    Every other item stays."""
     items = value.split(",") if value else []
     targets = set()
     for item in items:
         if is_old(item):
             if installed(renamed(item)):
-                targets.add(renamed(item))
+                targets.add(key(renamed(item)))
             else:
                 log(f"kept {where}={item}: {renamed(item)} is not installed")
     out = []
     for item in items:
-        item = renamed(item) if renamed(item) in targets and is_old(item) else item
-        if item in targets and item in out:
+        item = renamed(item) if key(renamed(item)) in targets and is_old(item) else item
+        if key(item) in targets and key(item) in [key(o) for o in out]:
             continue
         out.append(item)
     return ",".join(out)
@@ -285,7 +293,7 @@ def lists(home):
         if key in TRAY_LISTS and section_matches(TRAY_SECTION, current):
             return key, tray_items(value, plasmoid, f"{appletsrc} {current} {key}")
         if key in PIN_LISTS and section_matches(PIN_SECTION, current):
-            return key, tray_items(value, pinned, f"{appletsrc} {current} {key}")
+            return key, tray_items(value, pinned, f"{appletsrc} {current} {key}", pin_id)
         return None
     edit_file(appletsrc, edit)
 

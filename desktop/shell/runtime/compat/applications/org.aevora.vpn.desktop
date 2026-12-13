@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
 Name=Novrin VPN
-Icon=network-vpn
+Icon=org.novrin.vpn
 Exec=plasmawindowed org.novrin.vpn
 NoDisplay=true

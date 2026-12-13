@@ -8,7 +8,9 @@
    [org.kde.kdecoration2] theme and [Plugins] <script>Enabled keys; plasmarc [Theme] name;
    ksplashrc [KSplash] Theme; the lock screen's and the desktop's wallpaper (kscreenlockerrc and
    plasma-org.kde.plasma.desktop-appletsrc, which plasmashell has not read yet: novrin-user-updates
-   runs before it); widget and containment plugin= in that file (twin under plasma/plasmoids);
+   runs before it); widget and containment plugin= in that file (twin under plasma/plasmoids), and
+   the system tray's item lists (shownItems, hiddenItems, extraItems, knownItems) on its inner
+   containment, item by item, in order, a duplicate the rename leaves keeping its first place;
    Kvantum/kvantum.kvconfig theme; desktop IDs in mimeapps.list.
 2. ~/.config/autostart entries named after an old launcher take the new name (contents renamed,
    so a hidden override still hides the Novrin entry); a symlink points at the renamed target.
@@ -106,6 +108,30 @@ SETTINGS = (
     ("plasma-org.kde.plasma.desktop-appletsrc", r"^\[Containments\]\[[^]]+\](\[Applets\]\[[^]]+\])*$", ("plugin",), "plasmoid"),
 )
 MIME_SECTIONS = ("[Default Applications]", "[Added Associations]", "[Removed Associations]")
+# The system tray's item lists live on its inner containment ([Containments][N][General], the one
+# the panel's tray names in SystrayContainmentId), comma-separated widget ids.
+TRAY_SECTION = r"^\[Containments\]\[[^]]+\]\[General\]$"
+TRAY_LISTS = ("shownItems", "hiddenItems", "extraItems", "knownItems")
+
+
+def tray_items(value, installed, where):
+    """Each old id whose twin is installed takes the new id, in place. When the old and the new id
+    both end up in the list, the first stays and the later ones go. Every other item stays."""
+    items = value.split(",") if value else []
+    targets = set()
+    for item in items:
+        if is_old(item):
+            if installed(renamed(item)):
+                targets.add(renamed(item))
+            else:
+                log(f"kept {where}={item}: {renamed(item)} is not installed")
+    out = []
+    for item in items:
+        item = renamed(item) if renamed(item) in targets and is_old(item) else item
+        if item in targets and item in out:
+            continue
+        out.append(item)
+    return ",".join(out)
 
 
 def read_lines(path):
@@ -198,6 +224,15 @@ def settings(home):
             return new, value
         return None
     edit_file(kwinrc, plugins)
+
+    appletsrc = os.path.join(home.config, "plasma-org.kde.plasma.desktop-appletsrc")
+    plasmoid = twin_check(home, "plasmoid")
+
+    def tray(current, key, value, _keys):
+        if key not in TRAY_LISTS or not section_matches(TRAY_SECTION, current):
+            return None
+        return key, tray_items(value, plasmoid, f"{appletsrc} {current} {key}")
+    edit_file(appletsrc, tray)
 
     apps = lambda d: any(os.path.exists(os.path.join(x, "applications", d)) for x in home.data_dirs)
     mimeapps = os.path.join(home.config, "mimeapps.list")

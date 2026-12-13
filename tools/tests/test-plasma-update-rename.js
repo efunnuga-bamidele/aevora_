@@ -49,9 +49,10 @@ function makePanel(props, widgets) {
 const KNOWN = ["org.novrin.dock", "org.novrin.home", "org.novrin.storage", "org.novrin.shield", "org.novrin.start",
     "org.kde.plasma.systemtray", "org.kde.plasma.digitalclock"];
 const APPS = ["org.novrin.echo.desktop", "org.novrin.files.desktop", "org.kde.konsole.desktop"];
-function run(panels, desktops, known) {
+function run(panels, desktops, known, byId) {
     const printed = [];
     vm.runInNewContext(src, { panels: () => panels.slice(), desktops: () => (desktops || []).slice(),
+        desktopById: (id) => (byId || {})[id] || null,
         print: (s) => printed.push(s), knownWidgetTypes: known || KNOWN,
         applicationExists: (n) => APPS.indexOf(n) >= 0 });
     return printed.join("\n");
@@ -84,15 +85,40 @@ run([start]);
 check("pins_rewritten: Start favourites (comma string) and a Plasma task manager's launchers",
     [start.widgets("org.novrin.start")[0].cfg.General.favorites, start.widgets("org.kde.plasma.icontasks")[0].cfg.General.launchers],
     [NEW_PINS, NEW_PINS]);
-const tray = makePanel({ location: "top" }, [["org.kde.plasma.systemtray", { groups: {
-    General: { shownItems: ["org.kde.plasma.volume", "org.aevora.storage", "org.aevora.shield"], extraItems: "org.aevora.storage,org.aevora.shield,org.aevora.vpn" },
-    "Applets/7": { plugin: "org.aevora.storage" }, "Applets/8": { plugin: "org.aevora.vpn" } } }]]);
-run([tray]);
-const t = tray.widgets()[0].cfg;
-check("pins_rewritten: tray items and the tray's own applets name the new widgets (vpn has no twin here)",
-    [t.General.shownItems, t.General.extraItems, t["Applets/7"].plugin, t["Applets/8"].plugin],
-    [["org.kde.plasma.volume", "org.novrin.storage", "org.novrin.shield"], ["org.novrin.storage", "org.novrin.shield", "org.aevora.vpn"],
-     "org.novrin.storage", "org.aevora.vpn"]);
+// The real layout: the panel's tray applet names its inner containment (SystrayContainmentId, in
+// the applet's top config group); the item lists are that containment's [General], and the tray's
+// widgets are its [Applets][N] children.
+function makeContainment(id, groups) {
+    return { id, type: "org.kde.plasma.private.systemtray", cfg: JSON.parse(JSON.stringify(groups)), currentConfigGroup: [],
+        reloaded: false, widgets: () => [],
+        get g() { return this.currentConfigGroup.join("/"); },
+        readConfig(k, d) { const g = this.cfg[this.g] || {}; return k in g ? g[k] : d; },
+        writeConfig(k, v) { (this.cfg[this.g] ||= {})[k] = v; },
+        get configGroups() {
+            const pre = this.g ? this.g + "/" : "";
+            return [...new Set(Object.keys(this.cfg).filter((p) => p.startsWith(pre) && p !== this.g)
+                .map((p) => p.slice(pre.length).split("/")[0]))];
+        },
+        reloadConfig() { this.reloaded = true; } };
+}
+const inner = makeContainment(8, {
+    General: { shownItems: ["org.kde.kdeconnect", "org.kde.plasma.volume", "org.aevora.storage", "org.aevora.shield"],
+        extraItems: "org.aevora.storage,org.novrin.storage,org.aevora.shield,org.aevora.vpn",
+        knownItems: ["org.novrin.shield", "org.kde.plasma.battery", "org.aevora.shield"] },
+    "Applets/21": { plugin: "org.aevora.storage" }, "Applets/22": { plugin: "org.aevora.vpn" } });
+const tray = makePanel({ location: "top" }, [["org.kde.plasma.systemtray", { groups: { "": { SystrayContainmentId: 8 }, General: {} } }]]);
+run([tray], [], null, { 8: inner });
+const t = inner.cfg;
+check("tray_lists_rewritten: the inner containment's lists and applets name the new widgets (vpn has no twin here)",
+    [t.General.shownItems, t["Applets/21"].plugin, t["Applets/22"].plugin],
+    [["org.kde.kdeconnect", "org.kde.plasma.volume", "org.novrin.storage", "org.novrin.shield"], "org.novrin.storage", "org.aevora.vpn"]);
+check("tray_lists_rewritten: a duplicate left by the rename keeps its first place",
+    [t.General.extraItems, t.General.knownItems],
+    [["org.novrin.storage", "org.novrin.shield", "org.aevora.vpn"], ["org.novrin.shield", "org.kde.plasma.battery"]]);
+check("tray_lists_rewritten: the inner containment reloads its config", inner.reloaded, true);
+const innerOnce = JSON.stringify(inner.cfg);
+run([tray], [], null, { 8: inner });
+check("tray_lists_rewritten: a second run changes nothing", JSON.stringify(inner.cfg), innerOnce);
 const desk = makePanel({ location: "floating" }, [["org.aevora.home", { groups: { General: { city: "Lagos" } } }]]);
 run([], [desk]);
 check("widgets on the desktop are swapped too", [types(desk), desk.widgets()[0].cfg.General.city], [["org.novrin.home"], "Lagos"]);

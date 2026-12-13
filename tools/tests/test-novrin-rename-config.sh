@@ -243,6 +243,55 @@ run
 cmp -s "${A}" "${WORK}/appletsrc.want"
 result "appletsrc_plugins_rewritten: a second run changes nothing" $?
 
+# tray_lists_rewritten: the tray's item lists live on its inner containment ([Containments][8],
+# reached from the panel's tray through SystrayContainmentId). Items with an installed twin are
+# renamed in place, in order; a duplicate left by the rename keeps its first position; an item
+# without a twin and every other item stay as they are.
+fresh
+for p in storage shield vpn; do mkdir -p "${SYS}/plasma/plasmoids/org.novrin.${p}"; done
+A="${C}/plasma-org.kde.plasma.desktop-appletsrc"
+cat > "${A}" <<'EOT'
+[Containments][2]
+location=3
+plugin=org.kde.panel
+
+[Containments][2][Applets][5]
+immutability=1
+plugin=org.kde.plasma.systemtray
+
+[Containments][2][Applets][5][Configuration]
+SystrayContainmentId=8
+
+[Containments][8]
+formfactor=2
+location=3
+plugin=org.kde.plasma.private.systemtray
+
+[Containments][8][Applets][21]
+immutability=1
+plugin=org.aevora.vpn
+
+[Containments][8][Applets][22]
+plugin=org.aevora.gone
+
+[Containments][8][General]
+extraItems=org.aevora.storage,org.novrin.storage,org.kde.plasma.volume,org.aevora.shield
+hiddenItems=org.kde.plasma.clipboard,org.aevora.gone,org.kde.plasma.clipboard
+knownItems=org.novrin.vpn,org.aevora.vpn,org.kde.plasma.battery
+shownItems=org.kde.kdeconnect,org.kde.plasma.volume,org.kde.plasma.networkmanagement,org.kde.plasma.battery,org.aevora.storage,org.aevora.shield,org.aevora.vpn
+EOT
+sed -e 's/^plugin=org\.aevora\.vpn$/plugin=org.novrin.vpn/' \
+    -e 's/^extraItems=.*/extraItems=org.novrin.storage,org.kde.plasma.volume,org.novrin.shield/' \
+    -e 's/^knownItems=.*/knownItems=org.novrin.vpn,org.kde.plasma.battery/' \
+    -e 's/^shownItems=.*/shownItems=org.kde.kdeconnect,org.kde.plasma.volume,org.kde.plasma.networkmanagement,org.kde.plasma.battery,org.novrin.storage,org.novrin.shield,org.novrin.vpn/' \
+    "${A}" > "${WORK}/tray.want"
+run
+cmp -s "${A}" "${WORK}/tray.want" && grep -qF 'org.aevora.gone' "${WORK}/log"
+result "tray_lists_rewritten: the Chuwi's shownItems name the Novrin widgets, in order; a missing twin and other items stay; duplicates keep the first" $?
+run
+cmp -s "${A}" "${WORK}/tray.want"
+result "tray_lists_rewritten: a second run changes nothing" $?
+
 # untouched_unrelated
 fresh
 printf '[General]\nColorScheme=BreezeDark\n\n[Icons]\nTheme=breeze-dark\n' > "${C}/kdeglobals"

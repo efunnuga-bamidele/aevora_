@@ -1,0 +1,67 @@
+# Brand allowlist: paths allowed to keep the old brand name (and may have it in their path).
+# Read by tools/tests/test-brand-name.sh and tools/rebrand/apply-rename.py.
+#
+# Format: one glob per line. Blank lines and lines starting with "#" are ignored.
+# Matching: Python fnmatch-style on the full repo-relative path (no leading "./").
+# "*" and "**" both match any characters including "/", so "dir/**" covers everything below dir.
+# An allowlisted file is exempt for both its content and its path.
+
+# frozen: Plasma and kconf_update remember what ran by file name and Id. Never rename these.
+# The guard fails if any entry in this section is missing from the tree. (end of frozen section: "# end frozen")
+desktop/shell/runtime/kconf_update/aevora-chrome-web-apps.py
+desktop/shell/runtime/kconf_update/aevora-chrome-web-apps.upd
+desktop/shell/runtime/kconf_update/aevora-chromium-leftovers.py
+desktop/shell/runtime/kconf_update/aevora-chromium-leftovers.upd
+desktop/shell/runtime/kconf_update/aevora-echo-android-cleanup.py
+desktop/shell/runtime/kconf_update/aevora-echo-android-cleanup.upd
+desktop/shell/runtime/kconf_update/aevora-echo-native-launcher.py
+desktop/shell/runtime/kconf_update/aevora-echo-native-launcher.upd
+desktop/shell/runtime/kconf_update/aevora-motion-shortcuts.py
+desktop/shell/runtime/kconf_update/aevora-motion-shortcuts.upd
+desktop/shell/runtime/plasma-updates/aevora-2026-12-battery.js
+desktop/shell/runtime/plasma-updates/aevora-2026-12-camera.js
+desktop/shell/runtime/plasma-updates/aevora-2026-12-dock-strut.js
+desktop/shell/runtime/plasma-updates/aevora-2026-12-dock.js
+desktop/shell/runtime/plasma-updates/aevora-2026-12-focus-outline.js
+desktop/shell/runtime/plasma-updates/aevora-2026-12-shield.js
+desktop/shell/runtime/plasma-updates/aevora-2026-12-stacks.js
+desktop/shell/runtime/plasma-updates/aevora-2026-12-storage.js
+desktop/shell/runtime/plasma-updates/aevora-2026-12-topbar.js
+desktop/shell/runtime/plasma-updates/aevora-2026-12-tray-cap.js
+desktop/shell/runtime/plasma-updates/aevora-2026-12-tray-r22.js
+desktop/shell/runtime/plasma-updates/aevora-2026-12-tray.js
+desktop/shell/runtime/plasma-updates/aevora-2026-12-vpn.js
+desktop/shell/runtime/plasma-updates/aevora-2026-12-weather-power.js
+desktop/shell/runtime/plasma-updates/aevora-2026-12-widgets.js
+# end frozen
+
+# migration (Task 4)
+desktop/shell/runtime/kconf_update/novrin-rename.upd
+desktop/shell/runtime/kconf_update/novrin-rename.py
+desktop/shell/runtime/plasma-updates/novrin-2027-01-rename.js
+
+# compat shims for old names (this release only)
+desktop/shell/runtime/compat/**
+
+# rename tooling
+tools/rebrand/**
+
+# tests that carry old names as fixtures
+tools/tests/test-brand-name.sh
+tools/tests/test-apply-rename.sh
+tools/tests/test-novrin-rename-config.sh
+tools/tests/test-plasma-update-rename.js
+tools/tests/test-compat-shims.sh
+
+# history and records
+PROJECT_STATE.md
+FIXES.md
+docs/RELEASE-ONE-DECISIONS.md
+docs/ROADMAP.md
+
+# old image name still published alongside the new one
+.github/workflows/publish.yml
+
+# this plan, and this file
+docs/superpowers/plans/2026-12-13-novrin-rename.md
+tools/brand-allowlist.txt

@@ -1548,6 +1548,10 @@ put "${RUNTIME}/kconf_update/aevora-chromium-leftovers.py" /usr/share/kconf_upda
 # names, once per user (kconf_update/novrin-rename.py; widgets and pins: plasma-updates/novrin-2027-01-rename.js).
 put "${RUNTIME}/kconf_update/novrin-rename.upd" /usr/share/kconf_update/novrin-rename.upd
 put "${RUNTIME}/kconf_update/novrin-rename.py" /usr/share/kconf_update/novrin-rename.py
+# Its second pass (tray lists, dock pins, Start favourites, also where the first already ran) needs
+# novrin-rename.py next to it; novrin-user-updates runs it after novrin-rename.upd.
+put "${RUNTIME}/kconf_update/novrin-tray-and-pins.upd" /usr/share/kconf_update/novrin-tray-and-pins.upd
+put "${RUNTIME}/kconf_update/novrin-tray-and-pins.py" /usr/share/kconf_update/novrin-tray-and-pins.py
 # R8-8: KDE skips .upd files whose mtime is 0, as every file in the image is; run Novrin's at login.
 put_exec "${RUNTIME}/libexec/novrin-user-updates" /usr/libexec/novrin/novrin-user-updates
 put "${RUNTIME}/systemd/novrin-user-updates.service" /usr/lib/systemd/user/novrin-user-updates.service

@@ -82,9 +82,11 @@ function novrinTrayIds(list) {
     return out;
 }
 function novrinRewriteList(widget, key, map, whole) {
-    var before = widget.readConfig(key, null);
-    if (before === null || before === undefined) return false;
-    var list = novrinList(before), after = whole ? whole(list) : list.map(map);
+    // plasmashell answers readConfig(key, null) with undefined even where the key is set; a [] default
+    // gives the list, and an empty list is the same as no key.
+    var list = novrinList(widget.readConfig(key, []));
+    if (list.length === 0) return false;
+    var after = whole ? whole(list) : list.map(map);
     if (JSON.stringify(after) === JSON.stringify(list)) return false;
     widget.writeConfig(key, after);
     return true;

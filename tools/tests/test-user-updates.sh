@@ -49,6 +49,22 @@ out="$(run "${WORK}/missing" 2>&1)"; rc=$?
 { [[ ${rc} -ne 0 ]] && grep -q "not found" <<< "${out}"; }
 result "kconf_update missing: fails and says so" $?
 
+# The rename's second pass (tray lists, pins) runs after its first pass, whatever the login locale:
+# the two file names differ at a letter, so every collation sorts them the same way.
+RT_UPD="${ROOT}/desktop/shell/runtime/kconf_update"
+r=0
+[[ -f "${RT_UPD}/novrin-rename.upd" && -f "${RT_UPD}/novrin-tray-and-pins.upd" ]] || r=1
+rm -f "${WORK}"/upd/*.upd
+: > "${WORK}/upd/novrin-tray-and-pins.upd"; : > "${WORK}/upd/novrin-rename.upd"; : > "${WORK}/upd/aevora-motion-shortcuts.upd"
+for loc in C en_GB.UTF-8 en_US.UTF-8; do
+    rm -f "${WORK}/args"
+    env -i PATH="${PATH}" LC_ALL="${loc}" KCU_LOG="${WORK}/args" NOVRIN_KCONF_UPDATE="${WORK}/kconf_update" \
+        NOVRIN_UPD_DIR="${WORK}/upd" NOVRIN_FROZEN_DIR="${FROZEN}" bash "${SCRIPT}" 2>/dev/null
+    [[ "$(cat "${WORK}/args")" == "$(printf '%s\n' "${WORK}/upd/aevora-motion-shortcuts.upd" "${WORK}/upd/novrin-rename.upd" \
+        "${WORK}/upd/novrin-tray-and-pins.upd")" ]] || r=1
+done
+result "the rename's list pass (novrin-tray-and-pins.upd) is named after novrin-rename.upd, in any locale" ${r}
+
 grep -qx 'Before=plasma-plasmashell.service plasma-kwin_wayland.service plasma-kglobalaccel.service' "${UNIT}" \
     && grep -qx 'WantedBy=plasma-workspace.target' "${UNIT}" \
     && grep -qx 'ExecStart=/usr/libexec/novrin/novrin-user-updates' "${UNIT}"

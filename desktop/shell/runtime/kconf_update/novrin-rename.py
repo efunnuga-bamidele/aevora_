@@ -8,10 +8,14 @@
    [org.kde.kdecoration2] theme and [Plugins] <script>Enabled keys; plasmarc [Theme] name;
    ksplashrc [KSplash] Theme; the lock screen's and the desktop's wallpaper (kscreenlockerrc and
    plasma-org.kde.plasma.desktop-appletsrc, which plasmashell has not read yet: novrin-user-updates
-   runs before it); widget and containment plugin= in that file (twin under plasma/plasmoids), and
-   the system tray's item lists (shownItems, hiddenItems, extraItems, knownItems) on its inner
-   containment, item by item, in order, a duplicate the rename leaves keeping its first place;
+   runs before it); widget and containment plugin= in that file (twin under plasma/plasmoids);
    Kvantum/kvantum.kvconfig theme; desktop IDs in mimeapps.list.
+   The lists in that file (lists(), also run alone by novrin-tray-and-pins.py): the system tray's
+   item lists (shownItems, hiddenItems, extraItems, knownItems), on its inner containment (older
+   Plasma) or on the tray itself (a containment nested in the panel's applet, Plasma 6.8), and the
+   dock's launchers and Start's favorites (applications:org.aevora.X.desktop, or the bare desktop
+   ID, twin under applications/), item by item, in order, a duplicate the rename leaves keeping its
+   first place.
 2. ~/.config/autostart entries named after an old launcher take the new name (contents renamed,
    so a hidden override still hides the Novrin entry); a symlink points at the renamed target.
 3. Folders: ~/.config/aevora, ~/.local/state/aevora, ~/.local/share/aevora (and Shield's
@@ -108,27 +112,46 @@ SETTINGS = (
     ("plasma-org.kde.plasma.desktop-appletsrc", r"^\[Containments\]\[[^]]+\](\[Applets\]\[[^]]+\])*$", ("plugin",), "plasmoid"),
 )
 MIME_SECTIONS = ("[Default Applications]", "[Added Associations]", "[Removed Associations]")
-# The system tray's item lists live on its inner containment ([Containments][N][General], the one
-# the panel's tray names in SystrayContainmentId), comma-separated widget ids.
-TRAY_SECTION = r"^\[Containments\]\[[^]]+\]\[General\]$"
+# The system tray's item lists, comma-separated widget ids, live in its containment's General group:
+# a containment of its own ([Containments][N][General], the one the panel's tray names in
+# SystrayContainmentId) on older Plasma, or the tray itself, a containment nested in the panel's
+# applet slot ([Containments][N][Applets][M][General], no SystrayContainmentId) on Plasma 6.8.
+TRAY_SECTION = r"^\[Containments\]\[[^]]+\](\[Applets\]\[[^]]+\])*\[General\]$"
 TRAY_LISTS = ("shownItems", "hiddenItems", "extraItems", "knownItems")
+# Launcher pins (dock, task manager) and Start favourites: an applet's [Configuration][General],
+# comma-separated, each applications:<desktop ID> or a bare desktop ID.
+PIN_SECTION = r"^\[Containments\]\[[^]]+\](\[Applets\]\[[^]]+\])*\[Configuration\]\[General\]$"
+PIN_LISTS = ("launchers", "favorites")
+# The tray cap (lib/novrin/tray-cap.js) keeps its state in four keys of the same General group; on a
+# renamed machine they are still stored under the old prefix, so the cap saw no limit.
+TRAY_KEYS = tuple(PAIRS[0][0] + suffix for suffix in ("AppIconLimit", "CappedItems", "UserReleased", "LastWritten"))
+DROP = object()  # edit() returns it to delete the line
+# A pin's desktop ID after the rename: org.novrin.<name>.desktop or novrin-<name>.desktop, as the
+# old ones were org.aevora.<name>.desktop and aevora-<name>.desktop.
+PIN = re.compile(rf"^(applications:)?((?:org\.{PAIRS[0][1]}\.|{PAIRS[0][1]}-)[^/:,]+\.desktop)$")
 
 
-def tray_items(value, installed, where):
+def pin_id(item):
+    """A pin without its applications: prefix, so the bare and the prefixed form compare equal."""
+    return item[len("applications:"):] if item.startswith("applications:") else item
+
+
+def tray_items(value, installed, where, key=lambda item: item):
     """Each old id whose twin is installed takes the new id, in place. When the old and the new id
-    both end up in the list, the first stays and the later ones go. Every other item stays."""
+    both end up in the list, the first stays and the later ones go (items compare by key(item)).
+    Every other item stays."""
     items = value.split(",") if value else []
     targets = set()
     for item in items:
         if is_old(item):
             if installed(renamed(item)):
-                targets.add(renamed(item))
+                targets.add(key(renamed(item)))
             else:
                 log(f"kept {where}={item}: {renamed(item)} is not installed")
     out = []
     for item in items:
-        item = renamed(item) if renamed(item) in targets and is_old(item) else item
-        if item in targets and item in out:
+        item = renamed(item) if key(renamed(item)) in targets and is_old(item) else item
+        if key(item) in targets and key(item) in [key(o) for o in out]:
             continue
         out.append(item)
     return ",".join(out)
@@ -184,6 +207,9 @@ def edit_file(path, edit):
         elif "=" in body and not body.lstrip().startswith("#"):
             key, _, value = body.partition("=")
             new = edit(current, key.strip(), value, keys.get(current, set()))
+            if new is DROP:
+                changed = True
+                continue
             if new is not None and new != (key.strip(), value):
                 line = f"{new[0]}={new[1]}" + line[len(body):]
                 changed = True
@@ -225,16 +251,9 @@ def settings(home):
         return None
     edit_file(kwinrc, plugins)
 
-    appletsrc = os.path.join(home.config, "plasma-org.kde.plasma.desktop-appletsrc")
-    plasmoid = twin_check(home, "plasmoid")
+    lists(home)
 
-    def tray(current, key, value, _keys):
-        if key not in TRAY_LISTS or not section_matches(TRAY_SECTION, current):
-            return None
-        return key, tray_items(value, plasmoid, f"{appletsrc} {current} {key}")
-    edit_file(appletsrc, tray)
-
-    apps = lambda d: any(os.path.exists(os.path.join(x, "applications", d)) for x in home.data_dirs)
+    apps = app_check(home)
     mimeapps = os.path.join(home.config, "mimeapps.list")
 
     def mime(current, key, value, _keys):
@@ -250,6 +269,33 @@ def settings(home):
             items.append(item)
         return key, ";".join(items)
     edit_file(mimeapps, mime)
+
+
+def app_check(home):
+    """A function telling whether the desktop ID `d` is installed (under any applications/ folder)."""
+    return lambda d: any(os.path.exists(os.path.join(x, "applications", d)) for x in home.data_dirs)
+
+
+def lists(home):
+    """The tray's item lists and cap keys and the launcher pins and favourites in the applets file."""
+    appletsrc = os.path.join(home.config, "plasma-org.kde.plasma.desktop-appletsrc")
+    plasmoid = twin_check(home, "plasmoid")
+    apps = app_check(home)
+
+    def pinned(item):
+        match = PIN.match(item)
+        return match is not None and apps(match.group(2))
+
+    def edit(current, key, value, keys):
+        if key in TRAY_KEYS and section_matches(TRAY_SECTION, current):
+            # the value stays as it is; a key already at the new name wins and the old line goes
+            return DROP if renamed(key) in keys else (renamed(key), value)
+        if key in TRAY_LISTS and section_matches(TRAY_SECTION, current):
+            return key, tray_items(value, plasmoid, f"{appletsrc} {current} {key}")
+        if key in PIN_LISTS and section_matches(PIN_SECTION, current):
+            return key, tray_items(value, pinned, f"{appletsrc} {current} {key}", pin_id)
+        return None
+    edit_file(appletsrc, edit)
 
 
 def autostart(home):
@@ -348,10 +394,13 @@ def units(home):
             log("systemctl did not answer; the units start at the next login")
 
 
-def main():
+STEPS = (("settings", settings), ("autostart", autostart), ("folders", folders), ("units", units))
+
+
+def main(steps=STEPS):
     home = Home()
     errors = 0
-    for label, step in (("settings", settings), ("autostart", autostart), ("folders", folders), ("units", units)):
+    for label, step in steps:
         try:
             step(home)
         except OSError as e:

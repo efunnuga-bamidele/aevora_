@@ -50,6 +50,7 @@ desktop/shell/runtime/kconf_update/aevora-motion-shortcuts.upd Id=aevora-2026-12
 desktop/shell/runtime/kconf_update/novrin-rename.upd
 desktop/shell/runtime/kconf_update/novrin-rename.py
 desktop/shell/runtime/plasma-updates/novrin-2027-01-rename.js
+desktop/shell/runtime/plasma-updates/novrin-2027-01-rename-lists.js
 
 # compat shims for old names (see compat/README for when each part can go)
 desktop/shell/runtime/compat/**

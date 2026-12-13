@@ -1,0 +1,8 @@
+# Novrin rename, second pass: the tray's item lists and the dock pins and Start favourites name the
+# Novrin widgets and launchers, also where the first pass (novrin-rename.upd) has already run.
+# Runs once per user (kconf_update, named at login by novrin-user-updates, after novrin-rename.upd:
+# the file names sort that way). Frozen from now: never rename this file or change its Id.
+Version=6
+
+Id=novrin-2027-01-rename-lists
+Script=novrin-tray-and-pins.py,python3

@@ -332,7 +332,7 @@ result "upgrade fails after the key changed: OpenAI's repository removed all the
 # Containers made before the rename: the old one alone is kept (nothing set up again); with
 # neither or both, the Novrin name is used; NOVRIN_CHATGPT_BOX still wins.
 reset; set_up_already; mv "${F}/box" "${F}/old-box"; echo "${OLD_BOX}" > "${F}/box"; rm "${F}/old-box"
-echo "${OLD_BOX}" > "${STATE}/chatgpt.ready"; mv "${EXPORTED}" "${EXPORTED%/*}/${OLD_BOX}-chatgpt.desktop"
+echo "${OLD_BOX}" > "${STATE}/chatgpt-desktop.ready"; mv "${EXPORTED}" "${EXPORTED%/*}/${OLD_BOX}-chatgpt.desktop"
 bash "${HELPER}" >/dev/null 2>&1
 { grep -qxF "distrobox enter --name ${OLD_BOX} -- chatgpt" "${LOG}" && ! grep -q -e '^kdialog' -e '^distrobox create' "${LOG}" \
     && [[ ! -e "${EXPORTED}" ]]; }
@@ -345,7 +345,7 @@ reset; set_up_already; echo "${OLD_BOX}" > "${F}/old-box"
 bash "${HELPER}" >/dev/null 2>&1
 grep -qxF "distrobox enter --name novrin-chatgpt -- chatgpt" "${LOG}" && ! grep -qF "${OLD_BOX}" "${LOG}"
 result "new_box_when_both: both containers exist: novrin-chatgpt is used" $?
-reset; set_up_already; echo "${OLD_BOX}" > "${F}/old-box"; echo mine > "${F}/box"; echo mine > "${STATE}/chatgpt.ready"
+reset; set_up_already; echo "${OLD_BOX}" > "${F}/old-box"; echo mine > "${F}/box"; echo mine > "${STATE}/chatgpt-desktop.ready"
 NOVRIN_CHATGPT_BOX=mine bash "${HELPER}" >/dev/null 2>&1
 grep -qxF "distrobox enter --name mine -- chatgpt" "${LOG}"
 result "box_override_wins: NOVRIN_CHATGPT_BOX names the container, whatever else exists" $?

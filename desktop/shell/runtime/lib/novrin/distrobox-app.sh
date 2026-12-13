@@ -94,7 +94,7 @@ choose_box() {  # BOX, unless the helper's override set it: NEW_BOX, or the cont
     if [[ -z "${BOX}" ]]; then
         BOX="${NEW_BOX}"
         local prefix="" old
-        [[ -r "${OLD_BOX_PREFIX}" ]] && prefix="$(grep -v -e '^#' -e '^$' "${OLD_BOX_PREFIX}" | head -n 1)"
+        [[ -r "${OLD_BOX_PREFIX}" ]] && prefix="$(grep -v -e '^#' -e '^$' "${OLD_BOX_PREFIX}" | head -n 1 || true)"
         old="${prefix}${NEW_BOX#novrin-}"
         if [[ -n "${prefix}" && "${old}" != "${NEW_BOX}" && -z "$(box_image "${NEW_BOX}")" \
             && -n "$(box_image "${old}")" ]]; then

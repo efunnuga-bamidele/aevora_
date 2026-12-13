@@ -28,7 +28,7 @@ aevora.com is a cybersecurity firm.
 - **Two image names for now:** `publish.yml` pushes the same build to `.../novrin` and
   `.../aevora` (each as `:latest` and by commit), so `bootc upgrade` on the old name still gets a
   build. The `aevora` name is dropped once the Chuwi has run one Novrin build.
-- **After merge:** the folder renames (`~/aevora_` to `~/novrin` and the others) are done by hand.
+- **After merge:** the folder renames (`~/aevora_` to `~/novrin_`, the folder the Claude Code launcher opens, and the others) are done by hand.
 
 ## Where things stand
 

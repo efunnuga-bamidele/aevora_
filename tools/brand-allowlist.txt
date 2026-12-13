@@ -1,5 +1,5 @@
 # Brand allowlist: paths allowed to keep the old brand name (and may have it in their path).
-# Read by tools/tests/test-brand-name.sh and tools/rebrand/apply-rename.py.
+# Read by tools/rebrand/brandlib.py (the guard tools/tests/test-brand-name.sh and tools/rebrand/apply-rename.py).
 #
 # Format: one glob per line. Blank lines and lines starting with "#" are ignored.
 # Matching: Python fnmatch-style on the full repo-relative path (no leading "./").
@@ -36,6 +36,15 @@ desktop/shell/runtime/plasma-updates/aevora-2026-12-vpn.js
 desktop/shell/runtime/plasma-updates/aevora-2026-12-weather-power.js
 desktop/shell/runtime/plasma-updates/aevora-2026-12-widgets.js
 # end frozen
+
+# frozen ids: "<path> Id=<id>", one per frozen .upd. The guard fails unless each file still has exactly that
+# Id= line. These Ids and the frozen file names are protected tokens: never renamed, never counted.
+desktop/shell/runtime/kconf_update/aevora-chrome-web-apps.upd Id=aevora-2026-12-chrome-web-apps
+desktop/shell/runtime/kconf_update/aevora-chromium-leftovers.upd Id=aevora-2026-12-chromium-leftovers
+desktop/shell/runtime/kconf_update/aevora-echo-android-cleanup.upd Id=aevora-2026-12-echo-android-cleanup
+desktop/shell/runtime/kconf_update/aevora-echo-native-launcher.upd Id=aevora-2026-12-echo-native-launcher
+desktop/shell/runtime/kconf_update/aevora-motion-shortcuts.upd Id=aevora-2026-12-meta-tab-overview-2
+# end frozen ids
 
 # migration (Task 4)
 desktop/shell/runtime/kconf_update/novrin-rename.upd

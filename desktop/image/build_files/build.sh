@@ -1963,6 +1963,9 @@ for f in Backdrop ChoiceCard GlassCard HeroButton SectionHeader SidebarButton St
     test -s "/usr/share/plasma/plasmoids/org.novrin.vpn/contents/ui/kit/${f}.qml" \
         || { echo "Novrin VPN kit ${f}.qml is not installed" >&2; exit 1; }
 done
+# The two apps ship one kit, kept by copy in their repositories: identical once both RPMs are in.
+diff -r /usr/share/plasma/plasmoids/org.novrin.shield/contents/ui/kit /usr/share/plasma/plasmoids/org.novrin.vpn/contents/ui/kit >&2 \
+    || { echo "Novrin VPN's kit differs from Novrin Shield's (diff above)" >&2; exit 1; }
 if ! command -v plasmawindowed >/dev/null || ! command -v gio >/dev/null; then
     echo "Novrin Files needs plasmawindowed and gio" >&2
     exit 1

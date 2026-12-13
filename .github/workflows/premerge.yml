@@ -200,6 +200,8 @@ jobs:
         run: bash tools/tests/test-novrin-rename-config.sh
       - name: VPN apps (Surfshark from Flathub, NordVPN from its signed repository, its group at boot)
         run: bash tools/tests/test-vpn-apps.sh
+      - name: Novrin VPN and Shield wiring (RPM pins, files-expected, tray, window rules, DNS, hardening, USBGuard IPC)
+        run: bash tools/tests/test-novrin-apps-wiring.sh
 
       - name: Looks (Novrin Mac Dawn and Dusk, stock themes removed, Plasma fallbacks kept, one-time move to Dawn)
         run: bash tools/tests/test-looks.sh
@@ -236,7 +238,7 @@ jobs:
           desktop/shell/runtime/libexec/novrin-theme-cache
           tools/tests/test-novrin-theme-cache.sh
           desktop/shell/runtime/libexec/novrin-user-updates tools/tests/test-user-updates.sh
-          desktop/shell/runtime/vpn/novrin-nordvpn-group tools/tests/test-vpn-apps.sh
+          desktop/shell/runtime/vpn/novrin-nordvpn-group tools/tests/test-vpn-apps.sh tools/tests/test-novrin-apps-wiring.sh
           desktop/shell/runtime/compat/novrin-etc-rename tools/tests/test-etc-rename.sh
           desktop/shell/runtime/bin/novrin-power desktop/shell/runtime/libexec/novrin-power-helper tools/tests/test-novrin-power.sh
           desktop/shell/runtime/bin/novrin-tray tools/tests/test-tray-cap.sh

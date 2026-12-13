@@ -17,7 +17,7 @@ Read from `localhost/novrin:dev` (Aurora `45.20261124.1`, Plasma and KWin **6.8.
 | About-page logo | `/etc/xdg/kcm-about-distrorc` → `system-logo-white.png` (`generic-logos`) | Mixed |
 | Aurora banner | `/usr/share/pixmaps/aurora-banner.svg` | No |
 | Boot splash | Plymouth `bgrt` / `spinner` (Fedora) | Yes |
-| Panel launcher icon (the slanted "A") | Set by the Aurora layout script | Image layer |
+| Panel launcher icon (the Novrin "N" mark) | Set by the Aurora layout script | Image layer |
 | Aurora settings tools | `kcm_ublue`, `/usr/share/ublue-os/just/` recipes | Mixed |
 | Colour schemes | Breeze and Oxygen only | Yes |
 

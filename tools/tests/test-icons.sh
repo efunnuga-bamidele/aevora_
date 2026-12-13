@@ -36,6 +36,9 @@ if "Inherits=breeze," not in (root / "Novrin/index.theme").read_text():
     fails.append("Novrin must fall back to breeze")
 if "Inherits=breeze-dark," not in (root / "NovrinDark/index.theme").read_text():
     fails.append("NovrinDark must fall back to breeze-dark")
+for theme in ("Novrin", "NovrinDark"):  # the browser tile carries the Novrin initial, not the old one
+    if ">N</text>" not in (root / theme / "scalable/apps/org.novrin.browser.svg").read_text():
+        fails.append(f"{theme} browser icon must show the letter N")
 for f in fails:
     print("FAIL", f)
 print("ok  icons well-formed, themes match, fallbacks right" if not fails else "")

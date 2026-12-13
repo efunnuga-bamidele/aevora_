@@ -16,7 +16,8 @@
 4. Units a person enabled under an aevora-* name (novrin-shield realtime on) are enabled under the
    novrin-* name and started; the old link goes when its unit is gone.
 Nothing that already exists at a new name is ever overwritten: the old one stays and
-"kept <old>: <new> exists" is logged. A second run, or one after an interrupted run, finds nothing
+"kept <old>: <new> exists" is logged. A new folder that already exists (made at login before this
+ran) gets each old entry it lacks; the old folder goes once it is empty. A second run, or one after an interrupted run, finds nothing
 left to do. Log lines go to stderr (kconf_update reads a script's stdout as settings).
 The rename rules are tools/rebrand/rename-map.tsv, case-preserving, copied here (the image cannot
 read the repository). XDG_DATA_DIRS, XDG_CONFIG_DIRS and the XDG_*_HOME variables are honoured.
@@ -249,11 +250,28 @@ def folders(home):
         old, new = os.path.join(base, name), os.path.join(base, renamed(name))
         if not os.path.lexists(old):
             continue
-        if os.path.lexists(new):
+        if not os.path.lexists(new):
+            os.rename(old, new)
+            log(f"moved {old} to {new}")
+        elif os.path.isdir(old) and not os.path.islink(old) and os.path.isdir(new) and not os.path.islink(new):
+            merge(old, new)
+        else:
             log(f"kept {old}: {new} exists")
+
+
+def merge(old, new):
+    """Something at login made the new folder first: each old entry missing there moves in, a clash
+    stays where it is (logged), and the old folder goes once it is empty."""
+    for entry in sorted(os.listdir(old)):
+        src, dst = os.path.join(old, entry), os.path.join(new, entry)
+        if os.path.lexists(dst):
+            log(f"kept {src}: {dst} exists")
             continue
-        os.rename(old, new)
-        log(f"moved {old} to {new}")
+        os.rename(src, dst)
+        log(f"moved {src} to {dst}")
+    if not os.listdir(old):
+        os.rmdir(old)
+        log(f"removed {old}: everything moved to {new}")
 
 
 def units(home):

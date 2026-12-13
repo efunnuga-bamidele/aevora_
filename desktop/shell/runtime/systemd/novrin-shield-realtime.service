@@ -1,4 +1,6 @@
 [Unit]
+# The login updates first carry the per-user folders over from the old names (kconf_update/novrin-rename.py).
+After=novrin-user-updates.service
 Description=Novrin Shield: scan new files in Downloads
 Documentation=file:///usr/bin/novrin-shield
 

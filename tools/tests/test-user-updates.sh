@@ -60,5 +60,15 @@ grep -qF "put_exec \"\${RUNTIME}/libexec/novrin-user-updates\" /usr/libexec/novr
     && grep -qF 'plasma-workspace.target.wants/novrin-user-updates.service' "${BUILD}"
 result "build.sh installs, enables and asserts the login updates" $?
 
+# Novrin rename: units that use the per-user novrin folders wait for the login updates, which move
+# the folders from before the rename there first (kconf_update/novrin-rename.py). The updates unit is a oneshot,
+# so After= holds them until it has finished.
+grep -qxF 'Type=oneshot' "${UNIT}"
+r=$?
+for u in browser-launcher looks-fallback update-notify shield-realtime shield-scan; do
+    grep -qE '^After=(.* )?novrin-user-updates\.service( |$)' "${HERE}/../../desktop/shell/runtime/systemd/novrin-${u}.service" || r=1
+done
+result "units using the novrin folders start after the login updates (a oneshot) have finished" ${r}
+
 echo "user updates: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]

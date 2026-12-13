@@ -2,6 +2,8 @@
 Description=Move a look that is no longer installed to Novrin Dawn, once
 Documentation=file:///usr/libexec/novrin/novrin-looks-fallback
 After=plasma-plasmashell.service
+# The login updates first carry the per-user folders over from the old names (kconf_update/novrin-rename.py).
+After=novrin-user-updates.service
 
 [Service]
 Type=oneshot

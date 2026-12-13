@@ -163,10 +163,24 @@ result "idempotent_second_run: a second run leaves a byte-identical tree" $?
 fresh
 mkdir -p "${C}/novrin"; echo mine > "${C}/novrin/x"
 printf '[Desktop Entry]\nName=Mine\n' > "${C}/autostart/org.novrin.welcome.desktop"
+echo theirs > "${C}/aevora/x"
 run
-[[ "$(cat "${C}/novrin/x")" == mine && ! -e "${C}/novrin/vpn.conf" && "$(cat "${C}/aevora/vpn.conf")" == vpn=on ]] \
-    && grep -qF "kept ${C}/aevora: ${C}/novrin exists" "${WORK}/log"
-result "keeps_existing_target: ~/.config/novrin/x survives, ~/.config/aevora stays, logged" $?
+[[ "$(cat "${C}/novrin/x")" == mine && "$(cat "${C}/aevora/x")" == theirs ]] \
+    && grep -qF "kept ${C}/aevora/x: ${C}/novrin/x exists" "${WORK}/log"
+result "keeps_existing_target: ~/.config/novrin/x survives, ~/.config/aevora (with its x) stays, logged" $?
+# merges_missing_entries: something at login made ~/.local/state/novrin before the update ran.
+[[ "$(cat "${C}/novrin/vpn.conf")" == vpn=on && ! -e "${C}/aevora/vpn.conf" ]]
+result "merges_missing_entries: an entry missing in the existing new folder moves in" $?
+mkdir -p "${H}/.local/state/novrin"; echo stamp > "${H}/.local/state/novrin/stamp"
+mkdir -p "${H}/.local/state/aevora"; echo old > "${H}/.local/state/aevora/stamp"; echo n > "${H}/.local/state/aevora/new.log"
+run
+[[ "$(cat "${H}/.local/state/novrin/new.log")" == n && "$(cat "${H}/.local/state/novrin/stamp")" == stamp \
+    && "$(cat "${H}/.local/state/aevora/stamp")" == old && ! -e "${H}/.local/state/aevora/new.log" ]] \
+    && grep -qF "kept ${H}/.local/state/aevora/stamp: ${H}/.local/state/novrin/stamp exists" "${WORK}/log"
+result "merges_missing_entries: missing entries move, a clash stays in the old folder and is logged" $?
+rm "${H}/.local/state/novrin/stamp"; run
+[[ ! -e "${H}/.local/state/aevora" && "$(cat "${H}/.local/state/novrin/stamp")" == old ]]
+result "merges_missing_entries: once nothing clashes the old folder empties and goes" $?
 has "${C}/autostart/org.novrin.welcome.desktop" 'Name=Mine' && [[ -f "${C}/autostart/org.aevora.welcome.desktop" ]]
 result "keeps_existing_target: an autostart file already at the new name is not overwritten" $?
 

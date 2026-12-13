@@ -17,7 +17,7 @@ import time
 
 from echo_core import paths
 
-QUESTION_LIMIT = 2000  # characters, as novrin-home keeps from an novrin-echo: link
+QUESTION_LIMIT = 2000  # characters, as novrin-home keeps from a novrin-echo: link
 MESSAGE_LIMIT = 64 * 1024  # bytes read from one connection
 
 

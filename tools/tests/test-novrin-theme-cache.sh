@@ -32,7 +32,7 @@ result "first login after an update: the caches go again" $?
 
 caches; rm -f "${WORK}/build-id"; run; rc=$?
 { [[ ${rc} -eq 0 ]] && ! gone; }
-result "no build id (not an Novrin image): nothing is removed" $?
+result "no build id (not a Novrin image): nothing is removed" $?
 
 grep -qx 'Before=plasma-plasmashell.service plasma-kwin_wayland.service' "${UNIT}" \
     && grep -qx 'WantedBy=plasma-workspace.target' "${UNIT}"

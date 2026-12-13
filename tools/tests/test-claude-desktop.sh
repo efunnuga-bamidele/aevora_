@@ -122,7 +122,7 @@ STATE="${WORK}/home/.local/state/novrin"
 EXPORTED="${WORK}/home/.local/share/applications/novrin-claude-com.anthropic.Claude.desktop"
 NOVRIN_LAUNCHER="${WORK}/data/applications/org.novrin.claude-desktop.desktop"
 
-reset() {  # a fresh person, no container, on an Novrin image with the Claude Desktop launcher
+reset() {  # a fresh person, no container, on a Novrin image with the Claude Desktop launcher
     rm -rf "${WORK:?}/home" "${F:?}" "${WORK:?}/data"; mkdir -p "${WORK}/home" "${F}" "${WORK}/data/applications"
     echo 31DDDE24DDFAB679F42D7BD2BAA929FF1A7ECACE > "${F}/fingerprint"
     printf '[Desktop Entry]\nName=Claude Desktop\n' > "${NOVRIN_LAUNCHER}"

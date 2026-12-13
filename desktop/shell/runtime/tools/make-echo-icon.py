@@ -2,7 +2,7 @@
 """Makes ECHO's icon (org.novrin.echo) from Dele's companion avatar, dele-novrin.png.
 
 The avatar is a sprite sheet (4 x 2 poses); the icon is the front-facing pose, head and
-shoulders, on an Novrin tile (same shape as the AI tiles in icons/Novrin: 52/64 with rounded
+shoulders, on a Novrin tile (same shape as the AI tiles in icons/Novrin: 52/64 with rounded
 corners, Novrin's two blues). PNGs for every hicolor size are written, plus nothing else.
 
   python3 tools/make-echo-icon.py [SOURCE.png] [OUT-DIR]

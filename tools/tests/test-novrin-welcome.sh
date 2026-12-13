@@ -44,12 +44,20 @@ mkdir -p "${WORK}/home"
 run alex "${WORK}/home"
 grep -q '^kdialog .*--msgbox' "${LOG}"
 result "a real user sees the welcome at first login" $?
+grep -qxF 'Novrin OS, by BJTM Technologies' "${LOG}"
+result "the welcome carries the company line" $?
 [[ -e "${WORK}/home/.config/novrin-welcome-done" ]]
 result "the welcome is marked done for that user" $?
 
 run alex "${WORK}/home"
 ! grep -q '^kdialog' "${LOG}"
 result "the welcome is not shown again at the next login" $?
+
+# About This System (kcm-about-distrorc) carries the same company line, and the build asserts it.
+BUILD="${HERE}/../../desktop/image/build_files/build.sh"
+grep -qF "\\nVariant=Novrin OS, by BJTM Technologies\\n' > \"\${about}\"" "${BUILD}" \
+    && grep -qxF "assert_line /etc/xdg/kcm-about-distrorc 'Variant=Novrin OS, by BJTM Technologies'" "${BUILD}"
+result "About This System shows the company line" $?
 
 echo "${pass} passed, ${fail} failed"
 [[ "${fail}" -eq 0 ]]

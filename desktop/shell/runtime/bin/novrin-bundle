@@ -1,5 +1,5 @@
 #!/usr/bin/bash
-# Install an Novrin app bundle from Flathub for the current user (D5/R17, R69, D7).
+# Install a Novrin app bundle from Flathub for the current user (D5/R17, R69, D7).
 #   novrin-bundle --choose BUNDLE        pick apps in a dialog, then install in a terminal window
 #   novrin-bundle --install BUNDLE ID... install the given app IDs from that bundle
 #   novrin-bundle --list BUNDLE          show the bundle

@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -I
-"""ECHO's timer helper: `--fire TOKEN` is what an novrin-echo-<token>.service runs (reminders,
+"""ECHO's timer helper: `--fire TOKEN` is what a novrin-echo-<token>.service runs (reminders,
 E19); `--briefing` is what novrin-echo-briefing.service runs (morning briefing, E20).
 Qt-free; opens sealed text with the wallet key (generic notification while locked)."""
 import sys

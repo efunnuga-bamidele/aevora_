@@ -19,6 +19,8 @@ touch "${marker}"
 title="Welcome to Novrin"
 kdialog --icon novrin --title "${title}" --msgbox "Welcome to Novrin.
 
+Novrin OS, by BJTM Technologies
+
 This is a development build. A few quick choices set up your desktop; you can change any of them later from the application menu (Desktop Layout, Install Local AI Apps)." || true
 
 layout="$(kdialog --icon novrin --title "${title}" --radiolist "Choose a desktop layout:" \

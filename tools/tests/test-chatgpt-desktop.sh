@@ -151,7 +151,7 @@ export PATH="${WORK}/bin:${PATH}" CALLS="${LOG}" F DEB DEB_URL KEY REPO_LINE
 STATE="${WORK}/home/.local/state/novrin"
 EXPORTED="${WORK}/home/.local/share/applications/novrin-chatgpt-chatgpt.desktop"
 
-reset() {  # a fresh person, no container, on an Novrin image with the ChatGPT launcher
+reset() {  # a fresh person, no container, on a Novrin image with the ChatGPT launcher
     rm -rf "${WORK:?}/home" "${F:?}" "${WORK:?}/data"; mkdir -p "${WORK}/home" "${F}" "${WORK}/data/applications"
     echo "${OURS}" > "${F}/fingerprint"
     echo "${WORK}/debs/good.deb" > "${F}/deb-source"

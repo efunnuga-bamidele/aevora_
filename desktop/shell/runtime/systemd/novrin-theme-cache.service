@@ -1,5 +1,5 @@
 [Unit]
-Description=Refresh Plasma's theme and icon caches after an Novrin update
+Description=Refresh Plasma's theme and icon caches after a Novrin update
 Documentation=file:///usr/libexec/novrin/novrin-theme-cache
 Before=plasma-plasmashell.service plasma-kwin_wayland.service
 

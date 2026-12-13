@@ -32,7 +32,7 @@ put() {
     require_file "$1"
     install -D -m 0644 "$1" "$2"
 }
-install_plasmoid() {  # every file of an Novrin plasmoid's source tree (R8-1: fixed lists missed new files)
+install_plasmoid() {  # every file of a Novrin plasmoid's source tree (R8-1: fixed lists missed new files)
     local src
     while IFS= read -r -d '' src; do
         put "${src}" "/usr/share/plasma/plasmoids/$1/${src#"${RUNTIME}/plasmoids/$1/"}"
@@ -138,7 +138,8 @@ install -D -m 0644 /tmp/novrin-launcher-symbolic.svg /usr/share/icons/hicolor/sy
 install -D -m 0644 /tmp/novrin-launcher-symbolic.svg /usr/share/icons/hicolor/scalable/apps/novrin-launcher-symbolic.svg
 rm -f /tmp/novrin-launcher-symbolic.svg
 for about in /etc/xdg/kcm-about-distrorc "${PROFILE}/kcm-about-distrorc"; do
-    printf '[General]\nLogoPath=/usr/share/pixmaps/novrin-logo.png\n' > "${about}"
+    # Variant: the company line under the system's name on About This System.
+    printf '[General]\nLogoPath=/usr/share/pixmaps/novrin-logo.png\nVariant=Novrin OS, by BJTM Technologies\n' > "${about}"
 done
 
 # --- Step C (first part): wallpapers and colour schemes -------------------------
@@ -409,6 +410,8 @@ printf 'LANG=en_GB.UTF-8\n' > /etc/locale.conf
 # Claude Code – Novrin: Konsole on the Novrin source, continuing the last conversation.
 put_exec "${RUNTIME}/bin/novrin-claude-code" /usr/bin/novrin-claude-code
 put "${RUNTIME}/applications/novrin-claude-code.desktop" /usr/share/applications/novrin-claude-code.desktop
+# This release only: the launcher falls back to the source folder's name before the rename (compat/).
+put "${RUNTIME}/compat/claude-code-old-source" /usr/share/novrin/compat/claude-code-old-source
 # Claude Code itself (FIXES P3): Anthropic's stable native build, checked against its manifest's
 # SHA-256 before it is installed; /usr/bin/claude prefers a self-updating copy in the home folder.
 /ctx/fetch-claude-code.sh /usr/lib/novrin/claude-code
@@ -876,7 +879,7 @@ put "${RUNTIME}/systemd/novrin-inotify.sysctl.conf" /usr/lib/sysctl.d/60-novrin-
 # --- R8-9: NordVPN (Dele, 6 Dec) ---------------------------------------------------------------
 # NordVPN's own Linux app (daemon, command line and GUI) from NordVPN's signed RPM repository;
 # gpgcheck makes a wrong repository or key fail the build. Installed like Waydroid: nothing
-# already in the image may change. The repository file goes again after the install: an Novrin
+# already in the image may change. The repository file goes again after the install: a Novrin
 # gets NordVPN updates with the image, as it gets everything else.
 cat > /etc/yum.repos.d/nordvpn.repo <<'EOF_REPO'
 [nordvpn]
@@ -1542,6 +1545,8 @@ put "${RUNTIME}/kconf_update/aevora-chromium-leftovers.py" /usr/share/kconf_upda
 # R8-8: KDE skips .upd files whose mtime is 0, as every file in the image is; run Novrin's at login.
 put_exec "${RUNTIME}/libexec/novrin-user-updates" /usr/libexec/novrin/novrin-user-updates
 put "${RUNTIME}/systemd/novrin-user-updates.service" /usr/lib/systemd/user/novrin-user-updates.service
+# This release only: the globs of the update files named before the rename (compat/).
+put "${RUNTIME}/compat/user-updates-old-glob" /usr/share/novrin/compat/user-updates-old-glob
 systemctl --global enable novrin-user-updates.service
 test -x /usr/libexec/kf6/kconf_update || { echo "kconf_update missing: Novrin's user updates cannot run" >&2; exit 1; }
 test -L /etc/systemd/user/plasma-workspace.target.wants/novrin-user-updates.service \
@@ -1623,6 +1628,7 @@ for f in /usr/lib/os-release /etc/os-release; do
     fi
 done
 assert_line /etc/xdg/kcm-about-distrorc 'LogoPath=/usr/share/pixmaps/novrin-logo.png'
+assert_line /etc/xdg/kcm-about-distrorc 'Variant=Novrin OS, by BJTM Technologies'
 for f in /etc/xdg/kdeglobals "${PROFILE}/kdeglobals"; do
     assert_line "${f}" 'DefaultLightLookAndFeel=org.novrin.dawn.desktop'
     assert_line "${f}" 'DefaultDarkLookAndFeel=org.novrin.dusk.desktop'
@@ -2273,7 +2279,7 @@ python3 -I -c 'import dbus, dbus.service, dbus.mainloop.glib; from gi.repository
 python3 -I -c 'import ast, sys; [ast.parse(open(f).read(), f) for f in sys.argv[1:]]' /usr/bin/novrin-agent-mcp /usr/bin/novrin-agent \
     || { echo "Novrin Agent is not valid Python" >&2; exit 1; }
 if grep -qs novrin-agent /etc/udev/rules.d/* /usr/lib/udev/rules.d/*; then
-    echo "an Novrin Agent device rule is installed without the owner's yes" >&2; exit 1
+    echo "a Novrin Agent device rule is installed without the owner's yes" >&2; exit 1
 fi
 # Boot splash (H4): the Novrin mark in the image; initramfs.sh checks the rebuilt initramfs.
 assert_plymouth_theme

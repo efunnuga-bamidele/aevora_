@@ -106,7 +106,7 @@ grep -qx "path=${HOME}/Downloads/eicar.com" "${metas[0]}" && grep -qx 'threat=Ei
 result "metadata has the original path, threat name and date" $?
 [[ "$(stat -c %a "${Q}/${ID1}.quarantined")" == 0 && "$(stat -c %a "${Q}")" == 700 ]]
 result "the quarantined file is renamed, mode 000, in a 0700 folder" $?
-grep -q '^notify-send --app-name=Novrin Shield ' "${LOG}"; result "a threat found sends an Novrin Shield notification" $?
+grep -q '^notify-send --app-name=Novrin Shield ' "${LOG}"; result "a threat found sends a Novrin Shield notification" $?
 grep -qx 'result=infected' "${STATE}/last-scan" && grep -qx 'quarantined=1' "${STATE}/last-scan"
 result "the summary records the threat and the quarantine" $?
 out="$(shield av-status)"

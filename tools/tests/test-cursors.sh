@@ -3,7 +3,7 @@
 #  1. The committed sources are exactly what make-cursors.py writes.
 #  2. Every theme has every cursor name KDE's Breeze theme has, drawn (SVG frames with a valid
 #     metadata.json, the Plasma 6 scalable-cursor format) or as an alias that resolves to a drawn
-#     cursor; busy cursors are animated; index.theme names an Novrin theme.
+#     cursor; busy cursors are animated; index.theme names a Novrin theme.
 #  3. Where rsvg-convert is installed: the Xcursor files the image build makes exist for every
 #     name, at every size, with the same frame count as the SVG source.
 # Usage: bash tools/tests/test-cursors.sh

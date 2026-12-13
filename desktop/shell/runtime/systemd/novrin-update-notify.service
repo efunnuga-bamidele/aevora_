@@ -1,5 +1,5 @@
 [Unit]
-Description=Offer a restart when an Novrin update has downloaded
+Description=Offer a restart when a Novrin update has downloaded
 Documentation=file:///usr/bin/novrin-update
 # Not in the first-run setup session (temporary user plasma-setup): no restart offer mid-setup.
 ConditionUser=!plasma-setup

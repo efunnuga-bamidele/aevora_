@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Render an Novrin Plasma look in a disposable nested KDE session and save a 1920x1080 shot.
+# Render a Novrin Plasma look in a disposable nested KDE session and save a 1920x1080 shot.
 #
 #   tools/look-screenshot.sh <look-id> <out.png> [--open-start] [--open-app <command>]
 #
@@ -14,7 +14,7 @@
 # XDG_RUNTIME_DIR and activates nothing), a fresh HOME and XDG_* directories, an empty environment
 # (no WAYLAND_DISPLAY, DISPLAY or DBUS_SESSION_BUS_ADDRESS of the live desktop) and a virtual KWin
 # output. Nothing talks to the live session's bus. KWin and Plasma run on the host (through
-# distrobox-host-exec when run from a container: an Novrin host has dbus-broker, which needs
+# distrobox-host-exec when run from a container: a Novrin host has dbus-broker, which needs
 # systemd, but no dbus-daemon, so the bus daemon comes from where this script runs). Every process of the
 # session is recorded by pid and any still running at the end is stopped by that pid.
 set -euo pipefail

@@ -41,7 +41,7 @@ DEFAULT_FAVOURITES = [
     "systemsettings.desktop",
 ]
 QDBUS_NAMES = ("qdbus-qt6", "qdbus6", "qdbus")
-QUESTION_LIMIT = 2000  # characters taken from an novrin-echo: link
+QUESTION_LIMIT = 2000  # characters taken from a novrin-echo: link
 
 
 def fail(message):
@@ -201,7 +201,7 @@ def cmd_ask(question):
 
 
 def echo_link_question(url):
-    """The question in an novrin-echo:ask?q=... link, or None if the link is anything else
+    """The question in a novrin-echo:ask?q=... link, or None if the link is anything else
     or the question is empty.
 
     Any web page can try to open such a link (Chromium asks the person first; only the ECHO
@@ -297,7 +297,7 @@ def main(argv):
     elif command == "ask-url":
         question = echo_link_question(args[0]) if len(args) == 1 else None
         if question is None:
-            fail("refused: only an novrin-echo:ask?q=QUESTION link with a question is accepted")
+            fail("refused: only a novrin-echo:ask?q=QUESTION link with a question is accepted")
         return cmd_ask(question)
     elif command == "power":
         if len(args) != 1:

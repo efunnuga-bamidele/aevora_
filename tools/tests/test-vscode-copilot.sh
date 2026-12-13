@@ -40,7 +40,7 @@ for theme in Novrin NovrinDark; do
     [[ -s "${RT}/icons/${theme}/scalable/apps/org.novrin.ai.vscode.svg" ]] || tiles=1
 done
 grep -qF '"apps/org.novrin.ai.vscode.svg": lambda: letter_tile(' "${RT}/tools/make-icons.py" || tiles=1
-result "VS Code tile is an Novrin letter tile in both icon themes (no Microsoft logo)" "${tiles}"
+result "VS Code tile is a Novrin letter tile in both icon themes (no Microsoft logo)" "${tiles}"
 PRE="${RT}/flatpak/novrin-vscode.preinstall"
 has "${PRE}" '[Flatpak Preinstall com.visualstudio.code]' && has "${PRE}" 'Branch=stable' && has "${PRE}" 'IsRuntime=false'
 result "VS Code comes from Flathub on first start (flatpak preinstall, like the browser)" $?

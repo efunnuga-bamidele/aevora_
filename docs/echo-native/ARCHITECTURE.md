@@ -180,7 +180,7 @@ grants bound to tool + arguments, single use, expiry, and an audit row for every
 Desktop specifics:
 - **Approval surface:** a review card in the ECHO window; if the window is hidden, a notification
   with "Review" that raises it. Approval is never possible from the notification alone for tier ≥ 2.
-- **Protected rules / privacy switches:** re-authentication through polkit (an Novrin polkit
+- **Protected rules / privacy switches:** re-authentication through polkit (a Novrin polkit
   action with `auth_self`), replacing Android's screen-lock prompt.
 - **Sensitive apps:** matched by `.desktop` id and name heuristic (password managers, banking
   web apps, KWallet manager, System Settings security pages).

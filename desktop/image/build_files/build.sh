@@ -1065,6 +1065,16 @@ grep -qx 'ExecStart=/usr/libexec/novrin-vpn-killswitch restore' /usr/lib/systemd
     || { echo "VPN kill switch unit wrong" >&2; exit 1; }
 systemctl is-enabled novrin-vpn-killswitch.service >/dev/null || { echo "novrin-vpn-killswitch.service not enabled" >&2; exit 1; }
 [[ -x /usr/sbin/nft ]] || { echo "nft missing (the VPN kill switch needs it)" >&2; exit 1; }
+# R24-1: settings the rename left in /etc/aevora (the open Wi-Fi VPN choice, the kill switch flag,
+# Shield's open Wi-Fi switch) move to /etc/novrin at boot, before the kill switch unit decides
+# whether to run. A rename part: remove it when compat/README says.
+put_exec "${RUNTIME}/compat/novrin-etc-rename" /usr/libexec/novrin-etc-rename
+put "${RUNTIME}/compat/novrin-etc-rename.service" /usr/lib/systemd/system/novrin-etc-rename.service
+systemctl enable novrin-etc-rename.service
+[[ -x /usr/libexec/novrin-etc-rename ]] || { echo "novrin-etc-rename missing" >&2; exit 1; }
+grep -qx 'Before=novrin-vpn-killswitch.service network-pre.target' /usr/lib/systemd/system/novrin-etc-rename.service \
+    || { echo "novrin-etc-rename.service must run before the kill switch" >&2; exit 1; }
+systemctl is-enabled novrin-etc-rename.service >/dev/null || { echo "novrin-etc-rename.service not enabled" >&2; exit 1; }
 # --- end R16 Novrin VPN --------------------------------------------------------------------------
 # --- R15: Novrin Shield antivirus (ClamAV) ----------------------------------------------------
 # Fedora's ClamAV: clamav (clamscan, clamdscan), clamav-freshclam (freshclam; Fedora renamed

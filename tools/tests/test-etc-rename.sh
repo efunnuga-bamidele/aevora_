@@ -7,6 +7,10 @@ set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 RUNTIME="${HERE}/../../desktop/shell/runtime"
 SCRIPT="${RUNTIME}/compat/novrin-etc-rename"
+UNIT="${RUNTIME}/compat/novrin-etc-rename.service"
+BUILD="${HERE}/../../desktop/image/build_files/build.sh"
+PREMERGE="${HERE}/../../.github/workflows/premerge.yml"
+README="${RUNTIME}/compat/README"
 WORK="$(mktemp -d)"
 trap 'rm -rf "${WORK}"' EXIT
 pass=0; fail=0
@@ -111,6 +115,26 @@ result "usage: an argument is refused with status 2" $?
 
 grep -qF "[[ -n \"\${NOVRIN_ETC_TEST_ROOT:-}\" && \"\${EUID}\" -ne 0 ]]" "${SCRIPT}"
 result "root_ignores_test_root: a root process never honours the test root" $?
+
+for line in ConditionPathExists=/etc/aevora DefaultDependencies=no After=local-fs.target \
+    "Before=novrin-vpn-killswitch.service network-pre.target" Type=oneshot \
+    ExecStart=/usr/libexec/novrin-etc-rename WantedBy=multi-user.target; do
+    grep -qxF "${line}" "${UNIT}" 2>/dev/null || { echo "    unit lacks ${line}"; missing=1; }
+done
+result "the boot unit runs once /etc/aevora exists, before the kill switch and the network" "${missing:-0}"
+
+grep -qxF "put_exec \"\${RUNTIME}/compat/novrin-etc-rename\" /usr/libexec/novrin-etc-rename" "${BUILD}" \
+    && grep -qxF "put \"\${RUNTIME}/compat/novrin-etc-rename.service\" /usr/lib/systemd/system/novrin-etc-rename.service" "${BUILD}" \
+    && grep -qx 'systemctl enable novrin-etc-rename.service' "${BUILD}" \
+    && grep -qF 'systemctl is-enabled novrin-etc-rename.service' "${BUILD}"
+result "build.sh installs the script and unit, enables the unit and checks it" $?
+
+grep -qF 'bash tools/tests/test-etc-rename.sh' "${PREMERGE}" \
+    && grep -qF 'desktop/shell/runtime/compat/novrin-etc-rename' "${PREMERGE}"
+result "premerge runs these tests and lints the script" $?
+
+grep -qF 'novrin-etc-rename' "${README}"
+result "compat/README says when the migration can go" $?
 
 echo "${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]

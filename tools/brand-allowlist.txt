@@ -75,8 +75,6 @@ FIXES.md
 docs/RELEASE-ONE-DECISIONS.md
 docs/ROADMAP.md
 
-# old image name still published alongside the new one
-.github/workflows/publish.yml
 
 # this plan, and this file
 docs/superpowers/plans/2026-12-13-novrin-rename.md

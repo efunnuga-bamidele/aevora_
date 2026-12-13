@@ -83,7 +83,7 @@ class SettingsTest(unittest.TestCase):
         self.path = Path(tmp.name) / "settings.json"
 
     def test_off_by_default_with_echos_avatar(self):
-        self.assertEqual(pet.load(self.path, ART), pet.PetSettings(False, "dele-aevora", False))
+        self.assertEqual(pet.load(self.path, ART), pet.PetSettings(False, "dele-novrin", False))
 
     def test_choices_are_kept_and_checked(self):
         pet.update(self.path, ART, enabled=True, companion="bolt")
@@ -112,7 +112,7 @@ class SettingsTest(unittest.TestCase):
 
     def test_a_saved_companion_that_is_gone_falls_back_to_the_avatar(self):
         Settings(self.path).set(pet={"enabled": "yes", "companion": "nobody", "held": 1})
-        self.assertEqual(pet.load(self.path, ART), pet.PetSettings(False, "dele-aevora", False))
+        self.assertEqual(pet.load(self.path, ART), pet.PetSettings(False, "dele-novrin", False))
 
     def test_two_writers_on_different_keys_lose_nothing_and_never_raise(self):
         errors = []
@@ -253,9 +253,9 @@ class AutostartTest(unittest.TestCase):
 
     def test_written_and_removed_in_the_persons_autostart_folder(self):
         path = pet.write_autostart()
-        self.assertEqual(path, self.home / ".config" / "autostart" / "org.aevora.echo-pet.desktop")
+        self.assertEqual(path, self.home / ".config" / "autostart" / "org.novrin.echo-pet.desktop")
         lines = path.read_text().splitlines()
-        self.assertIn("Exec=aevora-echo-pet", lines)
+        self.assertIn("Exec=novrin-echo-pet", lines)
         self.assertIn("Type=Application", lines)
         self.assertTrue(pet.remove_autostart())
         self.assertFalse(path.exists())
@@ -264,7 +264,7 @@ class AutostartTest(unittest.TestCase):
     def test_xdg_config_home_is_used_and_a_file_the_person_wrote_is_left_alone(self):
         with mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": str(self.home / "cfg")}):
             path = pet.autostart_path()
-            self.assertEqual(path, self.home / "cfg" / "autostart" / "org.aevora.echo-pet.desktop")
+            self.assertEqual(path, self.home / "cfg" / "autostart" / "org.novrin.echo-pet.desktop")
             path.parent.mkdir(parents=True)
             path.write_text("[Desktop Entry]\nExec=my-own-thing\n")
             self.assertFalse(pet.remove_autostart())
@@ -273,7 +273,7 @@ class AutostartTest(unittest.TestCase):
     def test_started_in_its_own_scope_when_systemd_run_is_there(self):
         self.assertEqual(pet.launch_command(which=lambda _: "/usr/bin/systemd-run")[:3],
                          ["systemd-run", "--user", "--scope"])
-        self.assertEqual(pet.launch_command(which=lambda _: None), ["aevora-echo-pet"])
+        self.assertEqual(pet.launch_command(which=lambda _: None), ["novrin-echo-pet"])
 
 
 class HoldTest(unittest.TestCase):

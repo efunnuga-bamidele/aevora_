@@ -56,7 +56,7 @@ class SealedCodec:
     name = "sealed-v1"
 
     def __init__(self, keys):
-        self._sealer = Sealer(keys.seal_key, b"aevora.echo/chats")
+        self._sealer = Sealer(keys.seal_key, b"novrin.echo/chats")
 
     def seal(self, text):
         return self._sealer.seal_text(text)

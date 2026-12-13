@@ -18,7 +18,7 @@ import uuid
 from . import paths
 
 RECORD_BIN = "pw-record"
-WHISPER_BIN = "/usr/libexec/aevora/echo-whisper-cli"
+WHISPER_BIN = "/usr/libexec/novrin/echo-whisper-cli"
 SAY_BIN = "spd-say"
 MAX_SECONDS = 30
 RATE = 16000
@@ -65,7 +65,7 @@ class Voice:
     def __init__(self, record_bin=RECORD_BIN, whisper_bin=None, say_bin=SAY_BIN, threads=4,
                  max_seconds=MAX_SECONDS, directory=None):
         self.record_bin = record_bin
-        self.whisper_bin = whisper_bin or os.environ.get("AEVORA_ECHO_WHISPER", WHISPER_BIN)
+        self.whisper_bin = whisper_bin or os.environ.get("NOVRIN_ECHO_WHISPER", WHISPER_BIN)
         self.say_bin = say_bin
         self.threads = threads
         self.max_seconds = max_seconds

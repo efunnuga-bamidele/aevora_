@@ -50,17 +50,17 @@ echo "image $* auto=${DISABLE_AUTOUPDATER:-}"
 FAKE
 printf '#!/usr/bin/bash\necho "own $*"\n' > "${WORK}/home/.local/bin/claude"
 chmod +x "${WORK}/img/claude" "${WORK}/home/.local/bin/claude"
-[[ "$(HOME="${WORK}/home" AEVORA_CLAUDE_CODE_DIR="${WORK}/img" bash "${WRAP}" --continue)" == "own --continue" ]]
+[[ "$(HOME="${WORK}/home" NOVRIN_CLAUDE_CODE_DIR="${WORK}/img" bash "${WRAP}" --continue)" == "own --continue" ]]
 result "the person's own self-updating copy is used when there is one" $?
 rm "${WORK}/home/.local/bin/claude"
-[[ "$(HOME="${WORK}/home" AEVORA_CLAUDE_CODE_DIR="${WORK}/img" bash "${WRAP}" -p hi)" == "image -p hi auto=1" ]]
+[[ "$(HOME="${WORK}/home" NOVRIN_CLAUDE_CODE_DIR="${WORK}/img" bash "${WRAP}" -p hi)" == "image -p hi auto=1" ]]
 result "otherwise the image's copy runs, without trying to update itself" $?
 ln -s "${WRAP}" "${WORK}/home/.local/bin/claude"
-[[ "$(HOME="${WORK}/home" AEVORA_CLAUDE_CODE_DIR="${WORK}/img" timeout 5 bash "${WRAP}" x)" == "image x auto=1" ]]
+[[ "$(HOME="${WORK}/home" NOVRIN_CLAUDE_CODE_DIR="${WORK}/img" timeout 5 bash "${WRAP}" x)" == "image x auto=1" ]]
 result "a home link back to the wrapper does not loop" $?
 
 # --- Image wiring ------------------------------------------------------------------------------
-builds "build.sh fetches Claude Code into the image" "/ctx/fetch-claude-code.sh /usr/lib/aevora/claude-code"
+builds "build.sh fetches Claude Code into the image" "/ctx/fetch-claude-code.sh /usr/lib/novrin/claude-code"
 builds "build.sh installs the claude command" "put_exec \"\${RUNTIME}/bin/claude\" /usr/bin/claude"
 grep -qF '"Claude Code is not preinstalled"' "${BUILD}" && grep -qF '"the preinstalled Claude Code does not run"' "${BUILD}"
 result "build.sh asserts Claude Code is in the image and runs" $?

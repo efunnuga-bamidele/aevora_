@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Claude Code – Novrin
+Comment=Continue building Novrin with Claude
+Icon=novrin
+Exec=konsole -e bash -l /usr/bin/novrin-claude-code
+Terminal=false
+Categories=Development;X-Novrin-AI;

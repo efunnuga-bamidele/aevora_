@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Novrin Files
+GenericName=File Manager
+Comment=Quick access, recent items and your folders (preview)
+Icon=system-file-manager
+Exec=novrin-files open %u
+Categories=Qt;KDE;System;FileTools;FileManager;
+Keywords=files;folders;documents;explorer;
+StartupNotify=true

@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Claude Desktop
+Icon=org.novrin.ai.claude
+Exec=novrin-claude-desktop %U
+NoDisplay=true

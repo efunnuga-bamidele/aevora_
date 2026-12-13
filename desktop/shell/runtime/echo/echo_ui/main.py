@@ -1,4 +1,4 @@
-"""ECHO, native: the Kirigami window (app id org.aevora.echo, the dock's and Home's ECHO)."""
+"""ECHO, native: the Kirigami window (app id org.novrin.echo, the dock's and Home's ECHO)."""
 import os
 import sys
 from pathlib import Path
@@ -31,7 +31,7 @@ def unlock(provider):
 
 
 def build_bridge():
-    cat = catalogue.load(os.environ.get("AEVORA_ECHO_CATALOGUE", catalogue.CATALOGUE_PATH))
+    cat = catalogue.load(os.environ.get("NOVRIN_ECHO_CATALOGUE", catalogue.CATALOGUE_PATH))
     library = ModelLibrary(cat, paths.models_dir(), paths.cache_dir() / "downloads",
                            Settings(paths.config_dir() / "settings.json"))
     paths.state_dir().mkdir(parents=True, exist_ok=True)
@@ -79,7 +79,7 @@ def main(argv=None):
     try:
         question = handoff.parse_args(sys.argv[1:] if argv is None else argv)
     except ValueError as e:
-        print(f"aevora-echo-native: {e}", file=sys.stderr)
+        print(f"novrin-echo-native: {e}", file=sys.stderr)
         return 2
     lock = handoff.claim(handoff.lock_path())
     if lock is None:  # ECHO is already open: it takes the question and comes forward
@@ -88,8 +88,8 @@ def main(argv=None):
         QQuickStyle.setStyle("org.kde.desktop")  # Plasma's own controls, Dawn/Dusk colours
     app = QApplication(sys.argv[:1])  # the question never reaches Qt's own option parsing
     app.setApplicationName("ECHO")
-    app.setDesktopFileName("org.aevora.echo")
-    app.setWindowIcon(QIcon.fromTheme("org.aevora.echo", QIcon.fromTheme("aevora")))
+    app.setDesktopFileName("org.novrin.echo")
+    app.setWindowIcon(QIcon.fromTheme("org.novrin.echo", QIcon.fromTheme("novrin")))
     bridge = build_bridge()
     app.aboutToQuit.connect(bridge.shutdown)
     listener = handoff.Listener(handoff.socket_path(), lambda q: bridge.asked.emit(q))

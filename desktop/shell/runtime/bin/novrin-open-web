@@ -1,0 +1,14 @@
+#!/usr/bin/bash
+# Open a web address for the Novrin AI launchers in Google Chrome, the Novrin browser, which is
+# always in the image. If google-chrome-stable is somehow missing, say so and fall back to xdg-open.
+set -euo pipefail
+
+url="${1:-}"
+[[ "${url}" =~ ^https://[A-Za-z0-9./_-]+$ ]] || { echo "usage: novrin-open-web https://..." >&2; exit 2; }
+
+if command -v google-chrome-stable >/dev/null 2>&1; then
+    exec google-chrome-stable "${url}"
+fi
+
+echo "novrin-open-web: google-chrome-stable is missing; opening ${url} with xdg-open instead" >&2
+exec xdg-open "${url}"

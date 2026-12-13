@@ -1,6 +1,34 @@
 # Aevora: project state (handover)
 
-Last updated: 6 Dec 2026, 19:50. Read this first in any new session.
+Last updated: 13 Dec 2026. Read this first in any new session.
+
+## Release twenty-four: Novrin
+
+The OS is now called **Novrin** (the company stays BJTM Technologies). Aevora was dropped because
+aevora.com is a cybersecurity firm.
+
+- **What changed:** every name, path, command, unit, theme ID and app ID moved from `aevora` to
+  `novrin` (`org.aevora.*` to `org.novrin.*`), by one scripted rename with a brand guard
+  (`tools/tests/test-brand-name.sh`, in `premerge.yml`). os-release reads Novrin, the boot menu
+  and installer say Novrin, and there is a new mark. ECHO keeps its name. The old update-script
+  file names and `Id=` values are frozen so nothing re-runs.
+- **Carried over on the laptop:** a kconf_update script and a Plasma update script move the
+  settings, state folders, widgets and dock pins to the new names on first login.
+- **One-time switch on the Chuwi** (the image name changed), then restart. It works only after
+  this release is merged and its first `publish.yml` run has pushed the novrin image:
+  `sudo bootc switch ghcr.io/efunnuga-bamidele/novrin:latest`
+- **Old names still work:** the `aevora-*` commands and `org.aevora.*` app IDs are shims under
+  `desktop/shell/runtime/compat/`. The command shims go next release. Two parts must wait (see
+  `compat/README`): `compat/applications` stays until Start favourites are moved in the
+  KActivities database, and `compat/distrobox-old-prefix` stays until the old `aevora-chatgpt`
+  and `aevora-claude` containers are moved, or the apps reinstall themselves.
+- **Permanent, never removed:** `desktop/shell/runtime/frozen/` holds the old names the system
+  must keep finding: the frozen `aevora-*.upd` glob for new accounts, and removed update scripts
+  the build checks stay out.
+- **Two image names for now:** `publish.yml` pushes the same build to `.../novrin` and
+  `.../aevora` (each as `:latest` and by commit), so `bootc upgrade` on the old name still gets a
+  build. The `aevora` name is dropped once the Chuwi has run one Novrin build.
+- **After merge:** the folder renames (`~/aevora_` to `~/novrin` and the others) are done by hand.
 
 ## Where things stand
 

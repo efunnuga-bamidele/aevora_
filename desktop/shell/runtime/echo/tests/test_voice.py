@@ -158,7 +158,7 @@ class ListenTest(FakeVoiceTest):
 
     def test_missing_programs_are_reported(self):
         self.assertEqual(self.voice.available(), "")
-        self.assertIn("pw-record", voice.Voice(record_bin="aevora-no-such-recorder",
+        self.assertIn("pw-record", voice.Voice(record_bin="novrin-no-such-recorder",
                                                 whisper_bin=str(self.whisper)).available())
         self.assertIn("echo-whisper-cli", voice.Voice(whisper_bin=str(self.tmp / "nope")).available())
 

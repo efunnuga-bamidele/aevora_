@@ -1,11 +1,11 @@
-// Checks the Aevora Dock's drag to reorder (plasmoids/org.aevora.dock/contents/code/reorder.js)
+// Checks the Novrin Dock's drag to reorder (plasmoids/org.novrin.dock/contents/code/reorder.js)
 // under node: which slots a dragged icon may take, the slot under the pointer, where the other
 // icons slide, and the sliding positions; and how main.qml uses them (TasksModel.move, pins
 // saved only for pinned apps, Escape, reduced motion, the trash).
 // Usage: node tools/tests/test-dock-reorder.js
 "use strict";
 const fs = require("fs"), path = require("path"), vm = require("vm");
-const CODE = path.join(__dirname, "../../desktop/shell/runtime/plasmoids/org.aevora.dock/contents");
+const CODE = path.join(__dirname, "../../desktop/shell/runtime/plasmoids/org.novrin.dock/contents");
 const load = (f) => {
     const ctx = {};
     vm.runInNewContext(fs.readFileSync(path.join(CODE, "code", f), "utf8").replace(/^\.pragma library$/m, ""), ctx);

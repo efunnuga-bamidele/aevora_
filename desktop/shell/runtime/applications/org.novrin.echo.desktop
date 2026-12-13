@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=ECHO
+GenericName=Offline assistant
+Comment=Ask ECHO, your offline AI, on this computer
+Exec=novrin-echo-native
+Icon=org.novrin.echo
+Categories=Utility;X-Novrin-AI;
+Keywords=AI;assistant;offline;echo;ask;chat;
+StartupNotify=true
+StartupWMClass=org.novrin.echo

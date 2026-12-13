@@ -1,0 +1,13 @@
+[Icon Theme]
+Name=NovrinEmber
+Comment=Novrin tray icons in the Ember accent; everything else comes from NovrinDark
+Inherits=NovrinDark
+DisplayDepth=32
+Directories=scalable/status
+
+[scalable/status]
+Size=22
+MinSize=16
+MaxSize=256
+Context=Status
+Type=Scalable

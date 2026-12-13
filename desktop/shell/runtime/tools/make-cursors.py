@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the Aevora pointer styles (cursor themes).
+"""Generate the Novrin pointer styles (cursor themes).
 
 Usage:
   make-cursors.py <output-dir>          write the SVG sources (committed in runtime/cursors)
@@ -18,7 +18,7 @@ Xcursor mode renders each SVG frame with rsvg-convert at the sizes in XCURSOR_SI
 the Xcursor files itself (no xcursorgen), for XWayland and older programs. Links already in
 cursors_scalable are copied as links into cursors.
 
-Every shape is original Aevora geometry written for this script. Output is deterministic.
+Every shape is original Novrin geometry written for this script. Output is deterministic.
 """
 import json
 import math
@@ -39,16 +39,16 @@ XCURSOR_SIZES = (24, 30, 36, 48, 60, 72, 96)
 # hand/hand_outline: the hand cursors; ow: outline width; shadow: drop-shadow opacity;
 # arrow: arrow outline variant; spinner: "arc" (one turning arc), "dots" (turning segments).
 THEMES = {
-    "AevoraCursors": dict(name="Aevora", comment="Aevora pointer: dark with a light outline",
+    "NovrinCursors": dict(name="Novrin", comment="Novrin pointer: dark with a light outline",
                           main="#1D1D1F", outline="#FFFFFF", hand="#1D1D1F", hand_outline="#FFFFFF",
-                          ow=1.5, shadow=0.22, arrow="aevora", spinner="arc", accent="#2F6FEB"),
-    "AevoraCursorsDark": dict(name="Aevora Dark", comment="Aevora pointer: light with a dark outline",
+                          ow=1.5, shadow=0.22, arrow="novrin", spinner="arc", accent="#2F6FEB"),
+    "NovrinCursorsDark": dict(name="Novrin Dark", comment="Novrin pointer: light with a dark outline",
                               main="#FFFFFF", outline="#1D1D1F", hand="#FFFFFF", hand_outline="#1D1D1F",
-                              ow=1.5, shadow=0.22, arrow="aevora", spinner="arc", accent="#7AA7FF"),
-    "AevoraMacCursors": dict(name="Aevora Mac", comment="Aevora pointer: black arrow with a white border, white hand",
+                              ow=1.5, shadow=0.22, arrow="novrin", spinner="arc", accent="#7AA7FF"),
+    "NovrinMacCursors": dict(name="Novrin Mac", comment="Novrin pointer: black arrow with a white border, white hand",
                              main="#000000", outline="#FFFFFF", hand="#FFFFFF", hand_outline="#000000",
                              ow=1.6, shadow=0.30, arrow="mac", spinner="dots", accent="#2F6FEB"),
-    "AevoraElevenCursors": dict(name="Aevora Eleven", comment="Aevora pointer: white with a black outline, flat",
+    "NovrinElevenCursors": dict(name="Novrin Eleven", comment="Novrin pointer: white with a black outline, flat",
                                 main="#FFFFFF", outline="#000000", hand="#FFFFFF", hand_outline="#000000",
                                 ow=1.1, shadow=0.0, arrow="eleven", spinner="arc", accent="#0F6CBD"),
 }
@@ -127,7 +127,7 @@ def P(d, role="main", kind="fill", width=0):
 
 
 ARROWS = {  # tip first; tip is the hotspot
-    "aevora": [(4, 3.5), (4, 23), (8.7, 18.7), (11.8, 25.6), (14.9, 24.2), (11.9, 17.5), (18.2, 17.5)],
+    "novrin": [(4, 3.5), (4, 23), (8.7, 18.7), (11.8, 25.6), (14.9, 24.2), (11.9, 17.5), (18.2, 17.5)],
     "mac": [(5, 3), (5, 23.5), (9.6, 19.3), (12.6, 26), (15.6, 24.7), (12.7, 18.2), (18.6, 18.2)],
     "eleven": [(4, 3.5), (4, 24), (9, 19.3), (12.2, 26.2), (15.1, 24.9), (12, 18.2), (18.8, 18.2)],
 }

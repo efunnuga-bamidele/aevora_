@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Checks the Aevora pointer styles (cursor themes in desktop/shell/runtime/cursors).
+# Checks the Novrin pointer styles (cursor themes in desktop/shell/runtime/cursors).
 #  1. The committed sources are exactly what make-cursors.py writes.
 #  2. Every theme has every cursor name KDE's Breeze theme has, drawn (SVG frames with a valid
 #     metadata.json, the Plasma 6 scalable-cursor format) or as an alias that resolves to a drawn
-#     cursor; busy cursors are animated; index.theme names an Aevora theme.
+#     cursor; busy cursors are animated; index.theme names a Novrin theme.
 #  3. Where rsvg-convert is installed: the Xcursor files the image build makes exist for every
 #     name, at every size, with the same frame count as the SVG source.
 # Usage: bash tools/tests/test-cursors.sh
@@ -15,7 +15,7 @@ TOOL="${RUNTIME}/tools/make-cursors.py"
 SRC="${RUNTIME}/cursors"
 WORK="$(mktemp -d)"
 trap 'rm -rf "${WORK}"' EXIT
-THEMES=(AevoraCursors AevoraCursorsDark AevoraMacCursors AevoraElevenCursors)
+THEMES=(NovrinCursors NovrinCursorsDark NovrinMacCursors NovrinElevenCursors)
 
 [[ -d "${SRC}" ]] || { echo "FAIL no cursor themes in ${SRC}"; exit 1; }
 python3 "${TOOL}" "${WORK}/src" >/dev/null || { echo "FAIL generator"; exit 1; }
@@ -63,8 +63,8 @@ for theme in themes:
     root = src / theme
     index = (root / "index.theme").read_text(encoding="utf-8").splitlines()
     names = [l.split("=", 1)[1] for l in index if l.startswith("Name=")]
-    if not index or index[0] != "[Icon Theme]" or len(names) != 1 or not names[0].startswith("Aevora"):
-        fails.append(f"{theme}/index.theme is not an [Icon Theme] named Aevora...")
+    if not index or index[0] != "[Icon Theme]" or len(names) != 1 or not names[0].startswith("Novrin"):
+        fails.append(f"{theme}/index.theme is not an [Icon Theme] named Novrin...")
     scal = root / "cursors_scalable"
     drawn = set()
     for d in sorted(scal.iterdir()):

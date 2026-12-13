@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=VS Code
+Icon=org.novrin.ai.vscode
+Exec=novrin-vscode
+NoDisplay=true

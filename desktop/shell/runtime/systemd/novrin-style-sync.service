@@ -1,0 +1,10 @@
+[Unit]
+Description=Match the Novrin application style to the active theme
+Documentation=file:///usr/bin/novrin-quick
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/novrin-quick sync-style
+
+[Install]
+WantedBy=default.target

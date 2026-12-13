@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Novrin Welcome
+Comment=Choose your layout, appearance and apps
+Exec=novrin-welcome
+Icon=novrin
+Categories=Settings;

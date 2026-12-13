@@ -1,0 +1,12 @@
+[Unit]
+Description=Let Novrin's administrators use the NordVPN app
+Documentation=file:///usr/libexec/novrin/novrin-nordvpn-group
+After=systemd-sysusers.service
+Before=nordvpnd.service display-manager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/novrin/novrin-nordvpn-group
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Perplexity
+Icon=org.novrin.ai.perplexity
+Exec=novrin-web-app perplexity
+NoDisplay=true

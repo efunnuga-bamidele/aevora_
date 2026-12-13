@@ -1,0 +1,5 @@
+# VS Code (closed source, so never in the image) comes from Flathub on first start like the
+# browser; novrin-vscode adds GitHub Copilot to it the first time it opens through Novrin.
+[Flatpak Preinstall com.visualstudio.code]
+Branch=stable
+IsRuntime=false

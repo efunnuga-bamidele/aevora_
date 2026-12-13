@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks the Aevora Plasma styles (aevora, aevora-mac, aevora-eleven): committed output equals
+# Checks the Novrin Plasma styles (novrin, novrin-mac, novrin-eleven): committed output equals
 # the generator's, every SVG is well-formed with the nine frame pieces Plasma needs, every style
 # ships the same files, and the workspace widget is complete.
 # Usage: bash tools/tests/test-plasma-theme.sh
@@ -9,7 +9,7 @@ RUNTIME="${HERE}/../../desktop/shell/runtime"
 WORK="$(mktemp -d)"
 trap 'rm -rf "${WORK}"' EXIT
 python3 "${RUNTIME}/tools/make-plasma-theme.py" "${WORK}" >/dev/null || { echo "FAIL generator"; exit 1; }
-STYLES=(aevora aevora-mac aevora-eleven)
+STYLES=(novrin novrin-mac novrin-eleven)
 for style in "${STYLES[@]}"; do
     if ! diff -r "${WORK}/${style}" "${RUNTIME}/desktoptheme/${style}" >/dev/null; then
         echo "FAIL committed ${style} differs from make-plasma-theme.py output"; exit 1
@@ -39,17 +39,17 @@ import xml.etree.ElementTree as ET
 rt = pathlib.Path(sys.argv[1])
 fails = []
 pieces = ["topleft", "top", "topright", "left", "center", "right", "bottomleft", "bottom", "bottomright"]
-STYLES = ["aevora", "aevora-mac", "aevora-eleven"]
+STYLES = ["novrin", "novrin-mac", "novrin-eleven"]
 svgs = [svg for style in STYLES for svg in sorted((rt / "desktoptheme" / style).rglob("*.svg"))]
 # Every style ships the same files, so none falls back to a stock theme's frames; ids match.
-want = sorted(str(p.relative_to(rt / "desktoptheme/aevora")) for p in (rt / "desktoptheme/aevora").rglob("*"))
+want = sorted(str(p.relative_to(rt / "desktoptheme/novrin")) for p in (rt / "desktoptheme/novrin").rglob("*"))
 for style in STYLES[1:]:
     base = rt / "desktoptheme" / style
     have = sorted(str(p.relative_to(base)) for p in base.rglob("*"))
     if have != want:
-        fails.append(f"{style} files differ from aevora's: {sorted(set(want) ^ set(have))[:5]}")
+        fails.append(f"{style} files differ from novrin's: {sorted(set(want) ^ set(have))[:5]}")
     meta = json.loads((base / "metadata.json").read_text(encoding="utf-8"))
-    if meta["KPlugin"]["Id"] != style or not meta["KPlugin"]["Name"].startswith("Aevora"):
+    if meta["KPlugin"]["Id"] != style or not meta["KPlugin"]["Name"].startswith("Novrin"):
         fails.append(f"{style} metadata.json has Id {meta['KPlugin']['Id']!r}, Name {meta['KPlugin']['Name']!r}")
 for svg in svgs:
     data = svg.read_bytes()
@@ -103,7 +103,7 @@ for style in STYLES:
                 fails.append(f"{style} tasks.svg {state} {side} margin {size(hint)} is over 6 px")
 # Eleven (Windows 11 taskbar): a running app shows a short pill under its icon, the focused app a
 # wide one; each is the drawn rect in the frame's "bottom" piece (the other child is its bounds).
-tasks = rt / "desktoptheme/aevora-eleven/widgets/tasks.svg"
+tasks = rt / "desktoptheme/novrin-eleven/widgets/tasks.svg"
 els = {e.get("id"): e for e in ET.fromstring(tasks.read_bytes()).iter() if e.get("id")}
 def pill_width(state):
     drawn = [r for r in els[f"{state}-bottom"].iter() if r.tag.endswith("rect") and r.get("rx")]
@@ -111,19 +111,19 @@ def pill_width(state):
 for state in ("normal", "minimized", "hover"):
     w = pill_width(state)
     if w is None or w > 8:
-        fails.append(f"aevora-eleven tasks.svg {state} pill is {w} px wide, not a short pill (<= 8)")
+        fails.append(f"novrin-eleven tasks.svg {state} pill is {w} px wide, not a short pill (<= 8)")
 w = pill_width("focus")
 if w is None or w < 14:
-    fails.append(f"aevora-eleven tasks.svg focus pill is {w} px wide, not a wide pill (>= 14)")
+    fails.append(f"novrin-eleven tasks.svg focus pill is {w} px wide, not a wide pill (>= 14)")
 for state, base in (("focus-hover", "focus"), ("minimized-hover", "minimized"), ("attention-hover", "attention")):
     if f"{state}-bottom" not in els:
-        fails.append(f"aevora-eleven tasks.svg has no {state} frame")
+        fails.append(f"novrin-eleven tasks.svg has no {state} frame")
     elif pill_width(state) != pill_width(base):
-        fails.append(f"aevora-eleven tasks.svg {state} pill is {pill_width(state)} px, not {base}'s {pill_width(base)}")
-meta = json.loads((rt / "plasmoids/org.aevora.workspaces/metadata.json").read_text(encoding="utf-8"))
-if meta["KPlugin"]["Id"] != "org.aevora.workspaces":
+        fails.append(f"novrin-eleven tasks.svg {state} pill is {pill_width(state)} px, not {base}'s {pill_width(base)}")
+meta = json.loads((rt / "plasmoids/org.novrin.workspaces/metadata.json").read_text(encoding="utf-8"))
+if meta["KPlugin"]["Id"] != "org.novrin.workspaces":
     fails.append("workspaces plasmoid has the wrong id")
-if "VirtualDesktopInfo" not in (rt / "plasmoids/org.aevora.workspaces/contents/ui/main.qml").read_text(encoding="utf-8"):
+if "VirtualDesktopInfo" not in (rt / "plasmoids/org.novrin.workspaces/contents/ui/main.qml").read_text(encoding="utf-8"):
     fails.append("workspaces plasmoid does not read the virtual desktops")
 for line in fails:
     print("FAIL", line)

@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Novrin's once-per-person updates (kconf_update/*.upd), run at every login (R8-8).
+#
+# KDE runs kconf_update at login only for .upd files whose modification time differs from the one
+# it last recorded, and the recorded time defaults to 0. Files in an ostree image all have mtime 0,
+# so KDE takes Novrin's updates for done and never runs them (kconfig: KonfUpdate::findUpdateFiles).
+# Named explicitly, kconf_update runs every update whose Id is not yet in the person's
+# kconf_updaterc and records it there, so each still runs once per person.
+set -uo pipefail
+KCONF_UPDATE="${NOVRIN_KCONF_UPDATE:-/usr/libexec/kf6/kconf_update}"
+UPD_DIR="${NOVRIN_UPD_DIR:-/usr/share/kconf_update}"
+# The update files named before the rename keep their old names for good (frozen); their globs
+# live in the permanent frozen folder so this file carries no old name. They run first, as they
+# always have.
+OLD_GLOBS="${NOVRIN_FROZEN_DIR:-/usr/share/novrin/frozen}/user-updates-old-glob"
+shopt -s nullglob
+files=()
+if [[ -r "${OLD_GLOBS}" ]]; then
+    while IFS= read -r glob; do
+        [[ -z "${glob}" || "${glob}" == '#'* ]] && continue
+        for f in "${UPD_DIR}"/${glob}; do files+=("${f}"); done
+    done < "${OLD_GLOBS}"
+fi
+files+=("${UPD_DIR}"/novrin-*.upd)
+(( ${#files[@]} )) || exit 0
+[[ -x "${KCONF_UPDATE}" ]] || { echo "novrin-user-updates: ${KCONF_UPDATE} not found" >&2; exit 1; }
+exec "${KCONF_UPDATE}" "${files[@]}"

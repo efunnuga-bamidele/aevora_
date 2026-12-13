@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Static checks for the Aevora Storage tray plasmoid (org.aevora.storage): a Hardware tray entry,
+# Static checks for the Novrin Storage tray plasmoid (org.novrin.storage): a Hardware tray entry,
 # every cleanup command sits inside the confirmation dialog's accepted handler (never run any
 # other way), theme colours only, its desktop entry, and build.sh installs and asserts it.
 # Usage: bash tools/tests/test-storage-plasmoid.sh
@@ -7,8 +7,8 @@ set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 RUNTIME="${HERE}/../../desktop/shell/runtime"
 BUILD="${HERE}/../../desktop/image/build_files/build.sh"
-PLASMOID="${RUNTIME}/plasmoids/org.aevora.storage"
-DESKTOP="${RUNTIME}/applications/org.aevora.storage.desktop"
+PLASMOID="${RUNTIME}/plasmoids/org.novrin.storage"
+DESKTOP="${RUNTIME}/applications/org.novrin.storage.desktop"
 pass=0; fail=0
 result() {  # result DESCRIPTION STATUS
     if [[ "$2" -eq 0 ]]; then echo "ok   $1"; pass=$((pass+1)); else echo "FAIL $1"; fail=$((fail+1)); fi
@@ -17,12 +17,12 @@ result() {  # result DESCRIPTION STATUS
 python3 - "${PLASMOID}/metadata.json" <<'PY'
 import json, sys
 m = json.load(open(sys.argv[1], encoding="utf-8"))
-ok = (m["KPlugin"]["Id"] == "org.aevora.storage" and m.get("X-Plasma-NotificationArea") == "true"
+ok = (m["KPlugin"]["Id"] == "org.novrin.storage" and m.get("X-Plasma-NotificationArea") == "true"
       and m.get("X-Plasma-NotificationAreaCategory") == "Hardware"
       and m.get("KPackageStructure") == "Plasma/Applet")
 sys.exit(0 if ok else 1)
 PY
-result "metadata: id org.aevora.storage, a system tray entry in the Hardware category" $?
+result "metadata: id org.novrin.storage, a system tray entry in the Hardware category" $?
 
 grep -q 'drive-harddisk-symbolic' "${PLASMOID}/contents/ui/main.qml" && grep -q 'toolTipSubText:.*systemDrive' "${PLASMOID}/contents/ui/main.qml"
 result "tray: the theme's symbolic drive-harddisk icon and a tooltip with the system drive's free space" $?
@@ -42,11 +42,11 @@ sys.exit(0 if ok else 1)
 PY
 result "scans: full scans when the popup opens, a drives-only check every 10 minutes" $?
 
-# Every cleanup command (the "clean" argument, --confirm, or a written-out "aevora-storage clean")
+# Every cleanup command (the "clean" argument, --confirm, or a written-out "novrin-storage clean")
 # in any QML file is inside the onAccepted handler of the dialog with id confirmClean.
 python3 - "${PLASMOID}/contents/ui" <<'PY'
 import pathlib, re, sys
-CLEAN = re.compile(r"""["']clean["']|--confirm|aevora-storage\s+clean""")
+CLEAN = re.compile(r"""["']clean["']|--confirm|novrin-storage\s+clean""")
 def block_after(src, start):
     """(open, close) offsets of the { } block that starts at or after start."""
     i = src.index("{", start)
@@ -101,7 +101,7 @@ PY
 result "clean: a second confirm while a cleanup runs starts nothing; Clean is disabled meanwhile" $?
 
 # What the dialog says is what the backend removes.
-python3 - "${PLASMOID}/contents/ui" "${RUNTIME}/bin/aevora-storage" <<'PY'
+python3 - "${PLASMOID}/contents/ui" "${RUNTIME}/bin/novrin-storage" <<'PY'
 import re, sys
 main = open(sys.argv[1] + "/main.qml", encoding="utf-8").read()
 full = open(sys.argv[1] + "/FullView.qml", encoding="utf-8").read()
@@ -126,27 +126,27 @@ for c in positiveTextColor neutralTextColor negativeTextColor; do
 done
 result "colours: the fill bar uses the theme's positive, neutral and negative colours" $?
 
-grep -qx 'Exec=plasmawindowed org.aevora.storage' "${DESKTOP}" && grep -qx 'Name=Storage' "${DESKTOP}" \
+grep -qx 'Exec=plasmawindowed org.novrin.storage' "${DESKTOP}" && grep -qx 'Name=Storage' "${DESKTOP}" \
     && grep -qx 'Categories=System;' "${DESKTOP}"
-result "desktop entry: Storage in System, opens plasmawindowed org.aevora.storage" $?
+result "desktop entry: Storage in System, opens plasmawindowed org.novrin.storage" $?
 
 # build.sh: installed, compared with its source tree, desktop entry installed, asserts present.
-grep -qx 'install_plasmoid org.aevora.storage' "${BUILD}"
-result "build.sh: install_plasmoid org.aevora.storage" $?
-sed -n '/^for plasmoid in org.aevora.dock /,/; do$/p' "${BUILD}" | grep -qw 'org.aevora.storage'
+grep -qx 'install_plasmoid org.novrin.storage' "${BUILD}"
+result "build.sh: install_plasmoid org.novrin.storage" $?
+sed -n '/^for plasmoid in org.novrin.dock /,/; do$/p' "${BUILD}" | grep -qw 'org.novrin.storage'
 result "build.sh: in the installed-tree comparison loop" $?
-grep -qF "put \"\${RUNTIME}/applications/org.aevora.storage.desktop\" /usr/share/applications/org.aevora.storage.desktop" "${BUILD}"
-result "build.sh: installs org.aevora.storage.desktop" $?
-grep -qF "grep -q '\"Id\": \"org.aevora.storage\"' /usr/share/plasma/plasmoids/org.aevora.storage/metadata.json" "${BUILD}" \
-    && grep -q "X-Plasma-NotificationArea.*org.aevora.storage\|org.aevora.storage.*X-Plasma-NotificationArea" "${BUILD}"
+grep -qF "put \"\${RUNTIME}/applications/org.novrin.storage.desktop\" /usr/share/applications/org.novrin.storage.desktop" "${BUILD}"
+result "build.sh: installs org.novrin.storage.desktop" $?
+grep -qF "grep -q '\"Id\": \"org.novrin.storage\"' /usr/share/plasma/plasmoids/org.novrin.storage/metadata.json" "${BUILD}" \
+    && grep -q "X-Plasma-NotificationArea.*org.novrin.storage\|org.novrin.storage.*X-Plasma-NotificationArea" "${BUILD}"
 result "build.sh: asserts the metadata id and the notification area key" $?
 # Each of those asserts holds against the source files they check once installed.
-{ grep -q '"Id": "org.aevora.storage"' "${PLASMOID}/metadata.json" \
+{ grep -q '"Id": "org.novrin.storage"' "${PLASMOID}/metadata.json" \
     && grep -q '"X-Plasma-NotificationArea": "true"' "${PLASMOID}/metadata.json" \
-    && grep -qxF 'Exec=plasmawindowed org.aevora.storage' "${DESKTOP}"; }
+    && grep -qxF 'Exec=plasmawindowed org.novrin.storage' "${DESKTOP}"; }
 result "build.sh asserts hold against the source files" $?
 
-# A masked (single-colour) icon must be a recolourable symbolic SVG in both Aevora icon themes:
+# A masked (single-colour) icon must be a recolourable symbolic SVG in both Novrin icon themes:
 # a full-colour icon drawn as a mask turns into a solid blob (the first tray icon did).
 ok=0
 grep -q 'source: "drive-harddisk-symbolic"' "${PLASMOID}/contents/ui/main.qml" || ok=1
@@ -157,7 +157,7 @@ result "R22: the tray icon is the theme's symbolic drive-harddisk glyph (a mask)
 # R16-1: plasmawindowed puts the applet in an Application-form-factor containment (formfactor=4 in
 # ~/.config/plasmawindowed-appletsrc), so a window must count as windowed there, not only on Planar.
 grep -qF 'readonly property bool windowed: Plasmoid.formFactor === PlasmaCore.Types.Planar || Plasmoid.formFactor === PlasmaCore.Types.Application' \
-    "$(dirname "$0")/../../desktop/shell/runtime/plasmoids/org.aevora.storage/contents/ui/main.qml"
+    "$(dirname "$0")/../../desktop/shell/runtime/plasmoids/org.novrin.storage/contents/ui/main.qml"
 result "a plasmawindowed window (Application form factor) opens the full app, not the popup (R16-1)" $?
 
 # R21: the window opened by plasmawindowed says it is org.kde.plasmawindowed, so without a rule the
@@ -173,14 +173,14 @@ c.optionxform = str
 c.read(rules)
 name = json.loads(pathlib.Path(meta).read_text())["KPlugin"]["Name"]
 want = {"wmclass": "org.kde.plasmawindowed", "wmclassmatch": "1", "title": name, "titlematch": "1",
-        "desktopfile": f"org.aevora.{app}", "desktopfilerule": "2"}
+        "desktopfile": f"org.novrin.{app}", "desktopfilerule": "2"}
 mine = [g for g in c.sections() if all(c[g].get(k) == v for k, v in want.items())]
 pw = [g for g in c.sections() if c[g].get("wmclass") == "org.kde.plasmawindowed"]
 narrow = all(c[g].get("titlematch") == "1" and c[g].get("title") and c[g].get("wmclassmatch") == "1" for g in pw)
-ok = len(mine) == 1 and narrow and pathlib.Path(entry).is_file() and pathlib.Path(entry).stem == f"org.aevora.{app}"
+ok = len(mine) == 1 and narrow and pathlib.Path(entry).is_file() and pathlib.Path(entry).stem == f"org.novrin.{app}"
 sys.exit(0 if ok else 1)
 PY
-result "R21: KWin gives the plasmawindowed window titled with the plasmoid's name the org.aevora.storage entry (dock icon and name)" $?
+result "R21: KWin gives the plasmawindowed window titled with the plasmoid's name the org.novrin.storage entry (dock icon and name)" $?
 ! grep -qE 'Plasmoid\.title|^\s*title:' "${PLASMOID}/contents/ui/main.qml"
 result "R21: main.qml leaves the window title at the plasmoid's name, which the KWin rule matches" $?
 grep -qxF "put \"\${RUNTIME}/kwinrulesrc\" /etc/xdg/kwinrulesrc" "${BUILD}" \

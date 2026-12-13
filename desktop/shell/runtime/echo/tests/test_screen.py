@@ -385,7 +385,7 @@ class KWinWindowsTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.dir = Path(tmp.name) / "aevora-echo"
+        self.dir = Path(tmp.name) / "novrin-echo"
 
     def test_the_list_comes_back_and_the_script_is_unloaded_and_deleted(self):
         bus = FakeBus(self.REPORT)

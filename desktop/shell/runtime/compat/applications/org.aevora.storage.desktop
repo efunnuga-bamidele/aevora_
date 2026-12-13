@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Storage
+Icon=drive-harddisk
+Exec=plasmawindowed org.novrin.storage
+NoDisplay=true

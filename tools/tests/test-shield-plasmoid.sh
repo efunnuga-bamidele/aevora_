@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Static checks for the Aevora Shield tray plasmoid (org.aevora.shield): its metadata, the only
+# Static checks for the Novrin Shield tray plasmoid (org.novrin.shield): its metadata, the only
 # commands it runs, the score colours of the tray icon, the Delete and USB confirmations, polling
 # only while open, theme colours, its desktop entry, the tray, and build.sh. qmllint when present.
 # Usage: bash tools/tests/test-shield-plasmoid.sh
@@ -7,9 +7,9 @@ set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 RUNTIME="${HERE}/../../desktop/shell/runtime"
 BUILD="${HERE}/../../desktop/image/build_files/build.sh"
-PLASMOID="${RUNTIME}/plasmoids/org.aevora.shield"
+PLASMOID="${RUNTIME}/plasmoids/org.novrin.shield"
 UI="${PLASMOID}/contents/ui"
-DESKTOP="${RUNTIME}/applications/org.aevora.shield.desktop"
+DESKTOP="${RUNTIME}/applications/org.novrin.shield.desktop"
 pass=0; fail=0
 result() {  # result DESCRIPTION STATUS
     if [[ "$2" -eq 0 ]]; then echo "ok   $1"; pass=$((pass+1)); else echo "FAIL $1"; fail=$((fail+1)); fi
@@ -18,15 +18,15 @@ result() {  # result DESCRIPTION STATUS
 python3 - "${PLASMOID}/metadata.json" <<'PY'
 import json, sys
 m = json.load(open(sys.argv[1], encoding="utf-8"))
-ok = (m["KPlugin"]["Id"] == "org.aevora.shield" and m.get("X-Plasma-NotificationArea") == "true"
+ok = (m["KPlugin"]["Id"] == "org.novrin.shield" and m.get("X-Plasma-NotificationArea") == "true"
       and m.get("KPackageStructure") == "Plasma/Applet" and m["KPlugin"]["Icon"] == "security-high-symbolic")
 sys.exit(0 if ok else 1)
 PY
-result "metadata: id org.aevora.shield, a system tray entry with the shield icon" $?
+result "metadata: id org.novrin.shield, a system tray entry with the shield icon" $?
 
 # Commands: run() is called only by av(), net() and netRoot(), which prefix exactly
-# aevora-shield, aevora-shield-net and pkexec /usr/libexec/aevora-shield-net, and by openWindow(),
-# which runs exactly plasmawindowed org.aevora.shield (the popup's Open Shield); every call of the
+# novrin-shield, novrin-shield-net and pkexec /usr/libexec/novrin-shield-net, and by openWindow(),
+# which runs exactly plasmawindowed org.novrin.shield (the popup's Open Shield); every call of the
 # three wrappers is one of the allowed command lines (ID: the quarantine entry's id).
 python3 - "${UI}" <<'PY'
 import pathlib, re, sys
@@ -41,10 +41,10 @@ ALLOWED = {
 src = "\n".join(f.read_text(encoding="utf-8") for f in sorted(pathlib.Path(sys.argv[1]).glob("*.qml")))
 bad = []
 wrappers = {
-    "av": 'function av(args, done) { run(["aevora-shield"].concat(args), done); }',
-    "net": 'function net(args, done) { run(["aevora-shield-net"].concat(args), done); }',
-    "netRoot": 'function netRoot(args, done) { run(["pkexec", "/usr/libexec/aevora-shield-net"].concat(args), done); }',
-    "openWindow": 'function openWindow() { run(["plasmawindowed", "org.aevora.shield"], () => {}); }',
+    "av": 'function av(args, done) { run(["novrin-shield"].concat(args), done); }',
+    "net": 'function net(args, done) { run(["novrin-shield-net"].concat(args), done); }',
+    "netRoot": 'function netRoot(args, done) { run(["pkexec", "/usr/libexec/novrin-shield-net"].concat(args), done); }',
+    "openWindow": 'function openWindow() { run(["plasmawindowed", "org.novrin.shield"], () => {}); }',
 }
 for name, line in wrappers.items():
     if line not in src: bad.append(f"wrapper {name} changed")
@@ -59,7 +59,7 @@ if re.search(r"\b(av|net|netRoot)\((?!\[|args)", src): bad.append("a wrapper cal
 for b in bad: print("   ", b)
 sys.exit(0 if calls >= 20 and not bad else 1)
 PY
-result "commands: only aevora-shield, aevora-shield-net, pkexec aevora-shield-net (allowed arguments) and plasmawindowed org.aevora.shield" $?
+result "commands: only novrin-shield, novrin-shield-net, pkexec novrin-shield-net (allowed arguments) and plasmawindowed org.novrin.shield" $?
 
 # Score colours, evaluated: green from 80, amber 50-79, red below 50, text colour while unknown.
 node - "${UI}/main.qml" <<'JS'
@@ -142,21 +142,21 @@ result "wording: strict DNS warns that some VPNs' own DNS may stop resolving" $?
 result "colours: no hard-coded colour literals (the view and its kit)" $?
 
 # The app kit (contents/ui/kit): its parts are there, FullView uses it, and any other plasmoid
-# that keeps a copy (org.aevora.vpn) keeps it identical.
+# that keeps a copy (org.novrin.vpn) keeps it identical.
 KIT_FILES=(Backdrop ChoiceCard GlassCard HeroButton SectionHeader SidebarButton StatTile)
 ok=0
 for f in "${KIT_FILES[@]}"; do test -s "${UI}/kit/${f}.qml" || { echo "    missing kit/${f}.qml"; ok=1; }; done
 grep -qx 'import "kit" as Kit' "${UI}/FullView.qml" || ok=1
 result "kit: the shared components are in contents/ui/kit and FullView imports them" "${ok}"
-VPN_KIT="${RUNTIME}/plasmoids/org.aevora.vpn/contents/ui/kit"
+VPN_KIT="${RUNTIME}/plasmoids/org.novrin.vpn/contents/ui/kit"
 if [[ -d "${VPN_KIT}" ]]; then
     diff -r "${UI}/kit" "${VPN_KIT}"
-    result "kit: org.aevora.vpn's copy is identical" $?
+    result "kit: org.novrin.vpn's copy is identical" $?
 else
-    echo "skip kit copy in org.aevora.vpn (none yet)"
+    echo "skip kit copy in org.novrin.vpn (none yet)"
 fi
 grep -q 'for f in Backdrop ChoiceCard GlassCard HeroButton SectionHeader SidebarButton StatTile; do' "${BUILD}" \
-    && grep -q 'org.aevora.shield/contents/ui/kit/' "${BUILD}"
+    && grep -q 'org.novrin.shield/contents/ui/kit/' "${BUILD}"
 result "build.sh: asserts the kit is installed" $?
 
 # The window is an app, the tray popup compact; Open Shield only in the compact view.
@@ -172,23 +172,23 @@ grep -q 'Plasmoid.icon: "security-high-symbolic"' "${UI}/main.qml" || ok=1
 grep -q '^Icon=security-high$' "${DESKTOP}" || ok=1
 result "R22: the tray icon is the theme's symbolic security-high glyph, distinct from VPN and Storage" "${ok}"
 
-grep -qx 'Exec=plasmawindowed org.aevora.shield' "${DESKTOP}" && grep -qx 'Categories=System;' "${DESKTOP}"
-result "desktop entry: opens plasmawindowed org.aevora.shield" $?
+grep -qx 'Exec=plasmawindowed org.novrin.shield' "${DESKTOP}" && grep -qx 'Categories=System;' "${DESKTOP}"
+result "desktop entry: opens plasmawindowed org.novrin.shield" $?
 
 # Tray on new desktops (both layouts) and existing ones (the one-time update).
-grep -q '"org.aevora.shield"' "${RUNTIME}/layouts/signature.js" && grep -q '"org.aevora.shield"' "${RUNTIME}/layouts/classic.js" \
-    && grep -q 'org.aevora.shield' "${RUNTIME}/plasma-updates/aevora-2026-12-shield.js"
+grep -q '"org.novrin.shield"' "${RUNTIME}/layouts/signature.js" && grep -q '"org.novrin.shield"' "${RUNTIME}/layouts/classic.js" \
+    && grep -q 'org.novrin.shield' "${RUNTIME}/plasma-updates/aevora-2026-12-shield.js"
 result "tray: shown on new desktops and added for existing users" $?
 
-grep -qx 'install_plasmoid org.aevora.shield' "${BUILD}"
-result "build.sh: install_plasmoid org.aevora.shield" $?
-sed -n '/^for plasmoid in org.aevora.dock /,/; do$/p' "${BUILD}" | grep -qw 'org.aevora.shield'
+grep -qx 'install_plasmoid org.novrin.shield' "${BUILD}"
+result "build.sh: install_plasmoid org.novrin.shield" $?
+sed -n '/^for plasmoid in org.novrin.dock /,/; do$/p' "${BUILD}" | grep -qw 'org.novrin.shield'
 result "build.sh: in the installed-tree comparison loop" $?
-grep -qF "put \"\${RUNTIME}/applications/org.aevora.shield.desktop\" /usr/share/applications/org.aevora.shield.desktop" "${BUILD}"
-result "build.sh: installs org.aevora.shield.desktop" $?
-grep -qF "grep -q '\"Id\": \"org.aevora.shield\"' /usr/share/plasma/plasmoids/org.aevora.shield/metadata.json" "${BUILD}" \
-    && grep -q "X-Plasma-NotificationArea.*org.aevora.shield/metadata.json" "${BUILD}" \
-    && grep -q 'org.aevora.shield.*updates/aevora-2026-12-shield.js' "${BUILD}"
+grep -qF "put \"\${RUNTIME}/applications/org.novrin.shield.desktop\" /usr/share/applications/org.novrin.shield.desktop" "${BUILD}"
+result "build.sh: installs org.novrin.shield.desktop" $?
+grep -qF "grep -q '\"Id\": \"org.novrin.shield\"' /usr/share/plasma/plasmoids/org.novrin.shield/metadata.json" "${BUILD}" \
+    && grep -q "X-Plasma-NotificationArea.*org.novrin.shield/metadata.json" "${BUILD}" \
+    && grep -q 'org.novrin.shield.*updates/aevora-2026-12-shield.js' "${BUILD}"
 result "build.sh: asserts the metadata id, the notification area key and the tray update" $?
 
 if command -v qmllint >/dev/null 2>&1; then
@@ -201,7 +201,7 @@ fi
 # R16-1: plasmawindowed puts the applet in an Application-form-factor containment (formfactor=4 in
 # ~/.config/plasmawindowed-appletsrc), so a window must count as windowed there, not only on Planar.
 grep -qF 'readonly property bool windowed: Plasmoid.formFactor === PlasmaCore.Types.Planar || Plasmoid.formFactor === PlasmaCore.Types.Application' \
-    "$(dirname "$0")/../../desktop/shell/runtime/plasmoids/org.aevora.shield/contents/ui/main.qml"
+    "$(dirname "$0")/../../desktop/shell/runtime/plasmoids/org.novrin.shield/contents/ui/main.qml"
 result "a plasmawindowed window (Application form factor) opens the full app, not the popup (R16-1)" $?
 
 # R19: the tray icon's right-click menu (Plasmoid.contextualActions, which the tray's menu lists)
@@ -223,7 +223,7 @@ for body, (texts, trigger) in zip(actions, WANT):
     if (got.group(1).strip() if got else None) != trigger: bad.append(f"{texts[0]}: onTriggered {got and got.group(1)!r}, want {trigger!r}")
     if re.search(r"\b(run|av|net|netRoot)\(", body): bad.append(f"{texts[0]}: runs a command itself")
 # The firewall item only reports the state (no on/off command in the contract): it cannot be chosen,
-# and the state is read (aevora-shield-net firewall status) as the menu opens.
+# and the state is read (novrin-shield-net firewall status) as the menu opens.
 if len(actions) == 3 and "enabled: false" not in actions[2]: bad.append("the firewall item can be chosen")
 if not re.search(r'function onContextualActionsAboutToShow\(\) \{\s*root\.net\(\["firewall", "status"\]', src):
     bad.append("the firewall state is not read as the menu opens")
@@ -250,14 +250,14 @@ c.optionxform = str
 c.read(rules)
 name = json.loads(pathlib.Path(meta).read_text())["KPlugin"]["Name"]
 want = {"wmclass": "org.kde.plasmawindowed", "wmclassmatch": "1", "title": name, "titlematch": "1",
-        "desktopfile": f"org.aevora.{app}", "desktopfilerule": "2"}
+        "desktopfile": f"org.novrin.{app}", "desktopfilerule": "2"}
 mine = [g for g in c.sections() if all(c[g].get(k) == v for k, v in want.items())]
 pw = [g for g in c.sections() if c[g].get("wmclass") == "org.kde.plasmawindowed"]
 narrow = all(c[g].get("titlematch") == "1" and c[g].get("title") and c[g].get("wmclassmatch") == "1" for g in pw)
-ok = len(mine) == 1 and narrow and pathlib.Path(entry).is_file() and pathlib.Path(entry).stem == f"org.aevora.{app}"
+ok = len(mine) == 1 and narrow and pathlib.Path(entry).is_file() and pathlib.Path(entry).stem == f"org.novrin.{app}"
 sys.exit(0 if ok else 1)
 PY
-result "R21: KWin gives the plasmawindowed window titled with the plasmoid's name the org.aevora.shield entry (dock icon and name)" $?
+result "R21: KWin gives the plasmawindowed window titled with the plasmoid's name the org.novrin.shield entry (dock icon and name)" $?
 ! grep -qE 'Plasmoid\.title|^\s*title:' "${UI}/main.qml"
 result "R21: main.qml leaves the window title at the plasmoid's name, which the KWin rule matches" $?
 grep -qxF "put \"\${RUNTIME}/kwinrulesrc\" /etc/xdg/kwinrulesrc" "${BUILD}" \

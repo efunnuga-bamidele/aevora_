@@ -1,6 +1,6 @@
-// Runs layouts/classic.js (the Classic layout and the Aevora Eleven look's taskbar) against
+// Runs layouts/classic.js (the Classic layout and the Novrin Eleven look's taskbar) against
 // stand-in panels (node, no Plasma) and checks the Windows 11-like essentials: one full-width
-// bottom bar about 48 px tall, a centred group of Start (Aevora Start), Search and the pinned apps
+// bottom bar about 48 px tall, a centred group of Start (Novrin Start), Search and the pinned apps
 // between two spacers, and the status area, clock and show-desktop at the right.
 // Usage: node tools/tests/test-classic-layout.js
 "use strict";
@@ -22,7 +22,7 @@ function widget(type) {
 const made = [];
 function Panel() { const p = { list: [], addWidget(t) { const w = widget(t); this.list.push(w); return w; },
     widgets(t) { return this.list.filter((w) => !t || w.type === t); } }; made.push(p); return p; }
-// Desktops (the Aevora desktop widgets) are covered by test-widgets.js.
+// Desktops (the Novrin desktop widgets) are covered by test-widgets.js.
 vm.runInNewContext(src, { Panel, panels: () => made.slice(), desktopById: () => null, gridUnit: 18, print() {},
     desktopsForActivity: () => [], currentActivity: () => "a" });
 
@@ -32,15 +32,15 @@ check("bottom, full width, not floating, always shown",
     [bar.location, bar.lengthMode, bar.floating, bar.hiding], ["bottom", "fill", false, "none"]);
 check("48 px tall at an 18 px grid unit", bar.height, 48);
 check("centred group (R21: the Downloads and Documents stacks after the apps), then status at the right", bar.list.map((w) => w.type), [
-    "org.kde.plasma.panelspacer", "org.aevora.start", "org.kde.milou", "org.kde.plasma.icontasks",
-    "org.aevora.stack", "org.aevora.stack",
+    "org.kde.plasma.panelspacer", "org.novrin.start", "org.kde.milou", "org.kde.plasma.icontasks",
+    "org.novrin.stack", "org.novrin.stack",
     "org.kde.plasma.panelspacer", "org.kde.plasma.systemtray", "org.kde.plasma.digitalclock"]);
 check("R21: the stacks' folders are Downloads then Documents",
-    bar.list.filter((w) => w.type === "org.aevora.stack").map((w) => w.cfg && w.cfg.General && w.cfg.General.folder),
+    bar.list.filter((w) => w.type === "org.novrin.stack").map((w) => w.cfg && w.cfg.General && w.cfg.General.folder),
     ["xdg:DOWNLOAD", "xdg:DOCUMENTS"]);
-const start = bar.list.find((w) => w.type === "org.aevora.start");
-check("Start: Aevora Start, not Kickoff", [!!start, bar.list.some((w) => w.type === "org.kde.plasma.kickoff")], [true, false]);
-check("Start: the Aevora mark", start && start.cfg.General.icon, "aevora-launcher-symbolic");
+const start = bar.list.find((w) => w.type === "org.novrin.start");
+check("Start: Novrin Start, not Kickoff", [!!start, bar.list.some((w) => w.type === "org.kde.plasma.kickoff")], [true, false]);
+check("Start: the Novrin mark", start && start.cfg.General.icon, "novrin-launcher-symbolic");
 const tasks = bar.list.find((w) => w.type === "org.kde.plasma.icontasks").cfg.General;
 check("pinned apps: Files, Browser, Terminal, Store, Task Manager, Settings", tasks.launchers, [
     "preferred://filemanager", "preferred://browser", "applications:org.kde.konsole.desktop",

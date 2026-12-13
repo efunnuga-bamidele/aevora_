@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Install Code Editor
+Icon=novrin
+Exec=novrin-bundle --choose developer
+NoDisplay=true

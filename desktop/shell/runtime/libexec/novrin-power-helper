@@ -1,0 +1,62 @@
+#!/usr/bin/bash
+# novrin-power-helper: the root half of "novrin-power charge-limit" (battery care).
+#   charge-limit <50-100>   write the limit to every battery's charge_control_end_threshold and
+#                           save it in /etc/novrin/power/charge-limit
+#   apply                   write the saved limit again (novrin-charge-limit.service, at boot)
+# Runs as root through pkexec (polkit action org.novrin.power.manage: the active local session
+# needs no password; the helper only ever writes a number from 50 to 100 to the threshold).
+# A computer with no battery is left alone (exit 0). "charge-limit" on a battery without a charge
+# threshold changes nothing and exits 3 (not supported); "apply" there does nothing (exit 0).
+# Exit status: 0 done or nothing to do, 1 failed, 2 bad arguments, 3 not supported on this computer.
+set -uo pipefail
+
+# Tests point every path into a temporary folder. A root process never honours this (pkexec
+# clears the environment anyway), so it cannot redirect a root write.
+ROOT=""
+if [[ -n "${NOVRIN_POWER_TEST_ROOT:-}" && "${EUID}" -ne 0 ]]; then ROOT="${NOVRIN_POWER_TEST_ROOT}"; fi
+SUPPLIES="${ROOT}/sys/class/power_supply"
+SAVED="${ROOT}/etc/novrin/power/charge-limit"
+
+err() { echo "novrin-power: $*" >&2; }
+valid_limit() { [[ "$1" =~ ^[0-9]{1,3}$ ]] && (( 10#$1 >= 50 && 10#$1 <= 100 )); }
+batteries() {  # every system battery (not a mouse's: scope Device)
+    local d
+    for d in "${SUPPLIES}"/*; do
+        [[ "$(cat "${d}/type" 2>/dev/null)" == Battery && "$(cat "${d}/scope" 2>/dev/null)" != Device ]] && echo "${d}"
+    done
+}
+thresholds() {  # the charge_control_end_threshold of every system battery that has one
+    local d
+    while IFS= read -r d; do
+        [[ -w "${d}/charge_control_end_threshold" ]] && echo "${d}/charge_control_end_threshold"
+    done < <(batteries)
+}
+write_limit() {  # limit; 0 written to every threshold (or none to write), 1 a write failed
+    local file rc=0
+    while IFS= read -r file; do
+        printf '%s\n' "$1" > "${file}" 2>/dev/null || { err "the battery refused a limit of $1% (${file})"; rc=1; }
+    done < <(thresholds)
+    return "${rc}"
+}
+
+case "${1:-} ${2:-}" in
+    "charge-limit "?*)
+        { [[ $# -eq 2 ]] && valid_limit "$2"; } || { err "the charge limit must be a whole number from 50 to 100"; exit 2; }
+        if [[ -z "$(thresholds)" ]]; then
+            if [[ -z "$(batteries)" ]]; then echo "novrin-power: no battery; nothing changed"; exit 0; fi
+            err "a charge limit is not supported on this laptop: its battery has no charge limit setting (charge_control_end_threshold); nothing changed"
+            exit 3
+        fi
+        write_limit "$((10#$2))" || exit 1
+        { mkdir -p "$(dirname "${SAVED}")" && tmp="$(mktemp "${SAVED}.XXXXXX")" \
+            && printf '%s\n' "$((10#$2))" > "${tmp}" && chmod 0644 "${tmp}" && mv -f "${tmp}" "${SAVED}"; } \
+            || { rm -f "${tmp:-}"; err "could not save the limit in ${SAVED}"; exit 1; }
+        ;;
+    "apply ")
+        [[ -r "${SAVED}" ]] || exit 0
+        limit="$(head -n 1 "${SAVED}")"
+        valid_limit "${limit}" || { err "ignoring ${SAVED}: not a number from 50 to 100"; exit 1; }
+        write_limit "$((10#${limit}))"
+        ;;
+    *) echo "usage: novrin-power-helper charge-limit <50-100> | apply" >&2; exit 2 ;;
+esac

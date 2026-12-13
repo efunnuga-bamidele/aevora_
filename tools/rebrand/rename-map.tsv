@@ -1,0 +1,7 @@
+# Rename map for tools/rebrand/apply-rename.py: <old> TAB <new>. Applied longest match first and
+# case-sensitive, one row per case so the case is preserved. Protected tokens (frozen update-script
+# names and Ids, see brandlib.py) are never rewritten.
+org.aevora.	org.novrin.
+aevora	novrin
+Aevora	Novrin
+AEVORA	NOVRIN

@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Gemini
+Icon=org.novrin.ai.gemini
+Exec=novrin-web-app gemini
+NoDisplay=true

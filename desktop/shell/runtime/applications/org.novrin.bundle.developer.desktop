@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Install Code Editor
+Comment=Install VSCodium (Novrin Studio stage 0) from Flathub
+Exec=novrin-bundle --choose developer
+Icon=novrin
+Categories=Development;
+Keywords=code;editor;vscode;vscodium;studio;

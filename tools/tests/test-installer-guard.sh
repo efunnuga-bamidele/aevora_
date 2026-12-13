@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Acceptance cases for aevora-disk-guard (installer disk choice, FIXES I1-I3), with stand-ins
+# Acceptance cases for novrin-disk-guard (installer disk choice, FIXES I1-I3), with stand-ins
 # for lsblk, blkid, mount, umount and chvt: no real disk is read or touched.
-# Usage: bash tools/tests/test-installer-guard.sh [path-to-aevora-disk-guard]
+# Usage: bash tools/tests/test-installer-guard.sh [path-to-novrin-disk-guard]
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
-SCRIPT="${1:-${HERE}/../../desktop/installer/aevora-disk-guard}"
+SCRIPT="${1:-${HERE}/../../desktop/installer/novrin-disk-guard}"
 WORK="$(mktemp -d)"
 trap 'rm -rf "${WORK}"' EXIT
 pass=0; fail=0
@@ -53,9 +53,9 @@ EOF
 echo vfat > "${WORK}/fake/blkid-nvme0n1p1"
 echo /dev/nvme0n1p1 > "${WORK}/fake/windows-esps"
 
-OUT="${WORK}/aevora-storage.ks"
+OUT="${WORK}/novrin-storage.ks"
 export PATH="${WORK}/bin:${PATH}" CALLS="${LOG}" F="${WORK}/fake" WORK TMPDIR="${WORK}/tmp" \
-    AEVORA_GUARD_OUT="${OUT}" AEVORA_GUARD_REBOOT="touch ${WORK}/rebooted" AEVORA_GUARD_PAUSE=0
+    NOVRIN_GUARD_OUT="${OUT}" NOVRIN_GUARD_REBOOT="touch ${WORK}/rebooted" NOVRIN_GUARD_PAUSE=0
 rc=0
 guard() {  # guard INPUT: run the dialogue with these typed lines; output in $out, status in $rc
     rm -f "${WORK}/rebooted"; : > "${LOG}"
@@ -133,8 +133,8 @@ guard '18446744073709551617\nERASE\n'
 result "a number longer than three digits is refused (no wrap-around to disk 1)" $?
 
 # A failed save of the storage kickstart is a cancel, not an install.
-AEVORA_GUARD_OUT="${WORK}/no-such-folder/aevora-storage.ks" guard '1\nERASE\n'
-{ [[ "${rc}" -eq 3 && -e "${WORK}/rebooted" ]] && ! grep -q 'Aevora will be installed' <<< "${out}"; }
+NOVRIN_GUARD_OUT="${WORK}/no-such-folder/novrin-storage.ks" guard '1\nERASE\n'
+{ [[ "${rc}" -eq 3 && -e "${WORK}/rebooted" ]] && ! grep -q 'Novrin will be installed' <<< "${out}"; }
 result "a storage kickstart that cannot be written cancels and restarts" $?
 mkdir -p "${WORK}/failing-mv"; printf '#!/usr/bin/bash\nexit 1\n' > "${WORK}/failing-mv/mv"; chmod +x "${WORK}/failing-mv/mv"
 PATH="${WORK}/failing-mv:${PATH}" guard '1\nERASE\n'
@@ -232,13 +232,13 @@ guard ''
 grep -q 'Small SSD, 16 GB (sde)   - too small$' <<< "$(line sde)"; result "a 16 GB disk is listed as too small" $?
 grep -q 'Tiny Disk, 512 MB (sdf)   - too small$' <<< "$(line sdf)"; result "a disk under 1 GB is sized in MB" $?
 guard "$(num sde)\nERASE\n"
-{ [[ ! -e "${OUT}" ]] && grep -q "^Disk $(num sde) is too small: Aevora needs at least 32 GB. Nothing was changed.$" <<< "${out}" \
+{ [[ ! -e "${OUT}" ]] && grep -q "^Disk $(num sde) is too small: Novrin needs at least 32 GB. Nothing was changed.$" <<< "${out}" \
   && ! grep -q '^You chose' <<< "${out}"; }
 result "a too-small disk's number is refused, with the reason" $?
 grep -q '^ *[0-9]* *Evilclearpart --all, 64 GB (sdg)$' <<< "$(line sdg)"; result "a model name's newline is not printed" $?
 ! grep -q $'\e\|\a' <<< "${out}"; result "a model name's escape and bell characters are not printed" $?
 guard "$(num sdg)\nERASE\n"
-printf '%s\n' '# Written by aevora-disk-guard: the person chose sdg and typed ERASE.' 'ignoredisk --only-use=sdg' \
+printf '%s\n' '# Written by novrin-disk-guard: the person chose sdg and typed ERASE.' 'ignoredisk --only-use=sdg' \
     'zerombr' 'clearpart --all --initlabel --disklabel=gpt --drives=sdg' 'autopart --nohome --type=btrfs' > "${WORK}/expected.ks"
 cmp -s "${WORK}/expected.ks" "${OUT}"; result "a model name cannot add lines to the storage kickstart" $?
 
@@ -247,7 +247,7 @@ NAME="/dev/sda" TYPE="disk" SIZE="16013942784" MODEL="Small SSD" TRAN="sata" RM=
 EOF
 export LSBLK=lsblk-small
 guard ''
-{ [[ "${rc}" -eq 3 && -e "${WORK}/rebooted" && ! -e "${OUT}" ]] && grep -q '^No disk is big enough for Aevora: it needs at least 32 GB.$' <<< "${out}"; }
+{ [[ "${rc}" -eq 3 && -e "${WORK}/rebooted" && ! -e "${OUT}" ]] && grep -q '^No disk is big enough for Novrin: it needs at least 32 GB.$' <<< "${out}"; }
 result "with no disk big enough, it says so and restarts" $?
 export LSBLK=lsblk
 
@@ -263,15 +263,15 @@ open(sys.argv[2], "w").write(c["customizations"]["installer"]["kickstart"]["cont
 PY
 result "the config is TOML with the installer modules and kickstart contents" $?
 # The kickstart outside the inlined guard.
-ks="$(sed "/^cat > \/tmp\/aevora-disk-guard <<'AEVORA_GUARD_END'$/,/^AEVORA_GUARD_END$/d" "${WORK}/contents.ks" 2>/dev/null)"
+ks="$(sed "/^cat > \/tmp\/novrin-disk-guard <<'NOVRIN_GUARD_END'$/,/^NOVRIN_GUARD_END$/d" "${WORK}/contents.ks" 2>/dev/null)"
 { grep -qx '%pre --interpreter=/usr/bin/bash --erroronfail' <<< "${ks}" \
-  && grep -qx 'bash /tmp/aevora-disk-guard --console' <<< "${ks}" && [[ $(wc -l <<< "${ks}") -eq 4 ]] \
-  && grep -qx '%include /tmp/aevora-storage.ks' <<< "${ks}" \
+  && grep -qx 'bash /tmp/novrin-disk-guard --console' <<< "${ks}" && [[ $(wc -l <<< "${ks}") -eq 4 ]] \
+  && grep -qx '%include /tmp/novrin-storage.ks' <<< "${ks}" \
   && ! grep -qE '^(clearpart|autopart|part|ignoredisk|ostreecontainer)' <<< "${ks}"; }
 result "the kickstart runs the guard in %pre and includes only its storage choice" $?
-sed -n "/^cat > \/tmp\/aevora-disk-guard <<'AEVORA_GUARD_END'$/,/^AEVORA_GUARD_END$/p" "${WORK}/contents.ks" \
+sed -n "/^cat > \/tmp\/novrin-disk-guard <<'NOVRIN_GUARD_END'$/,/^NOVRIN_GUARD_END$/p" "${WORK}/contents.ks" \
     | sed '1d;$d' > "${WORK}/inlined-guard"
 cmp -s "${WORK}/inlined-guard" "${SCRIPT}"; result "the guard inlined in %pre is the script, byte for byte" $?
 
-echo "aevora-disk-guard: ${pass} passed, ${fail} failed"
+echo "novrin-disk-guard: ${pass} passed, ${fail} failed"
 exit $(( fail > 0 ))

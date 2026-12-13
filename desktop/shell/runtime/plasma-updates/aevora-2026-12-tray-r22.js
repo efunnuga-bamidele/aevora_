@@ -1,13 +1,13 @@
-// Aevora, Dec 2026 (R22): the tray set-up the earlier tray scripts meant to do, for Plasma 6.8.
-// aevora-2026-12-{battery,camera,shield,storage,tray,tray-cap,vpn}.js looked for the tray's
+// Novrin, Dec 2026 (R22): the tray set-up the earlier tray scripts meant to do, for Plasma 6.8.
+// novrin-2026-12-{battery,camera,shield,storage,tray,tray-cap,vpn}.js looked for the tray's
 // settings in a separate containment named by SystrayContainmentId. Plasma 6.8 has none: the
 // tray is itself a containment inside the panel and keeps its settings in
 // [Containments][<panel>][Applets][<tray>][General], which the tray's own script object reads.
 // Those scripts did nothing and Plasma will not run them again, so this one does it all:
-//  * every tray: at most six background-app icons (aevoraAppIconLimit 6, read by aevora-tray-cap;
-//    a limit other than Aevora's old four is kept); battery, Storage, Shield and VPN shown, and the
+//  * every tray: at most six background-app icons (novrinAppIconLimit 6, read by novrin-tray-cap;
+//    a limit other than Novrin's old four is kept); battery, Storage, Shield and VPN shown, and the
 //    battery shows its charge as a number;
-//  * Aevora's top bar (the top panel holding Aevora Home): the tidy tray of the Signature layout
+//  * Novrin's top bar (the top panel holding Novrin Home): the tidy tray of the Signature layout
 //    (phone, sound, network, battery, Storage, Shield, VPN shown; clipboard, media, Bluetooth,
 //    brightness and the rest behind the arrow), but only where the person has not chosen anything
 //    yet (no shownItems and no hiddenItems).
@@ -17,23 +17,23 @@
 // hiddenItems or the disabled; hiddenItems is never touched outside the tidy top bar, and the
 // battery's showPercentage is set only where the key is absent.
 // It also works on an older Plasma's separate containment. It prints what it found and did.
-var AEVORA_LIMIT = 6, AEVORA_OLD_LIMIT = 4;
-var AEVORA_ALWAYS = ["org.kde.plasma.battery", "org.aevora.storage", "org.aevora.shield", "org.aevora.vpn"];
-var AEVORA_TOP_SHOWN = ["org.kde.kdeconnect", "org.kde.plasma.volume", "org.kde.plasma.networkmanagement",
-                        "org.kde.plasma.battery", "org.aevora.storage", "org.aevora.shield", "org.aevora.vpn"];
-var AEVORA_TOP_HIDDEN = ["org.kde.plasma.clipboard", "org.kde.plasma.mediacontroller",
+var NOVRIN_LIMIT = 6, NOVRIN_OLD_LIMIT = 4;
+var NOVRIN_ALWAYS = ["org.kde.plasma.battery", "org.novrin.storage", "org.novrin.shield", "org.novrin.vpn"];
+var NOVRIN_TOP_SHOWN = ["org.kde.kdeconnect", "org.kde.plasma.volume", "org.kde.plasma.networkmanagement",
+                        "org.kde.plasma.battery", "org.novrin.storage", "org.novrin.shield", "org.novrin.vpn"];
+var NOVRIN_TOP_HIDDEN = ["org.kde.plasma.clipboard", "org.kde.plasma.mediacontroller",
                          "org.kde.plasma.bluetooth", "org.kde.plasma.brightness",
                          "org.kde.plasma.keyboardindicator", "org.kde.plasma.keyboardlayout",
                          "org.kde.plasma.manage-inputmethod", "org.kde.plasma.devicenotifier",
                          "org.kde.plasma.printmanager"];
-function aevoraList(v) {
+function novrinList(v) {
     if (typeof v === "string") return v === "" ? [] : v.split(",");
     return (v || []).slice();
 }
-function aevoraTrayR22() {
+function novrinTrayR22() {
     var report = [];
     panels().forEach(function (panel) {
-        var top = panel.location === "top" && panel.widgets("org.aevora.home").length > 0;
+        var top = panel.location === "top" && panel.widgets("org.novrin.home").length > 0;
         panel.widgets("org.kde.plasma.systemtray").forEach(function (tray) {
             tray.currentConfigGroup = [];
             var trayId = tray.readConfig("SystrayContainmentId");
@@ -41,18 +41,18 @@ function aevoraTrayR22() {
             if (!inner || typeof inner.readConfig !== "function") { inner = tray; shape = "nested (6.8)"; }
             inner.currentConfigGroup = ["General"];
             var done = [];
-            var limit = Number(inner.readConfig("aevoraAppIconLimit", -1));
-            if (!(limit >= 0) || limit === AEVORA_OLD_LIMIT) {
-                inner.writeConfig("aevoraAppIconLimit", AEVORA_LIMIT);
-                done.push("limit " + AEVORA_LIMIT);
+            var limit = Number(inner.readConfig("novrinAppIconLimit", -1));
+            if (!(limit >= 0) || limit === NOVRIN_OLD_LIMIT) {
+                inner.writeConfig("novrinAppIconLimit", NOVRIN_LIMIT);
+                done.push("limit " + NOVRIN_LIMIT);
             }
-            var shown = aevoraList(inner.readConfig("shownItems", [])), hidden = aevoraList(inner.readConfig("hiddenItems", []));
-            var extra = aevoraList(inner.readConfig("extraItems", []));
-            var known = aevoraList(inner.readConfig("knownItems", []));
-            var add = AEVORA_ALWAYS;
+            var shown = novrinList(inner.readConfig("shownItems", [])), hidden = novrinList(inner.readConfig("hiddenItems", []));
+            var extra = novrinList(inner.readConfig("extraItems", []));
+            var known = novrinList(inner.readConfig("knownItems", []));
+            var add = NOVRIN_ALWAYS;
             if (top && shown.length === 0 && hidden.length === 0) {
-                add = AEVORA_TOP_SHOWN;
-                hidden = AEVORA_TOP_HIDDEN.slice();
+                add = NOVRIN_TOP_SHOWN;
+                hidden = NOVRIN_TOP_HIDDEN.slice();
                 done.push("tidy top bar");
             }
             add.forEach(function (id) {
@@ -80,7 +80,7 @@ function aevoraTrayR22() {
                 if (battery) inner.currentConfigGroup = ["Applets", battery, "Configuration", "General"];
                 battery = battery ? inner : null;
             }
-            if (battery && battery.readConfig("showPercentage", "aevora-unset") === "aevora-unset") {
+            if (battery && battery.readConfig("showPercentage", "novrin-unset") === "novrin-unset") {
                 battery.writeConfig("showPercentage", true);
                 done.push("battery percentage");
             }
@@ -91,4 +91,4 @@ function aevoraTrayR22() {
     });
     return report.length ? report.join("; ") : "no tray found";
 }
-print("aevora-tray-r22: " + aevoraTrayR22());
+print("novrin-tray-r22: " + novrinTrayR22());

@@ -1,4 +1,4 @@
-// Aevora, Dec 2026: the battery is always in the tray and shows its charge as a number (Dele,
+// Novrin, Dec 2026: the battery is always in the tray and shows its charge as a number (Dele,
 // 7 Dec). Every panel's tray gets the battery in its shown items (out of the hidden ones) and the
 // battery widget's "show percentage" on. Plasma runs this once per user.
 panels().forEach(function (panel) {

@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Install Engineering Kit
+Icon=novrin
+Exec=novrin-bundle --choose engineering
+NoDisplay=true

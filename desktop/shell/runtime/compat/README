@@ -1,0 +1,16 @@
+Old Aevora names, kept working after the rename to Novrin (Release twenty-four).
+
+Remove each part only when its condition is met:
+
+- bin/ (aevora-* command shims): next release.
+- applications/ (org.aevora.* NoDisplay aliases): only after Start favourites are
+  migrated. The Start menu stores favourites in the KActivities stats database
+  (~/.local/share/kactivitymanagerd/resources/database) as
+  applications:org.aevora.X.desktop, not in config. Without the aliases, those
+  favourites become dead entries.
+- distrobox-old-prefix: only after the aevora-chatgpt and aevora-claude
+  containers are migrated or removed. Without it, the ChatGPT and Claude desktop
+  apps build new containers and reinstall (a large download).
+- claude-code-old-source: next release.
+
+Names that must never change live in ../frozen/, not here.

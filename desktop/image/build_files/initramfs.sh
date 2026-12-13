@@ -1,5 +1,5 @@
 #!/bin/bash
-# Aevora initramfs rebuild (FIXES H4): early boot shows the Aevora mark that build.sh put in
+# Novrin initramfs rebuild (FIXES H4): early boot shows the Novrin mark that build.sh put in
 # place. Runs as its own Containerfile step after build.sh, so it sees every file dracut copies
 # in its final form, and so the 240 MB initramfs is a layer of its own: with the timestamps kept
 # and dracut --reproducible, the layer comes out byte-identical when nothing dracut reads has
@@ -22,14 +22,14 @@ initrd_args() { sed -n 's/^Arguments: //p' "$1"; }
 initrd_modules() { sed -n '/^dracut modules:$/,/^=\+$/p' "$1"; }
 # The differences the rebuild is allowed to make, and no others (stdin: initrd_entries lines;
 # arguments: the logo paths):
-#  - the logo paths: Aurora's mark becomes the Aevora mark, so the size changes;
-#  - usr/lib/initrd-release: dracut writes it from the image's os-release (Aevora), and it
+#  - the logo paths: Aurora's mark becomes the Novrin mark, so the size changes;
+#  - usr/lib/initrd-release: dracut writes it from the image's os-release (Novrin), and it
 #    differs even when the parent's own initramfs is rebuilt unchanged (601 bytes, then 737);
 #  - usr/bin/mount and usr/bin/umount lose setuid (-rwsr-xr-x becomes -rwxr-xr-x). dracut's
 #    copies lose the bit in a rootless build (podman here, and CI's rootless publish build),
 #    though the image's own files keep it. Harmless in the initramfs, where everything runs as
 #    root; the image's /usr/bin/mount and umount, used after boot, are not touched.
-#  - INITRD_MAY_ADD: files of Aevora's own that dracut copies into the initramfs because they
+#  - INITRD_MAY_ADD: files of Novrin's own that dracut copies into the initramfs because they
 #    live where it looks (sysctl.d, R7-8). The parent has none of them, so they are left out of
 #    both listings; everything else is still compared entry by entry. The NordVPN package's
 #    ld.so.conf.d entry (R8-9) is one too: dracut copies every ld.so.conf.d file, and the line
@@ -37,7 +37,7 @@ initrd_modules() { sed -n '/^dracut modules:$/,/^=\+$/p' "$1"; }
 #    The Shield hardening sysctl file (R15) and the memory one (R18) are the same case as inotify.
 # Those sizes are blanked and that mode is normalised on both sides; path, mode, owner and group
 # of the other allowed entries are still compared.
-INITRD_MAY_ADD="usr/lib/sysctl.d/53-brave.conf usr/lib/sysctl.d/60-aevora-inotify.conf usr/lib/sysctl.d/60-aevora-hardening.conf usr/lib/sysctl.d/61-aevora-memory.conf etc/ld.so.conf.d/nordvpn.conf"
+INITRD_MAY_ADD="usr/lib/sysctl.d/53-brave.conf usr/lib/sysctl.d/60-novrin-inotify.conf usr/lib/sysctl.d/60-novrin-hardening.conf usr/lib/sysctl.d/61-novrin-memory.conf etc/ld.so.conf.d/nordvpn.conf"
 initrd_allowed() {
     awk -v allowed="usr/lib/initrd-release $*" -v may_add="${INITRD_MAY_ADD}" '
         BEGIN { n = split(allowed, a, " "); for (i = 1; i <= n; i++) size_may_change[a[i]] = 1
@@ -115,13 +115,13 @@ touch -d "@${INITRD_MTIME}" "${INITRD}" "${INITRD%/*}" /usr/lib/modules /usr/lib
 lsinitrd "${INITRD}" > /tmp/initrd-after
 initrd_parity /tmp/initrd-before /tmp/initrd-after "${BOOT_LOGOS[@]#/}" || exit 1
 
-# The rebuilt initramfs carries the image's logos (build.sh checked they are Aevora's), and no
+# The rebuilt initramfs carries the image's logos (build.sh checked they are Novrin's), and no
 # file in its Plymouth or pixmaps folders is one of Aurora's logos.
 INITRD_VIEW="$(mktemp -d)"
 (cd "${INITRD_VIEW}" && lsinitrd --unpack "${INITRD}" 'usr/share/plymouth/*' 'usr/share/pixmaps/*')
 for f in "${BOOT_LOGOS[@]}"; do
     [[ -f "${INITRD_VIEW}${f}" && "$(sha256_of "${INITRD_VIEW}${f}")" == "$(sha256_of "${f}")" ]] \
-        || { echo "initramfs: ${f} is not the image's (Aevora) file" >&2; exit 1; }
+        || { echo "initramfs: ${f} is not the image's (Novrin) file" >&2; exit 1; }
 done
 while IFS= read -r -d '' f; do
     if grep -qxF "$(sha256_of "${f}")" <<< "${AURORA_BOOT_SUMS}"; then
@@ -133,4 +133,4 @@ if initrd_entries /tmp/initrd-after | cut -d' ' -f1 | grep -i 'aurora'; then
     echo "initramfs has files named after Aurora" >&2; exit 1
 fi
 rm -f /tmp/initrd-before /tmp/initrd-after
-echo "Aevora initramfs verified"
+echo "Novrin initramfs verified"

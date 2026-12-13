@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=ChatGPT
+Icon=org.novrin.ai.chatgpt
+Exec=novrin-chatgpt-desktop %U
+NoDisplay=true

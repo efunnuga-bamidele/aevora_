@@ -1,0 +1,81 @@
+# Brand allowlist: paths allowed to keep the old brand name (and may have it in their path).
+# Read by tools/rebrand/brandlib.py (the guard tools/tests/test-brand-name.sh and tools/rebrand/apply-rename.py).
+#
+# Format: one glob per line. Blank lines and lines starting with "#" are ignored.
+# Matching: Python fnmatch-style on the full repo-relative path (no leading "./").
+# "*" and "**" both match any characters including "/", so "dir/**" covers everything below dir.
+# Every entry outside the frozen section exempts both the path and the content of the files it matches.
+# The frozen section (between "# frozen" and "# end frozen") is a PATH-ONLY exemption: the names stay,
+# but the contents are still renamed and still checked by the guard.
+
+# frozen: Plasma and kconf_update remember what ran by file name and Id. Never rename these.
+# The guard fails if any entry in this section is missing from the tree. (end of frozen section: "# end frozen")
+desktop/shell/runtime/kconf_update/aevora-chrome-web-apps.py
+desktop/shell/runtime/kconf_update/aevora-chrome-web-apps.upd
+desktop/shell/runtime/kconf_update/aevora-chromium-leftovers.py
+desktop/shell/runtime/kconf_update/aevora-chromium-leftovers.upd
+desktop/shell/runtime/kconf_update/aevora-echo-android-cleanup.py
+desktop/shell/runtime/kconf_update/aevora-echo-android-cleanup.upd
+desktop/shell/runtime/kconf_update/aevora-echo-native-launcher.py
+desktop/shell/runtime/kconf_update/aevora-echo-native-launcher.upd
+desktop/shell/runtime/kconf_update/aevora-motion-shortcuts.py
+desktop/shell/runtime/kconf_update/aevora-motion-shortcuts.upd
+desktop/shell/runtime/plasma-updates/aevora-2026-12-battery.js
+desktop/shell/runtime/plasma-updates/aevora-2026-12-camera.js
+desktop/shell/runtime/plasma-updates/aevora-2026-12-dock-strut.js
+desktop/shell/runtime/plasma-updates/aevora-2026-12-dock.js
+desktop/shell/runtime/plasma-updates/aevora-2026-12-focus-outline.js
+desktop/shell/runtime/plasma-updates/aevora-2026-12-shield.js
+desktop/shell/runtime/plasma-updates/aevora-2026-12-stacks.js
+desktop/shell/runtime/plasma-updates/aevora-2026-12-storage.js
+desktop/shell/runtime/plasma-updates/aevora-2026-12-topbar.js
+desktop/shell/runtime/plasma-updates/aevora-2026-12-tray-cap.js
+desktop/shell/runtime/plasma-updates/aevora-2026-12-tray-r22.js
+desktop/shell/runtime/plasma-updates/aevora-2026-12-tray.js
+desktop/shell/runtime/plasma-updates/aevora-2026-12-vpn.js
+desktop/shell/runtime/plasma-updates/aevora-2026-12-weather-power.js
+desktop/shell/runtime/plasma-updates/aevora-2026-12-widgets.js
+# end frozen
+
+# frozen ids: "<path> Id=<id>", one per frozen .upd. The guard fails unless each file still has exactly that
+# Id= line. These Ids and the frozen file names are protected tokens: never renamed, never counted.
+desktop/shell/runtime/kconf_update/aevora-chrome-web-apps.upd Id=aevora-2026-12-chrome-web-apps
+desktop/shell/runtime/kconf_update/aevora-chromium-leftovers.upd Id=aevora-2026-12-chromium-leftovers
+desktop/shell/runtime/kconf_update/aevora-echo-android-cleanup.upd Id=aevora-2026-12-echo-android-cleanup
+desktop/shell/runtime/kconf_update/aevora-echo-native-launcher.upd Id=aevora-2026-12-echo-native-launcher
+desktop/shell/runtime/kconf_update/aevora-motion-shortcuts.upd Id=aevora-2026-12-meta-tab-overview-2
+# end frozen ids
+
+# migration (Task 4)
+desktop/shell/runtime/kconf_update/novrin-rename.upd
+desktop/shell/runtime/kconf_update/novrin-rename.py
+desktop/shell/runtime/plasma-updates/novrin-2027-01-rename.js
+
+# compat shims for old names (see compat/README for when each part can go)
+desktop/shell/runtime/compat/**
+
+# permanent: names that must never change (old update globs, removed update scripts)
+desktop/shell/runtime/frozen/**
+
+# rename tooling
+tools/rebrand/**
+
+# tests that carry old names as fixtures
+tools/tests/test-brand-name.sh
+tools/tests/test-apply-rename.sh
+tools/tests/test-novrin-rename-config.sh
+tools/tests/test-plasma-update-rename.js
+tools/tests/test-compat-shims.sh
+
+# history and records
+PROJECT_STATE.md
+FIXES.md
+docs/RELEASE-ONE-DECISIONS.md
+docs/ROADMAP.md
+
+# old image name still published alongside the new one
+.github/workflows/publish.yml
+
+# this plan, and this file
+docs/superpowers/plans/2026-12-13-novrin-rename.md
+tools/brand-allowlist.txt

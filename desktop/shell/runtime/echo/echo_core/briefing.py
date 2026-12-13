@@ -2,10 +2,10 @@
 
 Settings has a switch (off by default), a time (08:00) and a calendar source: an https:// .ics
 address or a file on this computer. Turning it on is the person's own act in Settings, so no
-Guardian grant: it writes aevora-echo-briefing.timer (OnCalendar=*-*-* HH:MM:00,
+Guardian grant: it writes novrin-echo-briefing.timer (OnCalendar=*-*-* HH:MM:00,
 Persistent=true, so a morning the computer was off is caught up at the next start) and .service
 to ~/.config/systemd/user, as reminders do (routines.py). The source is sealed in routines.db.
-The service runs `aevora-echo-daemon --briefing`: with the wallet locked it shows a generic
+The service runs `novrin-echo-daemon --briefing`: with the wallet locked it shows a generic
 notification and reads nothing; otherwise it reads the calendar (15 s, https only), lists
 today's events and reminders, shows a short notification and keeps the whole briefing in a
 sealed chat titled "Morning briefing".
@@ -23,7 +23,7 @@ from . import keys as keyring
 from .seal import SealError
 from .tools import ICON
 
-TOKEN = "briefing"  # aevora-echo-briefing.timer/.service; never a reminder token (hex)
+TOKEN = "briefing"  # novrin-echo-briefing.timer/.service; never a reminder token (hex)
 LOCKED_TEXT = "ECHO briefing ready — unlock your wallet"
 TITLE = "Morning briefing"
 TIMEOUT = 15
@@ -112,7 +112,7 @@ class Briefing:
         return ""
 
 
-# --- the timer's side: aevora-echo-daemon --briefing ---------------------------------------
+# --- the timer's side: novrin-echo-daemon --briefing ---------------------------------------
 class _HttpsOnly(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         if not newurl.lower().startswith("https://"):

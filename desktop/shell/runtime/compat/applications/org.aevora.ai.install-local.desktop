@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Install Local AI Apps
+Icon=novrin
+Exec=novrin-bundle --choose ai
+NoDisplay=true

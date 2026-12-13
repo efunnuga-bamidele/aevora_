@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Aevora Start (the Eleven look's Start menu) and the AI category it shows.
-#  - Every AI app lands in the AI menu: the rules of desktop/shell/runtime/ai/menu/aevora-ai.menu
+# Novrin Start (the Eleven look's Start menu) and the AI category it shows.
+#  - Every AI app lands in the AI menu: the rules of desktop/shell/runtime/ai/menu/novrin-ai.menu
 #    (installed to applications-merged, so KDE's menus and Start's categories both have it) are
 #    evaluated against the Categories= of every AI launcher the repository ships, and against the
-#    desktop ids of the local AI apps the AI bundle installs from Flathub (they carry no Aevora
+#    desktop ids of the local AI apps the AI bundle installs from Flathub (they carry no Novrin
 #    category, so the menu must name them).
 #  - Start's All apps has category browsing ("All" first, then AI, then KDE's categories) and the
 #    lower half of the Pinned page a Recommended section from a recent-usage model.
@@ -13,8 +13,8 @@ set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 RT="${HERE}/../../desktop/shell/runtime"
 BUILD="${HERE}/../../desktop/image/build_files/build.sh"
-QML="${RT}/plasmoids/org.aevora.start/contents/ui/main.qml"
-MENU="${RT}/ai/menu/aevora-ai.menu"
+QML="${RT}/plasmoids/org.novrin.start/contents/ui/main.qml"
+MENU="${RT}/ai/menu/novrin-ai.menu"
 pass=0; fail=0
 result() {  # result DESCRIPTION STATUS
     if [[ "$2" -eq 0 ]]; then echo "ok   $1"; pass=$((pass+1)); else echo "FAIL $1"; fail=$((fail+1)); fi
@@ -33,10 +33,10 @@ done < <( { find "${RT}/ai/applications" -name '*.desktop'
                 | grep -iE '/[^/]*(echo|chatgpt|claude|copilot|gemini|deepseek|perplexity)[^/]*\.desktop$'; } | sort -u)
 names=" $(for f in "${ai_entries[@]}"; do basename "${f}"; done | tr '\n' ' ')"
 missing=""
-for want in org.aevora.echo.desktop org.aevora.chatgpt-desktop.desktop org.aevora.claude-desktop.desktop \
-            aevora-claude-code.desktop org.aevora.ai.gemini.desktop org.aevora.ai.copilot.desktop \
-            org.aevora.ai.deepseek.desktop org.aevora.ai.perplexity.desktop org.aevora.github-copilot.desktop \
-            org.aevora.ai.install-local.desktop; do
+for want in org.novrin.echo.desktop org.novrin.chatgpt-desktop.desktop org.novrin.claude-desktop.desktop \
+            novrin-claude-code.desktop org.novrin.ai.gemini.desktop org.novrin.ai.copilot.desktop \
+            org.novrin.ai.deepseek.desktop org.novrin.ai.perplexity.desktop org.novrin.github-copilot.desktop \
+            org.novrin.ai.install-local.desktop; do
     [[ "${names}" == *" ${want} "* ]] || missing+=" ${want}"
 done
 [[ -z "${missing}" ]]
@@ -60,7 +60,7 @@ menu, rest = sys.argv[1], sys.argv[2:]
 sep = rest.index("--")
 files, flatpaks = rest[:sep], rest[sep + 1:]
 root = ET.parse(menu).getroot()
-ai = [m for m in root.iter("Menu") if (m.findtext("Directory") or "") == "aevora-ai.directory"]
+ai = [m for m in root.iter("Menu") if (m.findtext("Directory") or "") == "novrin-ai.directory"]
 if root.findtext("Name") != "Applications" or len(ai) != 1:
     print("menu: no single AI submenu below Applications")
     sys.exit(0)
@@ -110,11 +110,11 @@ PY
 )"
 [[ -n "${unmatched}" ]] && while IFS= read -r line; do echo "     not in AI: ${line}"; done <<< "${unmatched}"
 [[ -z "${unmatched}" ]]
-result "every AI app is matched by the AI menu (aevora-ai.menu)" $?
+result "every AI app is matched by the AI menu (novrin-ai.menu)" $?
 
-has "${RT}/ai/menu/aevora-ai.directory" 'Name=AI'
+has "${RT}/ai/menu/novrin-ai.directory" 'Name=AI'
 result "the AI menu is called AI" $?
-has "${BUILD}" "put \"\${RUNTIME}/ai/menu/aevora-ai.menu\" /etc/xdg/menus/applications-merged/aevora-ai.menu"
+has "${BUILD}" "put \"\${RUNTIME}/ai/menu/novrin-ai.menu\" /etc/xdg/menus/applications-merged/novrin-ai.menu"
 result "build.sh merges the AI menu into the applications menu" $?
 
 # --- Start: categories ------------------------------------------------------------------------
@@ -138,7 +138,7 @@ result "Start: Recommended shows at most 6 items and hides when there are none" 
 result "Start: no hard-coded colours (theme colours only)" $?
 
 # --- build.sh asserts, and they hold for the source ---------------------------------------------
-QML_IMG=/usr/share/plasma/plasmoids/org.aevora.start/contents/ui/main.qml
+QML_IMG=/usr/share/plasma/plasmoids/org.novrin.start/contents/ui/main.qml
 ok=0
 for pat in 'Kicker.RecentUsageModel' 'id: categoryList'; do
     has "${BUILD}" "grep -q '${pat}' ${QML_IMG}" || { echo "     build.sh lacks the assert for ${pat}"; ok=1; }
@@ -146,8 +146,8 @@ for pat in 'Kicker.RecentUsageModel' 'id: categoryList'; do
 done
 result "build.sh asserts Start's categories and Recommended (and they hold for main.qml)" "${ok}"
 ok=0
-has "${BUILD}" "assert_line /usr/share/applications/aevora-claude-code.desktop 'Categories=Development;X-Aevora-AI;'" || ok=1
-grep -qxF 'Categories=Development;X-Aevora-AI;' "${RT}/applications/aevora-claude-code.desktop" || ok=1
+has "${BUILD}" "assert_line /usr/share/applications/novrin-claude-code.desktop 'Categories=Development;X-Novrin-AI;'" || ok=1
+grep -qxF 'Categories=Development;X-Novrin-AI;' "${RT}/applications/novrin-claude-code.desktop" || ok=1
 has "${BUILD}" "<Filename>\${id}.desktop</Filename>" || ok=1
 for id in "${bundle_ids[@]}"; do has "${MENU}" "<Filename>${id}.desktop</Filename>" || ok=1; done
 result "build.sh asserts Claude Code and the bundle's apps are in the AI menu (and they hold)" "${ok}"

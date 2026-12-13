@@ -12,7 +12,7 @@ class OptionsTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.path = Path(tmp.name, "aevora", "echo", "settings.json")
+        self.path = Path(tmp.name, "novrin", "echo", "settings.json")
 
     def test_defaults_without_a_file(self):
         self.assertEqual(options.load(Settings(self.path)), options.EngineOptions(4096, 0, None))

@@ -1,0 +1,5 @@
+# Permanent: Plasma update scripts that were removed and must never come back. build.sh asserts
+# that none of them is in the image. They keep the names they had when they ran (Plasma remembers
+# a script by file name), so these names never change.
+# The 24-hour clock: the owner prefers the 12-hour clock (R22).
+aevora-2026-12-clock-24h.js

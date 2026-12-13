@@ -29,7 +29,7 @@ case_() {
     fi
 }
 
-GOOD_CF="FROM scratch AS ctx\nCOPY build_files /\n\nFROM ${REPO}@${D1}\nARG AEVORA_EDITION=personal\nRUN --mount=type=bind,from=ctx,source=/,target=/ctx \\\\\n    /ctx/build.sh\nRUN bootc container lint\n"
+GOOD_CF="FROM scratch AS ctx\nCOPY build_files /\n\nFROM ${REPO}@${D1}\nARG NOVRIN_EDITION=personal\nRUN --mount=type=bind,from=ctx,source=/,target=/ctx \\\\\n    /ctx/build.sh\nRUN bootc container lint\n"
 GOOD_REC="# record\nPARENT_REPOSITORY=${REPO}\nPARENT_DIGEST=${D1}\n"
 
 case_ "baseline" pass "${GOOD_CF}" "${GOOD_REC}"

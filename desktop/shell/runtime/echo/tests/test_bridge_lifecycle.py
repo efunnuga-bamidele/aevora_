@@ -158,7 +158,7 @@ class CameraTest(unittest.TestCase):
         self.bridge.attach_vision(camera=True)
         self.assertTrue(self.bridge.cameraAvailable)
         shot = Path(self.bridge.cameraShotPath)
-        self.assertEqual(shot.parent, self.tmp / "aevora-echo")
+        self.assertEqual(shot.parent, self.tmp / "novrin-echo")
         self.assertTrue(shot.parent.is_dir())
         self.assertEqual(stat.S_IMODE(shot.parent.stat().st_mode), 0o700)
 

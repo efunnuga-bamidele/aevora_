@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Aevora R5-motion: give Meta+Tab to Overview (Mission Control); Walk Through Windows keeps Alt+Tab.
+"""Novrin R5-motion: give Meta+Tab to Overview (Mission Control); Walk Through Windows keeps Alt+Tab.
 
 kglobalacceld reads only the user's kglobalshortcutsrc (no /etc/xdg layer), so the default is
 written there, once, by kconf_update. Only an unset or untouched (KWin stock) value is changed:
@@ -56,7 +56,7 @@ def main():
             section[idx] = f"{key}={wanted}"
     lines[start + 1:end] = section
     os.makedirs(base, exist_ok=True)
-    tmp = path + ".aevora-tmp"
+    tmp = path + ".novrin-tmp"
     with open(tmp, "w", encoding="utf-8") as fh:
         fh.write("\n".join(lines).rstrip("\n") + "\n")
     os.replace(tmp, path)

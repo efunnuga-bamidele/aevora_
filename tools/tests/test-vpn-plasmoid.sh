@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Static checks for the Aevora VPN tray plasmoid (org.aevora.vpn): its metadata, the only commands
-# it runs (the aevora-vpn contract), the tray icon's state colours, the private-key and remove
+# Static checks for the Novrin VPN tray plasmoid (org.novrin.vpn): its metadata, the only commands
+# it runs (the novrin-vpn contract), the tray icon's state colours, the private-key and remove
 # confirmations, polling only while open, the wording, theme colours, its desktop entry, the tray,
 # and build.sh. qmllint when present.
 # Usage: bash tools/tests/test-vpn-plasmoid.sh
@@ -8,9 +8,9 @@ set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 RUNTIME="${HERE}/../../desktop/shell/runtime"
 BUILD="${HERE}/../../desktop/image/build_files/build.sh"
-PLASMOID="${RUNTIME}/plasmoids/org.aevora.vpn"
+PLASMOID="${RUNTIME}/plasmoids/org.novrin.vpn"
 UI="${PLASMOID}/contents/ui"
-DESKTOP="${RUNTIME}/applications/org.aevora.vpn.desktop"
+DESKTOP="${RUNTIME}/applications/org.novrin.vpn.desktop"
 pass=0; fail=0
 result() {  # result DESCRIPTION STATUS
     if [[ "$2" -eq 0 ]]; then echo "ok   $1"; pass=$((pass+1)); else echo "FAIL $1"; fail=$((fail+1)); fi
@@ -19,16 +19,16 @@ result() {  # result DESCRIPTION STATUS
 python3 - "${PLASMOID}/metadata.json" <<'PY'
 import json, sys
 m = json.load(open(sys.argv[1], encoding="utf-8"))
-ok = (m["KPlugin"]["Id"] == "org.aevora.vpn" and m.get("X-Plasma-NotificationArea") == "true"
+ok = (m["KPlugin"]["Id"] == "org.novrin.vpn" and m.get("X-Plasma-NotificationArea") == "true"
       and m.get("KPackageStructure") == "Plasma/Applet" and m["KPlugin"]["Icon"] == "network-vpn-symbolic"
-      and m["KPlugin"]["Name"] == "Aevora VPN" and m["KPlugin"].get("EnabledByDefault") is True)
+      and m["KPlugin"]["Name"] == "Novrin VPN" and m["KPlugin"].get("EnabledByDefault") is True)
 sys.exit(0 if ok else 1)
 PY
-result "metadata: id org.aevora.vpn, a system tray entry with the VPN icon" $?
+result "metadata: id org.novrin.vpn, a system tray entry with the VPN icon" $?
 
-# Commands: run() is called only by vpn(), which prefixes exactly aevora-vpn, and by openWindow(),
-# which opens this plasmoid in its own window (the popup's Open Aevora VPN); every call of vpn()
-# is a command line of the aevora-vpn contract (COUNTRY, PROFILE, FILE: the values chosen), and
+# Commands: run() is called only by vpn(), which prefixes exactly novrin-vpn, and by openWindow(),
+# which opens this plasmoid in its own window (the popup's Open Novrin VPN); every call of vpn()
+# is a command line of the novrin-vpn contract (COUNTRY, PROFILE, FILE: the values chosen), and
 # every command of the contract the view needs is used.
 python3 - "${UI}" <<'PY'
 import pathlib, re, sys
@@ -42,21 +42,21 @@ CONTRACT = {
 VARS = {"country": "COUNTRY", "profile": "PROFILE", "file": "FILE"}
 src = "\n".join(f.read_text(encoding="utf-8") for f in sorted(pathlib.Path(sys.argv[1]).glob("*.qml")))
 bad = []
-if 'function vpn(args, done) { run(["aevora-vpn"].concat(args), done); }' not in src: bad.append("wrapper vpn changed")
-if 'function openWindow() { run(["plasmawindowed", "org.aevora.vpn"], () => {}); }' not in src: bad.append("openWindow changed")
+if 'function vpn(args, done) { run(["novrin-vpn"].concat(args), done); }' not in src: bad.append("wrapper vpn changed")
+if 'function openWindow() { run(["plasmawindowed", "org.novrin.vpn"], () => {}); }' not in src: bad.append("openWindow changed")
 if len(re.findall(r"(?<!function )\brun\(", src)) != 2: bad.append("run( used outside the vpn wrapper and openWindow")
 if len(re.findall(r"\bconnectSource\(", src)) != 1: bad.append("connectSource used outside run()")
 used = set()
 for m in re.finditer(r"\bvpn\(\[([^\]]*)\]", src):
     args = tuple(VARS.get(a.strip(), a.strip().strip('"')) for a in m.group(1).split(","))
     used.add(args)
-    if args not in CONTRACT: bad.append(f"not in the contract: aevora-vpn {' '.join(args)}")
+    if args not in CONTRACT: bad.append(f"not in the contract: novrin-vpn {' '.join(args)}")
 if re.search(r"(?<![\w-])vpn\((?!\[|args)", src): bad.append("vpn() called without a literal list")
-for missing in sorted(CONTRACT - used): bad.append(f"never used: aevora-vpn {' '.join(missing)}")
+for missing in sorted(CONTRACT - used): bad.append(f"never used: novrin-vpn {' '.join(missing)}")
 for b in bad: print("   ", b)
 sys.exit(0 if not bad else 1)
 PY
-result "commands: only aevora-vpn (and plasmawindowed org.aevora.vpn), every command line from its contract, all of the contract used" $?
+result "commands: only novrin-vpn (and plasmawindowed org.novrin.vpn), every command line from its contract, all of the contract used" $?
 
 # Tray icon colours, evaluated: positive connected, neutral connecting, negative when the kill
 # switch is on and the VPN down, the plain text colour when simply disconnected.
@@ -163,18 +163,18 @@ result "wording and controls: kill switch, auto-connect, provider actions, Surfs
 result "colours: no hard-coded colour literals (the view and its kit)" $?
 
 # The app kit is Shield's, kept by copy: identical, imported by FullView, and installed.
-SHIELD_KIT="${RUNTIME}/plasmoids/org.aevora.shield/contents/ui/kit"
+SHIELD_KIT="${RUNTIME}/plasmoids/org.novrin.shield/contents/ui/kit"
 diff -r "${SHIELD_KIT}" "${UI}/kit" && grep -qx 'import "kit" as Kit' "${UI}/FullView.qml"
-result "kit: identical to org.aevora.shield's, and FullView imports it" $?
-grep -q 'org.aevora.vpn/contents/ui/kit/' "${BUILD}"
+result "kit: identical to org.novrin.shield's, and FullView imports it" $?
+grep -q 'org.novrin.vpn/contents/ui/kit/' "${BUILD}"
 result "build.sh: asserts the VPN app's kit is installed" $?
-# The window is an app, the tray popup compact; Open Aevora VPN in the compact view.
+# The window is an app, the tray popup compact; Open Novrin VPN in the compact view.
 grep -q 'readonly property bool appMode: store.windowed && width >= 720' "${UI}/FullView.qml" \
     && grep -q 'onClicked: {$' "${UI}/FullView.qml" && grep -q 'view.store.openWindow();' "${UI}/FullView.qml" \
-    && grep -q 'text: i18n("Open Aevora VPN")' "${UI}/FullView.qml" \
+    && grep -q 'text: i18n("Open Novrin VPN")' "${UI}/FullView.qml" \
     && grep -q 'Layout.minimumWidth: root.windowed ? Kirigami.Units.gridUnit \* 52' "${UI}/main.qml" \
     && grep -q 'Layout.minimumHeight: root.windowed ? Kirigami.Units.gridUnit \* 34' "${UI}/main.qml"
-result "window: an app at 52x34 gridUnit at least; the popup opens it with Open Aevora VPN" $?
+result "window: an app at 52x34 gridUnit at least; the popup opens it with Open Novrin VPN" $?
 # Remove applies only to profiles added by hand; list locations are "Country – City".
 grep -q 'visible: view.chosen === "surfshark" && !view.isListLocation(row.modelData)' "${UI}/FullView.qml" \
     && grep -q 'function isListLocation(name) { return name.indexOf(" – ") >= 0; }' "${UI}/FullView.qml"
@@ -186,25 +186,25 @@ grep -q 'Plasmoid.icon: vpnState === "disconnected" ? "network-vpn-disconnected-
 grep -q '^Icon=network-vpn$' "${DESKTOP}" || ok=1
 result "R22: the tray icon is the theme's network-vpn glyph, the disconnected variant when off" "${ok}"
 
-grep -qx 'Exec=plasmawindowed org.aevora.vpn' "${DESKTOP}" && grep -qx 'Name=Aevora VPN' "${DESKTOP}" \
+grep -qx 'Exec=plasmawindowed org.novrin.vpn' "${DESKTOP}" && grep -qx 'Name=Novrin VPN' "${DESKTOP}" \
     && grep -qx 'Categories=System;' "${DESKTOP}"
-result "desktop entry: Aevora VPN opens plasmawindowed org.aevora.vpn" $?
+result "desktop entry: Novrin VPN opens plasmawindowed org.novrin.vpn" $?
 
 # Tray on new desktops (both layouts) and existing ones (the one-time update).
-grep -q '"org.aevora.vpn"' "${RUNTIME}/layouts/signature.js" && grep -q '"org.aevora.vpn"' "${RUNTIME}/layouts/classic.js" \
-    && grep -q 'org.aevora.vpn' "${RUNTIME}/plasma-updates/aevora-2026-12-vpn.js"
+grep -q '"org.novrin.vpn"' "${RUNTIME}/layouts/signature.js" && grep -q '"org.novrin.vpn"' "${RUNTIME}/layouts/classic.js" \
+    && grep -q 'org.novrin.vpn' "${RUNTIME}/plasma-updates/aevora-2026-12-vpn.js"
 result "tray: shown on new desktops and added for existing users" $?
 
-grep -qx 'install_plasmoid org.aevora.vpn' "${BUILD}"
-result "build.sh: install_plasmoid org.aevora.vpn" $?
-sed -n '/^for plasmoid in org.aevora.dock /,/; do$/p' "${BUILD}" | grep -qw 'org.aevora.vpn'
+grep -qx 'install_plasmoid org.novrin.vpn' "${BUILD}"
+result "build.sh: install_plasmoid org.novrin.vpn" $?
+sed -n '/^for plasmoid in org.novrin.dock /,/; do$/p' "${BUILD}" | grep -qw 'org.novrin.vpn'
 result "build.sh: in the installed-tree comparison loop" $?
-grep -qF "put \"\${RUNTIME}/applications/org.aevora.vpn.desktop\" /usr/share/applications/org.aevora.vpn.desktop" "${BUILD}"
-result "build.sh: installs org.aevora.vpn.desktop" $?
-grep -qF "grep -q '\"Id\": \"org.aevora.vpn\"' /usr/share/plasma/plasmoids/org.aevora.vpn/metadata.json" "${BUILD}" \
-    && grep -q "X-Plasma-NotificationArea.*org.aevora.vpn/metadata.json" "${BUILD}" \
-    && grep -q 'org.aevora.vpn.*updates/aevora-2026-12-vpn.js' "${BUILD}" \
-    && grep -qF "assert_line /usr/share/applications/org.aevora.vpn.desktop 'Exec=plasmawindowed org.aevora.vpn'" "${BUILD}"
+grep -qF "put \"\${RUNTIME}/applications/org.novrin.vpn.desktop\" /usr/share/applications/org.novrin.vpn.desktop" "${BUILD}"
+result "build.sh: installs org.novrin.vpn.desktop" $?
+grep -qF "grep -q '\"Id\": \"org.novrin.vpn\"' /usr/share/plasma/plasmoids/org.novrin.vpn/metadata.json" "${BUILD}" \
+    && grep -q "X-Plasma-NotificationArea.*org.novrin.vpn/metadata.json" "${BUILD}" \
+    && grep -q 'org.novrin.vpn.*updates/aevora-2026-12-vpn.js' "${BUILD}" \
+    && grep -qF "assert_line /usr/share/applications/org.novrin.vpn.desktop 'Exec=plasmawindowed org.novrin.vpn'" "${BUILD}"
 result "build.sh: asserts the metadata id, the notification area key, the tray update and the desktop entry" $?
 
 if command -v qmllint >/dev/null 2>&1; then
@@ -217,7 +217,7 @@ fi
 # R16-1: plasmawindowed puts the applet in an Application-form-factor containment (formfactor=4 in
 # ~/.config/plasmawindowed-appletsrc), so a window must count as windowed there, not only on Planar.
 grep -qF 'readonly property bool windowed: Plasmoid.formFactor === PlasmaCore.Types.Planar || Plasmoid.formFactor === PlasmaCore.Types.Application' \
-    "$(dirname "$0")/../../desktop/shell/runtime/plasmoids/org.aevora.vpn/contents/ui/main.qml"
+    "$(dirname "$0")/../../desktop/shell/runtime/plasmoids/org.novrin.vpn/contents/ui/main.qml"
 result "a plasmawindowed window (Application form factor) opens the full app, not the popup (R16-1)" $?
 
 # R19: the tray icon's right-click menu (Plasmoid.contextualActions, which the tray's menu lists)
@@ -227,7 +227,7 @@ python3 - "${UI}" <<'PY'
 import pathlib, re, sys
 src = (pathlib.Path(sys.argv[1]) / "main.qml").read_text(encoding="utf-8")
 full = (pathlib.Path(sys.argv[1]) / "FullView.qml").read_text(encoding="utf-8")
-WANT = [(("Open Aevora VPN",), "root.openWindow()"),
+WANT = [(("Open Novrin VPN",), "root.openWindow()"),
         (("Connect", "Disconnect"), 'root.vpnState === "disconnected" ? root.connect() : root.disconnect()'),
         (("Kill switch: On", "Kill switch: Off"), 'root.setKillswitch(root.vpnStatus.killswitch !== "on")')]
 bad = []
@@ -254,7 +254,7 @@ if not re.search(r"onDoubleClicked: \{\s*root\.expanded = false;\s*root\.openWin
 for b in bad: print("   ", b)
 sys.exit(0 if not bad else 1)
 PY
-result "tray menu: Open Aevora VPN, Connect/Disconnect, Kill switch: On/Off; a double click opens the window (R19)" $?
+result "tray menu: Open Novrin VPN, Connect/Disconnect, Kill switch: On/Off; a double click opens the window (R19)" $?
 
 # R21: the window opened by plasmawindowed says it is org.kde.plasmawindowed, so without a rule the
 # dock shows "Plasma Windowed". A KWin desktop-file rule (installed as /etc/xdg/kwinrulesrc) gives it
@@ -269,14 +269,14 @@ c.optionxform = str
 c.read(rules)
 name = json.loads(pathlib.Path(meta).read_text())["KPlugin"]["Name"]
 want = {"wmclass": "org.kde.plasmawindowed", "wmclassmatch": "1", "title": name, "titlematch": "1",
-        "desktopfile": f"org.aevora.{app}", "desktopfilerule": "2"}
+        "desktopfile": f"org.novrin.{app}", "desktopfilerule": "2"}
 mine = [g for g in c.sections() if all(c[g].get(k) == v for k, v in want.items())]
 pw = [g for g in c.sections() if c[g].get("wmclass") == "org.kde.plasmawindowed"]
 narrow = all(c[g].get("titlematch") == "1" and c[g].get("title") and c[g].get("wmclassmatch") == "1" for g in pw)
-ok = len(mine) == 1 and narrow and pathlib.Path(entry).is_file() and pathlib.Path(entry).stem == f"org.aevora.{app}"
+ok = len(mine) == 1 and narrow and pathlib.Path(entry).is_file() and pathlib.Path(entry).stem == f"org.novrin.{app}"
 sys.exit(0 if ok else 1)
 PY
-result "R21: KWin gives the plasmawindowed window titled with the plasmoid's name the org.aevora.vpn entry (dock icon and name)" $?
+result "R21: KWin gives the plasmawindowed window titled with the plasmoid's name the org.novrin.vpn entry (dock icon and name)" $?
 ! grep -qE 'Plasmoid\.title|^\s*title:' "${UI}/main.qml"
 result "R21: main.qml leaves the window title at the plasmoid's name, which the KWin rule matches" $?
 grep -qxF "put \"\${RUNTIME}/kwinrulesrc\" /etc/xdg/kwinrulesrc" "${BUILD}" \

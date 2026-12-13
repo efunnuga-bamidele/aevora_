@@ -1,0 +1,16 @@
+[Unit]
+Description=Put Novrin VPN's kill switch back before the network starts
+Documentation=file:///usr/libexec/novrin-vpn-killswitch
+ConditionPathExists=/etc/novrin/vpn/killswitch-on
+DefaultDependencies=no
+After=local-fs.target
+Before=network-pre.target
+Wants=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/novrin-vpn-killswitch restore
+
+[Install]
+WantedBy=multi-user.target

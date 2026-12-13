@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=ChatGPT
+GenericName=AI assistant
+Comment=OpenAI's ChatGPT app (a preview for Linux). Set up on first use; third-party service with its own terms
+Exec=novrin-chatgpt-desktop %U
+Icon=org.novrin.ai.chatgpt
+StartupWMClass=ChatGPT
+Categories=Utility;X-Novrin-AI;
+Keywords=AI;assistant;chatgpt;openai;chat;codex;

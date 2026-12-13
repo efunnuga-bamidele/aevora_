@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Acceptance cases for aevora-run-exe, with stand-ins for flatpak and kdialog.
-# Usage: bash tools/tests/test-run-exe.sh [path-to-aevora-run-exe]
+# Acceptance cases for novrin-run-exe, with stand-ins for flatpak and kdialog.
+# Usage: bash tools/tests/test-run-exe.sh [path-to-novrin-run-exe]
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
-SCRIPT="${1:-${HERE}/../../desktop/shell/runtime/bin/aevora-run-exe}"
+SCRIPT="${1:-${HERE}/../../desktop/shell/runtime/bin/novrin-run-exe}"
 WORK="$(mktemp -d)"
 trap 'rm -rf "${WORK}"' EXIT
 pass=0; fail=0
@@ -19,7 +19,7 @@ echo "flatpak $*" >> "${CALLS}"
 case "$*" in
   "info --user com.usebottles.bottles") [[ -f "${FAKEROOT}/installed" ]] ;;
   "info --system com.usebottles.bottles") exit 1 ;;
-  *"bottles-cli com.usebottles.bottles list bottles"*) [[ -f "${FAKEROOT}/bottle" ]] && echo "Aevora Windows apps"; exit 0 ;;
+  *"bottles-cli com.usebottles.bottles list bottles"*) [[ -f "${FAKEROOT}/bottle" ]] && echo "Novrin Windows apps"; exit 0 ;;
   *"bottles-cli com.usebottles.bottles new "*) touch "${FAKEROOT}/bottle" ;;
   *) exit 0 ;;
 esac
@@ -46,10 +46,10 @@ printf 'text' > "${WORK}/notes.txt"
 
 touch "${WORK}/installed"
 : > "${LOG}"; ANSWER=1 bash "${SCRIPT}" "${WORK}/setup.exe"; rc=$?
-{ [[ ${rc} -eq 0 ]] && ! grep -q "bottles-cli" "${LOG}" && ! grep -q setup.exe "${WORK}/home/state/aevora/trusted-windows-apps"; }; result "Cancel runs nothing and trusts nothing" $?
+{ [[ ${rc} -eq 0 ]] && ! grep -q "bottles-cli" "${LOG}" && ! grep -q setup.exe "${WORK}/home/state/novrin/trusted-windows-apps"; }; result "Cancel runs nothing and trusts nothing" $?
 
 : > "${LOG}"; ANSWER=0 bash "${SCRIPT}" "${WORK}/setup.exe"; rc=$?
-{ grep -q warningyesno "${LOG}" && grep -q "bottles-cli com.usebottles.bottles new --bottle-name Aevora Windows apps" "${LOG}" && grep -q -- "--filesystem=${WORK}:ro --command=bottles-cli com.usebottles.bottles run --bottle Aevora Windows apps --executable ${WORK}/setup.exe" "${LOG}"; }; result "first Open asks, creates the bottle and runs the program read-only" $?
+{ grep -q warningyesno "${LOG}" && grep -q "bottles-cli com.usebottles.bottles new --bottle-name Novrin Windows apps" "${LOG}" && grep -q -- "--filesystem=${WORK}:ro --command=bottles-cli com.usebottles.bottles run --bottle Novrin Windows apps --executable ${WORK}/setup.exe" "${LOG}"; }; result "first Open asks, creates the bottle and runs the program read-only" $?
 
 : > "${LOG}"; bash "${SCRIPT}" "${WORK}/setup.exe"
 { ! grep -q warningyesno "${LOG}" && ! grep -q " new " "${LOG}" && grep -q "run --bottle" "${LOG}"; }; result "second Open does not ask again or recreate the bottle" $?
@@ -58,5 +58,5 @@ printf 'MZ changed' > "${WORK}/setup.exe"
 : > "${LOG}"; ANSWER=1 bash "${SCRIPT}" "${WORK}/setup.exe"
 { grep -q warningyesno "${LOG}"; }; result "a changed program is asked about again" $?
 
-echo "aevora-run-exe: ${pass} passed, ${fail} failed"
+echo "novrin-run-exe: ${pass} passed, ${fail} failed"
 exit $(( fail > 0 ))

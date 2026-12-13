@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Aevora R20: web apps made with Chromium open in Google Chrome, the Aevora browser.
+"""Novrin R20: web apps made with Chromium open in Google Chrome, the Novrin browser.
 
 Launchers in ~/.local/share/applications whose Exec line runs Flathub's Chromium with
 --app=ADDRESS (a site in its own window) are rewritten to "google-chrome-stable --app=ADDRESS".
@@ -8,7 +8,7 @@ names Chromium in such a file follows it. Installed web apps (--app-id=) belong 
 profile and are left alone, as is any file that is not a plain file or not UTF-8.
 A launcher that also passes --incognito, --user-data-dir= or --profile-directory= is left as it is
 (it keeps opening Chromium) and is logged: Chrome would not keep that mode or that profile.
-Runs once per person: a stamp in ~/.local/state/aevora keeps it from running again. The stamp is
+Runs once per person: a stamp in ~/.local/state/novrin keeps it from running again. The stamp is
 written only when nothing failed; on an error the script exits 1 and the next run tries again.
 """
 import os
@@ -99,7 +99,7 @@ def migrate(path):
         if body.startswith("TryExec=") and CHROMIUM in body:
             lines[n] = f"TryExec={CHROME}{line[len(body):]}"
     mode = os.stat(path).st_mode & 0o7777
-    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".aevora-chrome-")
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".novrin-chrome-")
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="") as fh:
             fh.writelines(lines)
@@ -115,7 +115,7 @@ def main():
     home = os.path.expanduser("~")
     data = os.environ.get("XDG_DATA_HOME") or os.path.join(home, ".local", "share")
     state = os.environ.get("XDG_STATE_HOME") or os.path.join(home, ".local", "state")
-    stamp = os.path.join(state, "aevora", "chrome-web-apps-migrated")
+    stamp = os.path.join(state, "novrin", "chrome-web-apps-migrated")
     if os.path.exists(stamp):
         return 0
     apps = os.path.join(data, "applications")

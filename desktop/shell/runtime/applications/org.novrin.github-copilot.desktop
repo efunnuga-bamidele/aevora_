@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=GitHub Copilot
+GenericName=AI assistant in the terminal
+Comment=GitHub's Copilot CLI in a terminal. Installs with Homebrew on first start if you agree; needs a GitHub Copilot subscription
+Icon=org.novrin.ai.github-copilot
+Exec=novrin-github-copilot
+Terminal=false
+Categories=Development;X-Novrin-AI;
+Keywords=AI;assistant;copilot;github;terminal;

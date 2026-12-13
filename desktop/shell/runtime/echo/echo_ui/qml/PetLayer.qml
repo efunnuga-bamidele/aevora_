@@ -13,7 +13,7 @@ Window {
     title: qsTr("ECHO companion")
     visible: pet.shown
 
-    LayerShell.Window.scope: "aevora-echo-pet"
+    LayerShell.Window.scope: "novrin-echo-pet"
     LayerShell.Window.layer: LayerShell.Window.LayerTop
     LayerShell.Window.anchors: LayerShell.Window.AnchorTop | LayerShell.Window.AnchorLeft
     LayerShell.Window.margins: Qt.rect(Math.round(avatar.px), Math.round(avatar.py), 0, 0)  // left, top, right, bottom

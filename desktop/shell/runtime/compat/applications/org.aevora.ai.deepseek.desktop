@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=DeepSeek
+Icon=org.novrin.ai.deepseek
+Exec=novrin-web-app deepseek
+NoDisplay=true

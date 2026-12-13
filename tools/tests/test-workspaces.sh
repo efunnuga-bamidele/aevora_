@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # R7-6/R8-2: QML cannot call VirtualDesktopInfo.requestActivate (not Q_INVOKABLE in plasma-workspace
-# 6.8). Workspace switching goes through KWin's D-Bus property via `aevora-quick desktop <id>`.
+# 6.8). Workspace switching goes through KWin's D-Bus property via `novrin-quick desktop <id>`.
 # Usage: bash tools/tests/test-workspaces.sh
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -19,12 +19,12 @@ done < <(grep -rl 'VirtualDesktopInfo' "${RUNTIME}" --include=*.qml)
 
 # 2. R8-2: the Pager's QML module (plasma.applet.org.kde.plasma.pager) is private to its applet
 #    plugin and cannot be imported by another plasmoid (the Chuwi logged the failed import), so no
-#    plasmoid imports it; switchTo runs `aevora-quick desktop <id>` with the id VirtualDesktopInfo gives.
-for p in org.aevora.workspaces org.aevora.home; do
+#    plasmoid imports it; switchTo runs `novrin-quick desktop <id>` with the id VirtualDesktopInfo gives.
+for p in org.novrin.workspaces org.novrin.home; do
     d="${RUNTIME}/plasmoids/${p}/contents/ui"
     ! grep -rq 'plasma\.applet\.org\.kde\.plasma\.pager' "${d}"; result "${p} does not import the pager module" $?
     [[ ! -e "${d}/DesktopSwitcher.qml" ]]; result "${p} has no DesktopSwitcher.qml left to install" $?
-    grep -q '"aevora-quick desktop " + id' "${d}/main.qml"; result "${p} switchTo runs aevora-quick desktop <id>" $?
+    grep -q '"novrin-quick desktop " + id' "${d}/main.qml"; result "${p} switchTo runs novrin-quick desktop <id>" $?
     grep -q 'desktops.desktopIds\[index\]' "${d}/main.qml"; result "${p} takes the id from VirtualDesktopInfo" $?
 done
 echo "${pass} passed, ${fail} failed"

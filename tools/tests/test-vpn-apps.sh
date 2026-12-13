@@ -6,25 +6,25 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="${HERE}/../.."
 RT="${ROOT}/desktop/shell/runtime"
 BUILD="${ROOT}/desktop/image/build_files/build.sh"
-GROUP_SCRIPT="${RT}/vpn/aevora-nordvpn-group"
+GROUP_SCRIPT="${RT}/vpn/novrin-nordvpn-group"
 WORK="$(mktemp -d)"; trap 'rm -rf "${WORK}"' EXIT
 pass=0; fail=0
 result() { if [[ "$2" -eq 0 ]]; then pass=$((pass + 1)); echo "ok   $1"; else fail=$((fail + 1)); echo "FAIL $1"; fi; }
 has() { grep -qxF -- "$2" "$1"; }
 # Lines build.sh must hold exactly, ${...} and all (read literally from the quoted heredoc).
 mapfile -t LIT <<'LINES'
-put "${RUNTIME}/flatpak/aevora-surfshark.preinstall" /usr/share/flatpak/preinstall.d/aevora-surfshark.preinstall
+put "${RUNTIME}/flatpak/novrin-surfshark.preinstall" /usr/share/flatpak/preinstall.d/novrin-surfshark.preinstall
 dnf -y install --setopt=install_weak_deps=False --setopt=exclude="${NORD_EXCLUDE}" nordvpn nordvpn-gui
 systemctl enable "${NORD_UNITS[@]}"
-put "${RUNTIME}/vpn/aevora-nordvpn.sysusers.conf" /usr/lib/sysusers.d/aevora-nordvpn.conf
+put "${RUNTIME}/vpn/novrin-nordvpn.sysusers.conf" /usr/lib/sysusers.d/novrin-nordvpn.conf
 LINES
 
 # Surfshark: Surfshark's own (verified) Flathub app, preinstalled on first start.
-PRE="${RT}/flatpak/aevora-surfshark.preinstall"
+PRE="${RT}/flatpak/novrin-surfshark.preinstall"
 has "${PRE}" '[Flatpak Preinstall com.surfshark.Surfshark]' && has "${PRE}" 'Branch=stable' && has "${PRE}" 'IsRuntime=false'
 result "Surfshark preinstall names com.surfshark.Surfshark, stable, an app" $?
 has "${BUILD}" "${LIT[0]}" \
-    && grep -qF "assert_line /usr/share/flatpak/preinstall.d/aevora-surfshark.preinstall '[Flatpak Preinstall com.surfshark.Surfshark]'" "${BUILD}" \
+    && grep -qF "assert_line /usr/share/flatpak/preinstall.d/novrin-surfshark.preinstall '[Flatpak Preinstall com.surfshark.Surfshark]'" "${BUILD}" \
     && grep -qF '[[ ! -e /var/lib/flatpak/app/com.surfshark.Surfshark ]]' "${BUILD}"
 result "build.sh installs and asserts the Surfshark preinstall, never the app itself" $?
 
@@ -41,16 +41,16 @@ has "${BUILD}" "${LIT[1]}" \
 result "NordVPN's install may not change a package already in the image" $?
 has "${BUILD}" 'rm -f /etc/yum.repos.d/nordvpn.repo' && grep -qF 'NordVPN repository left enabled' "${BUILD}"
 result "the NordVPN repository file is removed and checked gone" $?
-grep -qF '/usr/lib/tmpfiles.d/aevora-nordvpn.conf' "${BUILD}" && grep -qF 'NORD_VAR=/usr/share/aevora/nordvpn-var' "${BUILD}"
+grep -qF '/usr/lib/tmpfiles.d/novrin-nordvpn.conf' "${BUILD}" && grep -qF 'NORD_VAR=/usr/share/novrin/nordvpn-var' "${BUILD}"
 result "NordVPN's /var files are made at boot by tmpfiles (image /var reaches only new installs)" $?
-has "${BUILD}" "${LIT[2]}" && has "${BUILD}" 'systemctl enable aevora-nordvpn-group.service' \
+has "${BUILD}" "${LIT[2]}" && has "${BUILD}" 'systemctl enable novrin-nordvpn-group.service' \
     && grep -qF 'NordVPN signing key not imported' "${BUILD}" && grep -qF 'NordVPN GUI missing' "${BUILD}"
 result "build.sh enables the daemon and group service and asserts the command, GUI and key" $?
-has "${RT}/vpn/aevora-nordvpn.sysusers.conf" 'g nordvpn -' \
+has "${RT}/vpn/novrin-nordvpn.sysusers.conf" 'g nordvpn -' \
     && has "${BUILD}" "${LIT[3]}"
 result "the nordvpn group is made at boot by sysusers" $?
-UNIT="${RT}/vpn/aevora-nordvpn-group.service"
-has "${UNIT}" 'ExecStart=/usr/libexec/aevora/aevora-nordvpn-group' && has "${UNIT}" 'After=systemd-sysusers.service' \
+UNIT="${RT}/vpn/novrin-nordvpn-group.service"
+has "${UNIT}" 'ExecStart=/usr/libexec/novrin/novrin-nordvpn-group' && has "${UNIT}" 'After=systemd-sysusers.service' \
     && has "${UNIT}" 'WantedBy=multi-user.target'
 result "the group service runs at boot after sysusers" $?
 

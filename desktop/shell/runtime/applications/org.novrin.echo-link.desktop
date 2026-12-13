@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=ECHO
+Comment=Opens ECHO with a question from the browser's ECHO side panel
+Exec=novrin-home ask-url %u
+Icon=org.novrin.echo
+NoDisplay=true
+MimeType=x-scheme-handler/novrin-echo;

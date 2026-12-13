@@ -1,0 +1,19 @@
+<!DOCTYPE Menu PUBLIC "-//freedesktop//DTD Menu 1.0//EN"
+ "http://www.freedesktop.org/standards/menu-spec/1.0/menu.dtd">
+<!-- The AI menu (KDE's application menus and Novrin Start's categories). Novrin's own AI
+     launchers carry Categories=X-Novrin-AI; the local AI apps the AI bundle installs from
+     Flathub (bundles/ai.list) carry only their own categories, so they are named here. -->
+<Menu>
+  <Name>Applications</Name>
+  <Menu>
+    <Name>Novrin AI</Name>
+    <Directory>novrin-ai.directory</Directory>
+    <Include>
+      <Category>X-Novrin-AI</Category>
+      <Filename>ai.jan.Jan.desktop</Filename>
+      <Filename>com.jeffser.Alpaca.desktop</Filename>
+      <Filename>net.mkiol.SpeechNote.desktop</Filename>
+      <Filename>org.upscayl.Upscayl.desktop</Filename>
+    </Include>
+  </Menu>
+</Menu>

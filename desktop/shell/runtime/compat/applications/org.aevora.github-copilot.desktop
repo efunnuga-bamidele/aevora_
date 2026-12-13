@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=GitHub Copilot
+Icon=org.novrin.ai.github-copilot
+Exec=novrin-github-copilot
+NoDisplay=true

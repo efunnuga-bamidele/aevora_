@@ -1,11 +1,11 @@
-# Aevora layer on the desktop image — plan (Phase 3)
+# Novrin layer on the desktop image — plan (Phase 3)
 
 Status: **plan, nothing built yet.** Implements D27 (themes, Signature default) on the image from
 ADR-0001. Design is owned by ChatGPT (D11); this file records how it maps onto the pinned image.
 
 ## 1. What the pinned image ships today (inventory, 30 Nov 2026)
 
-Read from `localhost/aevora:dev` (Aurora `45.20261124.1`, Plasma and KWin **6.8.3**).
+Read from `localhost/novrin:dev` (Aurora `45.20261124.1`, Plasma and KWin **6.8.3**).
 
 | Item | Where it comes from | Owned by a package? |
 |---|---|---|
@@ -21,19 +21,19 @@ Read from `localhost/aevora:dev` (Aurora `45.20261124.1`, Plasma and KWin **6.8.
 | Aurora settings tools | `kcm_ublue`, `/usr/share/ublue-os/just/` recipes | Mixed |
 | Colour schemes | Breeze and Oxygen only | Yes |
 
-Aurora's own artwork and names cannot ship as Aevora's (trademark and identity). Upstream
-(Fedora, KDE) artwork can stay available but is not the Aevora default.
+Aurora's own artwork and names cannot ship as Novrin's (trademark and identity). Upstream
+(Fedora, KDE) artwork can stay available but is not the Novrin default.
 
 ## 2. Steps, each built, booted in the test VM and reviewed
 
 | Step | Adds | Depends on |
 |---|---|---|
 | **A. Identity** | `os-release` (NAME, ID, PRETTY_NAME, URLs, DEFAULT_HOSTNAME), About-page logo, hostname default. `ID_LIKE` keeps `fedora` | Logo from ChatGPT; URLs need domains (R61), so placeholders until clearance |
-| **B. Remove Aurora branding as default** | Aevora becomes the default Global Theme, splash and wallpaper; Aurora's look-and-feel, wallpapers and banner removed or hidden in the image layer | Step C; Aurora audit for anything else that names Aurora |
-| **C. Aevora Global Theme (light and dark)** | Colour schemes from the D27 tokens, Plasma Style (panels and pop-ups, frosted with the 92 % / 88 % backing floors), window decoration settings, splash, wallpaper pair, adaptive light/dark switching | Wallpapers and tokens from ChatGPT |
+| **B. Remove Aurora branding as default** | Novrin becomes the default Global Theme, splash and wallpaper; Aurora's look-and-feel, wallpapers and banner removed or hidden in the image layer | Step C; Aurora audit for anything else that names Aurora |
+| **C. Novrin Global Theme (light and dark)** | Colour schemes from the D27 tokens, Plasma Style (panels and pop-ups, frosted with the 92 % / 88 % backing floors), window decoration settings, splash, wallpaper pair, adaptive light/dark switching | Wallpapers and tokens from ChatGPT |
 | **D. Signature layout** | Slim top panel (workspaces, search, tray, clock) and floating centred launcher (icons with labels) via the Global Theme's layout script | Step C |
 | **E. Classic and Developer layouts** | Bottom taskbar with Kickoff; Developer panels and optional side launcher; switching keeps windows and desktops | Step D |
-| **F. Boot and login** | Plymouth theme and SDDM login styling with the Aevora logo | Logo; ADR-0001 Secure Boot notes |
+| **F. Boot and login** | Plymouth theme and SDDM login styling with the Novrin logo | Logo; ADR-0001 Secure Boot notes |
 
 ## 3. Build mechanics
 
@@ -50,10 +50,10 @@ Aurora's own artwork and names cannot ship as Aevora's (trademark and identity).
 
 ## 4. Open points
 
-1. **Name clash (resolved in 035, pending Dele):** Aevora Dawn and Aevora Dusk, identifiers `aevora-dawn`
-   and `aevora-dusk`. Original note: the approved theme name "Aurora Light / Aurora Dark" collides with the parent
-   distribution's name and its own `auroralight` Global Theme. Proposed to ChatGPT: rename the Aevora
-   themes before they ship (for example "Aevora Dawn" and "Aevora Dusk"). Colours unchanged.
+1. **Name clash (resolved in 035, pending Dele):** Novrin Dawn and Novrin Dusk, identifiers `novrin-dawn`
+   and `novrin-dusk`. Original note: the approved theme name "Aurora Light / Aurora Dark" collides with the parent
+   distribution's name and its own `auroralight` Global Theme. Proposed to ChatGPT: rename the Novrin
+   themes before they ship (for example "Novrin Dawn" and "Novrin Dusk"). Colours unchanged.
 2. Version drift: earlier documents name Plasma 6.6; the pinned image has 6.8.3. Feasibility notes in
    message 029 need re-checking against 6.8.
 3. Licence and provenance of every new asset (R62), including AI-generated artwork.

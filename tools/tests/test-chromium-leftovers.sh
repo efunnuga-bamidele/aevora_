@@ -30,9 +30,9 @@ mkdir -p "${BIN}" "${NOBIN}"
 printf '#!/bin/sh\necho "$@" >> "%s/udd.log"\n' "${WORK}" > "${BIN}/update-desktop-database"
 chmod +x "${BIN}/update-desktop-database"
 run() {  # run PATHDIR: the update as kconf_update would run it, against the scratch home
-    env -i PATH="$1" HOME="${H}" XDG_DATA_DIRS="${SYS}" AEVORA_FLATPAK_DIR="${FLAT}" "${PY}" -I "${SCRIPT}"
+    env -i PATH="$1" HOME="${H}" XDG_DATA_DIRS="${SYS}" NOVRIN_FLATPAK_DIR="${FLAT}" "${PY}" -I "${SCRIPT}"
 }
-STAMP="${H}/.local/state/aevora/chromium-leftovers-cleaned"
+STAMP="${H}/.local/state/novrin/chromium-leftovers-cleaned"
 fresh() {
     rm -rf "${H}" "${FLAT}" "${SYS}" "${WORK}/udd.log"
     mkdir -p "${APPS}" "${CONF}" "${SYS}/applications" "${FLAT}"
@@ -43,7 +43,7 @@ fresh() {
     done
     # same name shape, Exec does not reference Chromium
     printf '[Desktop Entry]\nName=Other\nExec=google-chrome-stable --app-id=y\n' > "${APPS}/org.chromium.Chromium.flextop.chrome-Other-Default.desktop"
-    printf '[Desktop Entry]\nName=Claude Code\nExec=aevora-claude-code\n' > "${APPS}/aevora-claude-code.desktop"
+    printf '[Desktop Entry]\nName=Claude Code\nExec=novrin-claude-code\n' > "${APPS}/novrin-claude-code.desktop"
     printf '[Desktop Entry]\nName=Claude\nExec=claude\n' > "${APPS}/claude.desktop"
     printf '[MIME Cache]\napplication/pdf=org.chromium.Chromium.desktop;\nimage/png=org.chromium.Chromium.desktop;\n' > "${APPS}/mimeinfo.cache"
     cat > "${CONF}/mimeapps.list" <<'EOT'
@@ -74,7 +74,7 @@ IntensityAmount=
 
 [General]
 ColorScheme=
-Name=Aevora
+Name=Novrin
 EOT
 }
 snap() { (cd "${H}" && find . -type f -not -path './.local/state/*' | sort | xargs sha256sum); }
@@ -87,7 +87,7 @@ result "the update exits 0" "${st}"
 result "stale flextop launchers that run Chromium are removed" "$?"
 [[ -e "${APPS}/org.chromium.Chromium.flextop.chrome-Other-Default.desktop" ]]
 result "a flextop-named launcher whose Exec is not Chromium is kept" "$?"
-has "${APPS}/aevora-claude-code.desktop" 'Exec=aevora-claude-code' && has "${APPS}/claude.desktop" 'Exec=claude'
+has "${APPS}/novrin-claude-code.desktop" 'Exec=novrin-claude-code' && has "${APPS}/claude.desktop" 'Exec=claude'
 result "the user's own launchers are untouched" "$?"
 [[ -s "${WORK}/udd.log" ]] && grep -qF -- "${APPS}" "${WORK}/udd.log" && [[ -e "${APPS}/mimeinfo.cache" ]]
 result "the user mimeinfo.cache is refreshed with update-desktop-database (kept, not deleted)" "$?"
@@ -103,7 +103,7 @@ result "mimeapps: other lines, other missing targets and other sections are unto
 K="${CONF}/kdeglobals"
 ! grep -qE '^(Enable|ContrastAmount|ChangeSelectionColor|IntensityAmount)=$' "${K}"
 result "kdeglobals: empty keys in the two ColorEffects sections are stripped" "$?"
-has "${K}" 'ColorAmount=0.25' && has "${K}" 'Enable=true' && has "${K}" 'ColorScheme=' && has "${K}" 'Name=Aevora'
+has "${K}" 'ColorAmount=0.25' && has "${K}" 'Enable=true' && has "${K}" 'ColorScheme=' && has "${K}" 'Name=Novrin'
 result "kdeglobals: non-empty keys, and empty keys in other sections, are kept" "$?"
 [[ -f "${STAMP}" ]]
 result "the stamp is written after a clean run" "$?"
@@ -126,7 +126,7 @@ run "${BIN}"
 result "flextop launchers are kept when the Chromium Flatpak is installed (user)" "$?"
 fresh; XD="${WORK}/xdg-data"; rm -rf "${XD}"; mkdir -p "${XD}/flatpak/app/org.chromium.Chromium" "${XD}/applications"
 cp "${APPS}/org.chromium.Chromium.flextop.chrome-Netflix-Default.desktop" "${XD}/applications/"
-env -i PATH="${BIN}" HOME="${H}" XDG_DATA_HOME="${XD}" XDG_DATA_DIRS="${SYS}" AEVORA_FLATPAK_DIR="${FLAT}" "${PY}" -I "${SCRIPT}"
+env -i PATH="${BIN}" HOME="${H}" XDG_DATA_HOME="${XD}" XDG_DATA_DIRS="${SYS}" NOVRIN_FLATPAK_DIR="${FLAT}" "${PY}" -I "${SCRIPT}"
 [[ -e "${XD}/applications/org.chromium.Chromium.flextop.chrome-Netflix-Default.desktop" ]]
 result "flextop launchers are kept when the Chromium Flatpak is installed (user, under XDG_DATA_HOME)" "$?"
 fresh; FBIN="${WORK}/flatpak-bin"; mkdir -p "${FBIN}"

@@ -1,0 +1,5 @@
+# Distrobox containers made before the Novrin rename carry this prefix in place of "novrin-"
+# (read by /usr/lib/novrin/distrobox-app.sh). When only the old container exists, the helper keeps
+# using it, so nothing is downloaded again. Removing this file makes those containers set up anew
+# (a large download): migrate the containers first.
+aevora-

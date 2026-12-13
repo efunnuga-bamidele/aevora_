@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Colour scheme contrast checks for every Aevora color-schemes/*.colors file.
+"""Colour scheme contrast checks for every Novrin color-schemes/*.colors file.
 
 For each scheme this checks that:
   * [ColorEffects:Disabled] and [ColorEffects:Inactive] are present, so KDE's default
@@ -22,7 +22,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2] / "desktop" / "shell" / "runtime" / "color-schemes"
 DISABLED_MIN = 3.0
-SELECTION_MIN = {"AevoraEmber": 4.8}
+SELECTION_MIN = {"NovrinEmber": 4.8}
 SELECTION_DEFAULT_MIN = 4.5
 
 failed = 0
@@ -61,7 +61,7 @@ def load(path):
 
 
 files = sorted(ROOT.glob("*.colors"))
-check(len(files) == 6, f"six Aevora colour schemes found ({len(files)})")
+check(len(files) == 6, f"six Novrin colour schemes found ({len(files)})")
 for path in files:
     name = path.stem
     cp = load(path)

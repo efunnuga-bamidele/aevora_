@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Tests for the Aevora boot menu theme (FIXES L9): theme.txt uses only property names from the
+# Tests for the Novrin boot menu theme (FIXES L9): theme.txt uses only property names from the
 # GRUB 2.12 manual ("Theme file format"), every file it names exists and is a PNG GRUB can read,
-# its fonts are the ones build.sh makes, and libexec/aevora-grub-theme run against a fake /boot
+# its fonts are the ones build.sh makes, and libexec/novrin-grub-theme run against a fake /boot
 # installs once, is idempotent, keeps the person's own custom.cfg, updates, opts out and fails
 # safe. No root needed.
 # Usage: bash tools/tests/test-grub-theme.sh
@@ -9,9 +9,9 @@
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="${HERE}/../.."
-THEME="${REPO}/desktop/shell/artwork/grub/aevora"
-SCRIPT="${REPO}/desktop/shell/runtime/libexec/aevora-grub-theme"
-UNIT="${REPO}/desktop/shell/runtime/systemd/aevora-grub-theme.service"
+THEME="${REPO}/desktop/shell/artwork/grub/novrin"
+SCRIPT="${REPO}/desktop/shell/runtime/libexec/novrin-grub-theme"
+UNIT="${REPO}/desktop/shell/runtime/systemd/novrin-grub-theme.service"
 BUILD="${REPO}/desktop/image/build_files/build.sh"
 WORK="$(mktemp -d)"; trap 'chmod -R u+rwx "${WORK}" 2>/dev/null; rm -rf "${WORK}"' EXIT
 pass=0; fail=0
@@ -135,11 +135,11 @@ read -r -a script_fonts <<< "$(sed -n 's/^FONTS=(\(.*\))$/\1/p' "${SCRIPT}")"
 for f in "${script_fonts[@]}"; do
     grep -qF -- "-o \"\${GRUB_THEME}/${f}\"" "${BUILD}" || missing=1
 done
-grep -qF 'command -v grub2-mkfont' "${BUILD}" && grep -qF 'systemctl enable aevora-grub-theme.service' "${BUILD}" || missing=1
+grep -qF 'command -v grub2-mkfont' "${BUILD}" && grep -qF 'systemctl enable novrin-grub-theme.service' "${BUILD}" || missing=1
 result "build.sh installs the theme, makes the fonts the script loads, enables the unit" "${missing}"
 
 grep -qx 'PrivateMounts=yes' "${UNIT}" && grep -qx 'WantedBy=multi-user.target' "${UNIT}" \
-    && grep -qx 'Type=oneshot' "${UNIT}" && grep -qx 'ExecStart=/usr/libexec/aevora/aevora-grub-theme' "${UNIT}"
+    && grep -qx 'Type=oneshot' "${UNIT}" && grep -qx 'ExecStart=/usr/libexec/novrin/novrin-grub-theme' "${UNIT}"
 result "unit: root oneshot in its own mount namespace, wanted by multi-user.target" $?
 
 # --- 2. the install script against a fake /boot ----------------------------------------------
@@ -151,18 +151,18 @@ printf 'set timeout=1\n' > "${BOOTDIR}/grub2/grub.cfg"
 printf 'saved_entry=x\n' > "${BOOTDIR}/grub2/grubenv"
 CUSTOM="${BOOTDIR}/grub2/custom.cfg"
 printf 'menuentry "Mine" {\n  true\n}\n# keep me' > "${CUSTOM}"   # no final newline on purpose
-run() { env -i PATH="${PATH}" AEVORA_GRUB_BOOT="${BOOTDIR}" AEVORA_GRUB_THEME_SRC="${SRC}" AEVORA_GRUB_OPTOUT="${OPT}" bash "${SCRIPT}"; }
+run() { env -i PATH="${PATH}" NOVRIN_GRUB_BOOT="${BOOTDIR}" NOVRIN_GRUB_THEME_SRC="${SRC}" NOVRIN_GRUB_OPTOUT="${OPT}" bash "${SCRIPT}"; }
 snapshot() { (cd "${BOOTDIR}" && find . -print0 | LC_ALL=C sort -z | xargs -0 -I{} sh -c 'if [ -f "{}" ]; then sha256sum "{}"; else echo "dir {}"; fi'); }
-blocks() { grep -c '^# BEGIN aevora-theme' "${CUSTOM}"; }
+blocks() { grep -c '^# BEGIN novrin-theme' "${CUSTOM}"; }
 mine() { [[ "$(head -c "$(printf 'menuentry "Mine" {\n  true\n}\n# keep me' | wc -c)" "${CUSTOM}")" == "$(printf 'menuentry "Mine" {\n  true\n}\n# keep me')" ]]; }
 untouched() { [[ "$(cat "${BOOTDIR}/grub2/grub.cfg")" == 'set timeout=1' && "$(cat "${BOOTDIR}/grub2/grubenv")" == 'saved_entry=x' ]]; }
 
 run > "${WORK}/out1"; rc=$?
-{ [[ ${rc} -eq 0 ]] && [[ -f "${BOOTDIR}/grub2/themes/aevora/theme.txt" && -f "${BOOTDIR}/grub2/themes/aevora/select_c.png" \
-    && -f "${BOOTDIR}/grub2/themes/aevora/mono-18.pf2" && -s "${BOOTDIR}/grub2/themes/aevora/.source-sha256" \
-    && -f "${BOOTDIR}/grub2/aevora-theme.cfg" ]] && [[ "$(blocks)" -eq 1 ]] && grep -qF 'source $prefix/aevora-theme.cfg' "${CUSTOM}"; }
-result "first run: theme copied, aevora-theme.cfg written, one block in custom.cfg" $?
-{ mine && grep -qx '# keep me' "${CUSTOM}" && untouched && [[ -z "$(find "${BOOTDIR}" -name '*.aevora-*' -o -name '.aevora-new')" ]]; }
+{ [[ ${rc} -eq 0 ]] && [[ -f "${BOOTDIR}/grub2/themes/novrin/theme.txt" && -f "${BOOTDIR}/grub2/themes/novrin/select_c.png" \
+    && -f "${BOOTDIR}/grub2/themes/novrin/mono-18.pf2" && -s "${BOOTDIR}/grub2/themes/novrin/.source-sha256" \
+    && -f "${BOOTDIR}/grub2/novrin-theme.cfg" ]] && [[ "$(blocks)" -eq 1 ]] && grep -qF 'source $prefix/novrin-theme.cfg' "${CUSTOM}"; }
+result "first run: theme copied, novrin-theme.cfg written, one block in custom.cfg" $?
+{ mine && grep -qx '# keep me' "${CUSTOM}" && untouched && [[ -z "$(find "${BOOTDIR}" -name '*.novrin-*' -o -name '.novrin-new')" ]]; }
 result "first run: the person's custom.cfg kept, grub.cfg and grubenv untouched, no temporary files left" $?
 
 before="$(snapshot)"
@@ -177,30 +177,30 @@ result "a line the person adds after the block is kept; still one block" $?
 
 echo "# changed" >> "${SRC}/theme.txt"
 run > /dev/null; rc=$?
-{ [[ ${rc} -eq 0 ]] && grep -qx '# changed' "${BOOTDIR}/grub2/themes/aevora/theme.txt" && [[ "$(blocks)" -eq 1 ]]; }
+{ [[ ${rc} -eq 0 ]] && grep -qx '# changed' "${BOOTDIR}/grub2/themes/novrin/theme.txt" && [[ "$(blocks)" -eq 1 ]]; }
 result "a new shipped theme is copied over the old one" $?
 
-# Fallback guards in aevora-theme.cfg: fonts first, then modules, then the graphics terminal;
+# Fallback guards in novrin-theme.cfg: fonts first, then modules, then the graphics terminal;
 # the theme is set only once gfxterm is on.
-cfg="${BOOTDIR}/grub2/aevora-theme.cfg"
+cfg="${BOOTDIR}/grub2/novrin-theme.cfg"
 python3 - "${cfg}" <<'PY'
 import re, sys
 lines = [l.strip() for l in open(sys.argv[1]) if l.strip() and not l.strip().startswith("#")]
 opens = sum(1 for l in lines if l.startswith("if "))
 closes = sum(1 for l in lines if l == "fi")
-fonts = [i for i, l in enumerate(lines) if re.fullmatch(r"if loadfont \$prefix/themes/aevora/[\w.-]+\.pf2; then", l)]
+fonts = [i for i, l in enumerate(lines) if re.fullmatch(r"if loadfont \$prefix/themes/novrin/[\w.-]+\.pf2; then", l)]
 term = lines.index("if terminal_output gfxterm; then")
-theme = lines.index("set theme=$prefix/themes/aevora/theme.txt")
+theme = lines.index("set theme=$prefix/themes/novrin/theme.txt")
 gfxmode = lines.index("set gfxmode=auto")
 ok = (opens == closes and len(fonts) == 4 and max(fonts) < gfxmode < term < theme
-      and lines[0] == "if [ -f $prefix/themes/aevora/theme.txt ]; then"
+      and lines[0] == "if [ -f $prefix/themes/novrin/theme.txt ]; then"
       and "export theme" in lines and not any("terminal_output" in l for l in lines[:term]))
 sys.exit(0 if ok else 1)
 PY
-result "aevora-theme.cfg: theme set only after every font loads and gfxterm starts (else text menu)" $?
+result "novrin-theme.cfg: theme set only after every font loads and gfxterm starts (else text menu)" $?
 if command -v grub2-script-check >/dev/null; then
     grub2-script-check "${cfg}" && grub2-script-check "${CUSTOM}"
-    result "grub2-script-check accepts aevora-theme.cfg and custom.cfg" $?
+    result "grub2-script-check accepts novrin-theme.cfg and custom.cfg" $?
 fi
 
 # Fails safe: a broken shipped theme (font missing) and an unwritable /boot change nothing.
@@ -217,15 +217,15 @@ before="$(snapshot)"
 chmod a-w "${BOOTDIR}/grub2"
 run > /dev/null 2>&1; rc=$?
 chmod u+w "${BOOTDIR}/grub2"
-{ [[ ${rc} -ne 0 ]] && [[ "$(snapshot)" == "${before}" ]] && ! grep -qx '# newer' "${BOOTDIR}/grub2/themes/aevora/theme.txt"; }
+{ [[ ${rc} -ne 0 ]] && [[ "$(snapshot)" == "${before}" ]] && ! grep -qx '# newer' "${BOOTDIR}/grub2/themes/novrin/theme.txt"; }
 result "write fails after the theme swap: exits non-zero, swap undone, /boot unchanged, no temporary files" $?
 run > /dev/null; rc=$?
-{ [[ ${rc} -eq 0 ]] && grep -qx '# newer' "${BOOTDIR}/grub2/themes/aevora/theme.txt" && ! grep -q 'edited by hand' "${cfg}"; }
-result "next run completes the update and restores aevora-theme.cfg" $?
+{ [[ ${rc} -eq 0 ]] && grep -qx '# newer' "${BOOTDIR}/grub2/themes/novrin/theme.txt" && ! grep -q 'edited by hand' "${cfg}"; }
+result "next run completes the update and restores novrin-theme.cfg" $?
 
 : > "${OPT}"
 run > /dev/null; rc=$?
-{ [[ ${rc} -eq 0 ]] && [[ ! -e "${BOOTDIR}/grub2/themes/aevora" && ! -e "${cfg}" ]] && ! grep -q 'aevora-theme' "${CUSTOM}" \
+{ [[ ${rc} -eq 0 ]] && [[ ! -e "${BOOTDIR}/grub2/themes/novrin" && ! -e "${cfg}" ]] && ! grep -q 'novrin-theme' "${CUSTOM}" \
     && mine && grep -qx '# added later' "${CUSTOM}" && untouched; }
 result "opt-out: block, cfg and theme removed; the person's custom.cfg kept" $?
 before="$(snapshot)"; run > /dev/null; rc=$?
@@ -237,12 +237,12 @@ run > /dev/null && : > "${OPT}" && run > /dev/null
 result "opt-out removes a custom.cfg that held only the block" $?
 
 rm -f "${OPT}"
-printf 'menuentry "Mine" {\n  true\n}\n# BEGIN aevora-theme (edited by hand)\nset timeout=3\n# after the broken block\n' > "${CUSTOM}"
+printf 'menuentry "Mine" {\n  true\n}\n# BEGIN novrin-theme (edited by hand)\nset timeout=3\n# after the broken block\n' > "${CUSTOM}"
 before="$(snapshot)"; run > /dev/null 2>&1; rc=$?
 { [[ ${rc} -ne 0 ]] && [[ "$(snapshot)" == "${before}" ]] && grep -qx '# after the broken block' "${CUSTOM}"; }
 result "a begin marker with no end marker: refuses, changes nothing, keeps the lines after it" $?
 ! grep -q 'remount,ro' "${SCRIPT}"
 result "never remounts /boot read-only (would flip the shared superblock under bootupd)" $?
 
-echo "aevora-grub-theme: ${pass} passed, ${fail} failed"
+echo "novrin-grub-theme: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]] && echo "all passed"

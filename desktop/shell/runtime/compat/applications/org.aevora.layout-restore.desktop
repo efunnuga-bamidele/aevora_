@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Restore Previous Desktop Layout
+Icon=edit-undo
+Exec=novrin-layout --restore-menu
+NoDisplay=true

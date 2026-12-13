@@ -67,7 +67,7 @@ def download(entry, models_dir, staging_dir, progress=None, cancelled=None,
 
 
 def _fetch(entry, part, have, progress, cancelled, timeout):
-    headers = {"User-Agent": "Aevora-ECHO"}
+    headers = {"User-Agent": "Novrin-ECHO"}
     if have:
         headers["Range"] = f"bytes={have}-"
     request = urllib.request.Request(entry.url, headers=headers)

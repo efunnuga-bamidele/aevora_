@@ -1,10 +1,10 @@
-"""The model catalogue (/usr/share/aevora/echo/catalogue.json): pinned URL, size, SHA-256, licence."""
+"""The model catalogue (/usr/share/novrin/echo/catalogue.json): pinned URL, size, SHA-256, licence."""
 import json
 import re
 from dataclasses import dataclass
 from pathlib import Path
 
-CATALOGUE_PATH = Path("/usr/share/aevora/echo/catalogue.json")
+CATALOGUE_PATH = Path("/usr/share/novrin/echo/catalogue.json")
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 _FILE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*\.gguf")
 _SPEECH_FILE = re.compile(r"ggml-[A-Za-z0-9._-]+\.bin")  # E16: whisper.cpp's model format

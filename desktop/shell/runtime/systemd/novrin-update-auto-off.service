@@ -1,0 +1,7 @@
+[Unit]
+Description=Turn automatic Novrin updates off
+Documentation=file:///usr/bin/novrin-update
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl mask --now uupd.timer

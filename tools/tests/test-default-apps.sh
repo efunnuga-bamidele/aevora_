@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# R22: every default application in kde-mimeapps.list is an entry the image has: one Aevora
+# R22: every default application in kde-mimeapps.list is an entry the image has: one Novrin
 # ships, one a package build.sh installs, or a Flatpak preinstalled from Flathub on first start.
 # A missing one sends PDFs and pictures to a removed or uninstalled app. Also: PDFs open in
 # Okular and pictures in Gwenview, which build.sh installs and asserts.
@@ -44,7 +44,7 @@ check "${MIME}"; rc=$?
 result "every Default Applications entry in ${MIME##*/} is in the image" "${rc}"
 
 # The check itself catches a default that names a missing entry.
-{ cat "${MIME}"; } | sed '/^\[Default Applications\]$/a application/x-aevora-test=org.example.missing.desktop' > "${WORK}/bad.list"
+{ cat "${MIME}"; } | sed '/^\[Default Applications\]$/a application/x-novrin-test=org.example.missing.desktop' > "${WORK}/bad.list"
 ! check "${WORK}/bad.list" >/dev/null
 result "a default naming an entry the image lacks is caught" $?
 

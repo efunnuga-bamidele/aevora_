@@ -1,0 +1,6 @@
+# Novrin rename: a person's settings, folders, autostart entries and units move from the Aevora
+# names to the Novrin names. Runs once per user (kconf_update, named at login by novrin-user-updates).
+Version=6
+
+Id=novrin-2027-01-rename
+Script=novrin-rename.py,python3

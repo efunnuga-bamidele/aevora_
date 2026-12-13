@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# novrin-dock: switch the Signature layout's dock between the Novrin Dock and Plasma's own.
+#   novrin-dock novrin     the Novrin Dock: magnifies and bounces, trash built in (the default)
+#   novrin-dock classic    Plasma's Icons-only Task Manager, a separator and the trash widget
+#   novrin-dock apply      size the dock's panels to its settings (icon size, magnification,
+#                          auto-hide); the dock's settings page runs this itself
+# Pins are carried over both ways. Only the floating bottom dock changes; other panels and the
+# Classic and Developer layouts are left alone. Also reachable as `novrin-quick dock ...`.
+set -uo pipefail
+
+# The same script Plasma ran once when the Novrin Dock arrived (Release five).
+SCRIPT="${NOVRIN_DOCK_SCRIPT:-/usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/aevora-2026-12-dock.js}"
+# `apply` (R8-4): the dock's own geometry module, then the script that sizes the panels from it.
+MAGNIFY="${NOVRIN_DOCK_MAGNIFY:-/usr/share/plasma/plasmoids/org.novrin.dock/contents/code/magnify.js}"
+APPLY="${NOVRIN_DOCK_APPLY:-/usr/lib/novrin/dock-apply.js}"
+
+case "${1:-}" in
+    novrin|classic|apply) ;;
+    *) sed -n '2,8s/^# \{0,1\}//p' "$0" >&2; exit 2 ;;
+esac
+QDBUS="$(command -v qdbus-qt6 || command -v qdbus6 || command -v qdbus || true)"
+[[ -n "${QDBUS}" ]] || { echo "novrin-dock: qdbus was not found" >&2; exit 1; }
+
+if [[ "$1" == apply ]]; then
+    for f in "${MAGNIFY}" "${APPLY}"; do
+        [[ -r "${f}" ]] || { echo "novrin-dock: ${f} is missing" >&2; exit 1; }
+    done
+    # magnify.js is a QML library (.pragma library); the shell's engine takes plain script.
+    out="$("${QDBUS}" org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript \
+        "$(sed '/^\.pragma library$/d' "${MAGNIFY}")
+$(cat "${APPLY}")")" || { echo "novrin-dock: the desktop shell did not accept the change" >&2; exit 1; }
+    case "${out}" in
+        *"novrin-dock: apply 0"*) echo "novrin-dock: no Novrin Dock to apply settings to" ;;
+        *"novrin-dock: apply "*) echo "novrin-dock: settings applied" ;;
+        *) echo "novrin-dock: unexpected reply: ${out}" >&2; exit 1 ;;
+    esac
+    exit 0
+fi
+
+[[ -r "${SCRIPT}" ]] || { echo "novrin-dock: ${SCRIPT} is missing" >&2; exit 1; }
+out="$("${QDBUS}" org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript \
+    "var NOVRIN_DOCK_TO = \"$1\";
+$(cat "${SCRIPT}")")" || { echo "novrin-dock: the desktop shell did not accept the change" >&2; exit 1; }
+case "${out}" in
+    *"novrin-dock: $1 unavailable"*) echo "novrin-dock: the $1 dock is not installed; nothing changed" >&2; exit 1 ;;
+    *"novrin-dock: $1 0"*) echo "novrin-dock: no dock to change (already $1, or no Signature dock)" ;;
+    *"novrin-dock: $1 "*) echo "novrin-dock: dock is now $1" ;;
+    *) echo "novrin-dock: unexpected reply: ${out}" >&2; exit 1 ;;
+esac

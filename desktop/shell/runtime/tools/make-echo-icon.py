@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Makes ECHO's icon (org.aevora.echo) from Dele's companion avatar, dele-aevora.png.
+"""Makes ECHO's icon (org.novrin.echo) from Dele's companion avatar, dele-novrin.png.
 
 The avatar is a sprite sheet (4 x 2 poses); the icon is the front-facing pose, head and
-shoulders, on an Aevora tile (same shape as the AI tiles in icons/Aevora: 52/64 with rounded
-corners, Aevora's two blues). PNGs for every hicolor size are written, plus nothing else.
+shoulders, on a Novrin tile (same shape as the AI tiles in icons/Novrin: 52/64 with rounded
+corners, Novrin's two blues). PNGs for every hicolor size are written, plus nothing else.
 
   python3 tools/make-echo-icon.py [SOURCE.png] [OUT-DIR]
-defaults: echo/companions/dele-aevora.png -> echo/icons (hicolor/<N>x<N>/apps/org.aevora.echo.png)
+defaults: echo/companions/dele-novrin.png -> echo/icons (hicolor/<N>x<N>/apps/org.novrin.echo.png)
 """
 import sys
 from pathlib import Path
@@ -16,11 +16,11 @@ from PIL import Image, ImageChops, ImageDraw
 RUNTIME = Path(__file__).resolve().parent.parent
 SIZES = (16, 22, 24, 32, 48, 64, 128, 256, 512)
 WORK = 1024                      # drawn once at this size, then scaled down
-TILE = (96, 96, 928, 928)        # 6..58 of 64, as the Aevora AI tiles
+TILE = (96, 96, 928, 928)        # 6..58 of 64, as the Novrin AI tiles
 RADIUS = 224                     # 14 of 64
-TOP, BOTTOM = (0x8B, 0xD6, 0xF3), (0x2F, 0x6F, 0xEB)  # aevora-mark.svg
+TOP, BOTTOM = (0x8B, 0xD6, 0xF3), (0x2F, 0x6F, 0xEB)  # novrin-mark.svg
 # Front-facing pose: first cell of the sheet (a quarter of the width, half the height).
-# Head and shoulders, as a square in that cell's coordinates (measured on dele-aevora.png:
+# Head and shoulders, as a square in that cell's coordinates (measured on dele-novrin.png:
 # the head spans x 152-310, y 25-185 of a 443 px cell).
 FACE_BOX = (0.264, 0.040, 0.780, 0.556)  # left, top, right, bottom as fractions of the cell
 
@@ -64,11 +64,11 @@ def make(source):
 
 
 def main(argv):
-    source = Path(argv[0]) if argv else RUNTIME / "echo" / "companions" / "dele-aevora.png"
+    source = Path(argv[0]) if argv else RUNTIME / "echo" / "companions" / "dele-novrin.png"
     out = Path(argv[1]) if len(argv) > 1 else RUNTIME / "echo" / "icons"
     big = make(source)
     for size in SIZES:
-        dest = out / "hicolor" / f"{size}x{size}" / "apps" / "org.aevora.echo.png"
+        dest = out / "hicolor" / f"{size}x{size}" / "apps" / "org.novrin.echo.png"
         dest.parent.mkdir(parents=True, exist_ok=True)
         big.resize((size, size), Image.LANCZOS).save(dest, optimize=True)
     return 0

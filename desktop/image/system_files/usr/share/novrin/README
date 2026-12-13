@@ -1,0 +1,4 @@
+Novrin desktop image.
+
+This directory holds Novrin's read-only system data.
+The file "edition" beside this one is written at build time.

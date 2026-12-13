@@ -1,11 +1,11 @@
 "use strict";
-// Builds the aevora-echo: links the ECHO side panel opens (docs/AEVORA-BROWSER.md). The page's
-// words travel only as the question, as data: the desktop's handler (aevora-home ask-url) takes
-// aevora-echo:ask?q=... alone, keeps at most QUESTION_LIMIT characters, and hands them to ECHO.
+// Builds the novrin-echo: links the ECHO side panel opens (docs/NOVRIN-BROWSER.md). The page's
+// words travel only as the question, as data: the desktop's handler (novrin-home ask-url) takes
+// novrin-echo:ask?q=... alone, keeps at most QUESTION_LIMIT characters, and hands them to ECHO.
 // Text is trimmed here first, so nothing is cut off mid-instruction by the handler.
-// Shared by panel.js and tools/tests/test-aevora-browser.sh (node), so it touches no browser API.
+// Shared by panel.js and tools/tests/test-novrin-browser.sh (node), so it touches no browser API.
 
-const QUESTION_LIMIT = 2000; // characters (code points), as aevora-home's QUESTION_LIMIT
+const QUESTION_LIMIT = 2000; // characters (code points), as novrin-home's QUESTION_LIMIT
 
 const ACTIONS = {
   summarise: (language) => `Summarise this web page in a few short paragraphs, in ${language}.`,
@@ -45,7 +45,7 @@ function buildQuestion(action, page, language) {
 }
 
 function askLink(question) {
-  return "aevora-echo:ask?q=" + encodeURIComponent(question);
+  return "novrin-echo:ask?q=" + encodeURIComponent(question);
 }
 
 if (typeof module !== "undefined") module.exports = { QUESTION_LIMIT, ACTIONS, tidy, cut, buildQuestion, askLink };

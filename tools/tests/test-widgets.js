@@ -1,4 +1,4 @@
-// The Aevora desktop widgets (Today, System, Ask ECHO; Release thirteen; Weather, Battery and
+// The Novrin desktop widgets (Today, System, Ask ECHO; Release thirteen; Weather, Battery and
 // Devices: Release twenty-one) are placed on the main screen's desktop by layouts/signature.js and
 // layouts/classic.js (new desktops) and by the one-time plasma-updates/aevora-2026-12-widgets.js
 // (thirteen) and aevora-2026-12-weather-power.js (twenty-one) on desktops that already exist. Runs
@@ -21,7 +21,7 @@ function check(name, got, want) {
     if (!ok) fail++;
     console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : `: got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`}`);
 }
-const ALL = ["org.aevora.today", "org.aevora.sysmon", "org.aevora.askecho"];
+const ALL = ["org.novrin.today", "org.novrin.sysmon", "org.novrin.askecho"];
 function widget(type) {
     const cfg = {};
     const g = (w) => (cfg[(w.currentConfigGroup || []).join("/")] ||= {});
@@ -77,7 +77,7 @@ check("signature: another activity's desktop is left alone", other.placed, []);
 main = desktop(0);
 runLayout("layouts/signature.js", { work: [main] }, [{ x: 0, y: 0, width: 1366, height: 768 }]);
 check("signature 1366x768: widgets that would reach the dock's strut are left out",
-      main.placed, [["org.aevora.today", 1366 - 340 - 24, 24, 340, 410]]);
+      main.placed, [["org.novrin.today", 1366 - 340 - 24, 24, 340, 410]]);
 
 // --- New desktops: Classic (Eleven; a 48 px taskbar at the bottom, no top bar) --------------------
 main = desktop(0);
@@ -87,36 +87,36 @@ check("classic: three widgets stacked at the right of the main desktop",
 
 // Widgets this image does not have are skipped and the rest close up.
 main = desktop(0);
-runLayout("layouts/classic.js", { work: [main] }, FULL_HD, ["org.aevora.today", "org.aevora.askecho"]);
+runLayout("layouts/classic.js", { work: [main] }, FULL_HD, ["org.novrin.today", "org.novrin.askecho"]);
 check("classic: a widget missing from knownWidgetTypes is skipped",
-      main.placed, [["org.aevora.today", 1556, 24, 340, 410], ["org.aevora.askecho", 1556, 446, 340, 170]]);
+      main.placed, [["org.novrin.today", 1556, 24, 340, 410], ["org.novrin.askecho", 1556, 446, 340, 170]]);
 
 // --- Existing desktops: the one-time update ---------------------------------------------------
 const upd = fs.readFileSync(path.join(RT, "plasma-updates/aevora-2026-12-widgets.js"), "utf8");
 const signaturePanels = [panel("top", 40, ["org.kde.plasma.digitalclock"]),
-                         panel("bottom", 130, ["org.aevora.dock"]), panel("bottom", 94, ["org.aevora.dockstrut"])];
+                         panel("bottom", 130, ["org.novrin.dock"]), panel("bottom", 94, ["org.novrin.dockstrut"])];
 function runUpdate(desks) {
     const out = [];
     vm.runInNewContext(upd, context(desks, FULL_HD, null, { panels: () => signaturePanels.slice(),
                                                              print: (s) => out.push(s) }));
     return out;
 }
-const kept = desktop(0, ["org.aevora.sysmon", "org.kde.plasma.notes"]);
+const kept = desktop(0, ["org.novrin.sysmon", "org.kde.plasma.notes"]);
 check("update: a desktop that has one of the widgets is left alone",
-      [runUpdate({ work: [kept] }), kept.placed], [["aevora-widgets: 0"], []]);
+      [runUpdate({ work: [kept] }), kept.placed], [["novrin-widgets: 0"], []]);
 const fresh = desktop(0, ["org.kde.plasma.notes"]);
 check("update: an existing desktop without them gets all three",
       [runUpdate({ work: [fresh] }), fresh.placed],
-      [["aevora-widgets: 3"], stack(1556, [24, 446, 688])]);
+      [["novrin-widgets: 3"], stack(1556, [24, 446, 688])]);
 check("update: a second run changes nothing",
       [runUpdate({ work: [fresh] }), fresh.placed.length, fresh.widgets().length],
-      [["aevora-widgets: 0"], 3, 4]);
+      [["novrin-widgets: 0"], 3, 4]);
 
 // --- Release twenty-one: Weather and Battery and Devices --------------------------------------
-const NEW = ["org.aevora.weather", "org.aevora.power-widget"];
+const NEW = ["org.novrin.weather", "org.novrin.power-widget"];
 const KNOWN = ALL.concat(NEW, ["org.kde.plasma.digitalclock"]);
 // 1920x1080 leaves no room under the three: a column to their left, 352 px further in.
-const column = (x, ys) => [["org.aevora.weather", x, ys[0], 340, 190], ["org.aevora.power-widget", x, ys[1], 340, 150]];
+const column = (x, ys) => [["org.novrin.weather", x, ys[0], 340, 190], ["org.novrin.power-widget", x, ys[1], 340, 150]];
 main = desktop(0);
 runLayout("layouts/signature.js", { work: [main] }, FULL_HD, KNOWN);
 check("signature: weather and battery in a column left of the three, from the top",
@@ -130,7 +130,7 @@ main = desktop(0);
 runLayout("layouts/classic.js", { work: [main] }, [{ x: 0, y: 0, width: 2560, height: 1440 }], KNOWN);
 check("classic 2560x1440: weather and battery under the three",
       main.placed, stack(2196, [24, 446, 688]).concat(column(2196, [870, 1072])));
-main = desktop(0, ["org.aevora.today", "org.aevora.weather"]);
+main = desktop(0, ["org.novrin.today", "org.novrin.weather"]);
 runLayout("layouts/signature.js", { work: [main] }, FULL_HD, KNOWN);
 check("signature: a desktop with a card of each set is left alone", main.placed, []);
 
@@ -144,20 +144,20 @@ function runUpdate21(desks) {
 moved.length = 0;
 const r13 = desktop(0, ALL.concat(["org.kde.plasma.notes"]));
 check("weather-power update: a desktop with the three gets weather and battery beside them",
-      [runUpdate21({ work: [r13] }), r13.placed], [["aevora-weather-power: 2"], column(1204, [24, 226])]);
+      [runUpdate21({ work: [r13] }), r13.placed], [["novrin-weather-power: 2"], column(1204, [24, 226])]);
 check("weather-power update: a second run adds nothing",
-      [runUpdate21({ work: [r13] }), r13.placed.length, r13.widgets("org.aevora.weather").length, r13.widgets().length],
-      [["aevora-weather-power: 0"], 2, 1, 6]);
+      [runUpdate21({ work: [r13] }), r13.placed.length, r13.widgets("org.novrin.weather").length, r13.widgets().length],
+      [["novrin-weather-power: 0"], 2, 1, 6]);
 check("weather-power update: nothing already on the desktop is moved", moved, []);
-const hasWeather = desktop(0, ALL.concat(["org.aevora.weather"])), hasPower = desktop(0, ["org.aevora.power-widget"]);
+const hasWeather = desktop(0, ALL.concat(["org.novrin.weather"])), hasPower = desktop(0, ["org.novrin.power-widget"]);
 check("weather-power update: a desktop with either card keeps what it has",
       [runUpdate21({ work: [hasWeather] }), hasWeather.placed, runUpdate21({ work: [hasPower] }), hasPower.placed],
-      [["aevora-weather-power: 0"], [], ["aevora-weather-power: 0"], []]);
+      [["novrin-weather-power: 0"], [], ["novrin-weather-power: 0"], []]);
 const bare = desktop(0, ["org.kde.plasma.notes"]);
 check("weather-power update: Today, System and Ask ECHO a person removed are not put back",
-      [runUpdate21({ work: [bare] }), bare.placed], [["aevora-weather-power: 2"], column(1204, [24, 226])]);
+      [runUpdate21({ work: [bare] }), bare.placed], [["novrin-weather-power: 2"], column(1204, [24, 226])]);
 const oldUpd = runUpdate({ work: [desktop(0, ["org.kde.plasma.notes"])] });
-check("the Release thirteen update still adds only its three", oldUpd, ["aevora-widgets: 3"]);
+check("the Release thirteen update still adds only its three", oldUpd, ["novrin-widgets: 3"]);
 
 console.log(`widgets: ${fail ? fail + " failed" : "all passed"}`);
 process.exit(fail ? 1 : 0);

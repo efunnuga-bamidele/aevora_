@@ -27,7 +27,7 @@ MAX_SUMMARY = 200     # characters kept of a summary
 MAX_BODY = 1000       # and of a body
 RAW_LIMIT = 20000     # characters looked at for secrets, before the caps above
 HIDDEN = "•••• (hidden)"
-OWN_APPS = {"echo", "aevora-echo", "org.aevora.echo"}  # ECHO's own timers, reminders, briefing
+OWN_APPS = {"echo", "novrin-echo", "org.novrin.echo"}  # ECHO's own timers, reminders, briefing
 MATCH = "type=method_call,interface=org.freedesktop.Notifications,member=Notify"
 COMMAND = ("busctl", "--user", "monitor", "--json=short", "--match", MATCH)
 CLASSES = ("urgent", "reply", "noise")

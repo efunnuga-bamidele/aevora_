@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Checks the boot splash steps of the image build (FIXES H4) without building the image: the
-# Aevora mark goes to every Plymouth and initramfs location Aurora's logo used, the initramfs is
+# Novrin mark goes to every Plymouth and initramfs location Aurora's logo used, the initramfs is
 # rebuilt in its own step after build.sh, the rebuild is compared with the parent's initramfs,
 # and the checks look inside it. The comparison functions are taken from initramfs.sh and run
 # against small lsinitrd listings.
@@ -20,14 +20,14 @@ line_of() { grep -n -m1 -F -- "$1" "$2" | cut -d: -f1; }
 # 1. Every location Aurora used: the spinner theme's watermarks (found, not listed, so a new
 #    copy is covered too) and the white system logo that dracut copies.
 if has "find /usr/share/plymouth/themes -name '*watermark*.png'" \
-    && has 'install -m 0644 /tmp/aevora-watermark.png "${f}"' \
+    && has 'install -m 0644 /tmp/novrin-watermark.png "${f}"' \
     && has 'BOOT_LOGO=/usr/share/pixmaps/system-logo-white.png' \
-    && has 'put "${ART}/logos/aevora-boot-white-256.png" "${BOOT_LOGO}"'; then
-    ok "Aevora mark installed to the Plymouth watermarks and system-logo-white.png"
+    && has 'put "${ART}/logos/novrin-boot-white-256.png" "${BOOT_LOGO}"'; then
+    ok "Novrin mark installed to the Plymouth watermarks and system-logo-white.png"
 else
     bad "build.sh does not replace every Plymouth/initramfs logo Aurora set"
 fi
-if grep -qF '"logos/aevora-boot-white-256.png": ("png", (256, 256))' \
+if grep -qF '"logos/novrin-boot-white-256.png": ("png", (256, 256))' \
     "${IMAGE}/build_files/validate-artwork.py"; then
     ok "boot mark comes from the validated artwork"
 else
@@ -57,10 +57,10 @@ else
     bad "rebuild not checked against the parent's initramfs"
 fi
 
-# 3. The checks look inside the rebuilt initramfs: Aevora files present, no Aurora logo left.
+# 3. The checks look inside the rebuilt initramfs: Novrin files present, no Aurora logo left.
 checks_text="$(sed -n "${parity:-1},\$p" "${INITRAMFS}")"
 if grep -qF 'lsinitrd --unpack "${INITRD}"' <<< "${checks_text}" \
-    && grep -qF "is not the image's (Aevora) file" <<< "${checks_text}" \
+    && grep -qF "is not the image's (Novrin) file" <<< "${checks_text}" \
     && grep -qF 'AURORA_BOOT_SUMS' <<< "${checks_text}" \
     && grep -qF 'assert_plymouth_theme' <<< "$(sed -n '/^# --- Positive checks on the result/,$p' "${BUILD}")"; then
     ok "checks compare the initramfs logos and reject Aurora's"
@@ -103,7 +103,7 @@ expect pass "allowed: logo and initrd-release sizes, setuid lost on mount and um
     's/ 19130 / 23000 /; s/ 4755 / 1800 /; s/ 601 / 737 /; /usr\/bin\/u\{0,1\}mount$/s/-rwsr-xr-x/-rwxr-xr-x/'
 expect fail "extra file" '$a -rw-r--r--   1 root     root          100 Jan  1  1970 usr/lib/extra'
 expect pass "allowed: the image's own sysctl drop-in, which dracut copies in (R7-8)" \
-    '$a -rw-r--r--   1 root     root          424 Jan  1  1970 usr/lib/sysctl.d/60-aevora-inotify.conf'
+    '$a -rw-r--r--   1 root     root          424 Jan  1  1970 usr/lib/sysctl.d/60-novrin-inotify.conf'
 expect fail "another sysctl drop-in" '$a -rw-r--r--   1 root     root          100 Jan  1  1970 usr/lib/sysctl.d/99-other.conf'
 expect pass "allowed: the NordVPN package's ld.so.conf.d entry, which dracut copies in (R8-9)" \
     '$a -rw-r--r--   1 root     root           17 Jan  1  1970 etc/ld.so.conf.d/nordvpn.conf'

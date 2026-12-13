@@ -1,11 +1,11 @@
-// Aevora Start's category chips and Recent files (R21): chips.js maps each chip to freedesktop
+// Novrin Start's category chips and Recent files (R21): chips.js maps each chip to freedesktop
 // Categories=, its shell command run over fixture XDG directories (precedence, sub-directories,
 // Flatpak's symlinked entries) and parsed, and main.qml's use of both.
 // Usage: node tools/tests/test-start-chips.js
 "use strict";
 const fs = require("fs"), os = require("os"), path = require("path"), vm = require("vm");
 const { execFileSync } = require("child_process");
-const PKG = path.join(__dirname, "../../desktop/shell/runtime/plasmoids/org.aevora.start");
+const PKG = path.join(__dirname, "../../desktop/shell/runtime/plasmoids/org.novrin.start");
 let fail = 0;
 function check(name, got, want) {
     const ok = JSON.stringify(got) === JSON.stringify(want);
@@ -22,14 +22,14 @@ check("chips in order: All, Internet, Office, Media, Development, AI, System, Ut
 check("each chip's Categories=",
     Object.fromEntries(ctx.CHIPS.map((c) => [c.id, c.categories])),
     { all: [], internet: ["Network"], office: ["Office"], media: ["AudioVideo", "Audio", "Video", "Graphics"],
-      development: ["Development"], ai: ["X-Aevora-AI"], system: ["System", "Settings"],
+      development: ["Development"], ai: ["X-Novrin-AI"], system: ["System", "Settings"],
       utilities: ["Utility", "FileTools", "Accessibility"], games: ["Game"] });
 const apps = {
     firefox: ["Network", "WebBrowser"], writer: ["Office", "WordProcessor"], vlc: ["AudioVideo", "Player"],
     elisa: ["Qt", "KDE", "Audio"], kdenlive: ["Video", "AudioVideo"], gimp: ["Graphics", "2DGraphics"],
     kate: ["Qt", "KDE", "Utility", "TextEditor", "Development"], konsole: ["System", "TerminalEmulator"],
     settings: ["Qt", "KDE", "Settings"], chess: ["Game", "BoardGame"], none: [],
-    gemini: ["Network", "X-Aevora-AI"], calc: ["Qt", "KDE", "Utility", "Calculator"], ark: ["Utility", "Archiving"],
+    gemini: ["Network", "X-Novrin-AI"], calc: ["Qt", "KDE", "Utility", "Calculator"], ark: ["Utility", "Archiving"],
     krusader: ["System", "FileTools", "FileManager"], magnifier: ["Accessibility"],
 };
 const inChip = (id) => Object.keys(apps).filter((a) => ctx.matches(id, apps[a]));
@@ -38,19 +38,19 @@ check("Internet", inChip("internet"), ["firefox", "gemini"]);
 check("Office", inChip("office"), ["writer"]);
 check("Media: audio, video and graphics apps", inChip("media"), ["vlc", "elisa", "kdenlive", "gimp"]);
 // R21: the Netflix web app's own entry lands in Media (and only there besides All).
-const netflix = fs.readFileSync(path.join(__dirname, "../../desktop/shell/runtime/applications/org.aevora.netflix.desktop"), "utf8")
+const netflix = fs.readFileSync(path.join(__dirname, "../../desktop/shell/runtime/applications/org.novrin.netflix.desktop"), "utf8")
     .match(/^Categories=(.*)$/m)[1].split(";").filter(Boolean);
 check("Netflix's entry is in Media", ctx.CHIPS.filter((c) => c.id !== "all" && ctx.matches(c.id, netflix)).map((c) => c.id), ["media"]);
 check("Development", inChip("development"), ["kate"]);
-check("AI: apps with X-Aevora-AI", inChip("ai"), ["gemini"]);
+check("AI: apps with X-Novrin-AI", inChip("ai"), ["gemini"]);
 check("Utilities: Utility, FileTools and Accessibility", inChip("utilities"), ["kate", "calc", "ark", "krusader", "magnifier"]);
-// The web AI apps carry X-Aevora-AI (so they land in AI); VS Code is an editor, not in AI.
+// The web AI apps carry X-Novrin-AI (so they land in AI); VS Code is an editor, not in AI.
 const rt = path.join(__dirname, "../../desktop/shell/runtime");
 const catsOf = (rel) => fs.readFileSync(path.join(rt, rel), "utf8").match(/^Categories=(.*)$/m)[1].split(";").filter(Boolean);
 for (const n of ["gemini", "deepseek", "copilot", "perplexity"]) {
-    check(`${n} web app is in the AI chip`, ctx.matches("ai", catsOf(`ai/applications/org.aevora.ai.${n}.desktop`)), true);
+    check(`${n} web app is in the AI chip`, ctx.matches("ai", catsOf(`ai/applications/org.novrin.ai.${n}.desktop`)), true);
 }
-check("VS Code is not in the AI chip", ctx.matches("ai", catsOf("applications/org.aevora.vscode.desktop")), false);
+check("VS Code is not in the AI chip", ctx.matches("ai", catsOf("applications/org.novrin.vscode.desktop")), false);
 check("System: system tools and settings", inChip("system"), ["konsole", "settings", "krusader"]);
 check("Games", inChip("games"), ["chess"]);
 check("an unknown chip is All; no categories match no chip but All",
@@ -61,7 +61,7 @@ check("Kicker's favoriteId to the desktop id",
     ["org.kde.kate.desktop", "org.kde.kate.desktop", ""]);
 
 // --- the command over fixture XDG directories, then parse ------------------------------------
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "aevora-start-chips-"));
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "novrin-start-chips-"));
 try {
     const entry = (dir, rel, cats) => {
         const f = path.join(dir, "applications", rel);

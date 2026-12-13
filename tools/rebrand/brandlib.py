@@ -5,7 +5,8 @@
 - The allowlist (tools/brand-allowlist.txt): ordinary entries exempt path and content; the "# frozen"
   section exempts the path only; the "# frozen ids" section records each frozen .upd's Id, one
   "<path> Id=<id>" per line.
-- Protected tokens: the file name of every frozen entry and every Id of the frozen .upd files. An
+- Protected tokens: the file name of every frozen entry, that name without its extension (build.sh
+  loops over stems and appends ".upd"), and every Id of the frozen .upd files. An
   "aevora" inside one of them is never rewritten and never counted, so kconf_update and Plasma do not
   run an update again and install paths keep pointing at the frozen files.
 - A file is binary when its first 8 KiB hold a NUL byte; only its path is checked or renamed.
@@ -82,8 +83,10 @@ def upd_ids(file):
 
 
 def protected_tokens(root, allow):
-    """Frozen file names and frozen .upd Ids (recorded and as found in the files), as bytes."""
-    toks = {os.fsencode(os.path.basename(p)) for p in allow.frozen}
+    """Frozen file names, their stems (name without extension), and frozen .upd Ids (recorded and as
+    found in the files), as bytes. Matched longest first, so a whole name wins over its stem."""
+    names = [os.path.basename(p) for p in allow.frozen]
+    toks = {os.fsencode(n) for n in names} | {os.fsencode(os.path.splitext(n)[0]) for n in names}
     toks |= {i.encode() for _, i in allow.frozen_ids}
     for p in allow.frozen:
         if p.endswith(".upd"):

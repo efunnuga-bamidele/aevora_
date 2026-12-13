@@ -30,6 +30,8 @@ make_fixture() {  # make_fixture DIR: a small committed repo shaped like the rea
 plasma-updates/aevora-2026-12-dock.js
 kconf_update/aevora-motion-shortcuts.upd
 kconf_update/aevora-motion-shortcuts.py
+kconf_update/aevora-echo-native-launcher.py
+kconf_update/aevora-echo-android-cleanup.py
 # end frozen
 
 # frozen ids
@@ -44,10 +46,13 @@ EOT
     printf '# Aevora R5-motion: Meta+Tab opens Overview.\nVersion=6\nId=aevora-2026-12-meta-tab-overview-2\nScript=aevora-motion-shortcuts.py,python3\n' \
         > "${d}/kconf_update/aevora-motion-shortcuts.upd"
     printf 'STATE = "~/.local/state/aevora"\n' > "${d}/kconf_update/aevora-motion-shortcuts.py"
+    printf 'pass\n' > "${d}/kconf_update/aevora-echo-native-launcher.py"
+    printf 'pass\n' > "${d}/kconf_update/aevora-echo-android-cleanup.py"
     cat > "${d}/build.sh" <<'EOT'
 put "${RUNTIME}/kconf_update/aevora-motion-shortcuts.py" /usr/share/kconf_update/aevora-motion-shortcuts.py
 put "${RUNTIME}/bin/aevora-quick" /usr/bin/aevora-quick
 test -s "${U}/aevora-2026-12-dock.js" && echo aevora-2026-12-meta-tab-overview-2
+for f in aevora-echo-native-launcher aevora-echo-android-cleanup; do put ${f}.upd; done
 EOT
     printf 'DOCK=org.aevora.dock\nLOOK=AevoraDawn\nAEVORA_DOCK_TO=bottom\n' > "${d}/config.sh"
     printf '#!/bin/sh\necho aevora-quick\n' > "${d}/runtime/bin/aevora-quick"
@@ -75,7 +80,7 @@ grep -qxF 'aevora left: art/aevora-logo.png' <<< "${out}"; result "guard reports
 grep -qxF 'aevora left: notes/a:b aevora ü.txt' <<< "${out}" \
     && grep -qxF 'aevora left: notes/a:b aevora ü.txt:1' <<< "${out}"
 result "guard reads paths with ':' and non-ASCII whole" $?
-! grep -qE '^aevora left: build\.sh:(1|3)$' <<< "${out}" && grep -qxF 'aevora left: build.sh:2' <<< "${out}"
+! grep -qE '^aevora left: build\.sh:(1|3|4)$' <<< "${out}" && grep -qxF 'aevora left: build.sh:2' <<< "${out}"
 result "guard ignores aevora inside protected tokens only" $?
 grep -qxF 'aevora left: plasma-updates/aevora-2026-12-dock.js:1' <<< "${out}" \
     && ! grep -qxF 'aevora left: plasma-updates/aevora-2026-12-dock.js' <<< "${out}"
@@ -129,6 +134,9 @@ result "paths with ':' and non-ASCII are renamed" $?
     && [[ "$(sed -n 2p "${R}/build.sh")" == 'put "${RUNTIME}/bin/novrin-quick" /usr/bin/novrin-quick' ]] \
     && [[ "$(sed -n 3p "${R}/build.sh")" == 'test -s "${U}/aevora-2026-12-dock.js" && echo aevora-2026-12-meta-tab-overview-2' ]]
 result "protected tokens stay intact in build.sh put lines, the rest is renamed" $?
+# shellcheck disable=SC2016  # literal ${f} expected in build.sh
+[[ "$(sed -n 4p "${R}/build.sh")" == 'for f in aevora-echo-native-launcher aevora-echo-android-cleanup; do put ${f}.upd; done' ]]
+result "frozen stems stay intact in a build.sh loop that appends .upd" $?
 [[ "$(cat "${R}/kconf_update/aevora-motion-shortcuts.upd")" == \
     "$(printf '# Novrin R5-motion: Meta+Tab opens Overview.\nVersion=6\nId=aevora-2026-12-meta-tab-overview-2\nScript=aevora-motion-shortcuts.py,python3')" ]]
 result "frozen .upd keeps its Id= and Script= lines, other lines are renamed" $?

@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=ECHO
+Icon=org.novrin.echo
+Exec=novrin-echo-native
+NoDisplay=true

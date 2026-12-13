@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Microsoft Copilot
+Icon=org.novrin.ai.copilot
+Exec=novrin-web-app copilot
+NoDisplay=true

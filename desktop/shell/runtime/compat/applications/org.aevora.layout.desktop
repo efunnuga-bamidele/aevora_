@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Desktop Layout
+Icon=novrin
+Exec=novrin-layout --choose
+NoDisplay=true

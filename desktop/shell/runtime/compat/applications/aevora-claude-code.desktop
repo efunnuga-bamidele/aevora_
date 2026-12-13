@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Claude Code – Novrin
+Icon=novrin
+Exec=konsole -e bash -l /usr/bin/novrin-claude-code
+NoDisplay=true

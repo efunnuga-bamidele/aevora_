@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Novrin Files
+Icon=system-file-manager
+Exec=novrin-files open %u
+NoDisplay=true

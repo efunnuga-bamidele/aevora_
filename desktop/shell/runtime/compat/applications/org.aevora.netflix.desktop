@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Netflix
+Icon=org.novrin.netflix
+Exec=novrin-web-app netflix
+NoDisplay=true

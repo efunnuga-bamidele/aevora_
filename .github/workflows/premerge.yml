@@ -32,6 +32,9 @@ jobs:
       - name: Acceptance cases for the parent check
         run: bash tools/tests/test-check-parent-pin.sh
 
+      - name: One-release shims for the old command and app names
+        run: bash tools/tests/test-compat-shims.sh
+
       - name: Artwork validation (fixed manifest, format allowlists, fail closed)
         run: |
           python3 desktop/image/build_files/validate-artwork.py desktop/shell/artwork

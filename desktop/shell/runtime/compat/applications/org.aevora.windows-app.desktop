@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Windows App
+Icon=application-x-executable
+Exec=novrin-run-exe %f
+NoDisplay=true

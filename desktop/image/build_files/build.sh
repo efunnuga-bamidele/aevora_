@@ -1551,6 +1551,10 @@ put_exec "${RUNTIME}/libexec/novrin-user-updates" /usr/libexec/novrin/novrin-use
 put "${RUNTIME}/systemd/novrin-user-updates.service" /usr/lib/systemd/user/novrin-user-updates.service
 # This release only: the globs of the update files named before the rename (compat/).
 put "${RUNTIME}/compat/user-updates-old-glob" /usr/share/novrin/compat/user-updates-old-glob
+# This release only: the command names and desktop IDs from before the rename keep working, so
+# dock pins and habits survive the update (compat/bin, compat/applications; hidden from menus).
+for shim in "${RUNTIME}"/compat/bin/*; do put_exec "${shim}" "/usr/bin/${shim##*/}"; done
+for alias in "${RUNTIME}"/compat/applications/*.desktop; do put "${alias}" "/usr/share/applications/${alias##*/}"; done
 systemctl --global enable novrin-user-updates.service
 test -x /usr/libexec/kf6/kconf_update || { echo "kconf_update missing: Novrin's user updates cannot run" >&2; exit 1; }
 test -L /etc/systemd/user/plasma-workspace.target.wants/novrin-user-updates.service \

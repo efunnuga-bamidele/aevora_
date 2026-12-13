@@ -231,7 +231,7 @@ ICONS = {
     "apps/org.novrin.ai.github-copilot.svg": lambda: letter_tile("ink", "GH"),
     "apps/org.novrin.ai.vscode.svg": lambda: letter_tile("sky", "VS"),
     # The Novrin Browser (Google Chrome's own entry under Novrin's name; docs/NOVRIN-BROWSER.md)
-    "apps/org.novrin.browser.svg": lambda: letter_tile("blue", "A"),
+    "apps/org.novrin.browser.svg": lambda: letter_tile("blue", "N"),
     # Netflix as a web app (novrin-web-app netflix): a Novrin play tile, not Netflix's logo
     "apps/org.novrin.netflix.svg": lambda: tile("red", APP_GLYPHS["play"]),
 }

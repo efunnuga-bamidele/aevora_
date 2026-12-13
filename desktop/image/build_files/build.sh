@@ -1065,7 +1065,7 @@ grep -qx 'ExecStart=/usr/libexec/novrin-vpn-killswitch restore' /usr/lib/systemd
     || { echo "VPN kill switch unit wrong" >&2; exit 1; }
 systemctl is-enabled novrin-vpn-killswitch.service >/dev/null || { echo "novrin-vpn-killswitch.service not enabled" >&2; exit 1; }
 [[ -x /usr/sbin/nft ]] || { echo "nft missing (the VPN kill switch needs it)" >&2; exit 1; }
-# R24-1: settings the rename left in /etc/aevora (the open Wi-Fi VPN choice, the kill switch flag,
+# R24-1: settings the rename left under the old /etc name (the open Wi-Fi VPN choice, the kill switch flag,
 # Shield's open Wi-Fi switch) move to /etc/novrin at boot, before the kill switch unit decides
 # whether to run. A rename part: remove it when compat/README says.
 put_exec "${RUNTIME}/compat/novrin-etc-rename" /usr/libexec/novrin-etc-rename

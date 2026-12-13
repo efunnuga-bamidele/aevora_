@@ -38,6 +38,7 @@ cat > "${work}/fetch" <<'FETCH'
 #!/usr/bin/env bash
 printf '%s\n' "$1" >> "${FAKE_LOG}"
 [[ -z "${FAKE_FAIL:-}" ]] || exit 22
+case "$1" in *files-expected.txt) [[ -z "${FAKE_FAIL_FILES:-}" ]] || exit 22 ;; esac
 case "$1" in
     *.rpm) cp "${FAKE_RPM}" "$2" ;;
     *files-expected.txt) cp "${FAKE_FILES}" "$2" ;;
@@ -125,6 +126,27 @@ fresh dlfail
 FAKE_FAIL=1 bump novrin-vpn 1.2.3
 if [[ "${rc}" -ne 0 && "${rc}" -ne 2 ]] && cmp -s "${lock}" "${before}" && [[ "$(cat "${files}/novrin-vpn.files-expected")" == "old list" ]]; then ok=true; else ok=false; fi
 check "failed download: non-zero, lock and files-expected unchanged" "${ok}"
+
+# 7. The lock keeps its mode.
+fresh mode
+chmod 0644 "${lock}"
+bump novrin-vpn 1.2.3
+if [[ "${rc}" -eq 0 && "$(stat -c %a "${lock}")" == 644 ]]; then ok=true; else ok=false; fi
+check "lock mode 0644 is kept after a bump" "${ok}"
+
+# 8. A name that is only a name after awk reads its escapes is refused.
+fresh escname
+bump 'novrin\055vpn' 1.2.3
+if [[ "${rc}" -eq 2 && -n "${err}" ]] && cmp -s "${lock}" "${before}" && [[ ! -s "${log}" ]] \
+    && [[ "$(cat "${files}/novrin-vpn.files-expected")" == "old list" ]]; then ok=true; else ok=false; fi
+check "name with an escape (novrin\\055vpn): exit 2, lock and files-expected unchanged" "${ok}"
+
+# 9. Only the files-expected download fails: nothing is written.
+fresh filesfail
+FAKE_FAIL_FILES=1 bump novrin-vpn 1.2.3
+if [[ "${rc}" -ne 0 && "${rc}" -ne 2 ]] && cmp -s "${lock}" "${before}" && [[ "$(cat "${files}/novrin-vpn.files-expected")" == "old list" ]] \
+    && [[ "$(find "$(dirname "${lock}")" -type f | wc -l)" -eq 5 ]]; then ok=true; else ok=false; fi
+check "files-expected download fails alone: non-zero, lock and copy unchanged, no temp files left" "${ok}"
 
 echo "bump-app: ${passed} passed, ${failed} failed"
 [[ "${failed}" -eq 0 ]]

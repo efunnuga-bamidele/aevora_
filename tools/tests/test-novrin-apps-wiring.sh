@@ -38,7 +38,6 @@
 # 24 items, 24 rows.
 #
 # Usage: bash tools/tests/test-novrin-apps-wiring.sh
-# shellcheck disable=SC2016  # the quoted strings are build.sh source text to find, not expansions
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="${HERE}/../.."
@@ -54,12 +53,20 @@ all_in() {
     for line in "$@"; do grep -qxF -- "${line}" "${file}" || { echo "    $(basename "${file}") lacks: ${line}"; missing=1; }; done
     return "${missing}"
 }
-# has_text FILE TEXT...: every TEXT occurs in FILE (fixed string).
+# has_text FILE TEXT...: every TEXT occurs in a line of FILE that is not a comment (fixed string;
+# a commented-out assertion does not count).
 has_text() {
-    local file="$1" missing=0 text; shift
-    for text in "$@"; do grep -qF -- "${text}" "${file}" || { echo "    $(basename "${file}") lacks: ${text}"; missing=1; }; done
+    local file="$1" missing=0 text code; shift
+    code="$(grep -vE '^[[:space:]]*#' "${file}")"
+    for text in "$@"; do
+        grep -qF -- "${text}" <<< "${code}" || { echo "    $(basename "${file}") lacks: ${text}"; missing=1; }
+    done
     return "${missing}"
 }
+# has_lines FILE, all_lines FILE: has_text and all_in with the TEXTs or LINEs one per line on standard
+# input. A quoted heredoc (<<'EOF') keeps the $ and the quotes of the build.sh source text literal.
+has_lines() { local file="$1"; local -a texts; mapfile -t texts; has_text "${file}" "${texts[@]}"; }
+all_lines() { local file="$1"; local -a lines; mapfile -t lines; all_in "${file}" "${lines[@]}"; }
 expected() { echo "${FILES}/apps/$1.files-expected"; }
 
 # --- V1: the VPN's command, helper, dispatcher, polkit files and unit, and nft --------------------
@@ -79,8 +86,10 @@ for name in novrin-vpn novrin-shield; do
     rc=0
     grep -qE "^${name} [0-9][0-9.]* https://github\.com/efunnuga-bamidele/${name}/releases/download/v[0-9.]+/${name}-[0-9.]+-[0-9]+\.noarch\.rpm [0-9a-f]{64}\$" "${LOCK}" \
         || { echo "    apps.lock does not pin ${name} to a release RPM and its SHA-256"; rc=1; }
-    has_text "${BUILD}" 'dnf -y install --setopt=install_weak_deps=False "${APP_RPMS[@]}"' \
-        '[[ "$(rpm -q --qf '"'"'%{VERSION}'"'"' "${name}")" == "${APP_VERSION[${name}]}" ]]' || rc=1
+    has_lines "${BUILD}" <<'EOF' || rc=1
+dnf -y install --setopt=install_weak_deps=False "${APP_RPMS[@]}"
+[[ "$(rpm -q --qf '%{VERSION}' "${name}")" == "${APP_VERSION[${name}]}" ]]
+EOF
     ! grep -qE "^[[:space:]]*install_plasmoid org\.novrin\.${name#novrin-}\b" "${BUILD}" \
         || { echo "    build.sh still installs org.novrin.${name#novrin-} from a source tree"; rc=1; }
     result "install: ${name} from its pinned release RPM at its version, no install_plasmoid" "${rc}"
@@ -91,9 +100,11 @@ for name in novrin-vpn novrin-shield; do
     p="org.novrin.${name#novrin-}"; rc=0
     all_in "$(expected "${name}")" "0644 /usr/share/plasma/plasmoids/${p}/metadata.json" \
         "0644 /usr/share/plasma/plasmoids/${p}/contents/ui/main.qml" "0644 /usr/share/plasma/plasmoids/${p}/contents/ui/FullView.qml" || rc=1
-    has_text "${BUILD}" 'done < "/ctx/apps/${name}.files-expected"' \
-        '[[ "$(rpm -qf --qf '"'"'%{NAME}'"'"' "${path}")" == "${name}" ]]' \
-        'done < <(find "/usr/share/plasma/plasmoids/org.novrin.${name#novrin-}" -type f -print0)' || rc=1
+    has_lines "${BUILD}" <<'EOF' || rc=1
+done < "/ctx/apps/${name}.files-expected"
+[[ "$(rpm -qf --qf '%{NAME}' "${path}")" == "${name}" ]]
+done < <(find "/usr/share/plasma/plasmoids/org.novrin.${name#novrin-}" -type f -print0)
+EOF
     # The source-tree comparison would fail: there is no source tree any more.
     ! sed -n '/^for plasmoid in org.novrin.dock /,/; do$/p' "${BUILD}" | grep -qw "${p}" \
         || { echo "    ${p} is still in the source-tree comparison loop"; rc=1; }
@@ -110,14 +121,21 @@ done
 
 # --- kits: one kit kept by copy (V2, S1, V3, S2) ------------------------------------------------
 kit_of() { sed -n "s|^0644 /usr/share/plasma/plasmoids/$2/contents/ui/kit/||p" "$(expected "$1")"; }
-if [[ -n "$(kit_of novrin-shield org.novrin.shield)" && "$(kit_of novrin-shield org.novrin.shield)" == "$(kit_of novrin-vpn org.novrin.vpn)" ]] \
-    && has_text "${BUILD}" 'diff -r /usr/share/plasma/plasmoids/org.novrin.shield/contents/ui/kit /usr/share/plasma/plasmoids/org.novrin.vpn/contents/ui/kit'; then rc=0; else rc=1; fi
+rc=0
+[[ -n "$(kit_of novrin-shield org.novrin.shield)" && "$(kit_of novrin-shield org.novrin.shield)" == "$(kit_of novrin-vpn org.novrin.vpn)" ]] || rc=1
+has_text "${BUILD}" 'diff -r /usr/share/plasma/plasmoids/org.novrin.shield/contents/ui/kit /usr/share/plasma/plasmoids/org.novrin.vpn/contents/ui/kit' || rc=1
 result "V2/S1: kit: the two apps list the same kit files and build.sh compares the installed kits (diff -r)" "${rc}"
-if has_text "${BUILD}" 'for f in Backdrop ChoiceCard GlassCard HeroButton SectionHeader SidebarButton StatTile; do' \
-    'test -s "/usr/share/plasma/plasmoids/org.novrin.vpn/contents/ui/kit/${f}.qml"'; then rc=0; else rc=1; fi
+rc=0
+has_lines "${BUILD}" <<'EOF' || rc=1
+for f in Backdrop ChoiceCard GlassCard HeroButton SectionHeader SidebarButton StatTile; do
+test -s "/usr/share/plasma/plasmoids/org.novrin.vpn/contents/ui/kit/${f}.qml"
+EOF
 result "V3: build.sh: asserts the VPN app's kit is installed" "${rc}"
-if has_text "${BUILD}" 'for f in Backdrop ChoiceCard GlassCard HeroButton SectionHeader SidebarButton StatTile; do' \
-    'test -s "/usr/share/plasma/plasmoids/org.novrin.shield/contents/ui/kit/${f}.qml"'; then rc=0; else rc=1; fi
+rc=0
+has_lines "${BUILD}" <<'EOF' || rc=1
+for f in Backdrop ChoiceCard GlassCard HeroButton SectionHeader SidebarButton StatTile; do
+test -s "/usr/share/plasma/plasmoids/org.novrin.shield/contents/ui/kit/${f}.qml"
+EOF
 result "S2: build.sh: asserts the Shield kit is installed" "${rc}"
 
 # --- tray: both layouts show it, a one-time update adds it for existing users (V4, S3) -----------
@@ -134,7 +152,9 @@ for app in vpn shield; do
     else
         echo "    no single plasma-updates/*-2026-12-${app}.js"; rc=1
     fi
-    has_text "${BUILD}" 'for script in "${RUNTIME}"/plasma-updates/*.js; do' || rc=1
+    has_lines "${BUILD}" <<'EOF' || rc=1
+for script in "${RUNTIME}"/plasma-updates/*.js; do
+EOF
     result "tray: org.novrin.${app} shown on new desktops and added for existing users" "${rc}"
 done
 
@@ -172,19 +192,42 @@ sys.exit(0 if len(mine) == 1 and narrow else 1)
 PY
     result "R21 window rule: KWin gives the plasmawindowed window titled ${title} the org.novrin.${app} entry" $?
 done
-if all_in "${BUILD}" 'put "${RUNTIME}/kwinrulesrc" /etc/xdg/kwinrulesrc' \
-    && has_text "${BUILD}" "Shield's, VPN's, Storage's or Files' window would show as Plasma Windowed in the dock" \
-        'for app in ("shield", "vpn", "storage", "files"):' \
-        'pathlib.Path(f"/usr/share/plasma/plasmoids/org.novrin.{app}/metadata.json").read_text())["KPlugin"]["Name"]'; then rc=0; else rc=1; fi
+rc=0
+all_lines "${BUILD}" <<'EOF' || rc=1
+put "${RUNTIME}/kwinrulesrc" /etc/xdg/kwinrulesrc
+EOF
+has_lines "${BUILD}" <<'EOF' || rc=1
+Shield's, VPN's, Storage's or Files' window would show as Plasma Windowed in the dock
+for app in ("shield", "vpn", "storage", "files"):
+pathlib.Path(f"/usr/share/plasma/plasmoids/org.novrin.{app}/metadata.json").read_text())["KPlugin"]["Name"]
+EOF
 result "R21-build: build.sh installs the window rules as /etc/xdg/kwinrulesrc and checks them against the installed apps" "${rc}"
 
 # --- Shield (network): zones and DNS in build.sh (N1, N2) ----------------------------------------
-if has_text "${BUILD}" 'for port in 1025-65535/tcp 1025-65535/udp; do' 'query-port="${port}"' \
-        'for svc in dhcpv6-client ssh mdns kdeconnect; do' 'zone=novrin-public --list-ports' \
-        "grep -qx 'Domains=~.' /usr/lib/systemd/resolved.conf.d/60-novrin-dns.conf"; then rc=0; else rc=1; fi
+rc=0
+has_lines "${BUILD}" <<'EOF' || rc=1
+for port in 1025-65535/tcp 1025-65535/udp; do
+query-port="${port}"
+for svc in dhcpv6-client ssh mdns kdeconnect; do
+zone=novrin-public --list-ports
+grep -qx 'Domains=~.' /usr/lib/systemd/resolved.conf.d/60-novrin-dns.conf
+EOF
 result "N1: build.sh asserts the home zone's ports and ssh, no public ports, and Domains=~." "${rc}"
-if all_in "${RUNTIME}/systemd/novrin-dns.resolved.conf" 'Domains=~.' \
-    && all_in "${BUILD}" 'put "${RUNTIME}/systemd/novrin-dns.resolved.conf" /usr/lib/systemd/resolved.conf.d/60-novrin-dns.conf'; then rc=0; else rc=1; fi
+# The home zone is the default zone, set after the apps' RPMs are installed (their %post scriptlets
+# and firewalld's own defaults must not undo it, and it must exist before it is chosen).
+rc=0
+has_text "${BUILD}" 'firewall-offline-cmd --set-default-zone=novrin-home' || rc=1
+zone_line="$(grep -nE '^[[:space:]]*firewall-offline-cmd --set-default-zone=novrin-home' "${BUILD}" | head -n 1 | cut -d: -f1)"
+install_line="$(grep -nF "dnf -y install --setopt=install_weak_deps=False \"\${APP_RPMS[@]}\"" "${BUILD}" | grep -vE '^[0-9]+:[[:space:]]*#' | head -n 1 | cut -d: -f1)"
+if [[ -z "${zone_line}" || -z "${install_line}" || "${zone_line}" -le "${install_line}" ]]; then
+    echo "    --set-default-zone=novrin-home (line ${zone_line:-none}) is not after the apps' RPM install (line ${install_line:-none})"; rc=1
+fi
+result "N1b: build.sh sets the novrin-home default zone, after the apps' RPM install" "${rc}"
+rc=0
+all_in "${RUNTIME}/systemd/novrin-dns.resolved.conf" 'Domains=~.' || rc=1
+all_lines "${BUILD}" <<'EOF' || rc=1
+put "${RUNTIME}/systemd/novrin-dns.resolved.conf" /usr/lib/systemd/resolved.conf.d/60-novrin-dns.conf
+EOF
 result "N2: the image default routes every lookup without its own domain (~.) to Quad9" "${rc}"
 
 # --- N3: the OS's DNS default and hardening match what Novrin Shield expects ---------------------
@@ -204,21 +247,30 @@ settings() { grep -vE '^[[:space:]]*(#|$)' "$1"; }
 rc=0
 diff <(printf '%s\n' "${DNS_PIN[@]}") <(settings "${RUNTIME}/systemd/novrin-dns.resolved.conf") || rc=1
 diff <(printf '%s\n' "${HARDENING_PIN[@]}") <(settings "${RUNTIME}/systemd/novrin-hardening.sysctl.conf") || rc=1
-all_in "${BUILD}" 'put "${RUNTIME}/systemd/novrin-hardening.sysctl.conf" /usr/lib/sysctl.d/60-novrin-hardening.conf' || rc=1
+all_lines "${BUILD}" <<'EOF' || rc=1
+put "${RUNTIME}/systemd/novrin-hardening.sysctl.conf" /usr/lib/sysctl.d/60-novrin-hardening.conf
+EOF
 result "N3: novrin-dns.resolved.conf and novrin-hardening.sysctl.conf hold exactly the settings Shield's tests embed" "${rc}"
 
 # --- USB: the notifier and the IPC access control file (U1, U2) ---------------------------------
-if all_in "$(expected novrin-shield)" '0755 /usr/libexec/novrin/novrin-usb-notify' '0644 /usr/lib/systemd/user/novrin-usb-notify.service' \
-        '0644 /usr/lib/systemd/user-preset/80-novrin-shield.preset' \
-    && has_text "${BUILD}" '[[ -x /usr/libexec/novrin/novrin-usb-notify ]]' \
-        'test -L /etc/systemd/user/plasma-workspace.target.wants/novrin-usb-notify.service'; then rc=0; else rc=1; fi
+rc=0
+all_in "$(expected novrin-shield)" '0755 /usr/libexec/novrin/novrin-usb-notify' '0644 /usr/lib/systemd/user/novrin-usb-notify.service' \
+    '0644 /usr/lib/systemd/user-preset/80-novrin-shield.preset' || rc=1
+has_text "${BUILD}" '[[ -x /usr/libexec/novrin/novrin-usb-notify ]]' \
+    'test -L /etc/systemd/user/plasma-workspace.target.wants/novrin-usb-notify.service' || rc=1
 result "U1: build.sh installs the notifier (novrin-shield RPM) and checks it is enabled for everyone" "${rc}"
 IPC="${RUNTIME}/usbguard/IPCAccessControl-wheel"
-if [[ "$(cat "${IPC}")" == Devices=list,listen ]] \
-    && all_in "${BUILD}" 'install -D -m 0600 "${RUNTIME}/usbguard/IPCAccessControl-wheel" /etc/usbguard/IPCAccessControl.d/:wheel' \
-    && has_text "${BUILD}" "s|^IPCAllowedGroups=.*|IPCAllowedGroups=|" "! grep -qE '^IPCAllowedGroups=.*[^[:space:]]'" \
-        '[[ "$(cat /etc/usbguard/IPCAccessControl.d/:wheel)" == Devices=list,listen ]]' \
-        '[[ "$(stat -c %a /etc/usbguard/IPCAccessControl.d/:wheel)" == 600 ]]'; then rc=0; else rc=1; fi
+rc=0
+[[ "$(cat "${IPC}")" == Devices=list,listen ]] || rc=1
+all_lines "${BUILD}" <<'EOF' || rc=1
+install -D -m 0600 "${RUNTIME}/usbguard/IPCAccessControl-wheel" /etc/usbguard/IPCAccessControl.d/:wheel
+EOF
+has_lines "${BUILD}" <<'EOF' || rc=1
+s|^IPCAllowedGroups=.*|IPCAllowedGroups=|
+! grep -qE '^IPCAllowedGroups=.*[^[:space:]]'
+[[ "$(cat /etc/usbguard/IPCAccessControl.d/:wheel)" == Devices=list,listen ]]
+[[ "$(stat -c %a /etc/usbguard/IPCAccessControl.d/:wheel)" == 600 ]]
+EOF
 result "U2: wheel may list and watch USB devices but not change them (IPC access control file)" "${rc}"
 
 echo "apps wiring: ${pass} passed, ${fail} failed"

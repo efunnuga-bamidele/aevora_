@@ -22,6 +22,12 @@ usage() {
 name="$1"
 version="$2"
 
+# The name goes into file names, URLs and awk: only a plain app name is accepted, before any use.
+if [[ ! "${name}" =~ ^[a-z0-9][a-z0-9-]*$ ]]; then
+    echo "bump-app: NAME must be lower-case letters, digits and hyphens, got '${name}'" >&2
+    exit 2
+fi
+
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 lock="${here}/../desktop/image/build_files/apps.lock"
 files_dir="${here}/../desktop/image/build_files/apps"
@@ -39,7 +45,7 @@ fi
 
 [[ -f "${lock}" ]] || { echo "bump-app: no lock file at ${lock}" >&2; exit 1; }
 
-old_line="$(awk -v n="${name}" '$1 == n && $1 !~ /^#/ { print; exit }' "${lock}")"
+old_line="$(NAME="${name}" awk '$1 == ENVIRON["NAME"] && $1 !~ /^#/ { print; exit }' "${lock}")"
 if [[ -z "${old_line}" ]]; then
     echo "bump-app: '${name}' is not in ${lock}; only an existing app can be moved" >&2
     exit 2
@@ -56,20 +62,35 @@ download() { # download URL OUTFILE
 
 tmp="$(mktemp -d)"
 newlock=""
-trap 'rm -rf "${tmp}" "${newlock}"' EXIT
+newfiles=""
+trap 'rm -rf "${tmp}" "${newlock}" "${newfiles}"' EXIT
 
 url="https://github.com/efunnuga-bamidele/${name}/releases/download/v${version}/${name}-${version}-1.noarch.rpm"
 files_url="https://raw.githubusercontent.com/efunnuga-bamidele/${name}/v${version}/packaging/files-expected.txt"
 
 download "${url}" "${tmp}/app.rpm"
 download "${files_url}" "${tmp}/files-expected"
-newlock="$(mktemp "${lock}.XXXXXX")"
 sha="$(sha256sum "${tmp}/app.rpm" | cut -d' ' -f1)"
+files_copy="${files_dir}/${name}.files-expected"
 
-awk -v n="${name}" -v v="${version}" -v u="${url}" -v s="${sha}" \
-    '$1 == n && $1 !~ /^#/ { print n " " v " " u " " s; next } { print }' "${lock}" > "${newlock}"
+# Both new files are made complete beside the old ones first; only then are the two put in place.
+# Everything that can fail (the copy, the awk, the chmod) happens before the first mv, so neither
+# file changes unless both are ready. The two mv are renames inside one folder each and are
+# not expected to fail; if the second did, the lock (the pin the build trusts) would still be
+# the one left to re-run: bump-app again rewrites both. So the copy goes first and the lock last.
+newlock="$(mktemp "${lock}.XXXXXX")"
+newfiles="$(mktemp "${files_copy}.XXXXXX")"
+NAME="${name}" awk -v v="${version}" -v u="${url}" -v s="${sha}" \
+    '$1 == ENVIRON["NAME"] && $1 !~ /^#/ { print $1 " " v " " u " " s; next } { print }' "${lock}" > "${newlock}"
+cp "${tmp}/files-expected" "${newfiles}"
+chmod --reference="${lock}" "${newlock}"
+if [[ -e "${files_copy}" ]]; then
+    chmod --reference="${files_copy}" "${newfiles}"
+else
+    chmod 0644 "${newfiles}"
+fi
+mv "${newfiles}" "${files_copy}"
 mv "${newlock}" "${lock}"
-cp "${tmp}/files-expected" "${files_dir}/${name}.files-expected"
 
 echo "bump-app: ${name} ${old_version} -> ${version}"
 echo "  url:    ${url}"

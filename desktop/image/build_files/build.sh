@@ -1079,6 +1079,22 @@ while read -r name version url sum; do
 done < "${APPS_LOCK}"
 [[ " ${APPS[*]} " == *" novrin-vpn "* && " ${APPS[*]} " == *" novrin-shield "* ]] \
     || { echo "apps.lock must pin novrin-vpn and novrin-shield" >&2; exit 1; }
+# novrin-shield requires /usr/bin/notify-send (libnotify), also used by Novrin Updates below; the
+# app install may add nothing, so libnotify goes in first.
+rpm -q libnotify >/dev/null || dnf -y install --setopt=install_weak_deps=False libnotify
+# Every requirement of both RPMs must already be provided by the image (rpmlib() features and
+# scriptlet shells aside, and what the two RPMs provide themselves, such as config(NAME)), so a
+# missing one is named here rather than as an unexplained extra package. The first field is the
+# name: a version operator after it is dropped.
+rpm -qp --provides "${APP_RPMS[@]}" | awk '{ print $1 }' | sort -u > /tmp/rpms-apps-provides
+for name in "${APPS[@]}"; do
+    while read -r req _; do
+        [[ -z "${req}" || "${req}" == rpmlib\(* || "${req}" == /bin/sh || "${req}" == /usr/bin/sh ]] && continue
+        grep -qxF -- "${req}" /tmp/rpms-apps-provides && continue
+        rpm -q --whatprovides "${req}" >/dev/null 2>&1 \
+            || { echo "${name} needs ${req}, which is not in the image at this point" >&2; exit 1; }
+    done < <(rpm -qp --requires "/tmp/novrin-apps/${name}.rpm")
+done
 rpm -qa --qf '%{NAME}\n' | sort -u > /tmp/rpms-before
 rpm -qa --qf '%{NAME}-%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\n' | sort > /tmp/nevra-before
 printf '%s\n' "${APPS[@]}" | sort -u > /tmp/rpms-wanted
@@ -1447,7 +1463,6 @@ test -L /etc/systemd/user/plasma-workspace.target.wants/novrin-looks-fallback.se
 # without a password (polkit rule, three units, "start" only).
 [[ -e /usr/lib/systemd/system/uupd.timer && -e /usr/lib/systemd/system/uupd.service ]] \
     || { echo "uupd missing: Novrin Updates relies on it" >&2; exit 1; }
-rpm -q libnotify >/dev/null || dnf -y install --setopt=install_weak_deps=False libnotify
 put_exec "${RUNTIME}/bin/novrin-update" /usr/bin/novrin-update
 for unit in novrin-update-auto-on.service novrin-update-auto-off.service; do
     put "${RUNTIME}/systemd/${unit}" "/usr/lib/systemd/system/${unit}"
@@ -2459,7 +2474,8 @@ for unit in novrin-shield-scan.service novrin-shield-realtime.service; do
 done
 # The old app entries (compat/applications) open what the RPMs' entries open, under the same name and icon.
 for app in shield vpn; do
-    alias="$(grep -lx "Exec=plasmawindowed org.novrin.${app}" "${RUNTIME}"/compat/applications/*.desktop)"
+    alias="$(grep -lx "Exec=plasmawindowed org.novrin.${app}" "${RUNTIME}"/compat/applications/*.desktop)" \
+        || { echo "no old app entry in compat/applications opens org.novrin.${app}" >&2; exit 1; }
     alias="/usr/share/applications/${alias##*/}"
     for key in Exec Icon Name; do
         [[ "$(sed -n "s/^${key}=//p" "${alias}" | head -n 1)" \

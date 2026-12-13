@@ -184,6 +184,65 @@ result "merges_missing_entries: once nothing clashes the old folder empties and 
 has "${C}/autostart/org.novrin.welcome.desktop" 'Name=Mine' && [[ -f "${C}/autostart/org.aevora.welcome.desktop" ]]
 result "keeps_existing_target: an autostart file already at the new name is not overwritten" $?
 
+# appletsrc_plugins_rewritten: widgets named before the rename load as placeholders that do not
+# report their old type, so the update renames plugin= before plasmashell reads the file. The
+# applet ids stay, so settings, shortcuts, panel order and desktop positions stay with them.
+fresh
+mkdir -p "${SYS}/plasma/plasmoids/org.novrin.dock" "${SYS}/plasma/plasmoids/org.novrin.weather"
+A="${C}/plasma-org.kde.plasma.desktop-appletsrc"
+cat > "${A}" <<'EOT'
+[ActionPlugins][0]
+RightButton;NoModifier=org.kde.contextmenu
+
+[Containments][1]
+activityId=a1
+formfactor=0
+location=0
+plugin=org.kde.plasma.folder
+
+[Containments][1][Applets][31]
+immutability=1
+plugin=org.aevora.weather
+
+[Containments][1][Applets][31][Configuration][General]
+city=Lagos
+
+[Containments][1][Applets][31][Configuration][General][Units]
+temperature=C
+
+[Containments][1][General]
+ItemGeometries-1920x1080=Applet-31:1200,80,320,240,0;
+ItemGeometriesHorizontal=Applet-31:1200,80,320,240,0;
+
+[Containments][2]
+location=4
+plugin=org.kde.panel
+
+[Containments][2][Applets][40]
+immutability=1
+plugin=org.aevora.dock
+
+[Containments][2][Applets][40][Configuration][General]
+launchers=applications:org.kde.konsole.desktop
+magnification=1.75
+
+[Containments][2][Applets][40][Shortcuts]
+global=Meta+D
+
+[Containments][2][Applets][41]
+plugin=org.aevora.gone
+
+[Containments][2][General]
+AppletOrder=40;41
+EOT
+sed -e 's/^plugin=org\.aevora\.weather$/plugin=org.novrin.weather/' -e 's/^plugin=org\.aevora\.dock$/plugin=org.novrin.dock/' "${A}" > "${WORK}/appletsrc.want"
+run
+cmp -s "${A}" "${WORK}/appletsrc.want" && grep -qxF 'plugin=org.aevora.gone' "${A}" && grep -qF 'org.aevora.gone' "${WORK}/log"
+result "appletsrc_plugins_rewritten: plugin= names the twin, ids and every other byte unchanged, a missing twin stays" $?
+run
+cmp -s "${A}" "${WORK}/appletsrc.want"
+result "appletsrc_plugins_rewritten: a second run changes nothing" $?
+
 # untouched_unrelated
 fresh
 printf '[General]\nColorScheme=BreezeDark\n\n[Icons]\nTheme=breeze-dark\n' > "${C}/kdeglobals"

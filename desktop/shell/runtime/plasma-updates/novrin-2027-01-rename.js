@@ -7,6 +7,10 @@
 // name the org.novrin. launcher where it exists, and each system tray's item lists and its own
 // applets name the org.novrin. widgets. The rename rules (tools/rebrand/rename-map.tsv) are copied
 // here, case-preserving. A second run finds nothing left to change.
+// On an update kconf_update/novrin-rename.py has already renamed each widget's plugin= in the
+// applets file before plasmashell starts (a widget whose plugin is missing loads as a placeholder
+// that reports no type, so this script could not see it). The swap below is only a fallback for a
+// widget that still reports an org.aevora. type; placeholders (no type) are never touched.
 var NOVRIN_RENAME_PAIRS = [["aevora", "novrin"], ["Aevora", "Novrin"], ["AEVORA", "NOVRIN"]];
 var NOVRIN_RENAME_OLD = "org.aevora.";
 
@@ -102,10 +106,10 @@ function novrinRewriteWidget(w, report) {
 var novrinRenameReport = { swapped: 0, rewritten: 0, kept: [] };
 panels().concat(desktops()).forEach(function (containment) {
     containment.widgets().forEach(function (w) {
-        if (w.type.indexOf(NOVRIN_RENAME_OLD) === 0) novrinSwap(containment, w, novrinRenameReport);
+        if (w.type && w.type.indexOf(NOVRIN_RENAME_OLD) === 0) novrinSwap(containment, w, novrinRenameReport);
     });
     containment.widgets().forEach(function (w) {
-        if (w.type.indexOf(NOVRIN_RENAME_OLD) !== 0) novrinRewriteWidget(w, novrinRenameReport);
+        if (w.type && w.type.indexOf(NOVRIN_RENAME_OLD) !== 0) novrinRewriteWidget(w, novrinRenameReport);
     });
 });
 print("novrin-rename: swapped " + novrinRenameReport.swapped + ", pins and tray items rewritten in " +

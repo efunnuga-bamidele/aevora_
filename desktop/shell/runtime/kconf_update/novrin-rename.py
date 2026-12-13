@@ -8,7 +8,8 @@
    [org.kde.kdecoration2] theme and [Plugins] <script>Enabled keys; plasmarc [Theme] name;
    ksplashrc [KSplash] Theme; the lock screen's and the desktop's wallpaper (kscreenlockerrc and
    plasma-org.kde.plasma.desktop-appletsrc, which plasmashell has not read yet: novrin-user-updates
-   runs before it); Kvantum/kvantum.kvconfig theme; desktop IDs in mimeapps.list.
+   runs before it); widget and containment plugin= in that file (twin under plasma/plasmoids);
+   Kvantum/kvantum.kvconfig theme; desktop IDs in mimeapps.list.
 2. ~/.config/autostart entries named after an old launcher take the new name (contents renamed,
    so a hidden override still hides the Novrin entry); a symlink points at the renamed target.
 3. Folders: ~/.config/aevora, ~/.local/state/aevora, ~/.local/share/aevora (and Shield's
@@ -81,6 +82,7 @@ def twin_check(home, kind):
         # widgetStyle names a Qt style plugin; the image sets "kvantum" and no Novrin-named style exists.
         "style": lambda v: False,
         "wallpaper": wallpaper,
+        "plasmoid": lambda v: home.in_data(os.path.join("plasma", "plasmoids", v)),
     }[kind]
 
 
@@ -98,6 +100,10 @@ SETTINGS = (
     ("plasma-org.kde.plasma.desktop-appletsrc", r"^\[Containments\]\[[^]]+\]\[Wallpaper\]\[org\.kde\.image\]\[General\]$",
      ("Image", "PreviewImage"), "wallpaper"),
     (os.path.join("Kvantum", "kvantum.kvconfig"), "[General]", ("theme",), "kvantum"),
+    # Widgets and containments: a plugin that is not installed loads as a placeholder that does not
+    # report its type, so the Plasma update could not find it; renamed here, before plasmashell
+    # starts, the applet keeps its id (settings, shortcuts, panel order, desktop position).
+    ("plasma-org.kde.plasma.desktop-appletsrc", r"^\[Containments\]\[[^]]+\](\[Applets\]\[[^]]+\])*$", ("plugin",), "plasmoid"),
 )
 MIME_SECTIONS = ("[Default Applications]", "[Added Associations]", "[Removed Associations]")
 

@@ -105,6 +105,16 @@ check("missing_twin_left_alone: a twin that cannot be added or is not installed 
     snapshot([failed]), failedBefore);
 check("missing_twin_left_alone: reported", /kept org\.aevora\.dock/.test(outFailed) && /kept org\.aevora\.weather/.test(outFailed), true);
 
+// placeholder_untouched: on a real update a widget whose plasmoid is missing loads as a placeholder
+// that reports type "" while its applet group still says plugin=org.aevora.dock (novrin-rename.py
+// renames that before plasmashell starts). The script must not remove, duplicate or edit it.
+const ph = makePanel({}, [["org.kde.plasma.kickoff"], ["", { groups: MAGNIFY }]]);
+ph.widgets()[1].plugin = "org.aevora.dock";
+const phBefore = snapshot([ph]);
+const outPh = run([ph]);
+check("placeholder_untouched: a placeholder (type \"\") is neither swapped, duplicated nor edited",
+    [snapshot([ph]), ph.widgets().length, /swapped 0, pins and tray items rewritten in 0/.test(outPh)], [phBefore, 2, true]);
+
 // idempotent_second_run
 const twice = makePanel({}, [["org.aevora.dock", { groups: MAGNIFY }], ["org.aevora.storage"]]);
 run([twice]);

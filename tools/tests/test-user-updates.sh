@@ -7,7 +7,7 @@ ROOT="${HERE}/../.."
 SCRIPT="${ROOT}/desktop/shell/runtime/libexec/novrin-user-updates"
 UNIT="${ROOT}/desktop/shell/runtime/systemd/novrin-user-updates.service"
 BUILD="${ROOT}/desktop/image/build_files/build.sh"
-COMPAT="${ROOT}/desktop/shell/runtime/compat"
+FROZEN="${ROOT}/desktop/shell/runtime/frozen"
 WORK="$(mktemp -d)"; trap 'rm -rf "${WORK}"' EXIT
 pass=0; fail=0
 result() { if [[ "$2" -eq 0 ]]; then pass=$((pass + 1)); echo "ok   $1"; else fail=$((fail + 1)); echo "FAIL $1"; fi; }
@@ -19,7 +19,7 @@ printf '%s\n' "$@" > "${KCU_LOG}"
 SH
 chmod +x "${WORK}/kconf_update"
 run() { env -i PATH="${PATH}" KCU_LOG="${WORK}/args" NOVRIN_KCONF_UPDATE="${1}" NOVRIN_UPD_DIR="${WORK}/upd" \
-            NOVRIN_COMPAT_DIR="${COMPAT}" bash "${SCRIPT}"; }
+            NOVRIN_FROZEN_DIR="${FROZEN}" bash "${SCRIPT}"; }
 
 # Two update files frozen under their pre-rename names, one named after the rename, and two that are
 # not Novrin's updates.
@@ -35,9 +35,9 @@ rm -f "${WORK}/args"; run "${WORK}/kconf_update"; rc=$?
 result "every Novrin .upd, frozen pre-rename names first, is named to kconf_update, and nothing else" $?
 
 rm -f "${WORK}/args"; env -i PATH="${PATH}" KCU_LOG="${WORK}/args" NOVRIN_KCONF_UPDATE="${WORK}/kconf_update" \
-    NOVRIN_UPD_DIR="${WORK}/upd" NOVRIN_COMPAT_DIR="${WORK}/no-compat" bash "${SCRIPT}"; rc=$?
+    NOVRIN_UPD_DIR="${WORK}/upd" NOVRIN_FROZEN_DIR="${WORK}/no-frozen" bash "${SCRIPT}"; rc=$?
 { [[ ${rc} -eq 0 && "$(cat "${WORK}/args")" == "${WORK}/upd/novrin-notes.upd" ]]; }
-result "without the compat globs file only novrin-*.upd runs" $?
+result "without the frozen globs file only novrin-*.upd runs" $?
 
 rm -f "${WORK}"/upd/*.upd "${WORK}/args"; : > "${WORK}/upd/plasma6.0-remove-old-shortcuts.upd"
 run "${WORK}/kconf_update"; rc=$?
@@ -55,7 +55,7 @@ grep -qx 'Before=plasma-plasmashell.service plasma-kwin_wayland.service plasma-k
 result "the unit runs at login, before the shell, KWin and shortcuts start" $?
 
 grep -qF "put_exec \"\${RUNTIME}/libexec/novrin-user-updates\" /usr/libexec/novrin/novrin-user-updates" "${BUILD}" \
-    && grep -qxF "put \"\${RUNTIME}/compat/user-updates-old-glob\" /usr/share/novrin/compat/user-updates-old-glob" "${BUILD}" \
+    && grep -qxF "put \"\${RUNTIME}/frozen/user-updates-old-glob\" /usr/share/novrin/frozen/user-updates-old-glob" "${BUILD}" \
     && grep -qxF 'systemctl --global enable novrin-user-updates.service' "${BUILD}" \
     && grep -qF 'plasma-workspace.target.wants/novrin-user-updates.service' "${BUILD}"
 result "build.sh installs, enables and asserts the login updates" $?
@@ -69,6 +69,12 @@ for u in browser-launcher looks-fallback update-notify shield-realtime shield-sc
     grep -qE '^After=(.* )?novrin-user-updates\.service( |$)' "${HERE}/../../desktop/shell/runtime/systemd/novrin-${u}.service" || r=1
 done
 result "units using the novrin folders start after the login updates (a oneshot) have finished" ${r}
+
+# The globs are permanent (the frozen update files keep their names for good), so they live outside
+# the one-release compat folder.
+[[ -f "${FROZEN}/user-updates-old-glob" && ! -e "${ROOT}/desktop/shell/runtime/compat/user-updates-old-glob" ]] \
+    && grep -qi 'permanent' "${FROZEN}/user-updates-old-glob"
+result "the old update globs are permanent: frozen/, not compat/" $?
 
 echo "user updates: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]

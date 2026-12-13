@@ -1549,8 +1549,9 @@ put "${RUNTIME}/kconf_update/novrin-rename.py" /usr/share/kconf_update/novrin-re
 # R8-8: KDE skips .upd files whose mtime is 0, as every file in the image is; run Novrin's at login.
 put_exec "${RUNTIME}/libexec/novrin-user-updates" /usr/libexec/novrin/novrin-user-updates
 put "${RUNTIME}/systemd/novrin-user-updates.service" /usr/lib/systemd/user/novrin-user-updates.service
-# This release only: the globs of the update files named before the rename (compat/).
-put "${RUNTIME}/compat/user-updates-old-glob" /usr/share/novrin/compat/user-updates-old-glob
+# Permanent: the globs of the update files named before the rename, which keep those names for
+# good (frozen/, never removed).
+put "${RUNTIME}/frozen/user-updates-old-glob" /usr/share/novrin/frozen/user-updates-old-glob
 # This release only: the command names and desktop IDs from before the rename keep working, so
 # dock pins and habits survive the update (compat/bin, compat/applications; hidden from menus).
 for shim in "${RUNTIME}"/compat/bin/*; do put_exec "${shim}" "/usr/bin/${shim##*/}"; done
@@ -2309,7 +2310,14 @@ grep -q 'org.novrin.vpn' /usr/share/plasma/shells/org.kde.plasma.desktop/content
 grep -q '"EnabledByDefault": true' /usr/share/plasma/plasmoids/org.novrin.vpn/metadata.json
 grep -q '"use24hFormat": 0' /usr/share/plasma/look-and-feel/org.novrin.dawn.desktop/contents/layouts/org.kde.plasma.desktop-layout.js \
     || { echo "top bar clock not 12-hour in the layout (R22)" >&2; exit 1; }
-test ! -e /usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/novrin-2026-12-clock-24h.js
+# Removed Plasma updates (the 24-hour clock) never come back (frozen/removed-plasma-updates).
+grep -v -e '^#' -e '^$' "${RUNTIME}/frozen/removed-plasma-updates" | grep -q . \
+    || { echo "frozen/removed-plasma-updates lists nothing" >&2; exit 1; }
+while IFS= read -r removed; do
+    [[ -z "${removed}" || "${removed}" == '#'* ]] && continue
+    test ! -e "/usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/${removed}" \
+        || { echo "removed Plasma update ${removed} is back" >&2; exit 1; }
+done < "${RUNTIME}/frozen/removed-plasma-updates"
 test -s /usr/share/icons/Novrin/scalable/status/battery-060-symbolic.svg \
     || { echo "Novrin status icons missing" >&2; exit 1; }
 grep -q 'autoFontAndSize": false' /usr/share/plasma/look-and-feel/org.novrin.dawn.desktop/contents/layouts/org.kde.plasma.desktop-layout.js \

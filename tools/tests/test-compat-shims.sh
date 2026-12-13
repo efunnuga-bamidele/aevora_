@@ -95,7 +95,7 @@ grep -qxF 'for shim in "${RUNTIME}"/compat/bin/*; do put_exec "${shim}" "/usr/bi
 result "build.sh installs compat/bin/* to /usr/bin" $?
 grep -qxF 'for alias in "${RUNTIME}"/compat/applications/*.desktop; do put "${alias}" "/usr/share/applications/${alias##*/}"; done' "${BUILD}"
 result "build.sh installs compat/applications/*.desktop to /usr/share/applications" $?
-for data in claude-code-old-source user-updates-old-glob; do
+for data in claude-code-old-source; do
     grep -qxF "put \"\${RUNTIME}/compat/${data}\" /usr/share/novrin/compat/${data}" "${BUILD}"
     result "build.sh still installs compat/${data} as data" $?
 done

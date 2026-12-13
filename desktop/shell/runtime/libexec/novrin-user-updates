@@ -9,9 +9,10 @@
 set -uo pipefail
 KCONF_UPDATE="${NOVRIN_KCONF_UPDATE:-/usr/libexec/kf6/kconf_update}"
 UPD_DIR="${NOVRIN_UPD_DIR:-/usr/share/kconf_update}"
-# The update files named before the rename keep their old names (frozen); their globs live in the
-# compat folder so this file carries no old name. They run first, as they always have.
-OLD_GLOBS="${NOVRIN_COMPAT_DIR:-/usr/share/novrin/compat}/user-updates-old-glob"
+# The update files named before the rename keep their old names for good (frozen); their globs
+# live in the permanent frozen folder so this file carries no old name. They run first, as they
+# always have.
+OLD_GLOBS="${NOVRIN_FROZEN_DIR:-/usr/share/novrin/frozen}/user-updates-old-glob"
 shopt -s nullglob
 files=()
 if [[ -r "${OLD_GLOBS}" ]]; then

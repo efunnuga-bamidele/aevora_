@@ -1,4 +1,0 @@
-# Read by libexec/novrin-user-updates (this release only). The kconf_update files named before the
-# Novrin rename keep their old names for good (kconf_update remembers them by name and Id), so the
-# login runner hands these to kconf_update too, before the novrin-*.upd ones. One glob per line.
-aevora-*.upd

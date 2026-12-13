@@ -2456,10 +2456,12 @@ for unit in novrin-shield-scan.service novrin-shield-realtime.service; do
 done
 # The old app entries (compat/applications) open what the RPMs' entries open, under the same name and icon.
 for app in shield vpn; do
+    alias="$(grep -lx "Exec=plasmawindowed org.novrin.${app}" "${RUNTIME}"/compat/applications/*.desktop)"
+    alias="/usr/share/applications/${alias##*/}"
     for key in Exec Icon Name; do
-        [[ "$(sed -n "s/^${key}=//p" "/usr/share/applications/org.aevora.${app}.desktop" | head -n 1)" \
+        [[ "$(sed -n "s/^${key}=//p" "${alias}" | head -n 1)" \
             == "$(sed -n "s/^${key}=//p" "/usr/share/applications/org.novrin.${app}.desktop" | head -n 1)" ]] \
-            || { echo "org.aevora.${app}.desktop: ${key} differs from org.novrin.${app}.desktop" >&2; exit 1; }
+            || { echo "${alias}: ${key} differs from org.novrin.${app}.desktop" >&2; exit 1; }
     done
 done
 # R18: resources.

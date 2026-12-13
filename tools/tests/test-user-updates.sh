@@ -81,7 +81,8 @@ result "build.sh installs, enables and asserts the login updates" $?
 # so After= holds them until it has finished.
 grep -qxF 'Type=oneshot' "${UNIT}"
 r=$?
-for u in browser-launcher looks-fallback update-notify shield-realtime shield-scan; do
+# (Shield's scan and real-time units come from its RPM: build.sh checks them as installed.)
+for u in browser-launcher looks-fallback update-notify; do
     grep -qE '^After=(.* )?novrin-user-updates\.service( |$)' "${HERE}/../../desktop/shell/runtime/systemd/novrin-${u}.service" || r=1
 done
 result "units using the novrin folders start after the login updates (a oneshot) have finished" ${r}

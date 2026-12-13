@@ -445,20 +445,13 @@ firewall-offline-cmd --zone="${FW_ZONE}" --add-service=kdeconnect
 # puts open Wi-Fi networks in novrin-public (default on). Waydroid's bridge and Tailscale stay in
 # the trusted zone in either mode: Fedora's waydroid-net.sh binds waydroid0 there when it starts,
 # and the permanent bindings keep both there should that ever be missed.
-for zone in novrin-home novrin-public; do
-    put "${RUNTIME}/firewalld/${zone}.xml" "/usr/lib/firewalld/zones/${zone}.xml"
-done
-firewall-offline-cmd --set-default-zone=novrin-home
-firewall-offline-cmd --zone=trusted --add-interface=waydroid0
-firewall-offline-cmd --zone=trusted --add-interface=tailscale0
-put_exec "${RUNTIME}/libexec/novrin-shield-net" /usr/libexec/novrin-shield-net
-ln -sf /usr/libexec/novrin-shield-net /usr/bin/novrin-shield-net
-put_exec "${RUNTIME}/networkmanager/60-novrin-open-wifi" /usr/lib/NetworkManager/dispatcher.d/60-novrin-open-wifi
+# The zones, novrin-shield-net, the dispatcher and its polkit files come from the novrin-shield
+# RPM (Plan 4); the default zone is set once it is installed (Novrin VPN and Novrin Shield below).
 # Changes run as root through pkexec; active local administrators need no password to strengthen
 # protection and their password to weaken it, for the listed commands of
 # /usr/libexec/novrin-shield-net only.
-put "${RUNTIME}/polkit/org.novrin.shield-net.policy" /usr/share/polkit-1/actions/org.novrin.shield-net.policy
-put "${RUNTIME}/polkit/49-novrin-shield-net.rules" /usr/share/polkit-1/rules.d/49-novrin-shield-net.rules
+firewall-offline-cmd --zone=trusted --add-interface=waydroid0
+firewall-offline-cmd --zone=trusted --add-interface=tailscale0
 # Encrypted DNS: Quad9 over TLS when the network allows it (opportunistic, so captive portals keep
 # working), DNSSEC where the resolver supports it. Domains=~. routes lookups without a more
 # specific routing domain to Quad9; a VPN's or Tailscale's own domains keep their own DNS.
@@ -500,36 +493,7 @@ sed -i -e 's|^IPCAllowedGroups=.*|IPCAllowedGroups=|' \
        -e 's|^IPCAccessControlFiles=.*|IPCAccessControlFiles=/etc/usbguard/IPCAccessControl.d/|' "${UG_CONF}"
 grep -q '^IPCAccessControlFiles=' "${UG_CONF}" || echo 'IPCAccessControlFiles=/etc/usbguard/IPCAccessControl.d/' >> "${UG_CONF}"
 install -D -m 0600 "${RUNTIME}/usbguard/IPCAccessControl-wheel" /etc/usbguard/IPCAccessControl.d/:wheel
-put_exec "${RUNTIME}/libexec/novrin-usb-notify" /usr/libexec/novrin/novrin-usb-notify
-put "${RUNTIME}/systemd/novrin-usb-notify.service" /usr/lib/systemd/user/novrin-usb-notify.service
-systemctl --global enable novrin-usb-notify.service
-# Checks for the Shield (network) pieces.
-firewall-offline-cmd --check-config
-[[ "$(firewall-offline-cmd --get-default-zone)" == novrin-home ]] || { echo "novrin-home is not the default zone" >&2; exit 1; }
-for svc in dhcpv6-client ssh mdns kdeconnect; do
-    firewall-offline-cmd --zone=novrin-home --query-service="${svc}" >/dev/null \
-        || { echo "novrin-home does not allow ${svc}" >&2; exit 1; }
-done
-for port in 1025-65535/tcp 1025-65535/udp; do
-    firewall-offline-cmd --zone=novrin-home --query-port="${port}" >/dev/null \
-        || { echo "novrin-home does not open ${port} (FedoraWorkstation did)" >&2; exit 1; }
-done
-[[ -z "$(firewall-offline-cmd --zone=novrin-public --list-ports)" ]] \
-    || { echo "novrin-public opens ports" >&2; exit 1; }
-[[ "$(firewall-offline-cmd --zone=novrin-public --list-services)" == dhcpv6-client ]] \
-    || { echo "novrin-public allows more than dhcpv6-client" >&2; exit 1; }
-[[ "$(firewall-offline-cmd --zone=novrin-public --get-target)" == DROP ]] || { echo "novrin-public does not drop" >&2; exit 1; }
-for ifc in waydroid0 tailscale0; do
-    firewall-offline-cmd --zone=trusted --query-interface="${ifc}" >/dev/null \
-        || { echo "${ifc} is not in the trusted zone" >&2; exit 1; }
-done
-[[ -x /usr/libexec/novrin-shield-net && "$(readlink /usr/bin/novrin-shield-net)" == /usr/libexec/novrin-shield-net ]] \
-    || { echo "novrin-shield-net missing" >&2; exit 1; }
-[[ -x /usr/lib/NetworkManager/dispatcher.d/60-novrin-open-wifi ]] || { echo "open Wi-Fi dispatcher missing" >&2; exit 1; }
-grep -q '<annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/novrin-shield-net</annotate>' \
-    /usr/share/polkit-1/actions/org.novrin.shield-net.policy || { echo "shield-net polkit action missing" >&2; exit 1; }
-grep -q '"org.novrin.shield-net.manage"' /usr/share/polkit-1/rules.d/49-novrin-shield-net.rules \
-    || { echo "shield-net polkit rule missing" >&2; exit 1; }
+# novrin-usb-notify and its user unit come from the novrin-shield RPM, whose user preset enables it.
 { grep -qx 'DNSOverTLS=opportunistic' /usr/lib/systemd/resolved.conf.d/60-novrin-dns.conf \
     && grep -qx 'Domains=~.' /usr/lib/systemd/resolved.conf.d/60-novrin-dns.conf \
     && grep -qx 'DNSSEC=allow-downgrade' /usr/lib/systemd/resolved.conf.d/60-novrin-dns.conf \
@@ -550,9 +514,6 @@ done
     && [[ "$(cat /etc/usbguard/IPCAccessControl.d/:wheel)" == Devices=list,listen ]] \
     && [[ "$(stat -c %a /etc/usbguard/IPCAccessControl.d/:wheel)" == 600 ]]; } \
     || { echo "usbguard IPC access wrong: wheel may only list and listen to devices" >&2; exit 1; }
-[[ -x /usr/libexec/novrin/novrin-usb-notify ]] || { echo "novrin-usb-notify missing" >&2; exit 1; }
-test -L /etc/systemd/user/plasma-workspace.target.wants/novrin-usb-notify.service \
-    || { echo "USB blocked notifications not enabled" >&2; exit 1; }
 # --- end R15 Novrin Shield (network) ---------------------------------------------------------------
 # --- R18 resources: battery care, memory, storage -----------------------------------------------
 # Battery care: "novrin-power charge-limit 50-100" writes charge_control_end_threshold through
@@ -1047,24 +1008,8 @@ sed "s#${SANDBOX_NOVRIN}#file:///usr/share/novrin/chromium/#g" /usr/share/novrin
 # nftables table (inet novrin_killswitch) that drops what does not leave through a tunnel, and a
 # boot unit puts it back before the network starts. A dispatcher connects the chosen VPN when an
 # open Wi-Fi network comes up. Changes run through pkexec (polkit action org.novrin.vpn.manage).
-put_exec "${RUNTIME}/bin/novrin-vpn" /usr/bin/novrin-vpn
-put_exec "${RUNTIME}/libexec/novrin-vpn-killswitch" /usr/libexec/novrin-vpn-killswitch
-put_exec "${RUNTIME}/networkmanager/61-novrin-vpn-untrusted" /usr/lib/NetworkManager/dispatcher.d/61-novrin-vpn-untrusted
-put "${RUNTIME}/polkit/org.novrin.vpn.policy" /usr/share/polkit-1/actions/org.novrin.vpn.policy
-put "${RUNTIME}/polkit/49-novrin-vpn.rules" /usr/share/polkit-1/rules.d/49-novrin-vpn.rules
-put "${RUNTIME}/vpn/novrin-vpn-killswitch.service" /usr/lib/systemd/system/novrin-vpn-killswitch.service
-systemctl enable novrin-vpn-killswitch.service
-[[ -x /usr/bin/novrin-vpn ]] || { echo "novrin-vpn missing" >&2; exit 1; }
-[[ -x /usr/libexec/novrin-vpn-killswitch ]] || { echo "VPN kill switch helper missing" >&2; exit 1; }
-[[ -x /usr/lib/NetworkManager/dispatcher.d/61-novrin-vpn-untrusted ]] || { echo "open Wi-Fi VPN dispatcher missing" >&2; exit 1; }
-grep -q '<annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/novrin-vpn-killswitch</annotate>' \
-    /usr/share/polkit-1/actions/org.novrin.vpn.policy || { echo "VPN polkit action missing" >&2; exit 1; }
-grep -q '"org.novrin.vpn.manage"' /usr/share/polkit-1/rules.d/49-novrin-vpn.rules \
-    || { echo "VPN polkit rule missing" >&2; exit 1; }
-grep -qx 'ExecStart=/usr/libexec/novrin-vpn-killswitch restore' /usr/lib/systemd/system/novrin-vpn-killswitch.service \
-    || { echo "VPN kill switch unit wrong" >&2; exit 1; }
-systemctl is-enabled novrin-vpn-killswitch.service >/dev/null || { echo "novrin-vpn-killswitch.service not enabled" >&2; exit 1; }
-[[ -x /usr/sbin/nft ]] || { echo "nft missing (the VPN kill switch needs it)" >&2; exit 1; }
+# All of it comes from the novrin-vpn RPM, whose system preset enables the boot unit (installed and
+# checked after ClamAV, below).
 # R24-1: settings the rename left under the old /etc name (the open Wi-Fi VPN choice, the kill switch flag,
 # Shield's open Wi-Fi switch) move to /etc/novrin at boot, before the kill switch unit decides
 # whether to run. A rename part: remove it when compat/README says.
@@ -1102,20 +1047,135 @@ install -D -m 0644 /dev/stdin /usr/share/licenses/novrin/clamav.txt <<EOF_NOTE
 ClamAV, Fedora packages, unmodified; virus signatures are downloaded by freshclam, not shipped:
 ${CLAM_NEVRA}
 EOF_NOTE
-put "${RUNTIME}/systemd/novrin-clamav.tmpfiles.conf" /usr/lib/tmpfiles.d/novrin-clamav.conf
-put "${RUNTIME}/systemd/novrin-clamav-freshclam-once.timer.conf" \
-    /usr/lib/systemd/system/clamav-freshclam-once.timer.d/novrin.conf
+# /var/lib/clamav's tmpfiles line and the timer's boot run (a drop-in with [Timer] only, so this
+# enable does not depend on it) come from the novrin-shield RPM.
 systemctl enable clamav-freshclam-once.timer
 # One updater only: the timer, not freshclam's resident daemon.
 systemctl disable clamav-freshclam.service
-# The Shield backend, its weekly quick scan (on for everyone) and real-time protection for
-# Downloads (a path unit, off until switched on with "novrin-shield realtime on").
-put_exec "${RUNTIME}/bin/novrin-shield" /usr/bin/novrin-shield
-for unit in novrin-shield-scan.service novrin-shield-scan.timer novrin-shield-realtime.service \
-    novrin-shield-realtime.path; do
-    put "${RUNTIME}/systemd/${unit}" "/usr/lib/systemd/user/${unit}"
+# The Shield backend, its weekly quick scan (on for everyone, through the RPM's user preset) and
+# real-time protection for Downloads (off until "novrin-shield realtime on") come from the
+# novrin-shield RPM.
+# --- Plan 4: Novrin VPN and Novrin Shield, from their own releases (apps.lock) -------------------
+# Each app is an RPM built and released from its own repository (novrin-vpn, novrin-shield). The
+# pinned release asset is downloaded, its SHA-256 checked against apps.lock (tools/bump-app.sh
+# moves a pin), and both are installed in one transaction that may add nothing else: every
+# dependency (ClamAV and usbguard above, firewalld, NetworkManager, nftables, Plasma) is already in
+# the image. Their %post scriptlets apply the RPMs' presets (the kill switch boot unit, the weekly
+# scan and the USB notifier for everyone).
+APPS_LOCK=/ctx/apps.lock
+require_file "${APPS_LOCK}"
+APPS=()
+APP_RPMS=()
+declare -A APP_VERSION=()
+mkdir -p /tmp/novrin-apps
+while read -r name version url sum; do
+    [[ -z "${name}" || "${name}" == \#* ]] && continue
+    curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors -o "/tmp/novrin-apps/${name}.rpm" "${url}"
+    [[ "$(sha256_of "/tmp/novrin-apps/${name}.rpm")" == "${sum}" ]] \
+        || { echo "${name}: the downloaded RPM does not match its SHA-256 in apps.lock" >&2; exit 1; }
+    APPS+=("${name}")
+    APP_RPMS+=("/tmp/novrin-apps/${name}.rpm")
+    APP_VERSION["${name}"]="${version}"
+done < "${APPS_LOCK}"
+[[ " ${APPS[*]} " == *" novrin-vpn "* && " ${APPS[*]} " == *" novrin-shield "* ]] \
+    || { echo "apps.lock must pin novrin-vpn and novrin-shield" >&2; exit 1; }
+# novrin-shield requires /usr/bin/notify-send (libnotify), also used by Novrin Updates below; the
+# app install may add nothing, so libnotify goes in first.
+rpm -q libnotify >/dev/null || dnf -y install --setopt=install_weak_deps=False libnotify
+# Every requirement of both RPMs must already be provided by the image (rpmlib() features and
+# scriptlet shells aside, and what the two RPMs provide themselves, such as config(NAME)), so a
+# missing one is named here rather than as an unexplained extra package. The first field is the
+# name: a version operator after it is dropped.
+rpm -qp --provides "${APP_RPMS[@]}" | awk '{ print $1 }' | sort -u > /tmp/rpms-apps-provides
+for name in "${APPS[@]}"; do
+    while read -r req _; do
+        [[ -z "${req}" || "${req}" == rpmlib\(* || "${req}" == /bin/sh || "${req}" == /usr/bin/sh ]] && continue
+        grep -qxF -- "${req}" /tmp/rpms-apps-provides && continue
+        rpm -q --whatprovides "${req}" >/dev/null 2>&1 \
+            || { echo "${name} needs ${req}, which is not in the image at this point" >&2; exit 1; }
+    done < <(rpm -qp --requires "/tmp/novrin-apps/${name}.rpm")
 done
-systemctl --global enable novrin-shield-scan.timer
+rpm -qa --qf '%{NAME}\n' | sort -u > /tmp/rpms-before
+rpm -qa --qf '%{NAME}-%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\n' | sort > /tmp/nevra-before
+printf '%s\n' "${APPS[@]}" | sort -u > /tmp/rpms-wanted
+dnf -y install --setopt=install_weak_deps=False "${APP_RPMS[@]}"
+rpm -qa --qf '%{NAME}\n' | sort -u > /tmp/rpms-after
+rpm -qa --qf '%{NAME}-%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\n' | sort > /tmp/nevra-after
+if ! diff <(comm -13 /tmp/rpms-before /tmp/rpms-after) /tmp/rpms-wanted >&2; then
+    echo "installing the Novrin apps added packages besides them (diff above): their dependencies must already be in the image" >&2
+    exit 1
+fi
+comm -23 /tmp/nevra-before /tmp/nevra-after > /tmp/nevra-lost
+if [[ -s /tmp/nevra-lost ]]; then
+    echo "installing the Novrin apps changed packages that were already in the image:" >&2
+    cat /tmp/nevra-lost >&2
+    exit 1
+fi
+rm -rf /tmp/novrin-apps /tmp/rpms-* /tmp/nevra-* /run/dnf
+# Each package is at its pinned version and owns every path its repository's
+# packaging/files-expected.txt lists (copied to apps/<name>.files-expected), with that mode or link,
+# and every file of its widget (this replaced comparing the widget with a source tree here).
+for name in "${APPS[@]}"; do
+    [[ "$(rpm -q --qf '%{VERSION}' "${name}")" == "${APP_VERSION[${name}]}" ]] \
+        || { echo "${name} is not at the version apps.lock pins (${APP_VERSION[${name}]})" >&2; exit 1; }
+    require_file "/ctx/apps/${name}.files-expected"
+    while read -r mode path _ target; do
+        [[ "$(rpm -qf --qf '%{NAME}' "${path}")" == "${name}" ]] || { echo "${path} is not owned by ${name}" >&2; exit 1; }
+        if [[ "${mode}" == link ]]; then
+            [[ -L "${path}" && "$(readlink "${path}")" == "${target}" ]] || { echo "${path} is not a link to ${target}" >&2; exit 1; }
+        else
+            [[ -f "${path}" && ! -L "${path}" && "$(stat -c %04a "${path}")" == "${mode}" ]] \
+                || { echo "${path} is not a ${mode} file" >&2; exit 1; }
+        fi
+    done < "/ctx/apps/${name}.files-expected"
+    while IFS= read -r -d '' f; do
+        [[ "$(rpm -qf --qf '%{NAME}' "${f}")" == "${name}" ]] || { echo "${f} is not ${name}'s" >&2; exit 1; }
+    done < <(find "/usr/share/plasma/plasmoids/org.novrin.${name#novrin-}" -type f -print0)
+done
+# OS steps that need the RPMs' files: the default zone is Shield's novrin-home.
+firewall-offline-cmd --set-default-zone=novrin-home
+# Checks for the Shield (network) pieces.
+firewall-offline-cmd --check-config
+[[ "$(firewall-offline-cmd --get-default-zone)" == novrin-home ]] || { echo "novrin-home is not the default zone" >&2; exit 1; }
+for svc in dhcpv6-client ssh mdns kdeconnect; do
+    firewall-offline-cmd --zone=novrin-home --query-service="${svc}" >/dev/null \
+        || { echo "novrin-home does not allow ${svc}" >&2; exit 1; }
+done
+for port in 1025-65535/tcp 1025-65535/udp; do
+    firewall-offline-cmd --zone=novrin-home --query-port="${port}" >/dev/null \
+        || { echo "novrin-home does not open ${port} (FedoraWorkstation did)" >&2; exit 1; }
+done
+[[ -z "$(firewall-offline-cmd --zone=novrin-public --list-ports)" ]] \
+    || { echo "novrin-public opens ports" >&2; exit 1; }
+[[ "$(firewall-offline-cmd --zone=novrin-public --list-services)" == dhcpv6-client ]] \
+    || { echo "novrin-public allows more than dhcpv6-client" >&2; exit 1; }
+[[ "$(firewall-offline-cmd --zone=novrin-public --get-target)" == DROP ]] || { echo "novrin-public does not drop" >&2; exit 1; }
+for ifc in waydroid0 tailscale0; do
+    firewall-offline-cmd --zone=trusted --query-interface="${ifc}" >/dev/null \
+        || { echo "${ifc} is not in the trusted zone" >&2; exit 1; }
+done
+[[ -x /usr/libexec/novrin-shield-net && "$(readlink /usr/bin/novrin-shield-net)" == /usr/libexec/novrin-shield-net ]] \
+    || { echo "novrin-shield-net missing" >&2; exit 1; }
+[[ -x /usr/lib/NetworkManager/dispatcher.d/60-novrin-open-wifi ]] || { echo "open Wi-Fi dispatcher missing" >&2; exit 1; }
+grep -q '<annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/novrin-shield-net</annotate>' \
+    /usr/share/polkit-1/actions/org.novrin.shield-net.policy || { echo "shield-net polkit action missing" >&2; exit 1; }
+grep -q '"org.novrin.shield-net.manage"' /usr/share/polkit-1/rules.d/49-novrin-shield-net.rules \
+    || { echo "shield-net polkit rule missing" >&2; exit 1; }
+[[ -x /usr/libexec/novrin/novrin-usb-notify ]] || { echo "novrin-usb-notify missing" >&2; exit 1; }
+test -L /etc/systemd/user/plasma-workspace.target.wants/novrin-usb-notify.service \
+    || { echo "USB blocked notifications not enabled" >&2; exit 1; }
+[[ -x /usr/bin/novrin-vpn ]] || { echo "novrin-vpn missing" >&2; exit 1; }
+[[ -x /usr/libexec/novrin-vpn-killswitch ]] || { echo "VPN kill switch helper missing" >&2; exit 1; }
+[[ -x /usr/lib/NetworkManager/dispatcher.d/61-novrin-vpn-untrusted ]] || { echo "open Wi-Fi VPN dispatcher missing" >&2; exit 1; }
+grep -q '<annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/novrin-vpn-killswitch</annotate>' \
+    /usr/share/polkit-1/actions/org.novrin.vpn.policy || { echo "VPN polkit action missing" >&2; exit 1; }
+grep -q '"org.novrin.vpn.manage"' /usr/share/polkit-1/rules.d/49-novrin-vpn.rules \
+    || { echo "VPN polkit rule missing" >&2; exit 1; }
+grep -qx 'ExecStart=/usr/libexec/novrin-vpn-killswitch restore' /usr/lib/systemd/system/novrin-vpn-killswitch.service \
+    || { echo "VPN kill switch unit wrong" >&2; exit 1; }
+systemctl is-enabled novrin-vpn-killswitch.service >/dev/null || { echo "novrin-vpn-killswitch.service not enabled" >&2; exit 1; }
+[[ -x /usr/sbin/nft ]] || { echo "nft missing (the VPN kill switch needs it)" >&2; exit 1; }
+# --- end Plan 4 -------------------------------------------------------------------------------------
 # --- ECHO native, phase 1 (E5, docs/echo-native/ARCHITECTURE.md) ----------------------
 # The engine: llama.cpp's llama-server (MIT) built from a pinned release tag, CPU only. Every
 # x86-64 CPU variant is built and the best one for the computer is picked at run time (AVX2 on
@@ -1403,7 +1463,6 @@ test -L /etc/systemd/user/plasma-workspace.target.wants/novrin-looks-fallback.se
 # without a password (polkit rule, three units, "start" only).
 [[ -e /usr/lib/systemd/system/uupd.timer && -e /usr/lib/systemd/system/uupd.service ]] \
     || { echo "uupd missing: Novrin Updates relies on it" >&2; exit 1; }
-rpm -q libnotify >/dev/null || dnf -y install --setopt=install_weak_deps=False libnotify
 put_exec "${RUNTIME}/bin/novrin-update" /usr/bin/novrin-update
 for unit in novrin-update-auto-on.service novrin-update-auto-off.service; do
     put "${RUNTIME}/systemd/${unit}" "/usr/lib/systemd/system/${unit}"
@@ -1435,16 +1494,8 @@ while IFS= read -r -d '' src; do
 done < <(find "${RUNTIME}/sensorfaces/org.novrin.startupapps" -type f -print0)
 put "${RUNTIME}/systemmonitor/novrin-startup.page" /usr/share/plasma-systemmonitor/novrin-startup.page
 put "${RUNTIME}/applications/org.novrin.storage.desktop" /usr/share/applications/org.novrin.storage.desktop
-# Novrin Shield: its tray entry (security score, virus scans and quarantine, firewall, encrypted
-# DNS, USB protection; runs novrin-shield and novrin-shield-net) and a desktop entry that opens
-# the same view in its own window, so Shield is in Start under System.
-install_plasmoid org.novrin.shield
-put "${RUNTIME}/applications/org.novrin.shield.desktop" /usr/share/applications/org.novrin.shield.desktop
-# Novrin VPN: its tray entry (connect NordVPN or Surfshark, location, kill switch, auto-connect on
-# open Wi-Fi; runs novrin-vpn) and a desktop entry that opens the same view in its own window, so
-# Novrin VPN is in Start under System.
-install_plasmoid org.novrin.vpn
-put "${RUNTIME}/applications/org.novrin.vpn.desktop" /usr/share/applications/org.novrin.vpn.desktop
+# Novrin Shield's and Novrin VPN's tray entries and the desktop entries that open them in their own
+# windows (in Start under System) come from their RPMs (Plan 4).
 # R21: Shield's, VPN's, Storage's and Files' windows (plasmawindowed, class org.kde.plasmawindowed)
 # get their own entries in the dock and task switcher through KWin's desktop-file rule, matched by
 # exact title.
@@ -1834,7 +1885,7 @@ grep -o 'import "\.\./\.\./\.\./[^"]*"' /usr/share/plasma/plasmoids/org.novrin.d
     test -s "/usr/share/plasma/plasmoids/org.novrin.dock/contents/ui/${rel}" || { echo "dock main.qml imports ${rel}, not installed" >&2; exit 1; }
 done
 for plasmoid in org.novrin.dock org.novrin.dockstrut org.novrin.home org.novrin.workspaces org.novrin.controlcentre org.novrin.files org.novrin.start \
-                org.novrin.storage org.novrin.shield org.novrin.vpn org.novrin.today org.novrin.sysmon org.novrin.askecho org.novrin.weather org.novrin.power-widget \
+                org.novrin.storage org.novrin.today org.novrin.sysmon org.novrin.askecho org.novrin.weather org.novrin.power-widget \
                 org.novrin.stack; do
     [[ "$(cd "${RUNTIME}/plasmoids/${plasmoid}" && find . -type f | sort)" == "$(cd "/usr/share/plasma/plasmoids/${plasmoid}" && find . -type f | sort)" ]] \
         || { echo "installed ${plasmoid} differs from its source tree" >&2; exit 1; }
@@ -1927,6 +1978,9 @@ for f in Backdrop ChoiceCard GlassCard HeroButton SectionHeader SidebarButton St
     test -s "/usr/share/plasma/plasmoids/org.novrin.vpn/contents/ui/kit/${f}.qml" \
         || { echo "Novrin VPN kit ${f}.qml is not installed" >&2; exit 1; }
 done
+# The two apps ship one kit, kept by copy in their repositories: identical once both RPMs are in.
+diff -r /usr/share/plasma/plasmoids/org.novrin.shield/contents/ui/kit /usr/share/plasma/plasmoids/org.novrin.vpn/contents/ui/kit >&2 \
+    || { echo "Novrin VPN's kit differs from Novrin Shield's (diff above)" >&2; exit 1; }
 if ! command -v plasmawindowed >/dev/null || ! command -v gio >/dev/null; then
     echo "Novrin Files needs plasmawindowed and gio" >&2
     exit 1
@@ -2413,6 +2467,22 @@ done
 test -L /etc/systemd/user/timers.target.wants/novrin-shield-scan.timer || { echo "weekly Shield scan not enabled" >&2; exit 1; }
 test ! -e /etc/systemd/user/default.target.wants/novrin-shield-realtime.path \
     || { echo "Shield real-time protection must start off" >&2; exit 1; }
+# Shield's scans use the per-user novrin folders, so they wait for the login updates (a oneshot).
+for unit in novrin-shield-scan.service novrin-shield-realtime.service; do
+    grep -qE '^After=(.* )?novrin-user-updates\.service( |$)' "/usr/lib/systemd/user/${unit}" \
+        || { echo "${unit} does not start after novrin-user-updates.service" >&2; exit 1; }
+done
+# The old app entries (compat/applications) open what the RPMs' entries open, under the same name and icon.
+for app in shield vpn; do
+    alias="$(grep -lx "Exec=plasmawindowed org.novrin.${app}" "${RUNTIME}"/compat/applications/*.desktop)" \
+        || { echo "no old app entry in compat/applications opens org.novrin.${app}" >&2; exit 1; }
+    alias="/usr/share/applications/${alias##*/}"
+    for key in Exec Icon Name; do
+        [[ "$(sed -n "s/^${key}=//p" "${alias}" | head -n 1)" \
+            == "$(sed -n "s/^${key}=//p" "/usr/share/applications/org.novrin.${app}.desktop" | head -n 1)" ]] \
+            || { echo "${alias}: ${key} differs from org.novrin.${app}.desktop" >&2; exit 1; }
+    done
+done
 # R18: resources.
 { test -x /usr/bin/novrin-power && test -x /usr/libexec/novrin-power-helper; } || { echo "novrin-power missing" >&2; exit 1; }
 bash -n /usr/bin/novrin-power && bash -n /usr/libexec/novrin-power-helper

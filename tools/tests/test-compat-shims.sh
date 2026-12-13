@@ -10,6 +10,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 RUNTIME="${HERE}/../../desktop/shell/runtime"
 BUILD="${HERE}/../../desktop/image/build_files/build.sh"
 COMPAT="${RUNTIME}/compat"
+APPS="${HERE}/../../desktop/image/build_files/apps"
 WORK="$(mktemp -d)"
 trap 'rm -rf "${WORK}"' EXIT
 pass=0; fail=0
@@ -21,6 +22,8 @@ result() {  # result DESCRIPTION STATUS
 mapfile -t CMDS < <({
     sed -n 's|^put_exec "\${RUNTIME}/bin/\(novrin-[A-Za-z0-9-]*\)" /usr/bin/\1$|\1|p' "${BUILD}"
     sed -n 's|^ln -sf /usr/libexec/\(novrin-[A-Za-z0-9-]*\) /usr/bin/\1$|\1|p' "${BUILD}"
+    # and the commands of the app RPMs build.sh installs (Plan 4), from their file lists
+    sed -n 's|^[0-7]* /usr/bin/\(novrin-[A-Za-z0-9-]*\)$|\1|p; s|^link /usr/bin/\(novrin-[A-Za-z0-9-]*\) -> .*|\1|p' "${APPS}"/*.files-expected
 } | sort -u)
 [[ ${#CMDS[@]} -ge 26 ]]; result "build.sh installs at least 26 novrin commands (found ${#CMDS[@]})" $?
 
@@ -86,7 +89,9 @@ done
 [[ "${n_alias}" -ge 20 ]]; result "at least 20 desktop aliases checked (${n_alias})" $?
 for f in "${COMPAT}"/applications/*.desktop; do
     n="${f##*/}"
-    [[ -f "${RUNTIME}/applications/${n//aevora/novrin}" || -f "${RUNTIME}/ai/applications/${n//aevora/novrin}" ]]
+    # An app RPM's entry (Plan 4) is the twin too; build.sh compares the installed pair.
+    [[ -f "${RUNTIME}/applications/${n//aevora/novrin}" || -f "${RUNTIME}/ai/applications/${n//aevora/novrin}" ]] \
+        || grep -qx "0644 /usr/share/applications/${n//aevora/novrin}" "${APPS}"/*.files-expected
     result "compat/applications/${n} has a Novrin twin" $?
 done
 

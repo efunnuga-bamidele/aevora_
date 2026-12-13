@@ -32,6 +32,9 @@ jobs:
       - name: Acceptance cases for the parent check
         run: bash tools/tests/test-check-parent-pin.sh
 
+      - name: App pins (bump-app moves one line in apps.lock and refreshes its files-expected copy)
+        run: bash tools/tests/test-bump-app.sh
+
       - name: Brand guard (old brand name only where the allowlist permits)
         run: bash tools/tests/test-brand-name.sh
 
@@ -79,20 +82,8 @@ jobs:
       - name: Startup apps helper
         run: bash tools/tests/test-novrin-startup.sh
 
-      - name: Shield antivirus backend
-        run: bash tools/tests/test-novrin-shield-av.sh
-
-      - name: Shield network helper
-        run: bash tools/tests/test-novrin-shield-net.sh
-
       - name: Battery care and clean-up (novrin-power, charge limit helper)
         run: bash tools/tests/test-novrin-power.sh
-
-      - name: Shield USB blocked notifications
-        run: bash tools/tests/test-usb-notify.sh
-
-      - name: Novrin VPN (novrin-vpn, kill switch, open Wi-Fi dispatcher, polkit rule)
-        run: bash tools/tests/test-novrin-vpn.sh
 
       - name: Rename leftovers (settings under the old /etc name move to /etc/novrin at boot)
         run: bash tools/tests/test-etc-rename.sh
@@ -116,10 +107,6 @@ jobs:
         run: bash tools/tests/test-novrin-storage.sh
       - name: Storage tray (Novrin Storage plasmoid; tray entry, confirmed cleanups only, theme colours, build wiring)
         run: bash tools/tests/test-storage-plasmoid.sh
-      - name: Novrin Shield tray plasmoid
-        run: bash tools/tests/test-shield-plasmoid.sh
-      - name: Novrin VPN tray plasmoid
-        run: bash tools/tests/test-vpn-plasmoid.sh
       - name: Tray cap (at most six background-app icons, the rest behind the arrow)
         run: bash tools/tests/test-tray-cap.sh
       - name: Novrin Files (file operations, opening at a folder, build wiring)
@@ -213,6 +200,8 @@ jobs:
         run: bash tools/tests/test-novrin-rename-config.sh
       - name: VPN apps (Surfshark from Flathub, NordVPN from its signed repository, its group at boot)
         run: bash tools/tests/test-vpn-apps.sh
+      - name: Novrin VPN and Shield wiring (RPM pins, files-expected, tray, window rules, DNS, hardening, USBGuard IPC)
+        run: bash tools/tests/test-novrin-apps-wiring.sh
 
       - name: Looks (Novrin Mac Dawn and Dusk, stock themes removed, Plasma fallbacks kept, one-time move to Dawn)
         run: bash tools/tests/test-looks.sh
@@ -239,26 +228,20 @@ jobs:
       - name: Shell lint
         run: >-
           shellcheck desktop/image/build_files/build.sh desktop/image/build_files/initramfs.sh tools/check-parent-pin.sh
-          tools/tests/test-check-parent-pin.sh tools/tests/test-validate-artwork.sh
+          tools/bump-app.sh tools/tests/test-bump-app.sh tools/tests/test-check-parent-pin.sh tools/tests/test-validate-artwork.sh
           tools/tests/test-kvantum-themes.sh tools/tests/test-plasma-theme.sh tools/tests/test-padding.sh tools/tests/test-icons.sh
           tools/tests/test-run-exe.sh desktop/shell/runtime/bin/novrin-run-exe
-          desktop/shell/runtime/bin/novrin-shield tools/tests/test-novrin-shield-av.sh
           tools/tests/test-novrin-quick.sh tools/tests/test-novrin-home.sh tools/build-installer.sh tools/tests/test-snap-layouts.sh
           desktop/shell/runtime/bin/novrin-update tools/tests/test-novrin-update.sh tools/tests/test-boot-logo.sh
-          tools/tests/test-novrin-storage.sh tools/tests/test-storage-plasmoid.sh tools/tests/test-shield-plasmoid.sh tools/tests/test-vpn-plasmoid.sh
+          tools/tests/test-novrin-storage.sh tools/tests/test-storage-plasmoid.sh
           tools/tests/test-novrin-files.sh
           desktop/shell/runtime/libexec/novrin-theme-cache
           tools/tests/test-novrin-theme-cache.sh
           desktop/shell/runtime/libexec/novrin-user-updates tools/tests/test-user-updates.sh
-          desktop/shell/runtime/vpn/novrin-nordvpn-group tools/tests/test-vpn-apps.sh
-          desktop/shell/runtime/libexec/novrin-shield-net desktop/shell/runtime/networkmanager/60-novrin-open-wifi
-          tools/tests/test-novrin-shield-net.sh
+          desktop/shell/runtime/vpn/novrin-nordvpn-group tools/tests/test-vpn-apps.sh tools/tests/test-novrin-apps-wiring.sh
           desktop/shell/runtime/compat/novrin-etc-rename tools/tests/test-etc-rename.sh
-          desktop/shell/runtime/libexec/novrin-usb-notify tools/tests/test-usb-notify.sh
           desktop/shell/runtime/bin/novrin-power desktop/shell/runtime/libexec/novrin-power-helper tools/tests/test-novrin-power.sh
           desktop/shell/runtime/bin/novrin-tray tools/tests/test-tray-cap.sh
-          desktop/shell/runtime/bin/novrin-vpn desktop/shell/runtime/libexec/novrin-vpn-killswitch
-          desktop/shell/runtime/networkmanager/61-novrin-vpn-untrusted tools/tests/test-novrin-vpn.sh
           desktop/shell/runtime/bin/novrin-quick desktop/shell/runtime/bin/novrin-startup tools/tests/test-novrin-startup.sh
           desktop/shell/runtime/bin/novrin-layout desktop/shell/runtime/bin/novrin-bundle
           desktop/shell/runtime/bin/novrin-welcome tools/tests/test-setup-screen.sh tools/tests/test-novrin-welcome.sh

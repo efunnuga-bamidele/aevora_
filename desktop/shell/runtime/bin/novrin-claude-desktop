@@ -27,7 +27,8 @@ set -euo pipefail
 NAME=novrin-claude-desktop
 TITLE="Claude Desktop"
 VENDOR=Anthropic
-BOX="${NOVRIN_CLAUDE_BOX:-novrin-claude}"
+NEW_BOX=novrin-claude   # a container made before the rename is kept when it is the only one
+BOX="${NOVRIN_CLAUDE_BOX:-}"
 STATE=claude-desktop
 APP_ID="com.anthropic.Claude"   # the package's desktop entry (and Wayland app id)
 PACKAGE=claude-desktop

@@ -27,6 +27,7 @@ grep -q 'claude-desktop\.lock' <<< "$(ls -l "/proc/$$/fd")" && echo "$*" >> "${F
 case "$1" in
     list)
         echo 'ID           | NAME                 | STATUS             | IMAGE'
+        [[ -e "${F}/old-box" ]] && echo "0a1b2c3d4e5f | $(cat "${F}/old-box") | Up 1 minute | docker.io/library/ubuntu:24.04"
         [[ -e "${F}/box" ]] && echo "c6cd044b4c69 | $(cat "${F}/box") | Up 1 minute | $(cat "${F}/image" 2>/dev/null || echo docker.io/library/ubuntu:24.04)"
         # ${F}/other-rows: that many more containers after it (enough output to fill the pipe)
         for ((n = 0; n < $(cat "${F}/other-rows" 2>/dev/null || echo 0); n++)); do
@@ -117,6 +118,9 @@ fake curl <<'BODY'
 [[ -e "${F}/offline" ]] && exit 6
 exit 0
 BODY
+NOVRIN_COMPAT_DIR="${HERE}/../../desktop/shell/runtime/compat"
+OLD_BOX="$(grep -v '^#' "${NOVRIN_COMPAT_DIR}/distrobox-old-prefix" | head -1)claude"
+export NOVRIN_COMPAT_DIR
 export PATH="${WORK}/bin:${PATH}" CALLS="${LOG}" F KEY
 STATE="${WORK}/home/.local/state/novrin"
 EXPORTED="${WORK}/home/.local/share/applications/novrin-claude-com.anthropic.Claude.desktop"
@@ -410,6 +414,27 @@ wait_for "${F}/upgraded"; sleep 0.5
 { [[ ! -e "${F}/repo" && ! -e "${F}/key" ]] && grep -q '^notify-send .*Claude Desktop updates stopped' "${LOG}" \
     && in_order "${E} ${APT} upgrade --with-new-pkgs" "${E} sudo rm -f ${KEY} /etc/apt/sources.list.d/claude-desktop.list"; }
 result "upgrade fails after the key changed: Anthropic's repository removed all the same" $?
+
+# Containers made before the rename: the old one alone is kept (nothing set up again); with
+# neither or both, the Novrin name is used; NOVRIN_CLAUDE_BOX still wins.
+reset; set_up_already; mv "${F}/box" "${F}/old-box"; echo "${OLD_BOX}" > "${F}/box"; rm "${F}/old-box"
+echo "${OLD_BOX}" > "${STATE}/claude-desktop.ready"; mv "${EXPORTED}" "${EXPORTED%/*}/${OLD_BOX}-com.anthropic.Claude.desktop"
+bash "${SCRIPT}" >/dev/null 2>&1
+{ grep -qxF "distrobox enter --name ${OLD_BOX} -- claude-desktop" "${LOG}" && ! grep -q -e '^kdialog' -e '^distrobox create' "${LOG}" \
+    && [[ ! -e "${EXPORTED}" ]]; }
+result "old_box_kept: only the container from before the rename exists: it opens there, nothing set up again" $?
+reset; echo yes > "${F}/answer-Set_up"
+bash "${SCRIPT}" >/dev/null 2>&1
+grep -q "^distrobox create --yes --no-entry --name novrin-claude " "${LOG}" && grep -qxF "distrobox enter --name novrin-claude -- claude-desktop" "${LOG}"
+result "new_box_when_neither: no container yet: novrin-claude is created and opened" $?
+reset; set_up_already; echo "${OLD_BOX}" > "${F}/old-box"
+bash "${SCRIPT}" >/dev/null 2>&1
+grep -qxF "distrobox enter --name novrin-claude -- claude-desktop" "${LOG}" && ! grep -qF "${OLD_BOX}" "${LOG}"
+result "new_box_when_both: both containers exist: novrin-claude is used" $?
+reset; set_up_already; echo "${OLD_BOX}" > "${F}/old-box"; echo mine > "${F}/box"; echo mine > "${STATE}/claude-desktop.ready"
+NOVRIN_CLAUDE_BOX=mine bash "${SCRIPT}" >/dev/null 2>&1
+grep -qxF "distrobox enter --name mine -- claude-desktop" "${LOG}"
+result "box_override_wins: NOVRIN_CLAUDE_BOX names the container, whatever else exists" $?
 
 echo "novrin-claude-desktop: ${pass} passed, ${fail} failed"
 exit $(( fail > 0 ))

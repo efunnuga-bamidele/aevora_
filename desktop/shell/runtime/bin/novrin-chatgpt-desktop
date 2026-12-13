@@ -29,7 +29,8 @@ set -euo pipefail
 NAME=novrin-chatgpt-desktop
 TITLE="ChatGPT"
 VENDOR=OpenAI
-BOX="${NOVRIN_CHATGPT_BOX:-novrin-chatgpt}"
+NEW_BOX=novrin-chatgpt   # a container made before the rename is kept when it is the only one
+BOX="${NOVRIN_CHATGPT_BOX:-}"
 STATE=chatgpt-desktop
 APP_ID=chatgpt     # the package's desktop entry
 PACKAGE=chatgpt

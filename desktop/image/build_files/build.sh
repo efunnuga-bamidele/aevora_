@@ -412,6 +412,8 @@ put_exec "${RUNTIME}/bin/novrin-claude-code" /usr/bin/novrin-claude-code
 put "${RUNTIME}/applications/novrin-claude-code.desktop" /usr/share/applications/novrin-claude-code.desktop
 # This release only: the launcher falls back to the source folder's name before the rename (compat/).
 put "${RUNTIME}/compat/claude-code-old-source" /usr/share/novrin/compat/claude-code-old-source
+# Containers made before the rename are kept, not set up again (compat/).
+put "${RUNTIME}/compat/distrobox-old-prefix" /usr/share/novrin/compat/distrobox-old-prefix
 # Claude Code itself (FIXES P3): Anthropic's stable native build, checked against its manifest's
 # SHA-256 before it is installed; /usr/bin/claude prefers a self-updating copy in the home folder.
 /ctx/fetch-claude-code.sh /usr/lib/novrin/claude-code

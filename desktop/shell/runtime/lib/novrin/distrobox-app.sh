@@ -15,7 +15,9 @@
 #
 # Set by the helper:
 #   NAME       the helper's name, for the log           TITLE     the app's name, for people
-#   BOX        the container's name                     STATE     file name stem in STATE_DIR
+#   BOX        the container's name, or empty for this: NEW_BOX, or the container made before the
+#              rename when only that one exists (choose_box)
+#   NEW_BOX    the container's Novrin name                STATE     file name stem in STATE_DIR
 #   APP_ID     the package's desktop entry, no .desktop  PACKAGE   the package, for its version
 #   COMMAND    the app's command in the container        LAUNCHER  Novrin's launcher, in the image
 #   REACH      command that checks the vendor's server is reachable (on the host)
@@ -39,8 +41,9 @@ LOG="${STATE_DIR}/${STATE}.log"
 READY="${STATE_DIR}/${STATE}.ready"       # setup finished; holds the container name
 CHECKED="${STATE_DIR}/${STATE}.checked"   # last update check, seconds since 1970
 UPDATE_EVERY=86400
-# distrobox-export writes into the host home it is given (DISTROBOX_HOST_HOME), else $HOME.
-EXPORTED="${DISTROBOX_HOST_HOME:-${HOME}}/.local/share/applications/${BOX}-${APP_ID}.desktop"
+# The prefix containers had before the Novrin rename (compat/), in place of "novrin-".
+OLD_BOX_PREFIX="${NOVRIN_COMPAT_DIR:-/usr/share/novrin/compat}/distrobox-old-prefix"
+EXPORTED=""   # set with BOX (choose_box)
 # An interrupted apt or dpkg leaves dpkg half-configured, and every later apt-get fails.
 DPKG_REPAIR=(env DEBIAN_FRONTEND=noninteractive dpkg --configure -a
              --force-confdef --force-confold)
@@ -77,12 +80,30 @@ step() {  # step MESSAGE COMMAND...: run in the container; MESSAGE when it fails
     in_box "$@" >> "${LOG}" 2>&1 || problem "${message} Details are in ${LOG}"
 }
 
-box_image() {  # the image the container called ${BOX} was made from; empty when there is none
+box_image() {  # box_image [NAME]: the image the container NAME (default ${BOX}) was made from;
+               # empty when there is none
     # awk reads all of the list: stopping early would kill distrobox with SIGPIPE, and
     # pipefail would turn that into a failure of the whole script.
-    distrobox list --no-color 2>> "${LOG}" 9>&- | awk -F'|' -v box="${BOX}" '
+    distrobox list --no-color 2>> "${LOG}" 9>&- | awk -F'|' -v box="${1:-${BOX}}" '
         NR > 1 { for (i = 2; i <= 4; i++) gsub(/^[ \t]+|[ \t]+$/, "", $i)
                  if ($2 == box && !found) { print $4; found = 1 } }'
+}
+
+choose_box() {  # BOX, unless the helper's override set it: NEW_BOX, or the container made before
+                # the rename when only that one exists, so it isn't set up (downloaded) again
+    if [[ -z "${BOX}" ]]; then
+        BOX="${NEW_BOX}"
+        local prefix="" old
+        [[ -r "${OLD_BOX_PREFIX}" ]] && prefix="$(grep -v -e '^#' -e '^$' "${OLD_BOX_PREFIX}" | head -n 1)"
+        old="${prefix}${NEW_BOX#novrin-}"
+        if [[ -n "${prefix}" && "${old}" != "${NEW_BOX}" && -z "$(box_image "${NEW_BOX}")" \
+            && -n "$(box_image "${old}")" ]]; then
+            log "using ${old}, the container from before the rename"
+            BOX="${old}"
+        fi
+    fi
+    # distrobox-export writes into the host home it is given (DISTROBOX_HOST_HOME), else $HOME.
+    EXPORTED="${DISTROBOX_HOST_HOME:-${HOME}}/.local/share/applications/${BOX}-${APP_ID}.desktop"
 }
 
 box_exists() {
@@ -254,6 +275,7 @@ app_main() {
     fi
     command -v distrobox >/dev/null 2>&1 \
         || problem "${TITLE} needs Distrobox, which isn't on this computer."
+    choose_box
     if ready; then
         export_entry || log "couldn't export the entry; trying again next time"
     else

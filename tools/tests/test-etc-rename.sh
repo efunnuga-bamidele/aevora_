@@ -105,6 +105,13 @@ run "${R}"
     && [[ ! -e "${R}/etc/novrin/vpn.new" && ! -e "${R}/etc/aevora" ]]
 result "interrupted_run_resumes: a half-finished move completes instead of counting as the person's change" $?
 
+R="$(fresh failed_move)"; old_all "${R}"; chmod 000 "${R}/etc/aevora/vpn/killswitch-on"; run "${R}"
+first="$(rc "${R}")"
+[[ "${first}" -eq 1 && ! -e "${R}/etc/novrin/vpn" && -e "${R}/etc/aevora/vpn/killswitch-on" ]]; held=$?
+chmod 644 "${R}/etc/aevora/vpn/killswitch-on"; run "${R}"
+[[ ${held} -eq 0 && "$(rc "${R}")" -eq 0 && -f "${R}/etc/novrin/vpn/killswitch-on" && -f "${R}/etc/novrin/vpn/autoconnect" ]]
+result "failed_move_retried: a failed move keeps the folder unfinished, so the next boot retries instead of calling it stale" $?
+
 R="$(fresh nothing)"; run "${R}"
 [[ "$(rc "${R}")" -eq 0 && ! -s "${R}.err" && -z "$(ls -A "${R}/etc")" ]]
 result "nothing_to_do: no /etc/aevora, no output, nothing made" $?

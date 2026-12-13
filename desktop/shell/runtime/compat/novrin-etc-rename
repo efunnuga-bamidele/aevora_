@@ -53,7 +53,7 @@ move_one() {  # SRC DESTDIR NAME: copy through a temporary file, then rename, th
 }
 
 migrate() {  # FOLDER NAME...: the leftovers of one settings folder
-    local folder="$1" name src; shift
+    local folder="$1" name src failed=0; shift
     [[ -d "${OLD}/${folder}" && ! -L "${OLD}/${folder}" ]] || return 0
     for name in "$@"; do
         src="${OLD}/${folder}/${name}"
@@ -72,12 +72,13 @@ migrate() {  # FOLDER NAME...: the leftovers of one settings folder
         if move_one "${src}" "${NEW}/${folder}.new" "${name}"; then
             say "moved /etc/aevora/${folder}/${name} to /etc/novrin/${folder}/${name}"
         else
-            say "could not move /etc/aevora/${folder}/${name}"; status=1
+            say "could not move /etc/aevora/${folder}/${name}"; status=1; failed=1
         fi
     done
     # Files land in FOLDER.new first, so FOLDER appears only complete; a FOLDER that exists means
-    # the person's own settings (see the rule above).
-    if [[ -d "${NEW}/${folder}.new" ]]; then
+    # the person's own settings (see the rule above). After a failed move FOLDER.new stays as it
+    # is, so the next boot retries the move instead of taking the leftover for stale.
+    if [[ ${failed} -eq 0 && -d "${NEW}/${folder}.new" ]]; then
         mv -T -- "${NEW}/${folder}.new" "${NEW}/${folder}" || { say "could not finish /etc/novrin/${folder}"; status=1; }
     fi
     rmdir -- "${OLD}/${folder}" 2>/dev/null || true

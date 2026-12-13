@@ -10,6 +10,8 @@ ROOT="${HERE}/../.."
 RT="${ROOT}/desktop/shell/runtime"
 SCRIPT="${RT}/kconf_update/novrin-rename.py"
 UPD="${RT}/kconf_update/novrin-rename.upd"
+LISTS="${RT}/kconf_update/novrin-tray-and-pins.py"
+LISTS_UPD="${RT}/kconf_update/novrin-tray-and-pins.upd"
 BUILD="${ROOT}/desktop/image/build_files/build.sh"
 WORK="$(mktemp -d)"
 trap 'rm -rf "${WORK}"' EXIT
@@ -29,10 +31,11 @@ PY="$(command -v python3)"
 mkdir -p "${BIN}"
 printf '#!/bin/sh\necho "$@" >> "%s/systemctl.log"\n' "${WORK}" > "${BIN}/systemctl"
 chmod +x "${BIN}/systemctl"
-run() {  # the update as kconf_update runs it, against the scratch home; stderr to ${WORK}/log
+run() {  # [script] the update as kconf_update runs it, against the scratch home; stderr to ${WORK}/log
+    local script="${1:-${SCRIPT}}"
     env -i PATH="${BIN}" HOME="${H}" XDG_CONFIG_HOME="${C}" XDG_DATA_HOME="${H}/.local/share" \
         XDG_STATE_HOME="${H}/.local/state" XDG_CACHE_HOME="${H}/.cache" XDG_DATA_DIRS="${SYS}" \
-        XDG_CONFIG_DIRS="${XDG}" "${PY}" -I "${SCRIPT}" 2>"${WORK}/log"
+        XDG_CONFIG_DIRS="${XDG}" "${PY}" -I "${script}" 2>"${WORK}/log"
 }
 fresh() {
     rm -rf "${H}" "${SYS}" "${XDG}" "${UNITS}" "${WORK}/systemctl.log"
@@ -292,6 +295,115 @@ run
 cmp -s "${A}" "${WORK}/tray.want"
 result "tray_lists_rewritten: a second run changes nothing" $?
 
+# nested_tray_and_pins (the Chuwi, Plasma 6.8): the tray is a containment nested in the panel's
+# applet slot, so its lists are in [Containments][P][Applets][T][General] and there is no
+# SystrayContainmentId; the dock's pins are launchers= in its [Configuration][General], Start's
+# favourites favorites=. Only the items with an installed twin change, in place; nothing else.
+nested_fixture() {
+    A="${C}/plasma-org.kde.plasma.desktop-appletsrc"
+    cat > "${A}" <<'EOT'
+[Containments][2823]
+formfactor=2
+location=3
+plugin=org.kde.panel
+
+[Containments][2823][Applets][2829]
+formfactor=0
+immutability=1
+plugin=org.kde.plasma.systemtray
+wallpaperplugin=org.kde.image
+
+[Containments][2823][Applets][2829][Applets][2830]
+immutability=1
+plugin=org.novrin.shield
+
+[Containments][2823][Applets][2829][Applets][2846]
+immutability=1
+plugin=org.kde.plasma.volume
+
+[Containments][2823][Applets][2829][Applets][2846][Configuration][General]
+migrated=true
+
+[Containments][2823][Applets][2829][General]
+aevoraAppIconLimit=6
+extraItems=org.kde.plasma.volume,org.novrin.shield,org.aevora.shield,org.kde.plasma.weather
+hiddenItems=org.kde.plasma.clipboard,org.kde.plasma.mediacontroller
+shownItems=org.kde.kdeconnect,org.kde.plasma.volume,org.kde.plasma.networkmanagement,org.kde.plasma.battery,org.aevora.storage,org.aevora.shield,org.aevora.vpn
+
+[Containments][2823][Applets][2848]
+immutability=1
+plugin=org.novrin.start
+
+[Containments][2823][Applets][2848][Configuration][General]
+favorites=applications:org.novrin.echo.desktop,applications:org.aevora.echo.desktop,org.aevora.files.desktop,applications:org.aevora.gone.desktop
+
+[Containments][2823][General]
+AppletOrder=2848;2829
+
+[Containments][2850]
+formfactor=2
+location=4
+plugin=org.kde.panel
+
+[Containments][2850][Applets][2851]
+immutability=1
+plugin=org.novrin.dock
+
+[Containments][2850][Applets][2851][Configuration][General]
+launchers=preferred://filemanager,applications:com.google.Chrome.desktop,applications:org.kde.konsole.desktop,applications:io.github.kolunmi.Bazaar.desktop,applications:org.aevora.echo.desktop,applications:org.aevora.claude-desktop.desktop,applications:org.aevora.chatgpt-desktop.desktop,applications:org.kde.plasma-systemmonitor.desktop,applications:systemsettings.desktop,applications:brave-browser.desktop
+stacks=xdg:DOWNLOAD,xdg:DOCUMENTS
+
+[Containments][2850][General]
+AppletOrder=2851
+EOT
+}
+NESTED_SHOWN='shownItems=org.kde.kdeconnect,org.kde.plasma.volume,org.kde.plasma.networkmanagement,org.kde.plasma.battery,org.novrin.storage,org.novrin.shield,org.novrin.vpn'
+NESTED_LAUNCHERS='launchers=preferred://filemanager,applications:com.google.Chrome.desktop,applications:org.kde.konsole.desktop,applications:io.github.kolunmi.Bazaar.desktop,applications:org.novrin.echo.desktop,applications:org.novrin.claude-desktop.desktop,applications:org.novrin.chatgpt-desktop.desktop,applications:org.kde.plasma-systemmonitor.desktop,applications:systemsettings.desktop,applications:brave-browser.desktop'
+nested_want() {  # nested_want OUT: the fixture as it should be with every twin installed
+    sed -e "s|^shownItems=.*|${NESTED_SHOWN}|" -e "s|^launchers=.*|${NESTED_LAUNCHERS}|" \
+        -e 's|^extraItems=.*|extraItems=org.kde.plasma.volume,org.novrin.shield,org.kde.plasma.weather|' \
+        -e 's|^favorites=.*|favorites=applications:org.novrin.echo.desktop,org.novrin.files.desktop,applications:org.aevora.gone.desktop|' \
+        "${A}" > "$1"
+}
+nested_twins() {  # every twin the fixture names except org.aevora.gone
+    for p in storage shield vpn; do mkdir -p "${SYS}/plasma/plasmoids/org.novrin.${p}"; done
+    for a in org.novrin.claude-desktop org.novrin.chatgpt-desktop; do printf '[Desktop Entry]\nName=x\n' > "${SYS}/applications/${a}.desktop"; done
+}
+fresh; nested_twins; nested_fixture; nested_want "${WORK}/nested.want"
+run
+cmp -s "${A}" "${WORK}/nested.want"
+result "nested_tray_and_pins: the nested tray's shownItems and the dock's launchers name the Novrin ids, in order; every other byte unchanged" $?
+grep -qxF 'favorites=applications:org.novrin.echo.desktop,org.novrin.files.desktop,applications:org.aevora.gone.desktop' "${A}" \
+    && grep -qxF 'extraItems=org.kde.plasma.volume,org.novrin.shield,org.kde.plasma.weather' "${A}"
+result "nested_tray_and_pins: a duplicate the rename makes keeps its first place (tray list and Start favourites, bare id too)" $?
+run
+cmp -s "${A}" "${WORK}/nested.want"
+result "nested_tray_and_pins: a second run changes nothing" $?
+
+fresh; nested_fixture
+for p in storage shield; do mkdir -p "${SYS}/plasma/plasmoids/org.novrin.${p}"; done
+printf '[Desktop Entry]\nName=x\n' > "${SYS}/applications/org.novrin.claude-desktop.desktop"
+run
+grep -qxF 'shownItems=org.kde.kdeconnect,org.kde.plasma.volume,org.kde.plasma.networkmanagement,org.kde.plasma.battery,org.novrin.storage,org.novrin.shield,org.aevora.vpn' "${A}" \
+    && grep -qF 'applications:org.novrin.echo.desktop,applications:org.novrin.claude-desktop.desktop,applications:org.aevora.chatgpt-desktop.desktop,' "${A}" \
+    && grep -qF 'org.aevora.vpn' "${WORK}/log" && grep -qF 'org.aevora.chatgpt-desktop.desktop' "${WORK}/log"
+result "nested_tray_and_pins: an item whose twin is not installed stays where it is, and is logged" $?
+
+# rename_lists_rerun: machines where the first pass already ran (kconf_update keeps its Id) get the
+# list rewrite from a second update with its own Id, which touches nothing but those lists.
+[[ -f "${LISTS}" && -f "${LISTS_UPD}" ]] && has "${LISTS_UPD}" 'Id=novrin-2027-01-rename-lists' \
+    && has "${LISTS_UPD}" 'Script=novrin-tray-and-pins.py,python3' && ! grep -q '^Id=novrin-2027-01-rename$' "${LISTS_UPD}"
+result "rename_lists_rerun: a second update (Id novrin-2027-01-rename-lists) runs novrin-tray-and-pins.py" $?
+fresh; nested_twins; nested_fixture; nested_want "${WORK}/nested.want"
+cp "${C}/kdeglobals" "${WORK}/kdeglobals.before"
+run "${LISTS}"; rc=$?
+[[ ${rc} -eq 0 ]] && cmp -s "${A}" "${WORK}/nested.want" && cmp -s "${C}/kdeglobals" "${WORK}/kdeglobals.before" \
+    && [[ -d "${C}/aevora" && -f "${C}/autostart/org.aevora.welcome.desktop" ]]
+result "rename_lists_rerun: it rewrites the tray lists and pins and nothing else (settings, folders, autostart stay)" $?
+run "${LISTS}"
+cmp -s "${A}" "${WORK}/nested.want"
+result "rename_lists_rerun: a second run changes nothing" $?
+
 # untouched_unrelated
 fresh
 printf '[General]\nColorScheme=BreezeDark\n\n[Icons]\nTheme=breeze-dark\n' > "${C}/kdeglobals"
@@ -304,6 +416,9 @@ result "untouched_unrelated: a kdeglobals with no Aevora values is byte-identica
 grep -qxF "put \"\${RUNTIME}/kconf_update/novrin-rename.upd\" /usr/share/kconf_update/novrin-rename.upd" "${BUILD}" \
     && grep -qxF "put \"\${RUNTIME}/kconf_update/novrin-rename.py\" /usr/share/kconf_update/novrin-rename.py" "${BUILD}"
 result "build.sh installs the update and its script" $?
+grep -qxF "put \"\${RUNTIME}/kconf_update/novrin-tray-and-pins.upd\" /usr/share/kconf_update/novrin-tray-and-pins.upd" "${BUILD}" \
+    && grep -qxF "put \"\${RUNTIME}/kconf_update/novrin-tray-and-pins.py\" /usr/share/kconf_update/novrin-tray-and-pins.py" "${BUILD}"
+result "build.sh installs the list-rewrite update and its script" $?
 
 echo "novrin rename config: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]

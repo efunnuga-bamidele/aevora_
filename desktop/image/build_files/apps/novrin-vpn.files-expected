@@ -6,6 +6,8 @@
 0644 /usr/share/applications/org.novrin.vpn.desktop
 0644 /usr/share/doc/novrin-vpn/CHANGELOG.md
 0644 /usr/share/doc/novrin-vpn/README.md
+0644 /usr/share/icons/hicolor/256x256/apps/org.novrin.vpn.png
+0644 /usr/share/icons/hicolor/scalable/apps/org.novrin.vpn.svg
 0644 /usr/share/licenses/novrin-vpn/LICENSE
 0644 /usr/share/plasma/plasmoids/org.novrin.vpn/contents/ui/FullView.qml
 0644 /usr/share/plasma/plasmoids/org.novrin.vpn/contents/ui/kit/Backdrop.qml

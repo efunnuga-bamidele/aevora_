@@ -1,0 +1,90 @@
+#!/usr/bin/bash
+# novrin-etc-rename: settings the Aevora to Novrin rename (Release twenty-four) left in /etc/aevora
+# move to /etc/novrin, once, at boot (novrin-etc-rename.service, as root, before the VPN kill switch
+# and the network). An image system keeps the /etc files a machine changed even when the image no
+# longer ships them, so these stayed under their old names while the apps read the new ones (R24-1).
+# Leftovers handled, and nothing else:
+#   /etc/aevora/vpn/autoconnect                the open Wi-Fi VPN choice (provider=, target=)
+#   /etc/aevora/vpn/killswitch-on              the VPN kill switch's boot flag (empty)
+#   /etc/aevora/shield-net/open-wifi-public-off Shield's "open Wi-Fi joins novrin-public" off (empty)
+# Rule: a leftover moves only when its new folder (/etc/novrin/vpn, /etc/novrin/shield-net) does
+# not exist. If it exists, the person has changed those settings since the rename (turning the
+# kill switch off or clearing the choice only touches the new folder), so the old copy is stale: it
+# is removed, never moved, and a kill switch that was turned off stays off.
+# autoconnect moves only when it passes the open Wi-Fi dispatcher's own checks
+# (61-novrin-vpn-untrusted); otherwise it is left where it is. A link is never read, moved or
+# removed. Old folders, then /etc/aevora, go once empty. Running it again changes nothing.
+# Messages go to stderr (the journal). Exit status: 0 done, 1 a move or removal failed, 2 usage.
+# Remove with the other rename parts (compat/README).
+set -uo pipefail
+ROOT=""  # tests only; a root process never honours it (see novrin-vpn-killswitch)
+if [[ -n "${NOVRIN_ETC_TEST_ROOT:-}" && "${EUID}" -ne 0 ]]; then ROOT="${NOVRIN_ETC_TEST_ROOT}"; fi
+OLD="${ROOT}/etc/aevora"
+NEW="${ROOT}/etc/novrin"
+TARGET_RE='^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$'
+
+[[ $# -eq 0 ]] || { echo "usage: novrin-etc-rename" >&2; exit 2; }
+[[ -d "${OLD}" && ! -L "${OLD}" ]] || exit 0
+
+say() { echo "novrin-etc-rename: $*" >&2; }
+status=0
+
+valid_autoconnect() {  # FILE: the dispatcher would use it
+    local provider target
+    provider="$(sed -n 's/^provider=//p' "$1" | tail -n 1)"
+    target="$(sed -n 's/^target=//p' "$1" | tail -n 1)"
+    [[ -z "${target}" || "${target}" =~ ${TARGET_RE} ]] || return 1
+    case "${provider}" in
+        nordvpn) return 0 ;;
+        surfshark) [[ -n "${target}" ]] ;;
+        *) return 1 ;;
+    esac
+}
+
+move_one() {  # SRC DESTDIR NAME: copy through a temporary file, then rename, then drop SRC
+    local tmp
+    install -d -m 0755 "$2" || return 1
+    tmp="$(mktemp "$2/.$3.XXXXXX")" || return 1
+    if cp -- "$1" "${tmp}" && chmod 0644 "${tmp}" && mv -f -- "${tmp}" "$2/$3"; then
+        rm -f -- "$1"
+    else
+        rm -f -- "${tmp}"; return 1
+    fi
+}
+
+migrate() {  # FOLDER NAME...: the leftovers of one settings folder
+    local folder="$1" name src failed=0; shift
+    [[ -d "${OLD}/${folder}" && ! -L "${OLD}/${folder}" ]] || return 0
+    for name in "$@"; do
+        src="${OLD}/${folder}/${name}"
+        [[ -e "${src}" || -L "${src}" ]] || continue
+        if [[ -L "${src}" || ! -f "${src}" ]]; then
+            say "/etc/aevora/${folder}/${name} is not a regular file; left as it is"; continue
+        fi
+        if [[ -d "${NEW}/${folder}" ]]; then
+            say "/etc/aevora/${folder}/${name} is stale (/etc/novrin/${folder} was changed since the rename); removed"
+            rm -f -- "${src}" || { say "could not remove /etc/aevora/${folder}/${name}"; status=1; }
+            continue
+        fi
+        if [[ "${name}" == autoconnect ]] && ! valid_autoconnect "${src}"; then
+            say "/etc/aevora/${folder}/${name} is not a valid choice; left as it is"; continue
+        fi
+        if move_one "${src}" "${NEW}/${folder}.new" "${name}"; then
+            say "moved /etc/aevora/${folder}/${name} to /etc/novrin/${folder}/${name}"
+        else
+            say "could not move /etc/aevora/${folder}/${name}"; status=1; failed=1
+        fi
+    done
+    # Files land in FOLDER.new first, so FOLDER appears only complete; a FOLDER that exists means
+    # the person's own settings (see the rule above). After a failed move FOLDER.new stays as it
+    # is, so the next boot retries the move instead of taking the leftover for stale.
+    if [[ ${failed} -eq 0 && -d "${NEW}/${folder}.new" ]]; then
+        mv -T -- "${NEW}/${folder}.new" "${NEW}/${folder}" || { say "could not finish /etc/novrin/${folder}"; status=1; }
+    fi
+    rmdir -- "${OLD}/${folder}" 2>/dev/null || true
+}
+
+migrate vpn autoconnect killswitch-on
+migrate shield-net open-wifi-public-off
+rmdir -- "${OLD}" 2>/dev/null || true
+exit "${status}"

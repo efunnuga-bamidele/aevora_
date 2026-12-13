@@ -94,6 +94,9 @@ jobs:
       - name: Novrin VPN (novrin-vpn, kill switch, open Wi-Fi dispatcher, polkit rule)
         run: bash tools/tests/test-novrin-vpn.sh
 
+      - name: Rename leftovers (settings under the old /etc name move to /etc/novrin at boot)
+        run: bash tools/tests/test-etc-rename.sh
+
       - name: Boot health (Flatpak preinstall never holds the boot target, no remount-fs or grub-boot-success failures, plugdev declared)
         run: bash tools/tests/test-boot-health.sh
 
@@ -250,6 +253,7 @@ jobs:
           desktop/shell/runtime/vpn/novrin-nordvpn-group tools/tests/test-vpn-apps.sh
           desktop/shell/runtime/libexec/novrin-shield-net desktop/shell/runtime/networkmanager/60-novrin-open-wifi
           tools/tests/test-novrin-shield-net.sh
+          desktop/shell/runtime/compat/novrin-etc-rename tools/tests/test-etc-rename.sh
           desktop/shell/runtime/libexec/novrin-usb-notify tools/tests/test-usb-notify.sh
           desktop/shell/runtime/bin/novrin-power desktop/shell/runtime/libexec/novrin-power-helper tools/tests/test-novrin-power.sh
           desktop/shell/runtime/bin/novrin-tray tools/tests/test-tray-cap.sh

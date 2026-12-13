@@ -67,6 +67,7 @@ tools/tests/test-apply-rename.sh
 tools/tests/test-novrin-rename-config.sh
 tools/tests/test-plasma-update-rename.js
 tools/tests/test-compat-shims.sh
+tools/tests/test-etc-rename.sh
 
 # history and records
 PROJECT_STATE.md

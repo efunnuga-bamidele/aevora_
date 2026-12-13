@@ -12,5 +12,8 @@ Remove each part only when its condition is met:
   containers are migrated or removed. Without it, the ChatGPT and Claude desktop
   apps build new containers and reinstall (a large download).
 - claude-code-old-source: next release.
+- novrin-etc-rename (+ .service): after every machine has booted a release that has
+  it (on the Chuwi: /etc/aevora is gone). It moves settings the rename left in
+  /etc/aevora to /etc/novrin (R24-1).
 
 Names that must never change live in ../frozen/, not here.

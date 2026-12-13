@@ -1,0 +1,14 @@
+[Unit]
+Description=Move settings left in /etc/aevora by the rename to /etc/novrin
+Documentation=file:///usr/libexec/novrin-etc-rename
+ConditionPathExists=/etc/aevora
+DefaultDependencies=no
+After=local-fs.target
+Before=novrin-vpn-killswitch.service network-pre.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/novrin-etc-rename
+
+[Install]
+WantedBy=multi-user.target

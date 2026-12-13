@@ -16,15 +16,15 @@ while IFS= read -r line || [[ -n "${line}" ]]; do
         "# end frozen"*) in_frozen=0; continue ;;
         ''|'#'*) continue ;;
     esac
-    globs+=("${line}")
-    [[ "${in_frozen}" -eq 1 ]] && frozen+=("${line}")
+    if [[ "${in_frozen}" -eq 1 ]]; then frozen+=("${line}")   # exempts the path only
+    else globs+=("${line}"); fi                               # exempts path and content
 done < "${ALLOW}"
 
-allowed() {  # allowed PATH: true when a glob matches the full path ("*" crosses "/", as in fnmatch)
-    local g
-    for g in "${globs[@]}"; do
+allowed() {  # allowed PATH GLOBS...: true when a glob matches the full path ("*" crosses "/", as in fnmatch)
+    local g p="$1"; shift
+    for g in "$@"; do
         # shellcheck disable=SC2254  # the glob is meant to be a pattern
-        case "$1" in $g) return 0 ;; esac
+        case "${p}" in $g) return 0 ;; esac
     done
     return 1
 }
@@ -44,11 +44,11 @@ fail=$((fail+missing))
 
 left=0
 while IFS= read -r p; do
-    allowed "${p}" && continue
+    allowed "${p}" "${globs[@]}" "${frozen[@]}" && continue
     echo "aevora left: ${p}"; left=$((left+1))
 done < <(grep -i aevora <<< "${tracked}")
 while IFS=: read -r p n _; do
-    allowed "${p}" && continue
+    allowed "${p}" "${globs[@]}" && continue
     echo "aevora left: ${p}:${n}"; left=$((left+1))
 done < <(git grep -Iin --no-color -e aevora)
 

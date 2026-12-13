@@ -4,7 +4,9 @@
 # Format: one glob per line. Blank lines and lines starting with "#" are ignored.
 # Matching: Python fnmatch-style on the full repo-relative path (no leading "./").
 # "*" and "**" both match any characters including "/", so "dir/**" covers everything below dir.
-# An allowlisted file is exempt for both its content and its path.
+# Every entry outside the frozen section exempts both the path and the content of the files it matches.
+# The frozen section (between "# frozen" and "# end frozen") is a PATH-ONLY exemption: the names stay,
+# but the contents are still renamed and still checked by the guard.
 
 # frozen: Plasma and kconf_update remember what ran by file name and Id. Never rename these.
 # The guard fails if any entry in this section is missing from the tree. (end of frozen section: "# end frozen")

@@ -32,6 +32,9 @@ jobs:
       - name: Acceptance cases for the parent check
         run: bash tools/tests/test-check-parent-pin.sh
 
+      - name: App pins (bump-app moves one line in apps.lock and refreshes its files-expected copy)
+        run: bash tools/tests/test-bump-app.sh
+
       - name: Brand guard (old brand name only where the allowlist permits)
         run: bash tools/tests/test-brand-name.sh
 
@@ -223,7 +226,7 @@ jobs:
       - name: Shell lint
         run: >-
           shellcheck desktop/image/build_files/build.sh desktop/image/build_files/initramfs.sh tools/check-parent-pin.sh
-          tools/tests/test-check-parent-pin.sh tools/tests/test-validate-artwork.sh
+          tools/bump-app.sh tools/tests/test-bump-app.sh tools/tests/test-check-parent-pin.sh tools/tests/test-validate-artwork.sh
           tools/tests/test-kvantum-themes.sh tools/tests/test-plasma-theme.sh tools/tests/test-padding.sh tools/tests/test-icons.sh
           tools/tests/test-run-exe.sh desktop/shell/runtime/bin/novrin-run-exe
           tools/tests/test-novrin-quick.sh tools/tests/test-novrin-home.sh tools/build-installer.sh tools/tests/test-snap-layouts.sh

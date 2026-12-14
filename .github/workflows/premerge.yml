@@ -94,6 +94,9 @@ jobs:
       - name: Memory safety net (oomd closes an app before the desktop freezes, zram uses zstd)
         run: bash tools/tests/test-memory-safety.sh
 
+      - name: Memory tuning (MGLRU keeps the working set, soft app ceilings, 1G kept for the desktop, Chrome Memory Saver, baloo skips build folders)
+        run: bash tools/tests/test-memory-tuning.sh
+
       - name: Default apps (every kde-mimeapps default is in the image, Okular for PDFs, Gwenview for pictures)
         run: bash tools/tests/test-default-apps.sh
 
@@ -270,6 +273,7 @@ jobs:
           desktop/image/build_files/fetch-claude-code.sh desktop/shell/runtime/bin/claude tools/tests/test-claude-code.sh
           tools/tests/test-dark-contrast.sh tools/look-screenshot.sh tools/tests/test-widgets.sh
           tools/tests/test-boot-health.sh tools/tests/test-default-apps.sh tools/tests/test-memory-safety.sh
+          tools/tests/test-memory-tuning.sh
 
   smoke-build:
     name: Unprivileged smoke build (no push)

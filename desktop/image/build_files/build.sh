@@ -537,6 +537,15 @@ put "${RUNTIME}/systemd/novrin-oomd.conf" /usr/lib/systemd/oomd.conf.d/60-novrin
 put "${RUNTIME}/systemd/novrin-oomd-user-slice.conf" /usr/lib/systemd/user/slice.d/60-novrin-oomd.conf
 put "${RUNTIME}/systemd/novrin-oomd-root-slice.conf" "/usr/lib/systemd/system/-.slice.d/60-novrin-oomd.conf"
 put "${RUNTIME}/systemd/novrin-zram.conf" /usr/lib/systemd/zram-generator.conf.d/60-novrin.conf
+# R29: the desktop stays responsive under memory pressure. MGLRU keeps the last second's working set
+# (the kernel kills instead of thrashing); uresourced reserves 1G for the desktop's session.slice
+# (MemoryLow on it and every ancestor). No per-app MemoryHigh ceilings: under R28's oomd (50% for
+# 10 s on every user slice) the reclaim stall a ceiling causes would get that whole app killed.
+# Reasons in each file.
+put "${RUNTIME}/systemd/novrin-mglru.tmpfiles.conf" /usr/lib/tmpfiles.d/novrin-mglru.conf
+test -s /etc/uresourced.conf || { echo "Fedora's /etc/uresourced.conf is missing: R29's MemoryLow would have no owner" >&2; exit 1; }
+require_file "${RUNTIME}/systemd/novrin-uresourced.conf"
+python3 /ctx/merge-ini.py /etc/uresourced.conf "${RUNTIME}/systemd/novrin-uresourced.conf"
 
 # --- Step B: Aurora branding no longer default -----------------------------------
 rm -rf /usr/share/plasma/look-and-feel/dev.getaurora.aurora.desktop \
@@ -1009,6 +1018,9 @@ for f in managed/novrin-quiet.json managed/novrin-privacy.json managed/novrin-ec
 done
 sed "s#${SANDBOX_NOVRIN}#file:///usr/share/novrin/chromium/#g" /usr/share/novrin/chromium/echo/update.xml \
     > /usr/share/novrin/chromium/echo/update-chrome.xml
+# R29: Memory Saver on (Chrome only, so not in the shared Chromium tree): background tabs give their
+# memory back. HighEfficiencyModeEnabled is Chrome's policy for it (Chrome Enterprise policy list).
+put "${RUNTIME}/browser/chrome/policies/managed/novrin-memory.json" "${CHROME_POLICIES}/managed/novrin-memory.json"
 # --- R16: Novrin VPN (novrin-vpn, kill switch, open Wi-Fi) -------------------------------------
 # One command for NordVPN and Surfshark (Surfshark as NetworkManager WireGuard profiles made from
 # its website's files). NordVPN keeps its own kill switch; for Surfshark a root helper loads an
@@ -2147,7 +2159,8 @@ rpm -q gpg-pubkey --qf '%{SUMMARY}\n' | grep -qi google || { echo "Google's sign
 python3 - /etc/opt/chrome/policies <<'PY'
 import json, pathlib, sys
 d = pathlib.Path(sys.argv[1])
-want = {"managed/novrin-quiet.json", "managed/novrin-privacy.json", "managed/novrin-echo.json", "recommended/novrin.json"}
+want = {"managed/novrin-quiet.json", "managed/novrin-privacy.json", "managed/novrin-echo.json", "recommended/novrin.json",
+        "managed/novrin-memory.json"}
 have = {f.relative_to(d).as_posix() for f in d.rglob("*.json")}
 if have != want:
     sys.exit(f"Chrome policies: {sorted(have)}")
@@ -2156,6 +2169,7 @@ text = "".join(json.dumps(v) for v in p.values())
 start = "file:///usr/share/novrin/chromium/start/index.html"
 if "/app/chromium" in text or p["recommended/novrin.json"].get("HomepageLocation") != start \
         or p["managed/novrin-privacy.json"].get("DnsOverHttpsMode") != "off" \
+        or p["managed/novrin-memory.json"] != {"HighEfficiencyModeEnabled": True} \
         or not p["managed/novrin-echo.json"]["ExtensionInstallForcelist"][0].endswith(";file:///usr/share/novrin/chromium/echo/update-chrome.xml"):
     sys.exit("Chrome policies do not point at the host's Novrin folder")
 BLOCKING = {"BrowserSignin", "SyncDisabled", "SyncTypesListDisabled", "PasswordManagerEnabled", "RestrictSigninToPattern"}
@@ -2517,6 +2531,22 @@ for f in /usr/lib/systemd/user/slice.d/*.conf; do
         echo "$f sorts after 60-novrin-oomd.conf and would override the 50% oomd limit" >&2; exit 1
     fi
 done
+# R29: MGLRU working-set protection and the desktop's reserve. No app ceilings (see the install step).
+assert_line /usr/lib/tmpfiles.d/novrin-mglru.conf 'w /sys/kernel/mm/lru_gen/min_ttl_ms - - - - 1000'
+! ls -d /usr/lib/systemd/user/*.d/60-novrin-memory.conf >/dev/null 2>&1 \
+    || { echo "an app memory ceiling is installed: under R28's oomd it would get that app killed" >&2; exit 1; }
+assert_line /etc/uresourced.conf 'MaxMemoryLow=1G'
+assert_line /etc/uresourced.conf 'MemoryLow=1G'
+assert_line /etc/uresourced.conf 'MemoryMin=250M'
+python3 - /etc/uresourced.conf <<'PY_URES' || { echo "uresourced does not reserve 1G for the desktop (MemoryLow on [ActiveUser] and [SessionSlice], MaxMemoryLow)" >&2; exit 1; }
+import configparser, sys
+c = configparser.ConfigParser(interpolation=None, strict=False, delimiters=("=",))
+c.optionxform = str
+c.read(sys.argv[1], encoding="utf-8")
+sys.exit(0 if c.get("Global", "MaxMemoryLow", fallback="") == "1G" and c.get("ActiveUser", "MemoryLow", fallback="") == "1G"
+         and c.get("SessionSlice", "MemoryLow", fallback="") == "1G" else 1)
+PY_URES
+systemctl is-enabled uresourced.service >/dev/null || { echo "uresourced.service not enabled: R29's MemoryLow would not be applied" >&2; exit 1; }
 for unit in systemd-oomd.service fstrim.timer tuned-ppd.service; do
     systemctl is-enabled "${unit}" >/dev/null || { echo "${unit} not enabled" >&2; exit 1; }
 done

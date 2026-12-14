@@ -16,6 +16,8 @@ link /usr/bin/novrin-shield-net -> /usr/libexec/novrin-shield-net
 0644 /usr/share/applications/org.novrin.shield.desktop
 0644 /usr/share/doc/novrin-shield/CHANGELOG.md
 0644 /usr/share/doc/novrin-shield/README.md
+0644 /usr/share/icons/hicolor/256x256/apps/org.novrin.shield.png
+0644 /usr/share/icons/hicolor/scalable/apps/org.novrin.shield.svg
 0644 /usr/share/licenses/novrin-shield/LICENSE
 0644 /usr/share/plasma/plasmoids/org.novrin.shield/contents/ui/FullView.qml
 0644 /usr/share/plasma/plasmoids/org.novrin.shield/contents/ui/kit/Backdrop.qml

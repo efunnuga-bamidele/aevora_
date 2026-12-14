@@ -530,6 +530,13 @@ systemctl enable novrin-charge-limit.service
 # Memory: Fedora's zram swap and systemd-oomd stay as they are; swappiness and page-cluster are
 # tuned for swap that lives in RAM (reasons in the file). fstrim.timer is on by Fedora's preset.
 put "${RUNTIME}/systemd/novrin-memory.sysctl.conf" /usr/lib/sysctl.d/61-novrin-memory.conf
+# R28: systemd-oomd steps in before the desktop freezes: 50% pressure for the user's apps
+# (Fedora's default is 80%), 10 s instead of 20 s, and a kill when zram is 90% full. zram itself
+# compresses with zstd. Reasons in each file.
+put "${RUNTIME}/systemd/novrin-oomd.conf" /usr/lib/systemd/oomd.conf.d/60-novrin.conf
+put "${RUNTIME}/systemd/novrin-oomd-user-slice.conf" /usr/lib/systemd/user/slice.d/60-novrin-oomd.conf
+put "${RUNTIME}/systemd/novrin-oomd-root-slice.conf" "/usr/lib/systemd/system/-.slice.d/60-novrin-oomd.conf"
+put "${RUNTIME}/systemd/novrin-zram.conf" /usr/lib/systemd/zram-generator.conf.d/60-novrin.conf
 
 # --- Step B: Aurora branding no longer default -----------------------------------
 rm -rf /usr/share/plasma/look-and-feel/dev.getaurora.aurora.desktop \
@@ -2497,6 +2504,19 @@ assert_line /usr/lib/sysctl.d/61-novrin-memory.conf 'vm.page-cluster = 0'
     || { echo "vfs_cache_pressure must stay at the kernel default" >&2; exit 1; }
 # The Fedora defaults R18 relies on: swappiness 180 is only right with zram as the swap.
 test -s /usr/lib/systemd/zram-generator.conf || { echo "zram-generator defaults missing" >&2; exit 1; }
+# R28: oomd acts before a freeze, and zram uses zstd. The Fedora drop-in this overrides must still
+# sort before ours, or ours would lose.
+assert_line /usr/lib/systemd/oomd.conf.d/60-novrin.conf 'DefaultMemoryPressureDurationSec=10s'
+assert_line /usr/lib/systemd/user/slice.d/60-novrin-oomd.conf 'ManagedOOMMemoryPressure=kill'
+assert_line /usr/lib/systemd/user/slice.d/60-novrin-oomd.conf 'ManagedOOMMemoryPressureLimit=50%'
+assert_line "/usr/lib/systemd/system/-.slice.d/60-novrin-oomd.conf" 'ManagedOOMSwap=kill'
+assert_line /usr/lib/systemd/zram-generator.conf.d/60-novrin.conf 'compression-algorithm = zstd'
+for f in /usr/lib/systemd/user/slice.d/*.conf; do
+    case "$f" in */60-novrin-oomd.conf) continue ;; esac
+    if grep -q '^ManagedOOMMemoryPressureLimit=' "$f" && [[ "$(basename "$f")" > 60-novrin-oomd.conf ]]; then
+        echo "$f sorts after 60-novrin-oomd.conf and would override the 50% oomd limit" >&2; exit 1
+    fi
+done
 for unit in systemd-oomd.service fstrim.timer tuned-ppd.service; do
     systemctl is-enabled "${unit}" >/dev/null || { echo "${unit} not enabled" >&2; exit 1; }
 done

@@ -1,7 +1,0 @@
-# Novrin (R29): the file indexer (baloo) skips build and cache folders, whose churn kept it busy
-# during builds. System default in /etc/xdg: a person's ~/.config/baloofilerc sits on top (KConfig
-# cascade) and has no exclude keys unless they change them in System Settings. Key from baloo
-# 6.32's baloosettings.kcfg ([General]); [$e] expands $HOME. Only folders are listed: baloo's own
-# exclude filters (node_modules among them) stay as baloo ships them, untouched.
-[General]
-exclude folders[$e]=$HOME/.gradle/,$HOME/Android/,$HOME/.cache/,$HOME/.local/share/containers/

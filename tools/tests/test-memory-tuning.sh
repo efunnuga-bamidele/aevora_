@@ -1,12 +1,10 @@
 #!/usr/bin/env bash
 # R29 memory tuning: the desktop stays responsive under memory pressure on a 15 GB laptop. Checks:
 #  1. MGLRU keeps the last second's working set (min_ttl_ms 1000, written at boot by tmpfiles);
-#  2. Chrome (5G), the Claude app (4G) and podman containers (6G) get soft ceilings (MemoryHigh,
-#     never MemoryMax) in drop-in folders whose names systemd reads for the observed unit names;
+#  2. no per-app MemoryHigh ceilings: under R28's oomd their reclaim stall would get the app killed;
 #  3. uresourced reserves 1G for the desktop's session.slice and every ancestor (MemoryLow);
 #  4. Chrome's Memory Saver is on by managed policy;
-#  5. baloo skips build and cache folders and keeps its own exclude filters;
-#  6. build.sh installs and asserts each of them.
+#  5. build.sh installs and asserts each of them.
 # Usage: bash tools/tests/test-memory-tuning.sh
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -18,51 +16,15 @@ pass=0; fail=0
 result() { if [[ "$2" -eq 0 ]]; then pass=$((pass + 1)); echo "ok   $1"; else fail=$((fail + 1)); echo "FAIL $1"; fi; }
 effective() { local key="$1"; shift; cat "$@" 2>/dev/null | sed -n "s/^${key}=//p" | tail -1; }
 
-# Drop-in folders systemd reads for a unit name (systemd.unit(5)): the unit's own, for an instance
-# also its template's, and for each name every prefix cut after a dash ("foo-bar-.scope.d").
-dropin_dirs() {
-    local unit="$1" type="${1##*.}" names=("$1") n base
-    [[ "${unit}" == *@*.* ]] && names+=("${unit%%@*}@.${type}")
-    for n in "${names[@]}"; do
-        echo "${n}.d"
-        base="${n%."${type}"}"
-        while [[ "${base}" == *-* ]]; do
-            base="${base%-*}"
-            echo "${base}-.${type}.d"
-            [[ "${base}" == *-* ]] || break
-        done
-    done
-}
-# The build.sh `put` destination folder (under /usr/lib/systemd/user/) of a runtime source file.
-put_dir() {
-    grep -F "put \"\${RUNTIME}/systemd/$1\" " "${BUILD}" | sed -e "s#^put \"\${RUNTIME}/systemd/$1\" ##" -e "s#^'##" -e "s#'\$##" \
-        | sed -n 's#^/usr/lib/systemd/user/\([^/]*\)/60-novrin-memory\.conf$#\1#p'
-}
-
 # --- 1. MGLRU -----------------------------------------------------------------------------------
 grep -qxF 'w /sys/kernel/mm/lru_gen/min_ttl_ms - - - - 1000' "${SD}/novrin-mglru.tmpfiles.conf"
 result "MGLRU: tmpfiles writes 1000 to /sys/kernel/mm/lru_gen/min_ttl_ms at boot" $?
 
-# --- 2. app ceilings ----------------------------------------------------------------------------
-# Unit names seen on the live system on 14 Dec 2026 (systemd-escaped as systemd names them).
-check_app() {  # source, section, value, unit name
-    local src="$1" section="$2" value="$3" unit="$4" dir
-    grep -qxF "[${section}]" "${SD}/${src}" && [[ "$(effective MemoryHigh "${SD}/${src}")" == "${value}" ]] \
-        && ! grep -q '^MemoryMax=' "${SD}/${src}"
-    result "${src}: [${section}] MemoryHigh=${value}, no MemoryMax" $?
-    dir="$(put_dir "${src}")"
-    [[ -n "${dir}" ]] && dropin_dirs "${unit}" | grep -qxF "${dir}"
-    result "${src}: build.sh's folder '${dir}' is read by systemd for ${unit}" $?
-}
-check_app novrin-memory-chrome.scope.conf Scope 5G 'app-com.google.Chrome-4756.scope'
-check_app novrin-memory-chrome.service.conf Service 5G 'app-com.google.Chrome@f8e26755ace84e768843532ca9a7684a.service'
-check_app novrin-memory-claude.scope.conf Scope 4G 'app-com.anthropic.Claude-6574.scope'
-check_app novrin-memory-claude.service.conf Service 4G 'app-org.novrin.claude\x2ddesktop@4e1b88273d124b4398243c945ee41836.service'
-check_app novrin-memory-containers.scope.conf Scope 6G 'libpod-e8d32ce49f762897395c5b00594861dc7bd3ba21a3b09ad258a8f1cf0e659432.scope'
-! dropin_dirs 'podman-pause-80d72022.scope' | grep -qxF "$(put_dir novrin-memory-containers.scope.conf)"
-result "containers: podman's pause scope is not capped" $?
-! dropin_dirs 'app-org.kde.dolphin@f30853b5a3a8426cbb5a03d72c074b13.service' | grep -qxF "$(put_dir novrin-memory-chrome.service.conf)"
-result "Chrome's ceiling does not reach other apps (Dolphin)" $?
+# --- 2. no app ceilings ------------------------------------------------------------------------
+! ls "${SD}"/novrin-memory-*.conf >/dev/null 2>&1 && ! grep -qE '^put .*60-novrin-memory\.conf' "${BUILD}"
+result "no per-app MemoryHigh ceilings (R28's oomd would kill the throttled app)" $?
+grep -qF 'an app memory ceiling is installed' "${BUILD}"
+result "build.sh fails if an app memory ceiling is installed" $?
 
 # --- 3. desktop reserve -------------------------------------------------------------------------
 TMP="$(mktemp -d)"; trap 'rm -rf "${TMP}"' EXIT
@@ -95,29 +57,15 @@ result "build.sh installs it in Chrome's managed policies" $?
 grep -qF '"managed/novrin-memory.json"}' "${BUILD}" && grep -qF 'p["managed/novrin-memory.json"] != {"HighEfficiencyModeEnabled": True}' "${BUILD}"
 result "build.sh's Chrome policy check expects and verifies it" $?
 
-# --- 5. baloo -----------------------------------------------------------------------------------
-BALOO="${RT}/baloofilerc"
-grep -qxF "exclude folders[\$e]=\$HOME/.gradle/,\$HOME/Android/,\$HOME/.cache/,\$HOME/.local/share/containers/" "${BALOO}"
-result "baloo: ~/.gradle, ~/Android, ~/.cache and ~/.local/share/containers excluded (\$HOME expanded)" $?
-! grep -q '^exclude filters' "${BALOO}"
-result "baloo: its own exclude filters stay untouched (only folders are added)" $?
-grep -qxF "put \"\${RUNTIME}/baloofilerc\" /etc/xdg/baloofilerc" "${BUILD}"
-result "build.sh installs the excludes as the system default (/etc/xdg/baloofilerc)" $?
-
-# --- 6. build.sh ------------------------------------------------------------------------------
+# --- 5. build.sh ------------------------------------------------------------------------------
 grep -qxF "put \"\${RUNTIME}/systemd/novrin-mglru.tmpfiles.conf\" /usr/lib/tmpfiles.d/novrin-mglru.conf" "${BUILD}"
 result "build.sh installs the MGLRU tmpfiles line" $?
-for line in "'w /sys/kernel/mm/lru_gen/min_ttl_ms - - - - 1000'" "'MemoryHigh=5G'" "'MemoryHigh=4G'" "'MemoryHigh=6G'" \
-            "'MaxMemoryLow=1G'" "'MemoryLow=1G'"; do
+for line in "'w /sys/kernel/mm/lru_gen/min_ttl_ms - - - - 1000'" "'MaxMemoryLow=1G'" "'MemoryLow=1G'"; do
     grep -qE "^assert_line .* ${line}\$" "${BUILD}"
     result "build.sh asserts ${line} in the image" $?
 done
-[[ "$(grep -cE "^assert_line .*60-novrin-memory\.conf'? 'MemoryHigh=" "${BUILD}")" -eq 5 ]]
-result "build.sh asserts all five app ceilings" $?
-grep -qxF "assert_line /etc/xdg/baloofilerc \"exclude folders[\\\$e]=\\\$HOME/.gradle/,\\\$HOME/Android/,\\\$HOME/.cache/,\\\$HOME/.local/share/containers/\"" "${BUILD}"
-result "build.sh asserts baloo's excluded folders in the image" $?
-grep -qF "an app ceiling uses MemoryMax" "${BUILD}" && grep -qF 'systemctl is-enabled uresourced.service' "${BUILD}"
-result "build.sh fails on a MemoryMax ceiling or a disabled uresourced" $?
+grep -qF 'systemctl is-enabled uresourced.service' "${BUILD}"
+result "build.sh fails on a disabled uresourced" $?
 
 echo "${pass} passed, ${fail} failed"
 [[ "${fail}" -eq 0 && "${pass}" -gt 0 ]]

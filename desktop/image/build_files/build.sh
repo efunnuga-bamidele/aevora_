@@ -538,20 +538,14 @@ put "${RUNTIME}/systemd/novrin-oomd-user-slice.conf" /usr/lib/systemd/user/slice
 put "${RUNTIME}/systemd/novrin-oomd-root-slice.conf" "/usr/lib/systemd/system/-.slice.d/60-novrin-oomd.conf"
 put "${RUNTIME}/systemd/novrin-zram.conf" /usr/lib/systemd/zram-generator.conf.d/60-novrin.conf
 # R29: the desktop stays responsive under memory pressure. MGLRU keeps the last second's working set
-# (the kernel kills instead of thrashing); Chrome, the Claude app and podman containers get soft
-# ceilings (MemoryHigh, never MemoryMax) in the user manager; uresourced reserves 1G for the
-# desktop's session.slice (MemoryLow on it and every ancestor); baloo skips build and cache folders.
+# (the kernel kills instead of thrashing); uresourced reserves 1G for the desktop's session.slice
+# (MemoryLow on it and every ancestor). No per-app MemoryHigh ceilings: under R28's oomd (50% for
+# 10 s on every user slice) the reclaim stall a ceiling causes would get that whole app killed.
 # Reasons in each file.
 put "${RUNTIME}/systemd/novrin-mglru.tmpfiles.conf" /usr/lib/tmpfiles.d/novrin-mglru.conf
-put "${RUNTIME}/systemd/novrin-memory-chrome.scope.conf" /usr/lib/systemd/user/app-com.google.Chrome-.scope.d/60-novrin-memory.conf
-put "${RUNTIME}/systemd/novrin-memory-chrome.service.conf" /usr/lib/systemd/user/app-com.google.Chrome@.service.d/60-novrin-memory.conf
-put "${RUNTIME}/systemd/novrin-memory-claude.scope.conf" /usr/lib/systemd/user/app-com.anthropic.Claude-.scope.d/60-novrin-memory.conf
-put "${RUNTIME}/systemd/novrin-memory-claude.service.conf" '/usr/lib/systemd/user/app-org.novrin.claude\x2ddesktop@.service.d/60-novrin-memory.conf'
-put "${RUNTIME}/systemd/novrin-memory-containers.scope.conf" /usr/lib/systemd/user/libpod-.scope.d/60-novrin-memory.conf
 test -s /etc/uresourced.conf || { echo "Fedora's /etc/uresourced.conf is missing: R29's MemoryLow would have no owner" >&2; exit 1; }
 require_file "${RUNTIME}/systemd/novrin-uresourced.conf"
 python3 /ctx/merge-ini.py /etc/uresourced.conf "${RUNTIME}/systemd/novrin-uresourced.conf"
-put "${RUNTIME}/baloofilerc" /etc/xdg/baloofilerc
 
 # --- Step B: Aurora branding no longer default -----------------------------------
 rm -rf /usr/share/plasma/look-and-feel/dev.getaurora.aurora.desktop \
@@ -2537,18 +2531,10 @@ for f in /usr/lib/systemd/user/slice.d/*.conf; do
         echo "$f sorts after 60-novrin-oomd.conf and would override the 50% oomd limit" >&2; exit 1
     fi
 done
-# R29: MGLRU working-set protection, the apps' soft ceilings, the desktop's reserve and baloo's
-# excludes. The libpod and app drop-in directories are dash-truncated or template names systemd
-# reads for every matching unit (systemd.unit(5)).
+# R29: MGLRU working-set protection and the desktop's reserve. No app ceilings (see the install step).
 assert_line /usr/lib/tmpfiles.d/novrin-mglru.conf 'w /sys/kernel/mm/lru_gen/min_ttl_ms - - - - 1000'
-assert_line /usr/lib/systemd/user/app-com.google.Chrome-.scope.d/60-novrin-memory.conf 'MemoryHigh=5G'
-assert_line /usr/lib/systemd/user/app-com.google.Chrome@.service.d/60-novrin-memory.conf 'MemoryHigh=5G'
-assert_line /usr/lib/systemd/user/app-com.anthropic.Claude-.scope.d/60-novrin-memory.conf 'MemoryHigh=4G'
-assert_line '/usr/lib/systemd/user/app-org.novrin.claude\x2ddesktop@.service.d/60-novrin-memory.conf' 'MemoryHigh=4G'
-assert_line /usr/lib/systemd/user/libpod-.scope.d/60-novrin-memory.conf 'MemoryHigh=6G'
-! grep -rqs '^MemoryMax=' /usr/lib/systemd/user/app-com.google.Chrome-.scope.d /usr/lib/systemd/user/app-com.google.Chrome@.service.d \
-    /usr/lib/systemd/user/app-com.anthropic.Claude-.scope.d '/usr/lib/systemd/user/app-org.novrin.claude\x2ddesktop@.service.d' \
-    /usr/lib/systemd/user/libpod-.scope.d || { echo "an app ceiling uses MemoryMax: R29's ceilings are soft (MemoryHigh)" >&2; exit 1; }
+! ls -d /usr/lib/systemd/user/*.d/60-novrin-memory.conf >/dev/null 2>&1 \
+    || { echo "an app memory ceiling is installed: under R28's oomd it would get that app killed" >&2; exit 1; }
 assert_line /etc/uresourced.conf 'MaxMemoryLow=1G'
 assert_line /etc/uresourced.conf 'MemoryLow=1G'
 assert_line /etc/uresourced.conf 'MemoryMin=250M'
@@ -2561,9 +2547,6 @@ sys.exit(0 if c.get("Global", "MaxMemoryLow", fallback="") == "1G" and c.get("Ac
          and c.get("SessionSlice", "MemoryLow", fallback="") == "1G" else 1)
 PY_URES
 systemctl is-enabled uresourced.service >/dev/null || { echo "uresourced.service not enabled: R29's MemoryLow would not be applied" >&2; exit 1; }
-assert_line /etc/xdg/baloofilerc "exclude folders[\$e]=\$HOME/.gradle/,\$HOME/Android/,\$HOME/.cache/,\$HOME/.local/share/containers/"
-! grep -q '^exclude filters' /etc/xdg/baloofilerc \
-    || { echo "baloo's own exclude filters must stay untouched" >&2; exit 1; }
 for unit in systemd-oomd.service fstrim.timer tuned-ppd.service; do
     systemctl is-enabled "${unit}" >/dev/null || { echo "${unit} not enabled" >&2; exit 1; }
 done

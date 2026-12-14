@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # R29 memory tuning: the desktop stays responsive under memory pressure on a 15 GB laptop. Checks:
 #  1. MGLRU keeps the last second's working set (min_ttl_ms 1000, written at boot by tmpfiles);
-#  2. Chrome (5G), the Claude app (4G) and podman containers (4G) get soft ceilings (MemoryHigh,
+#  2. Chrome (5G), the Claude app (4G) and podman containers (6G) get soft ceilings (MemoryHigh,
 #     never MemoryMax) in drop-in folders whose names systemd reads for the observed unit names;
 #  3. uresourced reserves 1G for the desktop's session.slice and every ancestor (MemoryLow);
 #  4. Chrome's Memory Saver is on by managed policy;
-#  5. baloo skips build and cache folders without losing its own default filters;
+#  5. baloo skips build and cache folders and keeps its own exclude filters;
 #  6. build.sh installs and asserts each of them.
 # Usage: bash tools/tests/test-memory-tuning.sh
 set -uo pipefail
@@ -58,7 +58,7 @@ check_app novrin-memory-chrome.scope.conf Scope 5G 'app-com.google.Chrome-4756.s
 check_app novrin-memory-chrome.service.conf Service 5G 'app-com.google.Chrome@f8e26755ace84e768843532ca9a7684a.service'
 check_app novrin-memory-claude.scope.conf Scope 4G 'app-com.anthropic.Claude-6574.scope'
 check_app novrin-memory-claude.service.conf Service 4G 'app-org.novrin.claude\x2ddesktop@4e1b88273d124b4398243c945ee41836.service'
-check_app novrin-memory-containers.scope.conf Scope 4G 'libpod-e8d32ce49f762897395c5b00594861dc7bd3ba21a3b09ad258a8f1cf0e659432.scope'
+check_app novrin-memory-containers.scope.conf Scope 6G 'libpod-e8d32ce49f762897395c5b00594861dc7bd3ba21a3b09ad258a8f1cf0e659432.scope'
 ! dropin_dirs 'podman-pause-80d72022.scope' | grep -qxF "$(put_dir novrin-memory-containers.scope.conf)"
 result "containers: podman's pause scope is not capped" $?
 ! dropin_dirs 'app-org.kde.dolphin@f30853b5a3a8426cbb5a03d72c074b13.service' | grep -qxF "$(put_dir novrin-memory-chrome.service.conf)"
@@ -99,24 +99,15 @@ result "build.sh's Chrome policy check expects and verifies it" $?
 BALOO="${RT}/baloofilerc"
 grep -qxF "exclude folders[\$e]=\$HOME/.gradle/,\$HOME/Android/,\$HOME/.cache/,\$HOME/.local/share/containers/" "${BALOO}"
 result "baloo: ~/.gradle, ~/Android, ~/.cache and ~/.local/share/containers excluded (\$HOME expanded)" $?
-python3 -I - "${BALOO}" <<'PY'
-import sys
-lines = [l for l in open(sys.argv[1], encoding="utf-8") if not l.startswith("#")]
-if lines[0].strip() != "[General]":
-    sys.exit(1)
-f = [l.split("=", 1)[1].strip().split(",") for l in lines if l.startswith("exclude filters=")]
-# A sample of baloo 6.32's defaults (fileexcludefilters.cpp): replacing the list must keep them.
-keep = {"node_modules", ".git", "CMakeFiles", "__pycache__", "*.o", "*.so", "*.swp", ".venv", "lost+found", ".snapshots"}
-sys.exit(0 if len(f) == 1 and "build" in f[0] and keep <= set(f[0]) and len(f[0]) == len(set(f[0])) >= 100 else 1)
-PY
-result "baloo: exclude filters keep baloo's defaults (node_modules among them) and add build" $?
+! grep -q '^exclude filters' "${BALOO}"
+result "baloo: its own exclude filters stay untouched (only folders are added)" $?
 grep -qxF "put \"\${RUNTIME}/baloofilerc\" /etc/xdg/baloofilerc" "${BUILD}"
 result "build.sh installs the excludes as the system default (/etc/xdg/baloofilerc)" $?
 
 # --- 6. build.sh ------------------------------------------------------------------------------
 grep -qxF "put \"\${RUNTIME}/systemd/novrin-mglru.tmpfiles.conf\" /usr/lib/tmpfiles.d/novrin-mglru.conf" "${BUILD}"
 result "build.sh installs the MGLRU tmpfiles line" $?
-for line in "'w /sys/kernel/mm/lru_gen/min_ttl_ms - - - - 1000'" "'MemoryHigh=5G'" "'MemoryHigh=4G'" \
+for line in "'w /sys/kernel/mm/lru_gen/min_ttl_ms - - - - 1000'" "'MemoryHigh=5G'" "'MemoryHigh=4G'" "'MemoryHigh=6G'" \
             "'MaxMemoryLow=1G'" "'MemoryLow=1G'"; do
     grep -qE "^assert_line .* ${line}\$" "${BUILD}"
     result "build.sh asserts ${line} in the image" $?

@@ -2545,7 +2545,7 @@ assert_line /usr/lib/systemd/user/app-com.google.Chrome-.scope.d/60-novrin-memor
 assert_line /usr/lib/systemd/user/app-com.google.Chrome@.service.d/60-novrin-memory.conf 'MemoryHigh=5G'
 assert_line /usr/lib/systemd/user/app-com.anthropic.Claude-.scope.d/60-novrin-memory.conf 'MemoryHigh=4G'
 assert_line '/usr/lib/systemd/user/app-org.novrin.claude\x2ddesktop@.service.d/60-novrin-memory.conf' 'MemoryHigh=4G'
-assert_line /usr/lib/systemd/user/libpod-.scope.d/60-novrin-memory.conf 'MemoryHigh=4G'
+assert_line /usr/lib/systemd/user/libpod-.scope.d/60-novrin-memory.conf 'MemoryHigh=6G'
 ! grep -rqs '^MemoryMax=' /usr/lib/systemd/user/app-com.google.Chrome-.scope.d /usr/lib/systemd/user/app-com.google.Chrome@.service.d \
     /usr/lib/systemd/user/app-com.anthropic.Claude-.scope.d '/usr/lib/systemd/user/app-org.novrin.claude\x2ddesktop@.service.d' \
     /usr/lib/systemd/user/libpod-.scope.d || { echo "an app ceiling uses MemoryMax: R29's ceilings are soft (MemoryHigh)" >&2; exit 1; }
@@ -2562,8 +2562,8 @@ sys.exit(0 if c.get("Global", "MaxMemoryLow", fallback="") == "1G" and c.get("Ac
 PY_URES
 systemctl is-enabled uresourced.service >/dev/null || { echo "uresourced.service not enabled: R29's MemoryLow would not be applied" >&2; exit 1; }
 assert_line /etc/xdg/baloofilerc "exclude folders[\$e]=\$HOME/.gradle/,\$HOME/Android/,\$HOME/.cache/,\$HOME/.local/share/containers/"
-grep -qE '^exclude filters=(.*,)?node_modules,(.*,)?build$' /etc/xdg/baloofilerc \
-    || { echo "baloo's exclude filters lost node_modules or build" >&2; exit 1; }
+! grep -q '^exclude filters' /etc/xdg/baloofilerc \
+    || { echo "baloo's own exclude filters must stay untouched" >&2; exit 1; }
 for unit in systemd-oomd.service fstrim.timer tuned-ppd.service; do
     systemctl is-enabled "${unit}" >/dev/null || { echo "${unit} not enabled" >&2; exit 1; }
 done

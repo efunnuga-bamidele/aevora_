@@ -112,7 +112,7 @@ for (const file of ["layouts/signature.js", "layouts/classic.js", "layouts/devel
     check(`${file} on 6.8 (nested tray): eight apps leave six shown`, G(t).hiddenItems, keep.concat(["teams", "notion"]));
 }
 check("signature on 6.8: the tidy tray lands in the tray's own General",
-      [G(runLayoutNested("layouts/signature.js")[0]).shownItems.length, G(runLayoutNested("layouts/signature.js")[0]).hiddenItems.length], [7, 9]);
+      [G(runLayoutNested("layouts/signature.js")[0]).shownItems.length, G(runLayoutNested("layouts/signature.js")[0]).hiddenItems.length], [8, 9]);
 
 // The cap at six, and the person's own choices (R22).
 let t;

@@ -1096,8 +1096,8 @@ while read -r name version url sum; do
     APP_RPMS+=("/tmp/novrin-apps/${name}.rpm")
     APP_VERSION["${name}"]="${version}"
 done < "${APPS_LOCK}"
-[[ " ${APPS[*]} " == *" novrin-vpn "* && " ${APPS[*]} " == *" novrin-shield "* ]] \
-    || { echo "apps.lock must pin novrin-vpn and novrin-shield" >&2; exit 1; }
+[[ " ${APPS[*]} " == *" novrin-vpn "* && " ${APPS[*]} " == *" novrin-shield "* && " ${APPS[*]} " == *" novrin-memory-guard "* ]] \
+    || { echo "apps.lock must pin novrin-vpn, novrin-shield and novrin-memory-guard" >&2; exit 1; }
 # novrin-shield requires /usr/bin/notify-send (libnotify), also used by Novrin Updates below; the
 # app install may add nothing, so libnotify goes in first.
 rpm -q libnotify >/dev/null || dnf -y install --setopt=install_weak_deps=False libnotify
@@ -1147,9 +1147,13 @@ for name in "${APPS[@]}"; do
                 || { echo "${path} is not a ${mode} file" >&2; exit 1; }
         fi
     done < "/ctx/apps/${name}.files-expected"
+    # The widget's id: org.novrin.<name without novrin- and without hyphens> (memory-guard: memoryguard).
+    widget_id="${name#novrin-}"
+    widget="/usr/share/plasma/plasmoids/org.novrin.${widget_id//-/}"
+    test -s "${widget}/metadata.json" || { echo "${name}'s widget ${widget} is missing" >&2; exit 1; }
     while IFS= read -r -d '' f; do
         [[ "$(rpm -qf --qf '%{NAME}' "${f}")" == "${name}" ]] || { echo "${f} is not ${name}'s" >&2; exit 1; }
-    done < <(find "/usr/share/plasma/plasmoids/org.novrin.${name#novrin-}" -type f -print0)
+    done < <(find "${widget}" -type f -print0)
 done
 # OS steps that need the RPMs' files: the default zone is Shield's novrin-home.
 firewall-offline-cmd --set-default-zone=novrin-home
@@ -1977,14 +1981,25 @@ grep -q '"Id": "org.novrin.vpn"' /usr/share/plasma/plasmoids/org.novrin.vpn/meta
 grep -q '"X-Plasma-NotificationArea": "true"' /usr/share/plasma/plasmoids/org.novrin.vpn/metadata.json \
     || { echo "Novrin VPN (org.novrin.vpn) is not a system tray entry" >&2; exit 1; }
 assert_line /usr/share/applications/org.novrin.vpn.desktop 'Exec=plasmawindowed org.novrin.vpn'
+# R32: Novrin Memory Guard: a tray entry with its own window, and its watchdog started for every
+# user by the RPM's user preset (%systemd_user_post at install).
+grep -q '"Id": "org.novrin.memoryguard"' /usr/share/plasma/plasmoids/org.novrin.memoryguard/metadata.json \
+    || { echo "Novrin Memory Guard metadata has the wrong id" >&2; exit 1; }
+grep -q '"X-Plasma-NotificationArea": "true"' /usr/share/plasma/plasmoids/org.novrin.memoryguard/metadata.json \
+    || { echo "Novrin Memory Guard (org.novrin.memoryguard) is not a system tray entry" >&2; exit 1; }
+assert_line /usr/share/applications/org.novrin.memoryguard.desktop 'Exec=plasmawindowed org.novrin.memoryguard'
+test -L /etc/systemd/user/plasma-workspace.target.wants/novrin-memory-guard.service \
+    || { echo "the Memory Guard watchdog is not enabled for every user" >&2; exit 1; }
+! grep -qE '^Memory(High|Max)=' /usr/lib/systemd/user/novrin-memory-guard.service \
+    || { echo "the Memory Guard unit has a memory ceiling: under R28's oomd it would be the one killed" >&2; exit 1; }
 # R21: each window's rule names the class exactly, the title the plasmoid's name exactly, and the
 # entry the window opens from, which is installed.
-python3 - /etc/xdg/kwinrulesrc <<'PY_RULES' || { echo "Shield's, VPN's, Storage's or Files' window would show as Plasma Windowed in the dock" >&2; exit 1; }
+python3 - /etc/xdg/kwinrulesrc <<'PY_RULES' || { echo "Shield's, VPN's, Storage's, Files' or Memory Guard's window would show as Plasma Windowed in the dock" >&2; exit 1; }
 import configparser, json, pathlib, sys
 c = configparser.ConfigParser(interpolation=None)
 c.optionxform = str
 c.read(sys.argv[1])
-for app in ("shield", "vpn", "storage", "files"):
+for app in ("shield", "vpn", "storage", "files", "memoryguard"):
     name = json.loads(pathlib.Path(f"/usr/share/plasma/plasmoids/org.novrin.{app}/metadata.json").read_text())["KPlugin"]["Name"]
     want = {"wmclass": "org.kde.plasmawindowed", "wmclassmatch": "1", "title": name, "titlematch": "1",
             "desktopfile": f"org.novrin.{app}", "desktopfilerule": "2"}

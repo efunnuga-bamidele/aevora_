@@ -200,8 +200,8 @@ result "R21: the Novrin Files entry opens the plasmawindowed org.novrin.files wi
 ! grep -qE 'Plasmoid\.title|^\s*title:' "${rt}/plasmoids/org.novrin.files/contents/ui/main.qml"
 result "R21: main.qml leaves the window title at the plasmoid's name, which the KWin rule matches" $?
 grep -qxF "put \"\${RUNTIME}/kwinrulesrc\" /etc/xdg/kwinrulesrc" "${build}" \
-    && grep -qF "Shield's, VPN's, Storage's or Files' window would show as Plasma Windowed in the dock" "${build}" \
-    && grep -qF 'for app in ("shield", "vpn", "storage", "files"):' "${build}"
+    && grep -qF "Shield's, VPN's, Storage's, Files' or Memory Guard's window would show as Plasma Windowed in the dock" "${build}" \
+    && grep -qF 'for app in ("shield", "vpn", "storage", "files", "memoryguard"):' "${build}"
 result "R21: build.sh installs the window rules as /etc/xdg/kwinrulesrc and checks this app's rule" $?
 
 echo "${pass} passed, ${fail} failed"

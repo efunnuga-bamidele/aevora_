@@ -112,7 +112,8 @@ novrinTop.addWidget("org.kde.plasma.panelspacer");
 // while in use), like the microphone indicator; it hides itself otherwise.
 var NOVRIN_TRAY_SHOWN = ["org.kde.kdeconnect", "org.kde.plasma.volume",
                          "org.kde.plasma.networkmanagement", "org.kde.plasma.battery",
-                         "org.novrin.storage", "org.novrin.shield", "org.novrin.vpn"];
+                         "org.novrin.storage", "org.novrin.shield", "org.novrin.vpn",
+                         "org.novrin.memoryguard"];
 var NOVRIN_TRAY_HIDDEN = ["org.kde.plasma.clipboard", "org.kde.plasma.mediacontroller",
                           "org.kde.plasma.bluetooth", "org.kde.plasma.brightness",
                           "org.kde.plasma.keyboardindicator", "org.kde.plasma.keyboardlayout",

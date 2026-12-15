@@ -1,0 +1,19 @@
+# Novrin Server: Uptime Kuma. Off by default unless it has [Install]; see docs/home-and-tools.md (runtime/server).
+# No HealthCmd: the image defines no healthcheck. The admin is created in the browser on first visit.
+[Unit]
+Description=Novrin Server: Uptime Kuma (uptime monitoring)
+Wants=network-online.target
+After=network-online.target
+OnFailure=novrin-server-alert@%n.service
+
+[Container]
+ContainerName=novrin-uptimekuma
+Image=docker.io/louislam/uptime-kuma:2@sha256:d4cc60d8f4f2b103425ae4206ddbb2f2cc8f01b3280c7b9f9b4f1a5dc9eb279e
+Network=novrin.network
+PublishPort=127.0.0.1:13011:3001
+Volume=/var/lib/novrin-server/uptimekuma:/app/data:Z
+
+[Service]
+ExecStartPre=/usr/bin/novrin-server prepare uptimekuma
+Restart=on-failure
+TimeoutStartSec=900

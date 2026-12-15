@@ -1,0 +1,24 @@
+# Novrin Server: Homepage (dashboard). Off by default unless it has [Install]; see README.md (runtime/server).
+[Unit]
+Description=Novrin Server: Homepage (dashboard)
+Wants=network-online.target
+After=network-online.target
+OnFailure=novrin-server-alert@%n.service
+
+[Container]
+ContainerName=novrin-homepage
+Image=ghcr.io/gethomepage/homepage:latest@sha256:4bc3722255a9265326a963ec0897fd4281a3431f7506e0b4f72dd51187f2242f
+Network=novrin.network
+PublishPort=127.0.0.1:13000:3000
+Volume=/var/lib/novrin-server/homepage/config:/app/config:Z
+EnvironmentFile=/var/lib/novrin-server/homepage.env
+HealthCmd=wget -q -O /dev/null http://127.0.0.1:3000/api/healthcheck
+Notify=healthy
+
+[Service]
+ExecStartPre=/usr/bin/novrin-server prepare homepage
+Restart=on-failure
+TimeoutStartSec=900
+
+[Install]
+WantedBy=multi-user.target

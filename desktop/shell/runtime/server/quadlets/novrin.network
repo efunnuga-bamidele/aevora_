@@ -1,0 +1,3 @@
+# Novrin Server: the network every app container joins; apps reach each other by ContainerName.
+[Network]
+NetworkName=novrin

@@ -1,0 +1,23 @@
+# Novrin Server: Portainer CE. Off by default unless it has [Install]; see docs/home-and-tools.md (runtime/server).
+# The Podman socket gives Portainer root-equivalent control of Podman on this machine. SecurityLabelDisable
+# is needed because SELinux cannot relabel the socket. Create the admin within 5 minutes of the first start.
+[Unit]
+Description=Novrin Server: Portainer CE (container management)
+Wants=network-online.target
+Requires=podman.socket
+After=network-online.target podman.socket
+OnFailure=novrin-server-alert@%n.service
+
+[Container]
+ContainerName=novrin-portainer
+Image=docker.io/portainer/portainer-ce:lts@sha256:5511b5ce4f5d40edc4cacb639e1e901cb13483caebbe921fd8b2818bfe556d6a
+Network=novrin.network
+PublishPort=127.0.0.1:13014:9000
+Volume=/var/lib/novrin-server/portainer:/data:Z
+Volume=/run/podman/podman.sock:/var/run/docker.sock
+SecurityLabelDisable=true
+
+[Service]
+ExecStartPre=/usr/bin/novrin-server prepare portainer
+Restart=on-failure
+TimeoutStartSec=900

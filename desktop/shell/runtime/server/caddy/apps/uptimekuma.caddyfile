@@ -1,0 +1,4 @@
+# Uptime Kuma: own login (the admin is created on first visit).
+{$NOVRIN_SERVER_NAME}:8411, {$NOVRIN_SERVER_TS_NAME:localhost}:8411 {
+	reverse_proxy 127.0.0.1:13011
+}

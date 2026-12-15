@@ -36,6 +36,7 @@ put() {
     require_file "$1"
     install -D -m 0644 "$1" "$2"
 }
+novrin_has_echo() { [[ "${NOVRIN_EDITION:-personal}" != server ]]; }  # novrin_has_echo: ECHO ships in Normal (personal) only, not in Server
 install_plasmoid() {  # every file of a Novrin plasmoid's source tree (R8-1: fixed lists missed new files)
     local src
     while IFS= read -r -d '' src; do
@@ -1203,6 +1204,7 @@ grep -qx 'ExecStart=/usr/libexec/novrin-vpn-killswitch restore' /usr/lib/systemd
 systemctl is-enabled novrin-vpn-killswitch.service >/dev/null || { echo "novrin-vpn-killswitch.service not enabled" >&2; exit 1; }
 [[ -x /usr/sbin/nft ]] || { echo "nft missing (the VPN kill switch needs it)" >&2; exit 1; }
 # --- end Plan 4 -------------------------------------------------------------------------------------
+if novrin_has_echo; then
 # --- ECHO native, phase 1 (E5, docs/echo-native/ARCHITECTURE.md) ----------------------
 # The engine: llama.cpp's llama-server (MIT) built from a pinned release tag, CPU only. Every
 # x86-64 CPU variant is built and the best one for the computer is picked at run time (AVX2 on
@@ -1386,6 +1388,7 @@ done
     || { echo "ECHO companion art incomplete (16 characters and 3 pet sheets expected)" >&2; exit 1; }
 test -x /usr/bin/pdftotext \
     || { echo "pdftotext missing (poppler-utils, from the base image): ECHO reads PDF attachments with it" >&2; exit 1; }
+fi  # novrin_has_echo
 # Novrin Plasma theme (glass top bar, dock, pop-ups, tooltips, desktop widgets) and the
 # Novrin Workspaces pill switcher. Both are original Novrin work generated or written in
 # desktop/shell/runtime (tools/make-plasma-theme.py, plasmoids/org.novrin.workspaces).
@@ -1421,7 +1424,9 @@ install_plasmoid org.novrin.start
 # place them on the main desktop.
 install_plasmoid org.novrin.today
 install_plasmoid org.novrin.sysmon
+if novrin_has_echo; then
 install_plasmoid org.novrin.askecho
+fi  # novrin_has_echo
 # Release twenty-one: Weather (Open-Meteo, no key; Lagos until the person sets a city) and Battery and
 # Devices (Plasma's powermanagement engine). The layouts place them for new desktops and
 # plasma-updates/aevora-2026-12-weather-power.js for existing ones.
@@ -1612,6 +1617,7 @@ done
 # R5-motion: Meta+Tab opens Overview, once per user (kconf_update; kglobalacceld has no /etc/xdg layer).
 put "${RUNTIME}/kconf_update/aevora-motion-shortcuts.upd" /usr/share/kconf_update/aevora-motion-shortcuts.upd
 put "${RUNTIME}/kconf_update/aevora-motion-shortcuts.py" /usr/share/kconf_update/aevora-motion-shortcuts.py
+if novrin_has_echo; then
 # Release seven: drop the Android launcher's old icon copy of org.novrin.echo.desktop, once per
 # user, so the dock's ECHO pin opens the native ECHO (kconf_update/aevora-echo-native-launcher.py).
 put "${RUNTIME}/kconf_update/aevora-echo-native-launcher.upd" /usr/share/kconf_update/aevora-echo-native-launcher.upd
@@ -1620,6 +1626,7 @@ put "${RUNTIME}/kconf_update/aevora-echo-native-launcher.py" /usr/share/kconf_up
 # (kconf_update/aevora-echo-android-cleanup.py). Native ECHO's own folders are not touched.
 put "${RUNTIME}/kconf_update/aevora-echo-android-cleanup.upd" /usr/share/kconf_update/aevora-echo-android-cleanup.upd
 put "${RUNTIME}/kconf_update/aevora-echo-android-cleanup.py" /usr/share/kconf_update/aevora-echo-android-cleanup.py
+fi  # novrin_has_echo
 # R20: launchers for sites in their own window made with Chromium (--app=) open in Google Chrome,
 # once per user (kconf_update/aevora-chrome-web-apps.py). Installed web apps (--app-id=) are kept.
 put "${RUNTIME}/kconf_update/aevora-chrome-web-apps.upd" /usr/share/kconf_update/aevora-chrome-web-apps.upd
@@ -1650,6 +1657,8 @@ put "${RUNTIME}/frozen/user-updates-old-glob" /usr/share/novrin/frozen/user-upda
 # dock pins and habits survive the update (compat/bin, compat/applications; hidden from menus).
 for shim in "${RUNTIME}"/compat/bin/*; do put_exec "${shim}" "/usr/bin/${shim##*/}"; done
 for alias in "${RUNTIME}"/compat/applications/*.desktop; do put "${alias}" "/usr/share/applications/${alias##*/}"; done
+novrin_has_echo || while IFS= read -r f; do rm -f -- "/usr/bin/${f##*/}" "/usr/share/applications/${f##*/}"; done \
+    < <(grep -l -E '^(exec novrin-echo-|Icon=org\.novrin\.echo$)' "${RUNTIME}"/compat/bin/* "${RUNTIME}"/compat/applications/*.desktop)  # novrin_has_echo: Server drops the old names of ECHO
 systemctl --global enable novrin-user-updates.service
 test -x /usr/libexec/kf6/kconf_update || { echo "kconf_update missing: Novrin's user updates cannot run" >&2; exit 1; }
 test -L /etc/systemd/user/plasma-workspace.target.wants/novrin-user-updates.service \
@@ -1853,6 +1862,7 @@ assert_line /usr/share/plasma/look-and-feel/org.novrin.dawn.desktop/contents/def
 assert_line /usr/share/plasma/look-and-feel/org.novrin.dusk.desktop/contents/defaults 'theme=__aurorae__svg__NovrinDusk'
 grep -q 'org.novrin.controlcentre' /usr/share/plasma/look-and-feel/org.novrin.dawn.desktop/contents/layouts/org.kde.plasma.desktop-layout.js
 test -x /usr/bin/novrin-quick
+if novrin_has_echo; then
 test -s /usr/share/applications/org.novrin.echo.desktop
 [[ ! -e /usr/share/applications/org.novrin.echo-native.desktop ]] || { echo "a second native ECHO launcher" >&2; exit 1; }
 [[ ! -e /usr/share/applications/org.novrin.echo-android.desktop && ! -e /usr/bin/novrin-echo ]] \
@@ -1861,6 +1871,29 @@ for f in aevora-echo-native-launcher aevora-echo-android-cleanup; do
     { test -s "/usr/share/kconf_update/${f}.upd" && test -s "/usr/share/kconf_update/${f}.py"; } \
         || { echo "one-time ECHO update ${f} missing" >&2; exit 1; }
 done
+fi  # novrin_has_echo
+# >>> novrin_has_echo: ECHO per edition. Normal has the app; Server has none of it (test-echo-edition.sh).
+if novrin_has_echo; then
+    for p in /usr/bin/novrin-echo-native /usr/share/applications/org.novrin.echo.desktop /usr/share/plasma/plasmoids/org.novrin.askecho; do
+        [[ -e "${p}" ]] || { echo "Normal edition: ECHO's ${p} is missing" >&2; exit 1; }
+    done
+else
+    for p in /usr/bin/novrin-echo-native /usr/bin/novrin-echo-pet /usr/libexec/novrin/novrin-echo-daemon \
+             /usr/share/applications/org.novrin.echo.desktop /usr/share/plasma/plasmoids/org.novrin.askecho \
+             /usr/share/novrin/echo /usr/lib/novrin/echo /usr/libexec/novrin/echo-llama /usr/libexec/novrin/echo-llama-server \
+             /usr/libexec/novrin/echo-whisper /usr/libexec/novrin/echo-whisper-cli \
+             /usr/share/kconf_update/aevora-echo-native-launcher.upd /usr/share/kconf_update/aevora-echo-android-cleanup.upd; do
+        [[ ! -e "${p}" && ! -L "${p}" ]] || { echo "Server edition: ECHO's ${p} is installed" >&2; exit 1; }
+    done
+    for f in "${RUNTIME}"/compat/bin/* "${RUNTIME}"/compat/applications/*.desktop; do  # ECHO's old names (compat)
+        grep -q -E '^(exec novrin-echo-|Icon=org\.novrin\.echo$)' "${f}" || continue
+        [[ ! -e "/usr/bin/${f##*/}" && ! -e "/usr/share/applications/${f##*/}" ]] \
+            || { echo "Server edition: ECHO's old name ${f##*/} is installed" >&2; exit 1; }
+    done
+    ECHO_LEFT="$(find /usr/share/icons/hicolor -name 'org.novrin.echo.png')"
+    [[ -z "${ECHO_LEFT}" ]] || { echo "Server edition: ECHO's icons are installed: ${ECHO_LEFT}" >&2; exit 1; }
+fi  # novrin_has_echo
+# <<< novrin_has_echo
 # Every Waydroid/LXC folder in /var is also created at boot (machines that update into this image).
 for d in /var/lib/lxc /var/lib/lxcfs /var/lib/waydroid; do
     grep -qE "^d ${d} " /usr/lib/tmpfiles.d/novrin-waydroid.conf || { echo "no tmpfiles entry for ${d}" >&2; exit 1; }
@@ -1917,6 +1950,7 @@ done
 for plasmoid in org.novrin.dock org.novrin.dockstrut org.novrin.home org.novrin.workspaces org.novrin.controlcentre org.novrin.files org.novrin.start \
                 org.novrin.storage org.novrin.today org.novrin.sysmon org.novrin.askecho org.novrin.weather org.novrin.power-widget \
                 org.novrin.stack; do
+    novrin_has_echo || [[ "${plasmoid}" != org.novrin.askecho ]] || continue
     [[ "$(cd "${RUNTIME}/plasmoids/${plasmoid}" && find . -type f | sort)" == "$(cd "/usr/share/plasma/plasmoids/${plasmoid}" && find . -type f | sort)" ]] \
         || { echo "installed ${plasmoid} differs from its source tree" >&2; exit 1; }
 done
@@ -1927,6 +1961,7 @@ grep -q '"Id": "org.novrin.dock"' /usr/share/plasma/plasmoids/org.novrin.dock/me
     || { echo "Novrin Dock metadata has the wrong id" >&2; exit 1; }
 # Novrin desktop widgets: right ids, and the layouts and the one-time update place them.
 for plasmoid in org.novrin.today org.novrin.sysmon org.novrin.askecho org.novrin.weather org.novrin.power-widget; do
+    novrin_has_echo || [[ "${plasmoid}" != org.novrin.askecho ]] || continue
     { test -s "/usr/share/plasma/plasmoids/${plasmoid}/contents/ui/main.qml" \
         && grep -q "\"Id\": \"${plasmoid}\"" "/usr/share/plasma/plasmoids/${plasmoid}/metadata.json"; } \
         || { echo "${plasmoid} missing or has the wrong id" >&2; exit 1; }
@@ -2320,6 +2355,7 @@ PINNED_APPS="$( { grep -ho '"applications:[^"]*\.desktop"' "${RUNTIME}"/layouts/
     sed -n '/^DEFAULT_FAVOURITES = \[/,/^\]/s/^ *"\([^"]*\.desktop\)",$/\1/p' /usr/bin/novrin-home; } | sort -u)"
 [[ -n "${PINNED_APPS}" ]] || { echo "no pinned apps found in the layouts and novrin-home" >&2; exit 1; }
 while IFS= read -r app; do
+    novrin_has_echo || [[ "${app}" != org.novrin.echo.desktop ]] || continue
     test -s "/usr/share/applications/${app}" \
         || grep -qxF "[Flatpak Preinstall ${app%.desktop}]" /usr/share/flatpak/preinstall.d/*.preinstall \
         || { echo "pinned app ${app} isn't installed" >&2; exit 1; }

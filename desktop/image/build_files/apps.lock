@@ -3,4 +3,4 @@
 # Move a pin with tools/bump-app.sh NAME VERSION; never edit the hash by hand.
 novrin-vpn 1.3.0 https://github.com/efunnuga-bamidele/novrin-vpn/releases/download/v1.3.0/novrin-vpn-1.3.0-1.noarch.rpm 947c1f5cba820a63d3c355ae1389793442d2f54f80c15ff880f580206ab91bd4
 novrin-shield 1.2.0 https://github.com/efunnuga-bamidele/novrin-shield/releases/download/v1.2.0/novrin-shield-1.2.0-1.noarch.rpm ef037d7f3717418653084e29b21c26bb5e1e11c557a5c2ad9ca54c166274057b
-novrin-memory-guard 1.1.1 https://github.com/efunnuga-bamidele/novrin-memory-guard/releases/download/v1.1.1/novrin-memory-guard-1.1.1-1.noarch.rpm e8a9be2c96d1f2e3fb5c0998db0be1e30ac71b5bfa9203317bedc15dd73aa312
+novrin-memory-guard 1.1.2 https://github.com/efunnuga-bamidele/novrin-memory-guard/releases/download/v1.1.2/novrin-memory-guard-1.1.2-1.noarch.rpm 4d243733c5ba01768495d2e4100b691602cd9f1c81f9cf30282bc414937610e5

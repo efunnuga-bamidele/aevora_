@@ -371,14 +371,16 @@ cmd_disable() {
 # --- list / status / secret / ca --------------------------------------------------------------------
 cmd_list() {
     local id onoff img
-    printf '%-14s %-38s %-4s %-6s %-34s %s\n' ID NAME ON IMAGE RAM ADDRESS
+    printf '%-14s %-38s %-4s %-7s %-34s %s\n' ID NAME ON IMAGE RAM ADDRESS
     for id in $(app_ids); do
         app "${id}"
         if is_on; then onoff=on; else onoff=off; fi
         if is_container && [[ "${onoff}" == off ]] && ! available; then onoff=soon; fi
         img=-
-        if is_container && available; then if is_auto; then img=auto; else img=pinned; fi; fi
-        printf '%-14s %-38s %-4s %-6s %-34s %s\n' "${id}" "${A_NAME}" "${onoff}" "${img}" "${A_RAM}" "$(where_of)"
+        if is_container && available; then  # pinned by the owner, following its tag, or on the shipped digest
+            if [[ -f "${ETC}/pinned/${id}" ]]; then img=pinned; elif is_auto; then img=auto; else img=shipped; fi
+        fi
+        printf '%-14s %-38s %-4s %-7s %-34s %s\n' "${id}" "${A_NAME}" "${onoff}" "${img}" "${A_RAM}" "$(where_of)"
     done
 }
 cmd_status() {

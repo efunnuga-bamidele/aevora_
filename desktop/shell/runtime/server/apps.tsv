@@ -1,0 +1,31 @@
+id	name	category	default	ram	port	internal	units	deps	description
+cockpit	Cockpit (web admin)	core	on	~0 idle, ~60 MB open	direct:9090	-	cockpit.socket	-	Manage the machine in a browser: services, logs, storage, updates
+caddy	Caddy (HTTPS proxy)	core	on	~40 MB	-	-	caddy.service	-	Puts every web app behind HTTPS on the LAN and Tailscale
+podman	Podman + Docker API	core	on	~0 idle	-	-	podman.socket	-	Runs the apps as containers; Docker-compatible API socket
+tailscale	Tailscale	core	on	~40 MB	-	-	tailscaled.service	-	Private remote access from your own devices
+homepage	Homepage (dashboard)	core	on	~120 MB	443	13000	novrin-homepage.service	-	One page with every app, its address and whether it is on
+ntfy	ntfy (push alerts)	core	on	~20 MB	8420	13020	novrin-ntfy.service	-	Push alerts to your phone, including the server's own warnings
+postgres	PostgreSQL	databases	off	~60 MB	-	127.0.0.1:5432	novrin-postgres.service	-	Shared SQL database for the apps (and for you)
+mariadb	MariaDB	databases	off	~150 MB	-	127.0.0.1:3306	novrin-mariadb.service	-	MySQL-compatible database
+valkey	Valkey (Redis)	databases	off	~15 MB	-	127.0.0.1:6379	novrin-valkey.service	-	In-memory key-value store and job queue (Redis-compatible)
+mongodb	MongoDB	databases	off	~300 MB	-	127.0.0.1:27017	novrin-mongodb.service	-	Document database
+adminer	Adminer (database UI)	databases	off	~20 MB	8401	13001	novrin-adminer.service	-	Browse and edit the databases in a browser
+nextcloud	Nextcloud (files, calendar, contacts)	files	off	~250 MB + PostgreSQL	8402	13002	novrin-nextcloud.service	postgres	Your own cloud: files, calendar and contacts
+syncthing	Syncthing	files	off	~80 MB	8403	8384	novrin-syncthing.service	-	Keeps folders in sync between your devices
+samba	Samba shares	files	off	~30 MB	direct:445	-	smb.service	-	Windows/macOS file share of /var/lib/novrin-server/share
+immich	Immich (photos)	media	off	~1.5–3 GB (machine learning)	8404	13004	novrin-immich.service,novrin-immich-ml.service,novrin-immich-db.service	valkey	Photo and video backup from your phone
+jellyfin	Jellyfin (media)	media	off	~250 MB, ~1 GB+ transcoding	8405	13005	novrin-jellyfin.service	-	Stream your films, shows and music
+homeassistant	Home Assistant	smarthome	off	~400 MB	direct:8123	-	novrin-homeassistant.service	-	Home automation hub
+mosquitto	Mosquitto (MQTT)	smarthome	off	~10 MB	direct:1883	-	novrin-mosquitto.service	-	MQTT message broker for smart-home devices
+zigbee2mqtt	Zigbee2MQTT	smarthome	off	~150 MB	8407	13007	novrin-zigbee2mqtt.service	mosquitto	Zigbee devices over a USB stick, without vendor hubs
+nodered	Node-RED	smarthome	off	~120 MB	8406	13006	novrin-nodered.service	-	Wire up automations with a visual editor
+esphome	ESPHome	smarthome	off	~150 MB, ~1 GB compiling	direct:6052	-	novrin-esphome.service	-	Firmware for ESP32/ESP8266 sensors
+vaultwarden	Vaultwarden (passwords)	passwords	off	~30 MB	8408	13008	novrin-vaultwarden.service	-	Bitwarden-compatible password manager
+paperless	Paperless-ngx (documents)	documents	off	~600 MB	8409	13009	novrin-paperless.service	valkey	Scan, OCR and search your paper documents
+forgejo	Forgejo (Git)	code	off	~150 MB	8410	13010	novrin-forgejo.service	-	Self-hosted Git forge
+uptimekuma	Uptime Kuma	monitoring	off	~150 MB	8411	13011	novrin-uptimekuma.service	-	Watches sites and services and alerts when they go down
+netdata	Netdata	monitoring	off	~200 MB	8412	13012	novrin-netdata.service	-	Live charts of CPU, memory, disks and network
+dozzle	Dozzle (container logs)	monitoring	off	~30 MB	8413	13013	novrin-dozzle.service	-	Live logs of the running containers
+portainer	Portainer CE	docker	off	~60 MB	8414	13014	novrin-portainer.service	-	Manage containers in a browser
+adguard	AdGuard Home	network	off	~60 MB	8415	13015	novrin-adguard.service	-	Network-wide ad and tracker blocking DNS
+backups	restic + borgmatic	backups	off	~0 idle, ~300 MB while backing up	-	-	borgmatic.timer	-	Scheduled, encrypted backups of /var/lib/novrin-server

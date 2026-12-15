@@ -1,0 +1,21 @@
+# Novrin Server: MariaDB. Off by default unless it has [Install]; see README.md (runtime/server).
+[Unit]
+Description=Novrin Server: MariaDB
+Wants=network-online.target
+After=network-online.target
+OnFailure=novrin-server-alert@%n.service
+
+[Container]
+ContainerName=novrin-mariadb
+Image=docker.io/library/mariadb:11.8@sha256:f9c8e1499321d4fef75cd16828bfa6e64a108710ab50c27a27e27812f22afc24
+Network=novrin.network
+PublishPort=127.0.0.1:3306:3306
+Volume=/var/lib/novrin-server/mariadb/data:/var/lib/mysql:Z
+EnvironmentFile=/var/lib/novrin-server/secrets/mariadb.env
+HealthCmd=healthcheck.sh --connect --innodb_initialized
+Notify=healthy
+
+[Service]
+ExecStartPre=/usr/bin/novrin-server prepare mariadb
+Restart=on-failure
+TimeoutStartSec=900

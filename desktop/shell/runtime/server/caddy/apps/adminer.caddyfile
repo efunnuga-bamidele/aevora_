@@ -1,0 +1,4 @@
+# Adminer (database UI): own login (the database credentials).
+{$NOVRIN_SERVER_NAME}:8401, {$NOVRIN_SERVER_TS_NAME:localhost}:8401 {
+	reverse_proxy 127.0.0.1:13001
+}

@@ -1,0 +1,7 @@
+# Novrin Server: OnFailure= of every app unit; posts "<unit> failed" to ntfy (silent when ntfy is off).
+[Unit]
+Description=Novrin Server: alert that %i failed
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/novrin-server notify "%i failed" "See: journalctl -u %i" high

@@ -1,0 +1,15 @@
+# Novrin Server: Caddy. NOVRIN_SERVER_NAME, NOVRIN_SERVER_TS_NAME and NOVRIN_WEB_HASH come from
+# /var/lib/novrin-server/caddy.env ("novrin-server prepare caddy", "novrin-server remote on").
+{
+	local_certs
+	skip_install_trust
+	default_sni {$NOVRIN_SERVER_NAME}
+}
+
+# One file per app that is on, copied there by "novrin-server enable <id>".
+import /etc/novrin-server/caddy/*.caddyfile
+
+# Homepage (dashboard) on 443; Caddy redirects 80 to 443.
+{$NOVRIN_SERVER_NAME}, {$NOVRIN_SERVER_TS_NAME:localhost} {
+	reverse_proxy 127.0.0.1:13000
+}

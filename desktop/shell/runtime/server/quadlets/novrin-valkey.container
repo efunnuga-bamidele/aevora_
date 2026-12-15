@@ -1,0 +1,21 @@
+# Novrin Server: Valkey (Redis). Off by default unless it has [Install]; see README.md (runtime/server).
+[Unit]
+Description=Novrin Server: Valkey (Redis)
+Wants=network-online.target
+After=network-online.target
+OnFailure=novrin-server-alert@%n.service
+
+[Container]
+ContainerName=novrin-valkey
+Image=docker.io/valkey/valkey:8-alpine@sha256:bed06242130285d540e3ab29a3a4128b72a05aeef0753d89320d5c1bd9a3998f
+Network=novrin.network
+PublishPort=127.0.0.1:6379:6379
+Volume=/var/lib/novrin-server/valkey/data:/data:Z
+EnvironmentFile=/var/lib/novrin-server/secrets/valkey.env
+# The password is in valkey.conf (rendered by prepare), not on the command line.
+Exec=/data/valkey.conf
+
+[Service]
+ExecStartPre=/usr/bin/novrin-server prepare valkey
+Restart=on-failure
+TimeoutStartSec=900

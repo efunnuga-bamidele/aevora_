@@ -1,0 +1,128 @@
+#!/usr/bin/env bash
+# ECHO (the AI app) ships in the Normal edition (NOVRIN_EDITION=personal) only; the Server edition
+# does not install it. Static checks on build.sh: the novrin_has_echo helper exists, every ECHO
+# install line sits inside an `if novrin_has_echo; then` ... `fi  # novrin_has_echo` block, the
+# per-edition assertions are there, and the guarded lines are the ones the base commit installed
+# unguarded (so Normal is unchanged). The last check needs the base commit and is skipped in a
+# shallow clone. Usage: bash tools/tests/test-echo-edition.sh
+set -uo pipefail
+# No GIT_* from a hook or the caller may point git at another repository.
+while IFS= read -r v; do unset "${v}"; done < <(compgen -e | grep '^GIT_')
+HERE="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$(cd "${HERE}/../.." && pwd)"
+BUILD="${ROOT}/desktop/image/build_files/build.sh"
+BASE=e479d50  # the last commit before ECHO was gated by edition
+WORK="$(mktemp -d)"
+trap 'rm -rf "${WORK}"' EXIT
+pass=0; fail=0
+result() {  # result DESCRIPTION STATUS
+    if [[ "$2" -eq 0 ]]; then pass=$((pass+1)); else echo "FAIL $1"; fail=$((fail+1)); fi
+}
+
+# --- the helper, defined before its first use ------------------------------------------------
+DEF="$(grep -n -m1 -E '^novrin_has_echo\(\) \{ \[\[ "\$\{NOVRIN_EDITION:-personal\}" != server \]\]; \}' "${BUILD}" | cut -d: -f1)"
+USE="$(grep -n -E 'novrin_has_echo' "${BUILD}" | grep -v -E '^[0-9]+:novrin_has_echo\(\)' | head -1 | cut -d: -f1)"
+[[ -n "${DEF}" && -n "${USE}" && "${DEF}" -lt "${USE}" ]]
+result "build.sh defines novrin_has_echo (NOVRIN_EDITION != server) before using it" $?
+
+# --- every ECHO install line is inside a guard -------------------------------------------------
+# Fixed markers: each must be present, and every line holding one must be guarded.
+cat > "${WORK}/markers" <<'EOF'
+cmake --build /tmp/llama.cpp/build
+cmake --build /tmp/whisper.cpp/build
+dnf -y install --setopt=install_weak_deps=False --setopt=exclude="${PYSIDE_EXCLUDE}"
+put "${RUNTIME}/echo/catalogue.json"
+put_exec "${RUNTIME}/bin/novrin-echo-native" /usr/bin/novrin-echo-native
+put_exec "${RUNTIME}/bin/novrin-echo-pet"
+put_exec "${RUNTIME}/libexec/novrin-echo-daemon"
+put "${RUNTIME}/applications/org.novrin.echo.desktop"
+install_plasmoid org.novrin.askecho
+aevora-echo-native-launcher.upd
+aevora-echo-android-cleanup.upd
+test -s /usr/share/applications/org.novrin.echo.desktop
+EOF
+awk -v markers="${WORK}/markers" -v out="${WORK}" '
+    BEGIN { while ((getline m < markers) > 0) { want[++n] = m; seen[n] = 0 } }
+    /^[[:space:]]*if novrin_has_echo; then[[:space:]]*$/ { depth++; next }
+    /^[[:space:]]*fi  # novrin_has_echo[[:space:]]*$/ {
+        if (--depth < 0) { print "line " NR ": fi without its if" > (out "/bad"); depth = 0 }
+        next
+    }
+    {
+        hit = 0
+        for (i = 1; i <= n; i++) if (index($0, want[i])) { seen[i]++; hit = 1 }
+        if ($0 ~ /^(put|put_exec) .*(\/echo\/|novrin-echo|aevora-echo)/) hit = 1
+        if (hit && depth == 0) print "line " NR " unguarded: " $0 > (out "/bad")
+    }
+    END {
+        if (depth != 0) print "a guard is never closed" > (out "/bad")
+        for (i = 1; i <= n; i++) if (!seen[i]) print "marker missing: " want[i] > (out "/bad")
+    }' "${BUILD}"
+[[ ! -s "${WORK}/bad" ]]
+result "every ECHO install line is inside an if novrin_has_echo block" $?
+[[ -s "${WORK}/bad" ]] && sed 's/^/    /' "${WORK}/bad"
+
+# Loops that name ECHO's pieces skip them in Server; the compat shims and aliases are removed there.
+[[ "$(grep -c -xF "    novrin_has_echo || [[ \"\${plasmoid}\" != org.novrin.askecho ]] || continue" "${BUILD}")" -eq 2 ]]
+result "both plasmoid checks skip org.novrin.askecho in Server" $?
+grep -qxF "    novrin_has_echo || [[ \"\${app}\" != org.novrin.echo.desktop ]] || continue" "${BUILD}"
+result "the pinned-apps check skips ECHO in Server" $?
+ECHO_COMPAT='^(exec novrin-echo-|Icon=org\.novrin\.echo$)'  # how build.sh finds ECHO's old names in compat/
+grep -qxF "novrin_has_echo || while IFS= read -r f; do rm -f -- \"/usr/bin/\${f##*/}\" \"/usr/share/applications/\${f##*/}\"; done \\" "${BUILD}" \
+    && grep -qF "< <(grep -l -E '${ECHO_COMPAT}' \"\${RUNTIME}\"/compat/bin/* \"\${RUNTIME}\"/compat/applications/*.desktop)" "${BUILD}" \
+    && [[ "$(grep -l -E "${ECHO_COMPAT}" "${ROOT}"/desktop/shell/runtime/compat/bin/* "${ROOT}"/desktop/shell/runtime/compat/applications/*.desktop | wc -l)" -ge 2 ]]
+result "Server drops the compat shims and aliases that open ECHO (at least two found)" $?
+
+# --- per-edition assertions -------------------------------------------------------------------
+sed -n '/^# >>> novrin_has_echo/,/^# <<< novrin_has_echo/p' "${BUILD}" > "${WORK}/assert"
+NORMAL="$(sed -n '/^if novrin_has_echo; then$/,/^else$/p' "${WORK}/assert")"
+SERVER="$(sed -n '/^else$/,/^fi  # novrin_has_echo$/p' "${WORK}/assert")"
+ok=0
+for p in /usr/bin/novrin-echo-native /usr/share/applications/org.novrin.echo.desktop /usr/share/plasma/plasmoids/org.novrin.askecho; do
+    grep -qF -- "${p}" <<<"${NORMAL}" || { echo "    Normal assertion lacks ${p}"; ok=1; }
+done
+grep -qF "[[ -e \"\${p}\" ]]" <<<"${NORMAL}" || ok=1
+for p in /usr/bin/novrin-echo-native /usr/bin/novrin-echo-pet /usr/libexec/novrin/novrin-echo-daemon \
+         /usr/share/applications/org.novrin.echo.desktop /usr/share/plasma/plasmoids/org.novrin.askecho \
+         /usr/share/novrin/echo /usr/lib/novrin/echo /usr/libexec/novrin/echo-llama-server /usr/libexec/novrin/echo-whisper-cli \
+         "grep -q -E '${ECHO_COMPAT}'" "-name 'org.novrin.echo.png'"; do
+    grep -qF -- "${p}" <<<"${SERVER}" || { echo "    Server assertion lacks ${p}"; ok=1; }
+done
+grep -qF "[[ ! -e \"\${p}\" && ! -L \"\${p}\" ]]" <<<"${SERVER}" || ok=1
+# They run after server.sh is sourced, with the final checks.
+SRC="$(grep -n -m1 -F 'source /ctx/server.sh' "${BUILD}" | cut -d: -f1)"
+AT="$(grep -n -m1 '^# >>> novrin_has_echo' "${BUILD}" | cut -d: -f1)"
+[[ -n "${SRC}" && -n "${AT}" && "${AT}" -gt "${SRC}" ]] || ok=1
+[[ "${ok}" -eq 0 ]]
+result "build.sh asserts ECHO is in Normal and absent from Server, after server.sh" $?
+
+# --- Normal is unchanged: each guarded block is the base commit's lines, verbatim -------------
+if git -C "${ROOT}" cat-file -e "${BASE}^{commit}" 2>/dev/null; then
+    git -C "${ROOT}" show "${BASE}:desktop/image/build_files/build.sh" > "${WORK}/base"
+    # Each top-level guarded block outside the new per-edition assertions, without guard lines.
+    awk -v out="${WORK}" '
+        /^# >>> novrin_has_echo/ { skip = 1 } /^# <<< novrin_has_echo/ { skip = 0; next }
+        skip { next }
+        /^[[:space:]]*if novrin_has_echo; then[[:space:]]*$/ { if (depth++ == 0) n++; next }
+        /^[[:space:]]*fi  # novrin_has_echo[[:space:]]*$/ { depth--; next }
+        depth > 0 { print > (out "/block." n) }
+        END { print n > (out "/blocks") }' "${BUILD}"
+    ok=0
+    blocks="$(cat "${WORK}/blocks")"
+    [[ "${blocks}" -ge 4 ]] || { echo "    only ${blocks} guarded blocks found"; ok=1; }
+    for ((i = 1; i <= blocks; i++)); do
+        len="$(wc -l < "${WORK}/block.${i}")"
+        found=1
+        while IFS=: read -r start _; do
+            sed -n "${start},$((start + len - 1))p" "${WORK}/base" | cmp -s - "${WORK}/block.${i}" && { found=0; break; }
+        done < <(grep -n -x -F -- "$(head -1 "${WORK}/block.${i}")" "${WORK}/base")
+        [[ "${found}" -eq 0 ]] || { echo "    guarded block ${i} ($(head -1 "${WORK}/block.${i}")) differs from ${BASE}"; ok=1; }
+    done
+    [[ "${ok}" -eq 0 ]]
+    result "every guarded block is ${BASE}'s lines unchanged" $?
+else
+    echo "skip: ${BASE} is not in this clone (shallow?); guarded blocks not compared"
+fi
+
+echo "echo edition: ${pass} passed, ${fail} failed"
+[[ "${fail}" -eq 0 ]]

@@ -1966,8 +1966,9 @@ grep -q '"Id": "org.novrin.shield"' /usr/share/plasma/plasmoids/org.novrin.shiel
 grep -q '"X-Plasma-NotificationArea": "true"' /usr/share/plasma/plasmoids/org.novrin.shield/metadata.json \
     || { echo "Novrin Shield (org.novrin.shield) is not a system tray entry" >&2; exit 1; }
 assert_line /usr/share/applications/org.novrin.shield.desktop 'Exec=plasmawindowed org.novrin.shield'
-# Shield's app kit (shared by copy with the VPN app): FullView imports "kit".
-for f in Backdrop ChoiceCard GlassCard HeroButton SectionHeader SidebarButton StatTile; do
+# Shield's app kit: FullView imports "kit". Since Shield 1.2.0 and VPN 1.3.0 each app keeps its own
+# version of the kit (its hero card, its tokens; Shield adds ScoreRing), so the two are not compared.
+for f in Fill GlassTile HeroCard NovrinBackdrop NovrinSwitch RoundAction StatusDot Tokens; do
     test -s "/usr/share/plasma/plasmoids/org.novrin.shield/contents/ui/kit/${f}.qml" \
         || { echo "Novrin Shield kit ${f}.qml is not installed" >&2; exit 1; }
 done
@@ -1992,14 +1993,11 @@ for app in ("shield", "vpn", "storage", "files"):
     if not pathlib.Path(f"/usr/share/applications/org.novrin.{app}.desktop").is_file():
         sys.exit(f"org.novrin.{app}.desktop missing")
 PY_RULES
-# The VPN app's copy of the kit (identical to Shield's): its FullView imports "kit".
-for f in Backdrop ChoiceCard GlassCard HeroButton SectionHeader SidebarButton StatTile; do
+# The VPN app's kit: its FullView imports "kit".
+for f in Fill GlassTile HeroCard NovrinBackdrop NovrinSwitch RoundAction StatusDot Tokens; do
     test -s "/usr/share/plasma/plasmoids/org.novrin.vpn/contents/ui/kit/${f}.qml" \
         || { echo "Novrin VPN kit ${f}.qml is not installed" >&2; exit 1; }
 done
-# The two apps ship one kit, kept by copy in their repositories: identical once both RPMs are in.
-diff -r /usr/share/plasma/plasmoids/org.novrin.shield/contents/ui/kit /usr/share/plasma/plasmoids/org.novrin.vpn/contents/ui/kit >&2 \
-    || { echo "Novrin VPN's kit differs from Novrin Shield's (diff above)" >&2; exit 1; }
 if ! command -v plasmawindowed >/dev/null || ! command -v gio >/dev/null; then
     echo "Novrin Files needs plasmawindowed and gio" >&2
     exit 1

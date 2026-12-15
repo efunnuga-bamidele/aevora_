@@ -9,7 +9,7 @@
 # novrin-vpn docs/os-side-checks.md
 #  V1  build.sh installs the command, helper, dispatcher, polkit files and unit, checks nft
 #        case V1 (apps.lock + files-expected + build.sh text); build.sh:1085 (dnf install), :1114 (ownership/mode), :1151-1161
-#  V2  kit: identical to org.novrin.shield's        case V2/S1 (same kit files listed); build.sh:1967 (diff -r, new)
+#  V2  kit: org.novrin.vpn ships its own kit        case V2/S1 (kit files listed); build.sh asserts each
 #  V3  build.sh: asserts the VPN app's kit is installed       case V3; build.sh:1963
 #  V4  tray: shown on new desktops and added for existing users   case "tray: org.novrin.vpn"; build.sh:213 (updates installed)
 #  V5  build.sh: install_plasmoid org.novrin.vpn (now the novrin-vpn RPM)   case "install: novrin-vpn"; build.sh:1085, :1104
@@ -26,7 +26,7 @@
 #        case N3 (both files, every setting, pinned below); build.sh:458, :460 (installed), :497-506
 #  U1  build.sh installs the notifier and enables it for everyone   case U1; build.sh:1114, :1148-1149
 #  U2  wheel may list and watch USB devices but not change them (IPC access control file)   case U2; build.sh:495, :512-516
-#  S1  kit: org.novrin.vpn's copy is identical       case V2/S1; build.sh:1967 (new)
+#  S1  kit: org.novrin.shield ships its own kit    case V2/S1; build.sh asserts each
 #  S2  build.sh: asserts the kit is installed       case S2; build.sh:1937
 #  S3  tray: shown on new desktops and added for existing users   case "tray: org.novrin.shield"; build.sh:213
 #  S4  build.sh: install_plasmoid org.novrin.shield (now the novrin-shield RPM)   case "install: novrin-shield"; build.sh:1085, :1104
@@ -119,21 +119,23 @@ for name in novrin-vpn novrin-shield; do
     result "desktop entry: ${name} installs ${p}.desktop and build.sh checks it opens plasmawindowed ${p}" "${rc}"
 done
 
-# --- kits: one kit kept by copy (V2, S1, V3, S2) ------------------------------------------------
+# --- kits: each app ships its own kit (V2, S1, V3, S2) --------------------------------------------
 kit_of() { sed -n "s|^0644 /usr/share/plasma/plasmoids/$2/contents/ui/kit/||p" "$(expected "$1")"; }
 rc=0
-[[ -n "$(kit_of novrin-shield org.novrin.shield)" && "$(kit_of novrin-shield org.novrin.shield)" == "$(kit_of novrin-vpn org.novrin.vpn)" ]] || rc=1
-has_text "${BUILD}" 'diff -r /usr/share/plasma/plasmoids/org.novrin.shield/contents/ui/kit /usr/share/plasma/plasmoids/org.novrin.vpn/contents/ui/kit' || rc=1
-result "V2/S1: kit: the two apps list the same kit files and build.sh compares the installed kits (diff -r)" "${rc}"
+for f in Fill GlassTile HeroCard NovrinBackdrop NovrinSwitch RoundAction StatusDot Tokens; do
+    kit_of novrin-shield org.novrin.shield | grep -qxF "${f}.qml" || { echo "    Shield's kit lacks ${f}.qml"; rc=1; }
+    kit_of novrin-vpn org.novrin.vpn | grep -qxF "${f}.qml" || { echo "    VPN's kit lacks ${f}.qml"; rc=1; }
+done
+result "V2/S1: kit: both apps list the kit files build.sh checks" "${rc}"
 rc=0
 has_lines "${BUILD}" <<'EOF' || rc=1
-for f in Backdrop ChoiceCard GlassCard HeroButton SectionHeader SidebarButton StatTile; do
+for f in Fill GlassTile HeroCard NovrinBackdrop NovrinSwitch RoundAction StatusDot Tokens; do
 test -s "/usr/share/plasma/plasmoids/org.novrin.vpn/contents/ui/kit/${f}.qml"
 EOF
 result "V3: build.sh: asserts the VPN app's kit is installed" "${rc}"
 rc=0
 has_lines "${BUILD}" <<'EOF' || rc=1
-for f in Backdrop ChoiceCard GlassCard HeroButton SectionHeader SidebarButton StatTile; do
+for f in Fill GlassTile HeroCard NovrinBackdrop NovrinSwitch RoundAction StatusDot Tokens; do
 test -s "/usr/share/plasma/plasmoids/org.novrin.shield/contents/ui/kit/${f}.qml"
 EOF
 result "S2: build.sh: asserts the Shield kit is installed" "${rc}"

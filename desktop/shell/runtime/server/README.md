@@ -176,8 +176,10 @@ reads the catalog and checks every rule below for each app whose quadlet is in t
 
 **Host networking** (`Network=host`, `port` = `direct:<port>`) is only for apps that must see the
 LAN themselves: Home Assistant and ESPHome discover devices by mDNS and multicast, and Mosquitto
-serves MQTT, which Caddy does not proxy. Their ports are opened on the LAN by a firewalld service
-in the `novrin-server-lan` policy, and they bring their own login.
+serves MQTT, which Caddy does not proxy. Shield's `novrin-home` zone already opens 1025-65535 on
+the home LAN (and `novrin-public` drops everything), so a host port above 1024 needs no firewall
+change; a port below 1025 is added to the `novrin-server-lan` policy by the app's `hooks.d` file.
+They bring their own login.
 
 Run `bash tools/tests/test-novrin-server.sh` and `shellcheck` on the script and hooks before
 committing.

@@ -1,0 +1,4 @@
+# Node-RED: own login (adminAuth in settings.js, user admin).
+{$NOVRIN_SERVER_NAME}:8406, {$NOVRIN_SERVER_TS_NAME:localhost}:8406 {
+	reverse_proxy 127.0.0.1:13006
+}

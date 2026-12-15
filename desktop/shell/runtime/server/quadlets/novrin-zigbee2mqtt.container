@@ -1,0 +1,21 @@
+# Novrin Server: Zigbee2MQTT. Off by default unless it has [Install]; see docs/home-and-tools.md (runtime/server).
+# Needs your USB adapter: novrin-server device zigbee2mqtt /dev/serial/by-id/<yours>, then set serial.port in
+# /var/lib/novrin-server/zigbee2mqtt/configuration.yaml. Until then the start fails with one alert.
+[Unit]
+Description=Novrin Server: Zigbee2MQTT
+Wants=network-online.target
+After=network-online.target novrin-mosquitto.service
+Requires=novrin-mosquitto.service
+OnFailure=novrin-server-alert@%n.service
+
+[Container]
+ContainerName=novrin-zigbee2mqtt
+Image=ghcr.io/koenkk/zigbee2mqtt:2@sha256:c8148d9f81561af71078b4d74515911748366c32ca6e8a722923b6d2e53ec76a
+Network=novrin.network
+PublishPort=127.0.0.1:13007:8080
+Volume=/var/lib/novrin-server/zigbee2mqtt:/app/data:Z
+
+[Service]
+ExecStartPre=/usr/bin/novrin-server prepare zigbee2mqtt
+Restart=on-failure
+TimeoutStartSec=900

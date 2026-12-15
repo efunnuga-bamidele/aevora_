@@ -313,6 +313,9 @@ for f in a b c; do fluent_inherits "${FI}/${f}" breeze,hicolor; done
 result "build.sh: Fluent's Inherits= is replaced whatever upstream ships, or added under [Icon Theme]" $?
 grep -qxF "assert_line /usr/share/icons/Fluent-light/index.theme 'Inherits=breeze,hicolor'" "${BUILD}"
 result "build.sh asserts Fluent-light's Inherits= too" $?
+awk '/^\[/{g=$0} g=="[Keyboard]" && $0=="NumLock=0"{f=1} END{exit !f}' "${RUNTIME}/look/kcminputrc" \
+    && grep -q "assert_line \"\${f}\" 'NumLock=0'" "${BUILD}"
+result "R36: Num Lock is on at start ([Keyboard] NumLock=0 in the system kcminputrc), and build.sh asserts it" $?
 
 echo "looks: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]

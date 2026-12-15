@@ -9,7 +9,7 @@
 #   novrin-server remote on|off|status      HTTPS through Tailscale (real *.ts.net certificates)
 #   novrin-server funnel on <id> [--yes] | off | status
 #                                           publish ONE app on the public internet (Tailscale Funnel)
-#   novrin-server dns53 on|off              AdGuard Home answers DNS on port 53 of the LAN/Tailscale addresses
+#   novrin-server dns53 on [--lan] | off    AdGuard Home answers DNS on port 53 (Tailscale, VPN; LAN with --lan)
 #   novrin-server device <id> <path>        pass a device (e.g. /dev/serial/by-id/...) into an app
 #   novrin-server pin <id> | unpin <id>     stay on the shipped image digest | follow its tag (podman auto-update)
 #   novrin-server notify <title> <message> [priority]
@@ -494,32 +494,46 @@ EOF
         *) usage ;;
     esac
 }
-lan_addresses() {  # IPv4 of the LAN interfaces and Tailscale; never a wildcard
+lan_ipv4() {  # IPv4 of the LAN interfaces only (not Tailscale, WireGuard, containers); never a wildcard
     ip -4 -o addr show scope global 2>/dev/null \
-        | awk '$2 !~ /^(lo|podman|cni|veth|waydroid|virbr|docker|br-|tailscale)/ { sub(/\/.*/, "", $4); print $4 }'
-    tailscale ip -4 2>/dev/null || true
+        | awk '$2 !~ /^(lo|podman|cni|veth|waydroid|virbr|docker|br-|tailscale|wg)/ { sub(/\/.*/, "", $4); print $4 }'
 }
+lan_addresses() { lan_ipv4; tailscale ip -4 2>/dev/null || true; }  # LAN and Tailscale IPv4
 cmd_dns53() {
-    local d="${ETC_QUADLETS}/novrin-adguard.container.d" ip ips=()
+    # Port 53 goes on the Tailscale address and, with the VPN on, 10.66.0.1. A LAN address only with
+    # --lan: a published port bypasses firewalld, so on another network with the same address (public
+    # Wi-Fi) AdGuard would answer strangers.
+    local d="${ETC_QUADLETS}/novrin-adguard.container.d" ip ips=() lan=no
     app adguard
     case "${1:-}" in
         on)
+            [[ $# -le 2 && ( $# -eq 1 || "${2}" == --lan ) ]] || usage
+            [[ "${2:-}" == --lan ]] && lan=yes
             need_root
             available || die "${A_NAME} is not available yet in this version of Novrin Server"
             while read -r ip; do
-                [[ "${ip}" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ && "${ip}" != 0.0.0.0 && "${ip}" != 127.* ]] && ips+=("${ip}")
-            done < <(lan_addresses | sort -u)
-            [[ ${#ips[@]} -gt 0 ]] || die "no LAN or Tailscale address found; nothing changed"
+                [[ "${ip}" =~ ^100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.[0-9]+\.[0-9]+$ ]] && ips+=("${ip}")
+            done < <(tailscale ip -4 2>/dev/null || true)
+            systemctl is-enabled --quiet wg-quick@wg0.service 2>/dev/null && ips+=(10.66.0.1)
+            if [[ "${lan}" == yes ]]; then
+                while read -r ip; do
+                    [[ "${ip}" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ && "${ip}" != 0.0.0.0 && "${ip}" != 127.* ]] || continue
+                    ips+=("${ip}")
+                    echo "WARNING: ${ip} is your home network's address. If this laptop joins another network that gives it the same address, AdGuard answers DNS there too: run \"novrin-server dns53 off\" before you move it." >&2
+                done < <(lan_ipv4 | sort -u)
+            fi
+            [[ ${#ips[@]} -gt 0 ]] || die "no Tailscale or VPN address found (and no --lan); nothing changed"
             mkdir -p "${d}"
             {
-                echo "# Written by \"novrin-server dns53 on\" for the addresses below; run it again if they change."
+                echo "# Written by \"novrin-server dns53 on${2:+ $2}\" for the addresses below; run it again if they change."
                 echo "[Container]"
                 for ip in "${ips[@]}"; do echo "PublishPort=${ip}:53:53/udp"; echo "PublishPort=${ip}:53:53/tcp"; done
             } > "${d}/60-dns53.conf"
-            firewall_service add dns
+            [[ "${lan}" == yes ]] && firewall_service add dns
             daemon_reload; systemctl try-restart novrin-adguard.service || true
-            echo "AdGuard Home answers DNS on ${ips[*]} (port 53). Point your router's or devices' DNS there." ;;
+            echo "AdGuard Home answers DNS on ${ips[*]} (port 53). Point your devices' DNS there." ;;
         off)
+            [[ $# -eq 1 ]] || usage
             need_root
             rm -f "${d}/60-dns53.conf"
             firewall_service remove dns

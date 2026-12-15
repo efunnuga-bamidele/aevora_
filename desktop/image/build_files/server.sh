@@ -7,8 +7,9 @@ SERVER="${RUNTIME}/server"
 
 # --- Fedora packages, installed so that nothing already in the image changes ---------------------
 # Their new dependencies may come in; an upgrade or removal of anything already installed fails.
-SERVER_RPMS=(cockpit cockpit-podman cockpit-storaged cockpit-networkmanager cockpit-files docker-cli docker-compose caddy borgmatic)
-for p in restic samba podman tailscale netavark; do
+SERVER_RPMS=(cockpit cockpit-podman cockpit-storaged cockpit-networkmanager cockpit-files docker-cli docker-compose caddy borgmatic
+    fail2ban-server fail2ban-firewalld qrencode)
+for p in restic samba podman tailscale netavark wireguard-tools miniupnpc; do
     rpm -q "${p}" >/dev/null || { echo "${p} is not in the image: Novrin Server expects it from the desktop" >&2; exit 1; }
 done
 rpm -qa --qf '%{NAME}\n' | sort -u > /tmp/rpms-before

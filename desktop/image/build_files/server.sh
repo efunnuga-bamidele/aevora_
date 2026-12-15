@@ -1,0 +1,90 @@
+# shellcheck shell=bash
+# Novrin Server (R37-1): the everyday desktop plus a self-hosting stack. Sourced by build.sh only
+# when NOVRIN_EDITION=server, after the Shield RPM (its novrin-home zone is the policy's ingress) and
+# after assert_line is defined; runs under build.sh's set -ouex pipefail and uses its put helpers.
+# The runtime files come from desktop/shell/runtime/server (its README lists the apps).
+SERVER="${RUNTIME}/server"
+
+# --- Fedora packages, installed so that nothing already in the image changes ---------------------
+# Their new dependencies may come in; an upgrade or removal of anything already installed fails.
+SERVER_RPMS=(cockpit cockpit-podman cockpit-storaged cockpit-networkmanager cockpit-files podman-docker docker-compose caddy borgmatic)
+for p in restic samba podman tailscale netavark; do
+    rpm -q "${p}" >/dev/null || { echo "${p} is not in the image: Novrin Server expects it from the desktop" >&2; exit 1; }
+done
+rpm -qa --qf '%{NAME}\n' | sort -u > /tmp/rpms-before
+rpm -qa --qf '%{NAME}-%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\n' | sort > /tmp/nevra-before
+printf '%s\n' "${SERVER_RPMS[@]}" | sort -u > /tmp/rpms-wanted
+SERVER_EXCLUDE="$(comm -23 /tmp/rpms-before /tmp/rpms-wanted | paste -sd,)"
+dnf -y install --setopt=install_weak_deps=False --setopt=exclude="${SERVER_EXCLUDE}" "${SERVER_RPMS[@]}"
+rpm -qa --qf '%{NAME}\n' | sort -u > /tmp/rpms-after
+rpm -qa --qf '%{NAME}-%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\n' | sort > /tmp/nevra-after
+comm -23 /tmp/nevra-before /tmp/nevra-after > /tmp/nevra-lost
+if [[ -s /tmp/nevra-lost ]]; then
+    echo "installing the Novrin Server packages changed packages that were already in the image:" >&2
+    cat /tmp/nevra-lost >&2
+    exit 1
+fi
+echo "Novrin Server added these packages:" >&2
+comm -13 /tmp/rpms-before /tmp/rpms-after >&2
+rpm -q "${SERVER_RPMS[@]}" >/dev/null || { echo "a Novrin Server package is missing after the install" >&2; exit 1; }
+rm -rf /tmp/rpms-* /tmp/nevra-* /run/dnf
+
+# --- install: runtime files (every file of each folder, so new files are picked up) ------------
+server_install_tree() {  # HOW FROM TO [FIND-ARGS...]: each file find selects in FROM, same relative path in TO
+    local how="$1" from="$2" to="$3" src n=0
+    shift 3
+    while IFS= read -r -d '' src; do
+        "${how}" "${src}" "${to}/${src#"${from}/"}"
+        n=$((n + 1))
+    done < <(find "${from}" "$@" -type f -print0)
+    [[ ${n} -gt 0 ]] || { echo "nothing to install from ${from}" >&2; exit 1; }
+}
+put_exec "${SERVER}/bin/novrin-server" /usr/bin/novrin-server
+put "${SERVER}/apps.tsv" /usr/share/novrin-server/apps.tsv
+server_install_tree put "${SERVER}/quadlets" /usr/share/containers/systemd -maxdepth 1
+server_install_tree put_exec "${SERVER}/prepare.d" /usr/share/novrin-server/prepare.d -maxdepth 1 -name '*.sh'
+server_install_tree put "${SERVER}/config" /usr/share/novrin-server/config
+put "${SERVER}/caddy/Caddyfile" /usr/share/novrin-server/caddy/Caddyfile
+server_install_tree put "${SERVER}/caddy/apps" /usr/share/novrin-server/caddy/apps -maxdepth 1 -name '*.caddyfile'
+put "${SERVER}/systemd/caddy-novrin-server.conf" /usr/lib/systemd/system/caddy.service.d/50-novrin-server.conf
+put "${SERVER}/firewalld/novrin-server-lan.xml" /usr/lib/firewalld/policies/novrin-server-lan.xml
+put "${SERVER}/tmpfiles/novrin-server.conf" /usr/lib/tmpfiles.d/novrin-server.conf
+put "${SERVER}/README.md" /usr/share/doc/novrin-server/README.md
+# --- install: end ---------------------------------------------------------------------------------
+
+# --- The core runs at boot. Quadlet units (Homepage) are generated and enable themselves through
+# their own [Install] section; they are never systemctl-enabled.
+systemctl enable cockpit.socket podman.socket caddy.service
+for unit in cockpit.socket podman.socket caddy.service tailscaled.service; do
+    systemctl is-enabled "${unit}" >/dev/null || { echo "${unit} not enabled" >&2; exit 1; }
+done
+
+# --- Firewall: Shield's zones are not touched; the LAN policy only adds from novrin-home to the host.
+firewall-offline-cmd --check-config
+firewall-offline-cmd --get-policies | tr ' ' '\n' | grep -qx novrin-server-lan \
+    || { echo "firewalld policy novrin-server-lan missing" >&2; exit 1; }
+[[ "$(firewall-offline-cmd --policy=novrin-server-lan --list-ingress-zones)" == novrin-home ]] \
+    || { echo "novrin-server-lan must take traffic from novrin-home only" >&2; exit 1; }
+[[ "$(firewall-offline-cmd --policy=novrin-server-lan --list-egress-zones)" == HOST ]] \
+    || { echo "novrin-server-lan must lead to the host only" >&2; exit 1; }
+# build.sh checked novrin-public before these packages' scriptlets ran: checked again after them.
+[[ "$(firewall-offline-cmd --zone=novrin-public --get-target)" == DROP \
+    && "$(firewall-offline-cmd --zone=novrin-public --list-services)" == dhcpv6-client \
+    && -z "$(firewall-offline-cmd --zone=novrin-public --list-ports)" ]] \
+    || { echo "novrin-public no longer drops everything but dhcpv6-client" >&2; exit 1; }
+
+# --- No memory ceilings (R29-2: under R28's oomd a ceiling gets the app killed), images pinned.
+! grep -rlE '^[[:space:]]*(MemoryHigh|MemoryMax|MemorySwapMax)[[:space:]]*=' \
+    /usr/share/containers/systemd /usr/lib/systemd/system/caddy.service.d \
+    || { echo "a Novrin Server unit sets a memory ceiling (files above)" >&2; exit 1; }
+! grep -rhE '^[[:space:]]*Image[[:space:]]*=' /usr/share/containers/systemd | grep -v '@sha256:' \
+    || { echo "a Novrin Server image is not pinned by digest (lines above)" >&2; exit 1; }
+grep -rqE '^[[:space:]]*Image[[:space:]]*=' /usr/share/containers/systemd \
+    || { echo "no Novrin Server container image found" >&2; exit 1; }
+
+# --- Edition name: /usr/share/novrin/edition is written by build.sh from NOVRIN_EDITION.
+sed -i -e 's/^PRETTY_NAME=.*/PRETTY_NAME="Novrin Server"/' -e 's/^VARIANT_ID=.*/VARIANT_ID=server/' /usr/lib/os-release
+grep -q '^VARIANT_ID=' /usr/lib/os-release || echo 'VARIANT_ID=server' >> /usr/lib/os-release
+assert_line /usr/lib/os-release 'PRETTY_NAME="Novrin Server"'
+assert_line /usr/lib/os-release 'VARIANT_ID=server'
+assert_line /usr/share/novrin/edition server

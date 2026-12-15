@@ -1,0 +1,67 @@
+# Save a published Novrin image under a lasting name (R37-2), for example novrin:normal-2026-12-15.
+# Copies the exact digest with every platform (--all --preserve-digests, nothing rebuilt), then
+# fails unless the new tag points at that same digest. Run by hand only; see docs/EDITIONS.md.
+name: Tag an image
+
+on:
+  workflow_dispatch:
+    inputs:
+      image:
+        description: Which image
+        type: choice
+        options: [novrin, novrin-server]
+        default: novrin
+      digest:
+        description: Digest to save (sha256 followed by 64 hex characters)
+        type: string
+        required: true
+      tag:
+        description: New tag (lower case, digits, dot, dash, underscore; not latest)
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: tag-image
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    name: Copy the digest to the new tag
+    runs-on: ubuntu-24.04
+    env:
+      OWNER: ${{ github.repository_owner }}
+      IMAGE_NAME: ${{ inputs.image }}
+      DIGEST: ${{ inputs.digest }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - name: Check the inputs
+        run: |
+          [[ "${IMAGE_NAME}" == novrin || "${IMAGE_NAME}" == novrin-server ]] || { echo "unknown image '${IMAGE_NAME}'" >&2; exit 1; }
+          [[ "${DIGEST}" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "digest must be sha256 followed by 64 lower-case hex characters" >&2; exit 1; }
+          [[ "${TAG}" =~ ^[a-z0-9][a-z0-9._-]{0,63}$ ]] || { echo "tag must match ^[a-z0-9][a-z0-9._-]{0,63}\$" >&2; exit 1; }
+          [[ "${TAG}" != latest ]] || { echo "latest is the build's own tag and is never set by hand" >&2; exit 1; }
+          OWNER_LC="${OWNER,,}"
+          echo "REPO=ghcr.io/${OWNER_LC}/${IMAGE_NAME}" >> "${GITHUB_ENV}"
+
+      - name: Log in to the GitHub registry
+        env:
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REGISTRY_USER: ${{ github.actor }}
+        run: printf '%s' "${REGISTRY_TOKEN}" | skopeo login ghcr.io --username "${REGISTRY_USER}" --password-stdin
+
+      - name: Copy the digest to the tag
+        run: skopeo copy --all --preserve-digests "docker://${REPO}@${DIGEST}" "docker://${REPO}:${TAG}"
+
+      - name: The tag points at the digest
+        run: |
+          got="$(skopeo inspect --raw "docker://${REPO}:${TAG}" | sha256sum | cut -d' ' -f1)"
+          [[ "sha256:${got}" == "${DIGEST}" ]] || { echo "${REPO}:${TAG} is sha256:${got}, not ${DIGEST}" >&2; exit 1; }
+          echo "${REPO}:${TAG} = ${DIGEST}"
+
+      - name: Log out
+        if: always()
+        run: skopeo logout ghcr.io || true

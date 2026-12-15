@@ -7,6 +7,10 @@ RUNTIME=/ctx/shell/runtime
 PROFILE=/usr/share/kde-settings/kde-profile/default/xdg
 
 # --- Novrin system files and edition -----------------------------------------
+case "${NOVRIN_EDITION:-personal}" in  # R37-1: Normal is "personal"; "server" adds server.sh
+    personal|server) ;;
+    *) echo "unknown NOVRIN_EDITION '${NOVRIN_EDITION}': personal or server" >&2; exit 1 ;;
+esac
 cp -avf "/ctx/system_files"/. /
 echo "${NOVRIN_EDITION:-personal}" > /usr/share/novrin/edition
 
@@ -1714,9 +1718,12 @@ done
 assert_line() {  # file, exact line
     grep -qxF -- "$2" "$1" || { echo "expected '$2' in $1" >&2; exit 1; }
 }
+# R37-1: Novrin Server, the desktop plus the self-hosting stack (after Shield's zones, before the checks).
+# shellcheck source=desktop/image/build_files/server.sh
+[[ "${NOVRIN_EDITION:-personal}" != server ]] || source /ctx/server.sh
 for f in /usr/lib/os-release /etc/os-release; do
     assert_line "${f}" 'NAME="Novrin"'
-    assert_line "${f}" 'PRETTY_NAME="Novrin"'
+    assert_line "${f}" "PRETTY_NAME=\"Novrin$([[ "${NOVRIN_EDITION:-personal}" != server ]] || echo ' Server')\""
     assert_line "${f}" 'LOGO=novrin'
     assert_line "${f}" 'DEFAULT_HOSTNAME="novrin"'
     assert_line "${f}" 'VARIANT="Development build"'

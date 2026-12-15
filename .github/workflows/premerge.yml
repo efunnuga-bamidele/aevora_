@@ -208,6 +208,8 @@ jobs:
         run: bash tools/tests/test-vpn-apps.sh
       - name: Novrin VPN and Shield wiring (RPM pins, files-expected, tray, window rules, DNS, hardening, USBGuard IPC)
         run: bash tools/tests/test-novrin-apps-wiring.sh
+      - name: Novrin Server (catalog, pinned images, localhost-only ports, no memory ceilings, novrin-server helper)
+        run: bash tools/tests/test-novrin-server.sh
 
       - name: Looks (Novrin Mac Dawn and Dusk, stock themes removed, Plasma fallbacks kept, one-time move to Dawn)
         run: bash tools/tests/test-looks.sh
@@ -274,6 +276,7 @@ jobs:
           tools/tests/test-dark-contrast.sh tools/look-screenshot.sh tools/tests/test-widgets.sh
           tools/tests/test-boot-health.sh tools/tests/test-default-apps.sh tools/tests/test-memory-safety.sh
           tools/tests/test-memory-tuning.sh
+          desktop/image/build_files/server.sh desktop/shell/runtime/server/bin/novrin-server tools/tests/test-novrin-server.sh
 
   smoke-build:
     name: Unprivileged smoke build (no push)
@@ -298,3 +301,33 @@ jobs:
 
       - name: Build the image without pushing
         run: podman build -f desktop/image/Containerfile --tag novrin-smoke:premerge .
+
+      - name: The built image is the personal edition
+        run: |
+          edition="$(podman run --rm novrin-smoke:premerge cat /usr/share/novrin/edition)"
+          [[ "${edition}" == personal ]] || { echo "edition is '${edition}', expected personal" >&2; exit 1; }
+
+  smoke-build-server:
+    name: Unprivileged smoke build, Server edition (no push)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Advisory like smoke-build; the same disk clean-up makes room for the image.
+      - name: Free disk space on the runner
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache /usr/local/share/boost /usr/share/swift
+          sudo docker image prune --all --force >/dev/null || true
+          df -h /
+
+      - name: Build the Server image without pushing
+        run: podman build -f desktop/image/Containerfile --build-arg NOVRIN_EDITION=server --tag novrin-smoke:server .
+
+      - name: The built image is the server edition, with its helper, packages and valid quadlets
+        run: |
+          out="$(podman run --rm novrin-smoke:server sh -c 'cat /usr/share/novrin/edition; test -x /usr/bin/novrin-server; rpm -q cockpit caddy podman-docker; /usr/libexec/podman/quadlet -dryrun >/dev/null')"
+          printf '%s\n' "${out}"
+          [[ "$(head -n 1 <<<"${out}")" == server ]] || { echo "edition is not server" >&2; exit 1; }

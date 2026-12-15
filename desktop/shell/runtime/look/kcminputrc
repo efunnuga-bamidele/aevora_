@@ -1,3 +1,9 @@
 # New users start with the Novrin pointer (the Novrin Global Themes then set their own).
 [Mouse]
 cursorTheme=NovrinCursors
+
+# R36: Num Lock is on when Plasma starts (0 = on, 1 = off, 2 = leave as is). KWin reads this at
+# start, so the login screen (its own KWin, with /etc/xdg in XDG_CONFIG_DIRS) and every session get
+# it; a person who picks another choice in System Settings keeps theirs (~/.config wins).
+[Keyboard]
+NumLock=0

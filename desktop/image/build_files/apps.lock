@@ -2,4 +2,4 @@
 # One line per app: name version url sha256, separated by spaces.
 # Move a pin with tools/bump-app.sh NAME VERSION; never edit the hash by hand.
 novrin-vpn 1.1.0 https://github.com/efunnuga-bamidele/novrin-vpn/releases/download/v1.1.0/novrin-vpn-1.1.0-1.noarch.rpm 67ad2d6441c21b8a03dc6ce92cb6981919b3bb6601cd4b64787ce39e7d160511
-novrin-shield 1.0.0 https://github.com/efunnuga-bamidele/novrin-shield/releases/download/v1.0.0/novrin-shield-1.0.0-1.noarch.rpm 70fd24a6065db64b1d88619f4c003deb9368dcf74d4b0ed39990f585af4dc8df
+novrin-shield 1.1.1 https://github.com/efunnuga-bamidele/novrin-shield/releases/download/v1.1.1/novrin-shield-1.1.1-1.noarch.rpm 122be8c19e109d03b25d28445918a4e2721b8a4fbff59fb897dfdfd5fa94e532

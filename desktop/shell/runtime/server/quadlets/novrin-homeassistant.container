@@ -1,0 +1,21 @@
+# Novrin Server: Home Assistant. Off by default unless it has [Install]; see docs/home-and-tools.md (runtime/server).
+# Host network: it discovers devices by mDNS/multicast and answers on 8123 itself (firewalld INPUT applies).
+# The owner account is made in Home Assistant's onboarding on the first visit.
+# /run/dbus is not mounted: root on the system bus is root on the host, so Bluetooth stays off.
+[Unit]
+Description=Novrin Server: Home Assistant
+Wants=network-online.target
+After=network-online.target
+OnFailure=novrin-server-alert@%n.service
+
+[Container]
+ContainerName=novrin-homeassistant
+Image=ghcr.io/home-assistant/home-assistant:stable@sha256:03c0f60f78b6957be16883a996aca11ba3b8bb9cdde4110e6f926a85cdcb2c6d
+Network=host
+Volume=/var/lib/novrin-server/homeassistant/config:/config:Z
+Volume=/etc/localtime:/etc/localtime:ro
+
+[Service]
+ExecStartPre=/usr/bin/novrin-server prepare homeassistant
+Restart=on-failure
+TimeoutStartSec=900

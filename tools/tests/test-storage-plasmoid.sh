@@ -184,8 +184,8 @@ result "R21: KWin gives the plasmawindowed window titled with the plasmoid's nam
 ! grep -qE 'Plasmoid\.title|^\s*title:' "${PLASMOID}/contents/ui/main.qml"
 result "R21: main.qml leaves the window title at the plasmoid's name, which the KWin rule matches" $?
 grep -qxF "put \"\${RUNTIME}/kwinrulesrc\" /etc/xdg/kwinrulesrc" "${BUILD}" \
-    && grep -qF "Shield's, VPN's, Storage's or Files' window would show as Plasma Windowed in the dock" "${BUILD}" \
-    && grep -qF 'for app in ("shield", "vpn", "storage", "files"):' "${BUILD}"
+    && grep -qF "Shield's, VPN's, Storage's, Files' or Memory Guard's window would show as Plasma Windowed in the dock" "${BUILD}" \
+    && grep -qF 'for app in ("shield", "vpn", "storage", "files", "memoryguard"):' "${BUILD}"
 result "R21: build.sh installs the window rules as /etc/xdg/kwinrulesrc and checks this app's rule" $?
 
 # R22: an injected-parameter-style bare `expanded` in a handler logs "Parameter "expanded" is not declared".

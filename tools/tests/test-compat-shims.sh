@@ -19,12 +19,15 @@ result() {  # result DESCRIPTION STATUS
 }
 
 # --- commands: every novrin-X that build.sh puts in /usr/bin ---------------------------------
+# Commands that first shipped after the Aevora-to-Novrin rename never had an aevora- name, so they
+# get no shim (R32: Novrin Memory Guard).
+NEW_SINCE_RENAME=(novrin-memory-guard)
 mapfile -t CMDS < <({
     sed -n 's|^put_exec "\${RUNTIME}/bin/\(novrin-[A-Za-z0-9-]*\)" /usr/bin/\1$|\1|p' "${BUILD}"
     sed -n 's|^ln -sf /usr/libexec/\(novrin-[A-Za-z0-9-]*\) /usr/bin/\1$|\1|p' "${BUILD}"
     # and the commands of the app RPMs build.sh installs (Plan 4), from their file lists
     sed -n 's|^[0-7]* /usr/bin/\(novrin-[A-Za-z0-9-]*\)$|\1|p; s|^link /usr/bin/\(novrin-[A-Za-z0-9-]*\) -> .*|\1|p' "${APPS}"/*.files-expected
-} | sort -u)
+} | grep -vxF -f <(printf '%s\n' "${NEW_SINCE_RENAME[@]}") | sort -u)
 [[ ${#CMDS[@]} -ge 26 ]]; result "build.sh installs at least 26 novrin commands (found ${#CMDS[@]})" $?
 
 mkdir -p "${WORK}/bin" "${WORK}/run"

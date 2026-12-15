@@ -103,7 +103,8 @@ for name in novrin-vpn novrin-shield; do
     has_lines "${BUILD}" <<'EOF' || rc=1
 done < "/ctx/apps/${name}.files-expected"
 [[ "$(rpm -qf --qf '%{NAME}' "${path}")" == "${name}" ]]
-done < <(find "/usr/share/plasma/plasmoids/org.novrin.${name#novrin-}" -type f -print0)
+widget="/usr/share/plasma/plasmoids/org.novrin.${widget_id//-/}"
+done < <(find "${widget}" -type f -print0)
 EOF
     # The source-tree comparison would fail: there is no source tree any more.
     ! sed -n '/^for plasmoid in org.novrin.dock /,/; do$/p' "${BUILD}" | grep -qw "${p}" \
@@ -199,8 +200,8 @@ all_lines "${BUILD}" <<'EOF' || rc=1
 put "${RUNTIME}/kwinrulesrc" /etc/xdg/kwinrulesrc
 EOF
 has_lines "${BUILD}" <<'EOF' || rc=1
-Shield's, VPN's, Storage's or Files' window would show as Plasma Windowed in the dock
-for app in ("shield", "vpn", "storage", "files"):
+Shield's, VPN's, Storage's, Files' or Memory Guard's window would show as Plasma Windowed in the dock
+for app in ("shield", "vpn", "storage", "files", "memoryguard"):
 pathlib.Path(f"/usr/share/plasma/plasmoids/org.novrin.{app}/metadata.json").read_text())["KPlugin"]["Name"]
 EOF
 result "R21-build: build.sh installs the window rules as /etc/xdg/kwinrulesrc and checks them against the installed apps" "${rc}"

@@ -2,7 +2,7 @@
 # image's kde-settings kwinrulesrc and the person's own; a rule group not in their Order is still
 # loaded (RuleBookSettings::usrRead prepends it), so existing users get these too.
 #
-# Shield, VPN, Storage and Files open in their own window through plasmawindowed, and every
+# Shield, VPN, Storage, Files and Memory Guard (R32) open in their own window through plasmawindowed, and every
 # plasmawindowed window says it is org.kde.plasmawindowed (plasma-workspace sets that desktop file
 # name; Qt 6.11 has no override for a Wayland app_id). The dock, Alt+Tab and the task switcher then showed the hidden
 # "Plasma Windowed" entry. KWin's "desktop file name" rule (desktopfile, policy 2 = Force) gives the
@@ -41,6 +41,15 @@ Description=Novrin Files window: Novrin Files' own entry
 desktopfile=org.novrin.files
 desktopfilerule=2
 title=Novrin Files
+titlematch=1
+wmclass=org.kde.plasmawindowed
+wmclassmatch=1
+
+[novrin-memoryguard-window]
+Description=Novrin Memory Guard window: Memory Guard's own entry
+desktopfile=org.novrin.memoryguard
+desktopfilerule=2
+title=Memory Guard
 titlematch=1
 wmclass=org.kde.plasmawindowed
 wmclassmatch=1

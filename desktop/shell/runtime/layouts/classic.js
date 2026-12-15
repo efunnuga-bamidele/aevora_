@@ -47,7 +47,7 @@ novrinBar.addWidget("org.kde.plasma.panelspacer");
     var trayId = tray.readConfig("SystrayContainmentId"), inner = trayId ? desktopById(trayId) : null;
     if (!inner || typeof inner.readConfig !== "function") inner = tray;
     inner.currentConfigGroup = ["General"];
-    inner.writeConfig("shownItems", ["org.kde.plasma.battery", "org.novrin.storage", "org.novrin.shield", "org.novrin.vpn"]);
+    inner.writeConfig("shownItems", ["org.kde.plasma.battery", "org.novrin.storage", "org.novrin.shield", "org.novrin.vpn", "org.novrin.memoryguard"]);
     // At most six background-app icons; the rest behind the arrow (R19, R22: novrin-tray-cap).
     inner.writeConfig("novrinAppIconLimit", 6);
     // Plasma 6.8: the tray script object lists no widgets; its battery is set up by

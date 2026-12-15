@@ -1,0 +1,9 @@
+# Headscale on the public name, copied to /etc/novrin-server/caddy/headscale-public.caddyfile by
+# "novrin-server enable headscale". A real certificate (ACME, Let's Encrypt) instead of the global
+# local_certs: the Tailscale apps do not trust Caddy's local CA.
+{$NOVRIN_PUBLIC_NAME} {
+	tls {
+		issuer acme
+	}
+	reverse_proxy 127.0.0.1:13021
+}

@@ -1,0 +1,14 @@
+# Headplane, rendered by "novrin-server prepare headplane" on every start. Edits here are lost.
+server:
+  host: "127.0.0.1"
+  port: 13023
+  base_url: "https://@SERVER_NAME@:8417"
+  cookie_secret: "@COOKIE_SECRET@"
+  cookie_secure: true
+  data_path: "/var/lib/headplane"
+
+headscale:
+  url: "http://127.0.0.1:13021"
+  public_url: "https://@PUBLIC_NAME@"
+  # Read-only: Headplane shows the settings but cannot change them.
+  config_path: "/etc/headscale/config.yaml"

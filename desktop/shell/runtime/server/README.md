@@ -51,6 +51,8 @@ devices. The RAM figures are rough: what the app uses when idle on a small home 
 | `dozzle` | Dozzle (container logs) | Live logs of the running containers | off | `https://<host>.local:8413/` | ~30 MB | `novrin-server enable dozzle` |
 | `portainer` | Portainer CE | Manage containers in a browser | off | `https://<host>.local:8414/` | ~60 MB | `novrin-server enable portainer` |
 | `adguard` | AdGuard Home | Network-wide ad and tracker blocking DNS | off | `https://<host>.local:8415/` | ~60 MB | `novrin-server enable adguard` |
+| `headscale` | Headscale (your own Tailscale server) | Your own coordination server for the stock Tailscale apps; needs a public name ([docs/remote-access.md](docs/remote-access.md)) | off | `https://<public name>/` | ~50 MB | `novrin-server public-name <name>` (or `duckdns <sub>`), then `novrin-server enable headscale` |
+| `headplane` | Headplane (Headscale web UI) | Manage Headscale's users, devices and routes in a browser | off | `https://<host>.local:8417/` | ~80 MB | `novrin-server enable headplane`; log in with a key from `novrin-server headscale apikey` |
 | `supabase` | Supabase | Postgres back end with auth, storage, realtime and Studio ([docs/supabase.md](docs/supabase.md)) | off | `https://<host>.local:8430/` | ~2–4 GB | `novrin-server enable supabase` |
 | `backups` | restic + borgmatic | Scheduled, encrypted backups of /var/lib/novrin-server | off | - | ~0 idle, ~300 MB while backing up | set the repository in `/etc/borgmatic/config.yaml`, then `novrin-server enable backups` |
 

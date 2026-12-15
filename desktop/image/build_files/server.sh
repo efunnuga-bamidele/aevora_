@@ -7,7 +7,7 @@ SERVER="${RUNTIME}/server"
 
 # --- Fedora packages, installed so that nothing already in the image changes ---------------------
 # Their new dependencies may come in; an upgrade or removal of anything already installed fails.
-SERVER_RPMS=(cockpit cockpit-podman cockpit-storaged cockpit-networkmanager cockpit-files docker-compose caddy borgmatic)
+SERVER_RPMS=(cockpit cockpit-podman cockpit-storaged cockpit-networkmanager cockpit-files docker-cli docker-compose caddy borgmatic)
 for p in restic samba podman tailscale netavark; do
     rpm -q "${p}" >/dev/null || { echo "${p} is not in the image: Novrin Server expects it from the desktop" >&2; exit 1; }
 done
@@ -29,9 +29,9 @@ comm -13 /tmp/rpms-before /tmp/rpms-after >&2
 rpm -q "${SERVER_RPMS[@]}" >/dev/null || { echo "a Novrin Server package is missing after the install" >&2; exit 1; }
 rm -rf /tmp/rpms-* /tmp/nevra-* /run/dnf
 
-# Docker compatibility: the docker command and socket point at Podman. Not Fedora's podman-docker,
-# which requires the exact podman build (6.2.1 while Aurora's image has 6.2.0); nothing installed may change.
-put_exec "${SERVER}/docker/docker" /usr/bin/docker
+# Docker compatibility: Fedora's docker CLI and docker-compose talk to Podman's root API through
+# Docker's socket path (tmpfiles link). Not podman-docker: it requires the exact podman build (6.2.1
+# while Aurora's image has 6.2.0), and nothing already installed may change.
 put "${SERVER}/docker/novrin-docker.tmpfiles.conf" /usr/lib/tmpfiles.d/novrin-docker.conf
 
 # --- install: runtime files (every file of each folder, so new files are picked up) ------------

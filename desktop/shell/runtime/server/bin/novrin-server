@@ -162,7 +162,8 @@ category_title() {
         core) echo "Core" ;; databases) echo "Databases" ;; files) echo "Files" ;; media) echo "Media" ;;
         smarthome) echo "Smart home" ;; passwords) echo "Passwords" ;; documents) echo "Documents" ;;
         code) echo "Code" ;; monitoring) echo "Monitoring" ;; docker) echo "Containers" ;;
-        network) echo "Network" ;; backups) echo "Backups" ;; *) echo "$1" ;;
+        network) echo "Network" ;; backups) echo "Backups" ;; backend) echo "Back ends" ;;
+        remote) echo "Remote access" ;; security) echo "Security" ;; *) echo "$1" ;;
     esac
 }
 yq() { local s="${1//\\/\\\\}"; printf '"%s"' "${s//\"/\\\"}"; }  # a double-quoted YAML string

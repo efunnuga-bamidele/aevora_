@@ -48,6 +48,13 @@ put_exec "${SERVER}/bin/novrin-server" /usr/bin/novrin-server
 put "${SERVER}/apps.tsv" /usr/share/novrin-server/apps.tsv
 server_install_tree put "${SERVER}/quadlets" /usr/share/containers/systemd -maxdepth 1
 server_install_tree put_exec "${SERVER}/prepare.d" /usr/share/novrin-server/prepare.d -maxdepth 1 -name '*.sh'
+# Feature commands (novrin-server vpn, backup, ...) and the per-app guides; either folder may still be empty.
+if compgen -G "${SERVER}/commands.d/*.sh" >/dev/null; then
+    server_install_tree put "${SERVER}/commands.d" /usr/share/novrin-server/commands.d -maxdepth 1 -name '*.sh'
+fi
+if compgen -G "${SERVER}/docs/*.md" >/dev/null; then
+    server_install_tree put "${SERVER}/docs" /usr/share/doc/novrin-server/docs -maxdepth 1 -name '*.md'
+fi
 server_install_tree put "${SERVER}/config" /usr/share/novrin-server/config
 put "${SERVER}/caddy/Caddyfile" /usr/share/novrin-server/caddy/Caddyfile
 server_install_tree put "${SERVER}/caddy/apps" /usr/share/novrin-server/caddy/apps -maxdepth 1 -name '*.caddyfile'

@@ -37,7 +37,12 @@ AUTOUPDATE_CONF=40-novrin-autoupdate.conf
 POLICY=novrin-server-lan
 
 die() { echo "novrin-server: $*" >&2; exit 1; }
-usage() { sed -n '2,22s/^# \{0,1\}//p' "$0" >&2; exit 2; }
+usage() {
+    sed -n '2,22s/^# \{0,1\}//p' "$0" >&2
+    local f
+    for f in "${SHARE}"/commands.d/*.sh; do [[ -f "${f}" ]] && sed -n 's/^#: \{0,1\}//p' "${f}" >&2; done
+    exit 2
+}
 
 need_root() {  # re-run through pkexec when not root (not in a test root)
     if [[ "${EUID}" -ne 0 && -z "${ROOT}" ]]; then exec pkexec /usr/bin/novrin-server "${ARGS[@]}"; fi
@@ -544,5 +549,12 @@ case "${1:-}" in
     notify) shift; cmd_notify "$@" ;;
     ntfy-user) shift; cmd_ntfy_user "$@" ;;
     help|-h|--help) usage ;;
-    *) usage ;;
+    *)  # commands.d/<command>.sh: a command added by a feature (vpn, backup, headscale, ...). It
+        # defines cmd_main and may use every helper above; its usage lines are in its header.
+        cmdfile="${SHARE}/commands.d/${1:-}.sh"
+        [[ -n "${1:-}" && "${1}" =~ ^[a-z0-9-]+$ && -f "${cmdfile}" ]] || usage
+        shift
+        # shellcheck source=/dev/null
+        source "${cmdfile}"
+        cmd_main "$@" ;;
 esac

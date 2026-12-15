@@ -54,7 +54,8 @@ app() {  # app ID: load its row into A_*; fails for an unknown id
 }
 app_ids() { awk -F'\t' 'NR > 1 { print $1 }' "${CATALOG}"; }
 units() { tr ',' '\n' <<< "${A_UNITS}"; }
-is_container() { [[ "${A_UNITS}" == novrin-* ]]; }  # container apps' units are quadlets named novrin-*
+is_unit_app() { [[ "${A_UNITS}" == novrin-* && -f "${ROOT}/usr/lib/systemd/system/$(units | head -n 1)" ]]; }  # a plain unit, no quadlet (compose)
+is_container() { [[ "${A_UNITS}" == novrin-* ]] && ! is_unit_app; }  # container apps' units are quadlets named novrin-*
 quadlet_of() { echo "${1%.service}.container"; }
 available() {  # every unit of the loaded container app has its quadlet installed
     local u
@@ -310,6 +311,14 @@ enable_app() {  # enable_app ID [dependency-of]
             backups) enable_backups ;;
             *) for u in $(units); do systemctl enable --now "${u}"; done ;;
         esac
+        if is_unit_app; then  # its Caddy site and address, as for a container app
+            if [[ -f "${SHARE}/caddy/apps/${id}.caddyfile" ]]; then
+                mkdir -p "${ETC}/caddy"; cp -f "${SHARE}/caddy/apps/${id}.caddyfile" "${ETC}/caddy/${id}.caddyfile"; reload_caddy
+            fi
+            refresh_homepage
+            echo "${A_NAME} is on: $(where_of). Memory: ${A_RAM}."
+            [[ -f "${SECRETS}/${id}.env" ]] && echo "Credentials: sudo novrin-server secret ${id}"
+        fi
         return 0
     fi
     available || die "${A_NAME} is not available yet in this version of Novrin Server"

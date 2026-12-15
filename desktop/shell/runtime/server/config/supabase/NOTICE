@@ -1,0 +1,16 @@
+Self-hosted Supabase (Novrin Server app "supabase")
+
+docker-compose.yml, docker-compose.logs.yml, env.example.upstream and the volumes/ tree are taken
+from the docker/ directory of https://github.com/supabase/supabase at tag v1.26.08, commit
+86854671e95be31e24fa0785cded0579fe692fcb, licensed under the Apache License, Version 2.0
+(https://www.apache.org/licenses/LICENSE-2.0). Copyright (c) Supabase, Inc. and contributors.
+
+Changes made for Novrin Server:
+- every image is pinned as docker.io/<repo>:<tag>@sha256:<digest> (the tags upstream ships);
+- the published ports are bound to 127.0.0.1 (Kong 13030, Supavisor 15432 and 16543) and Kong's
+  HTTPS port is not published;
+- a header comment in both compose files;
+- .env.example is kept as env.example.upstream, for reference only: it holds upstream's public demo
+  values and is never read at run time (novrin-server generates the machine's own values).
+Files of upstream's docker/ directory that the compose project does not use (scripts, tests, the
+Caddy, nginx, Envoy, S3 and dev overlays, README.md, CONFIG.md) are not included.

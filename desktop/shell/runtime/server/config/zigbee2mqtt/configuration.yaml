@@ -1,0 +1,16 @@
+version: 5
+homeassistant:
+  enabled: false
+mqtt:
+  server: mqtt://host.containers.internal:1883
+  user: novrin
+  password: '!secret password'
+frontend:
+  enabled: true
+  port: 8080
+  host: 0.0.0.0
+serial:
+advanced:
+  network_key: GENERATE
+  pan_id: GENERATE
+  ext_pan_id: GENERATE

@@ -1,0 +1,19 @@
+# Novrin Server: Node-RED. Off by default unless it has [Install]; see docs/home-and-tools.md (runtime/server).
+# The editor has its own login (adminAuth in settings.js): user admin, password from "sudo novrin-server secret nodered".
+[Unit]
+Description=Novrin Server: Node-RED
+Wants=network-online.target
+After=network-online.target
+OnFailure=novrin-server-alert@%n.service
+
+[Container]
+ContainerName=novrin-nodered
+Image=docker.io/nodered/node-red:4.1@sha256:c81912d66cb3639170484395ada550c94dfe0a56289cfaec3c8e6dec31f0d164
+Network=novrin.network
+PublishPort=127.0.0.1:13006:1880
+Volume=/var/lib/novrin-server/nodered:/data:Z
+
+[Service]
+ExecStartPre=/usr/bin/novrin-server prepare nodered
+Restart=on-failure
+TimeoutStartSec=900

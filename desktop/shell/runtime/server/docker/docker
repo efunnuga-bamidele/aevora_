@@ -1,0 +1,4 @@
+#!/bin/sh
+# Novrin Server: the docker command runs Podman (R37-1). Fedora's podman-docker does the same, but it
+# requires the exact podman build; the image keeps Aurora's podman, so this one-line shim replaces it.
+exec /usr/bin/podman "$@"

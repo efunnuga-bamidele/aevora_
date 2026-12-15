@@ -328,6 +328,6 @@ jobs:
 
       - name: The built image is the server edition, with its helper, packages and valid quadlets
         run: |
-          out="$(podman run --rm novrin-smoke:server sh -c 'cat /usr/share/novrin/edition; test -x /usr/bin/novrin-server; rpm -q cockpit caddy podman-docker; /usr/libexec/podman/quadlet -dryrun >/dev/null')"
+          out="$(podman run --rm novrin-smoke:server sh -c 'cat /usr/share/novrin/edition; test -x /usr/bin/novrin-server; rpm -q cockpit caddy docker-compose; test -x /usr/bin/docker; /usr/libexec/podman/quadlet -dryrun >/dev/null')"
           printf '%s\n' "${out}"
           [[ "$(head -n 1 <<<"${out}")" == server ]] || { echo "edition is not server" >&2; exit 1; }

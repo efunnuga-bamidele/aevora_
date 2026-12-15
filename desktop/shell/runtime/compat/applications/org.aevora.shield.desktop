@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
 Name=Shield
-Icon=security-high
+Icon=org.novrin.shield
 Exec=plasmawindowed org.novrin.shield
 NoDisplay=true

@@ -1,0 +1,7 @@
+# Syncthing: own login (set it on the first visit).
+{$NOVRIN_SERVER_NAME}:8403, {$NOVRIN_SERVER_TS_NAME:localhost}:8403 {
+	reverse_proxy 127.0.0.1:8384 {
+		# Syncthing refuses a Host header that is not its own address.
+		header_up Host {upstream_hostport}
+	}
+}

@@ -1,0 +1,4 @@
+# Vaultwarden (passwords): own login (accounts in the app; /admin is off).
+{$NOVRIN_SERVER_NAME}:8408, {$NOVRIN_SERVER_TS_NAME:localhost}:8408 {
+	reverse_proxy 127.0.0.1:13008
+}

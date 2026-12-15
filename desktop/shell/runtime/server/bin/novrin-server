@@ -150,6 +150,7 @@ url_of() {  # url_of: the loaded app's address (empty when it has none)
     local n; n="$(server_name)"
     case "${A_PORT}" in
         -) ;;
+        public) local p; p="$(env_get caddy NOVRIN_PUBLIC_NAME 2>/dev/null || true)"; [[ -z "${p}" ]] || echo "https://${p}/" ;;
         443) echo "https://${n}/" ;;
         direct:9090) echo "https://${n}:9090/" ;;
         direct:445) echo "smb://${n}/novrin" ;;
@@ -307,10 +308,17 @@ enable_backups() {
     grep -q REPLACE-ME "${conf}" && die "set the repository in /etc/borgmatic/config.yaml first (it still says REPLACE-ME), then run \"sudo borgmatic init --encryption repokey\""
     systemctl enable --now borgmatic.timer
 }
+app_hook() {  # app_hook ID pre_enable|post_enable|post_disable: hooks.d/ID.sh's hook_<stage>, if it has one
+    local file="${SHARE}/hooks.d/$1.sh"
+    [[ -f "${file}" ]] || return 0
+    # shellcheck source=/dev/null
+    ( source "${file}"; if declare -F "hook_$2" >/dev/null; then "hook_$2"; fi )
+}
 enable_app() {  # enable_app ID [dependency-of]
     local id="$1" u q
     app "${id}"
     if [[ -n "${2:-}" ]] && is_on; then return 0; fi
+    app_hook "${id}" pre_enable || die "${A_NAME} was not turned on"
     if ! is_container; then
         case "${id}" in
             samba) enable_samba ;;
@@ -325,6 +333,7 @@ enable_app() {  # enable_app ID [dependency-of]
             echo "${A_NAME} is on: $(where_of). Memory: ${A_RAM}."
             [[ -f "${SECRETS}/${id}.env" ]] && echo "Credentials: sudo novrin-server secret ${id}"
         fi
+        app_hook "${id}" post_enable
         return 0
     fi
     available || die "${A_NAME} is not available yet in this version of Novrin Server"
@@ -352,6 +361,7 @@ enable_app() {  # enable_app ID [dependency-of]
     for u in $(units); do systemctl start "${u}"; done
     [[ -f "${ETC}/caddy/${id}.caddyfile" ]] && reload_caddy
     refresh_homepage
+    app_hook "${id}" post_enable
     [[ -n "${2:-}" ]] && return 0
     echo "${A_NAME} is on: $(where_of)"
     echo "Memory: ${A_RAM}. The first start downloads the image and can take a few minutes."
@@ -380,6 +390,7 @@ cmd_disable() {
     fi
     if [[ -f "${ETC}/caddy/$1.caddyfile" ]]; then rm -f "${ETC}/caddy/$1.caddyfile"; reload_caddy; fi
     refresh_homepage
+    app_hook "$1" post_disable
     echo "${A_NAME} is off. Its data stays in /var/lib/novrin-server/$1."
 }
 

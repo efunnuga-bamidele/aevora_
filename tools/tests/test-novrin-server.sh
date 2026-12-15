@@ -203,6 +203,9 @@ mkroot() {  # mkroot DIR: the files build_files/server.sh installs, at the same 
     mkdir -p "$1/usr/share/novrin-server/caddy" "$1/usr/share/containers/systemd"
     cp "${CATALOG}" "$1/usr/share/novrin-server/apps.tsv"
     cp -r "${SRV}/prepare.d" "${SRV}/config" "$1/usr/share/novrin-server/"
+    local d; for d in commands.d hooks.d; do [[ -d "${SRV}/${d}" ]] && cp -r "${SRV}/${d}" "$1/usr/share/novrin-server/"; done
+    mkdir -p "$1/usr/lib/systemd/system"
+    [[ -d "${SRV}/systemd" ]] && find "${SRV}/systemd" -maxdepth 1 -type f \( -name "*.service" -o -name "*.timer" \) -exec cp -t "$1/usr/lib/systemd/system/" {} +
     cp -r "${SRV}/caddy/Caddyfile" "${SRV}/caddy/apps" "$1/usr/share/novrin-server/caddy/"
     cp "${Q}"/* "$1/usr/share/containers/systemd/"
 }

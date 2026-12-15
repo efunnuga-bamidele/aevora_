@@ -53,6 +53,9 @@ server_install_tree put_exec "${SERVER}/prepare.d" /usr/share/novrin-server/prep
 if compgen -G "${SERVER}/commands.d/*.sh" >/dev/null; then
     server_install_tree put "${SERVER}/commands.d" /usr/share/novrin-server/commands.d -maxdepth 1 -name '*.sh'
 fi
+if compgen -G "${SERVER}/hooks.d/*.sh" >/dev/null; then
+    server_install_tree put "${SERVER}/hooks.d" /usr/share/novrin-server/hooks.d -maxdepth 1 -name '*.sh'
+fi
 if compgen -G "${SERVER}/docs/*.md" >/dev/null; then
     server_install_tree put "${SERVER}/docs" /usr/share/doc/novrin-server/docs -maxdepth 1 -name '*.md'
 fi

@@ -190,7 +190,8 @@ case "${me} $1" in
         echo "1: lo    inet 127.0.0.1/8 scope host lo"
         echo "2: wlp1s0    inet 192.168.50.20/24 brd 192.168.50.255 scope global dynamic wlp1s0"
         echo "3: podman0    inet 10.88.0.1/16 brd 10.88.255.255 scope global podman0"
-        echo "4: eth9    inet 0.0.0.0/0 scope global eth9" ;;
+        echo "4: eth9    inet 0.0.0.0/0 scope global eth9"
+        echo "5: wg0    inet 10.66.0.1/24 scope global wg0" ;;
     "tailscale ip") echo 100.101.102.103 ;;
 esac
 exit 0
@@ -255,11 +256,20 @@ result "funnel on adminer --yes publishes 127.0.0.1:$(field adminer 7)" $?
 
 T2="${WORK}/root-adguard"; mkroot "${T2}"
 printf '[Container]\nImage=docker.io/adguard/adguardhome:latest\n' > "${T2}/usr/share/containers/systemd/novrin-adguard.container"
-NOVRIN_SERVER_ROOT="${T2}" ns dns53 on; rc=$?
 C="${T2}/etc/containers/systemd/novrin-adguard.container.d/60-dns53.conf"
-[[ ${rc} -eq 0 ]] && ! grep -q '0\.0\.0\.0' "${C}" && ! grep -qE 'PublishPort=(127\.|10\.88\.)' "${C}" \
-    && grep -qx 'PublishPort=192.168.50.20:53:53/udp' "${C}" && grep -qx 'PublishPort=100.101.102.103:53:53/tcp' "${C}"
-result "dns53 on: port 53 on the LAN and Tailscale addresses only, never 0.0.0.0" $?
+STUB_MASKED=wg-quick@wg0.service NOVRIN_SERVER_ROOT="${T2}" ns dns53 on; rc=$?
+[[ ${rc} -eq 0 ]] && ! grep -q '0\.0\.0\.0' "${C}" && ! grep -qE 'PublishPort=(127\.|10\.|192\.168\.)' "${C}" \
+    && grep -qx 'PublishPort=100.101.102.103:53:53/udp' "${C}" && grep -qx 'PublishPort=100.101.102.103:53:53/tcp' "${C}" \
+    && ! called '^firewall-cmd'
+result "dns53 on (VPN off): port 53 on the Tailscale address only, never a LAN address or 0.0.0.0" $?
+NOVRIN_SERVER_ROOT="${T2}" ns dns53 on; rc=$?
+[[ ${rc} -eq 0 ]] && grep -qx 'PublishPort=10.66.0.1:53:53/udp' "${C}" && grep -qx 'PublishPort=100.101.102.103:53:53/udp' "${C}" \
+    && ! grep -qE 'PublishPort=(192\.168\.|0\.0\.0\.0)' "${C}"
+result "dns53 on (VPN on): Tailscale and 10.66.0.1, still no LAN address" $?
+STUB_MASKED=wg-quick@wg0.service NOVRIN_SERVER_ROOT="${T2}" ns dns53 on --lan; rc=$?
+[[ ${rc} -eq 0 ]] && grep -qx 'PublishPort=192.168.50.20:53:53/udp' "${C}" && grep -qx 'PublishPort=100.101.102.103:53:53/tcp' "${C}" \
+    && ! grep -qE 'PublishPort=(0\.0\.0\.0|10\.)' "${C}" && grep -q "home network's address" "${ERR}"
+result "dns53 on --lan: adds the LAN address with a warning, never 0.0.0.0 or another interface" $?
 
 mkdir -p "${T}/var/lib/novrin-server/secrets"; printf 'NTFY_TOKEN=tk_testtesttesttesttesttesttestt\n' > "${T}/var/lib/novrin-server/secrets/ntfy.env"
 STUB_MASKED=novrin-ntfy.service ns notify x y; rc=$?

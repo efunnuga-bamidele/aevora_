@@ -52,6 +52,7 @@ server_install_tree put "${SERVER}/config" /usr/share/novrin-server/config
 put "${SERVER}/caddy/Caddyfile" /usr/share/novrin-server/caddy/Caddyfile
 server_install_tree put "${SERVER}/caddy/apps" /usr/share/novrin-server/caddy/apps -maxdepth 1 -name '*.caddyfile'
 put "${SERVER}/systemd/caddy-novrin-server.conf" /usr/lib/systemd/system/caddy.service.d/50-novrin-server.conf
+server_install_tree put "${SERVER}/systemd" /usr/lib/systemd/system -maxdepth 1 \( -name '*.service' -o -name '*.timer' -o -name '*.target' \)
 put "${SERVER}/firewalld/novrin-server-lan.xml" /usr/lib/firewalld/policies/novrin-server-lan.xml
 put "${SERVER}/tmpfiles/novrin-server.conf" /usr/lib/tmpfiles.d/novrin-server.conf
 put "${SERVER}/README.md" /usr/share/doc/novrin-server/README.md

@@ -1,0 +1,4 @@
+# Immich (photos): own login (the first visit creates the admin).
+{$NOVRIN_SERVER_NAME}:8404, {$NOVRIN_SERVER_TS_NAME:localhost}:8404 {
+	reverse_proxy 127.0.0.1:13004
+}

@@ -1,0 +1,29 @@
+# Novrin Server: Nextcloud. Off by default unless it has [Install]; see docs/files-media.md (runtime/server).
+# The first start installs Nextcloud into the shared PostgreSQL (user admin, novrin-server secret nextcloud).
+# Background jobs: novrin-nextcloud-cron.timer, started with this unit and stopped with it.
+[Unit]
+Description=Novrin Server: Nextcloud (files, calendar, contacts)
+Wants=network-online.target novrin-nextcloud-cron.timer
+After=network-online.target novrin-postgres.service
+Requires=novrin-postgres.service
+OnFailure=novrin-server-alert@%n.service
+
+[Container]
+ContainerName=novrin-nextcloud
+Image=docker.io/library/nextcloud:32-apache@sha256:5beceff30e2d8f903efc286ee0291eb22d07f2cc3475cb869018de84e03f27e4
+Network=novrin.network
+PublishPort=127.0.0.1:13002:80
+Volume=/var/lib/novrin-server/nextcloud/html:/var/www/html:Z
+Volume=/var/lib/novrin-server/nextcloud/data:/var/www/html/data:Z
+Environment=POSTGRES_HOST=novrin-postgres POSTGRES_DB=nextcloud POSTGRES_USER=nextcloud NEXTCLOUD_ADMIN_USER=admin
+Environment=OVERWRITEPROTOCOL=https
+# NEXTCLOUD_TRUSTED_DOMAINS, TRUSTED_PROXIES, OVERWRITECLIURL (written by prepare from the server name).
+# No OVERWRITEHOST: Caddy passes the Host the browser used, so the LAN and Tailscale names both work.
+EnvironmentFile=/var/lib/novrin-server/nextcloud.env
+# POSTGRES_PASSWORD, NEXTCLOUD_ADMIN_PASSWORD.
+EnvironmentFile=/var/lib/novrin-server/secrets/nextcloud.env
+
+[Service]
+ExecStartPre=/usr/bin/novrin-server prepare nextcloud
+Restart=on-failure
+TimeoutStartSec=900

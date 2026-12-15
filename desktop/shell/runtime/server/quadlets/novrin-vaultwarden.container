@@ -1,0 +1,24 @@
+# Novrin Server: Vaultwarden. Off by default unless it has [Install]; see docs/files-media.md (runtime/server).
+# The admin page (/admin) stays off: there is no ADMIN_TOKEN. Sign-ups are open until you close them
+# (SIGNUPS_ALLOWED=false in /var/lib/novrin-server/vaultwarden.env).
+[Unit]
+Description=Novrin Server: Vaultwarden (passwords)
+Wants=network-online.target
+After=network-online.target
+OnFailure=novrin-server-alert@%n.service
+
+[Container]
+ContainerName=novrin-vaultwarden
+Image=docker.io/vaultwarden/server:latest@sha256:4fe17f415f90087377d37c755e0ea3cf189dcc6794e49cdd2a9adbb4937d9e1f
+Network=novrin.network
+PublishPort=127.0.0.1:13008:80
+Volume=/var/lib/novrin-server/vaultwarden/data:/data:Z
+# DOMAIN, SIGNUPS_ALLOWED.
+EnvironmentFile=/var/lib/novrin-server/vaultwarden.env
+HealthCmd=/healthcheck.sh
+Notify=healthy
+
+[Service]
+ExecStartPre=/usr/bin/novrin-server prepare vaultwarden
+Restart=on-failure
+TimeoutStartSec=900

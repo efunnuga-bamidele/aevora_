@@ -1,0 +1,11 @@
+# Novrin Server: Nextcloud background jobs every 5 minutes. Pulled in by novrin-nextcloud.service
+# (Wants=) and stopped with it (BindsTo=); no [Install]: it is never enabled on its own.
+[Unit]
+Description=Novrin Server: Nextcloud background jobs every 5 minutes
+BindsTo=novrin-nextcloud.service
+After=novrin-nextcloud.service
+
+[Timer]
+OnActiveSec=5min
+OnUnitActiveSec=5min
+Unit=novrin-nextcloud-cron.service

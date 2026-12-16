@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Novrin Server: devices on the WireGuard VPN (wg0, "novrin-server vpn"). They reach the same apps
+     as the home LAN and Tailscale: DNS, the web apps through Caddy, SSH, remote desktop, and the
+     apps' own ports. No target attribute: that is the default target (the schema has no "default").
+-->
+<zone>
+  <short>Novrin VPN</short>
+  <description>Your own devices connected to Novrin Server's WireGuard VPN.</description>
+  <interface name="wg0"/>
+  <service name="dns"/>
+  <service name="http"/>
+  <service name="https"/>
+  <service name="ssh"/>
+  <service name="rdp"/>
+  <port protocol="tcp" port="1025-65535"/>
+  <port protocol="udp" port="1025-65535"/>
+</zone>

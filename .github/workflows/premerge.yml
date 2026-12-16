@@ -210,6 +210,8 @@ jobs:
         run: bash tools/tests/test-novrin-apps-wiring.sh
       - name: Novrin Server (catalog, pinned images, localhost-only ports, no memory ceilings, novrin-server helper)
         run: bash tools/tests/test-novrin-server.sh
+      - name: Novrin Server VPN (novrin-server vpn, the desktop app's contract, files and modes, dns53 hand-over)
+        run: bash tools/tests/test-novrin-server-vpn.sh
 
       - name: Looks (Novrin Mac Dawn and Dusk, stock themes removed, Plasma fallbacks kept, one-time move to Dawn)
         run: bash tools/tests/test-looks.sh
@@ -277,6 +279,7 @@ jobs:
           tools/tests/test-boot-health.sh tools/tests/test-default-apps.sh tools/tests/test-memory-safety.sh
           tools/tests/test-memory-tuning.sh
           desktop/image/build_files/server.sh desktop/shell/runtime/server/bin/novrin-server tools/tests/test-novrin-server.sh
+          desktop/shell/runtime/server/commands.d/*.sh tools/tests/test-novrin-server-vpn.sh
 
   smoke-build:
     name: Unprivileged smoke build (no push)

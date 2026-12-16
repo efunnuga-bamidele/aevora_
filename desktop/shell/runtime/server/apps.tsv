@@ -28,5 +28,6 @@ netdata	Netdata	monitoring	off	~200 MB	8412	13012	novrin-netdata.service	-	Live 
 dozzle	Dozzle (container logs)	monitoring	off	~30 MB	8413	13013	novrin-dozzle.service	-	Live logs of the running containers
 portainer	Portainer CE	docker	off	~60 MB	8414	13014	novrin-portainer.service	-	Manage containers in a browser
 adguard	AdGuard Home	network	off	~60 MB	8415	13015	novrin-adguard.service	-	Network-wide ad and tracker blocking DNS
+vpn	VPN server (WireGuard)	remote	off	~5 MB (kernel)	direct:51820	-	wg-quick@wg0.service	-	Your own VPN: reach your apps and browse through home from anywhere
 backups	restic + borgmatic	backups	off	~0 idle, ~300 MB while backing up	-	-	borgmatic.timer	-	Scheduled, encrypted backups of /var/lib/novrin-server
 supabase	Supabase (Postgres, auth, storage, realtime)	backend	off	~2–4 GB	8430	13030	novrin-supabase.service	-	Backend for your apps: database, auth, file storage, realtime, Studio

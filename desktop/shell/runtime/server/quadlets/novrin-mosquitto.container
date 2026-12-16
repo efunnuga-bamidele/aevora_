@@ -1,0 +1,23 @@
+# Novrin Server: Mosquitto (MQTT). Off by default unless it has [Install]; see docs/home-and-tools.md (runtime/server).
+# Host network: smart-home devices on the LAN connect to 1883 themselves (firewalld INPUT applies).
+# Login is required (allow_anonymous false): user novrin, password from "sudo novrin-server secret mosquitto".
+[Unit]
+Description=Novrin Server: Mosquitto (MQTT)
+Wants=network-online.target
+After=network-online.target
+OnFailure=novrin-server-alert@%n.service
+
+[Container]
+ContainerName=novrin-mosquitto
+Image=docker.io/library/eclipse-mosquitto:2@sha256:fa12172a051310efe5bcb7a6a11b77bd5faacb82cbacd7742aa758bf024fd8e4
+Network=host
+# entry.sh hashes the password once, then starts the image's own entrypoint.
+Entrypoint=/bin/sh
+Exec=/mosquitto/config/entry.sh
+Volume=/var/lib/novrin-server/mosquitto/config:/mosquitto/config:Z
+Volume=/var/lib/novrin-server/mosquitto/data:/mosquitto/data:Z
+
+[Service]
+ExecStartPre=/usr/bin/novrin-server prepare mosquitto
+Restart=on-failure
+TimeoutStartSec=900

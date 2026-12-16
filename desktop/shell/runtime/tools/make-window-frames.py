@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the Novrin window frames (KWin Aurorae decorations NovrinDawn and NovrinDusk).
+"""Generate the Novrin window frames (KWin Aurorae decorations NovrinDawn, NovrinDusk, NovrinGlass).
 
 Usage: make-window-frames.py <output-dir>
 
@@ -18,6 +18,11 @@ THEMES = {
                        line="#1d1d1f", line_op=0.08, glyph="#3a2a20", idle="#c9c9cf"),
     "NovrinDusk": dict(bar="#1f1f23", bar_inactive="#19191c", text="#f5f5f7", text_inactive="#8e8e95",
                        line="#ffffff", line_op=0.08, glyph="#2a1a12", idle="#4a4a52"),
+    # R39-2, the Novrin Glass looks: a dark, neutral glass tint (one frame for all four colour
+    # styles) that KWin blurs through, a white 1 px inset highlight along the top, Dusk's lights.
+    "NovrinGlass": dict(bar="#10121c", bar_inactive="#0d0e16", text="#eef2ff", text_inactive="#8f94a8",
+                        line="#ffffff", line_op=0.11, glyph="#2a1a12", idle="#454a5c",
+                        bar_op=0.55, top_hi=0.22),
 }
 LIGHTS = {"close": "#ff6b5e", "minimize": "#f5b83d", "maximize": "#37c26a", "restore": "#37c26a"}
 R = 14          # matches the rounded-corners radius in kwinrc
@@ -45,7 +50,7 @@ def decoration(t):
     y = 0
     # Glass title bars (R8-10): the bar is see-through and KWin blurs what lies behind it. Aurorae
     # asks for that blur only when the theme has "mask-" pieces, which give the blurred area.
-    bar_op = f' fill-opacity="{f(BAR_OPACITY)}"'
+    bar_op = f' fill-opacity="{f(t.get("bar_op", BAR_OPACITY))}"'
     for prefix, fill, op, line in (("decoration-", t["bar"], bar_op, True),
                                    ("decoration-inactive-", t["bar_inactive"], bar_op, True),
                                    ("mask-", "#000000", "", False)):
@@ -57,6 +62,9 @@ def decoration(t):
             px = x + i * R
             hairline = (f'<rect x="{f(px)}" y="{f(y + h - 1)}" width="{R}" height="1" fill="{t["line"]}" '
                         f'fill-opacity="{f(t["line_op"])}"/>') if line else ""
+            if line and t.get("top_hi"):
+                hairline += (f'<rect x="{f(px)}" y="{f(y)}" width="{R}" height="1" fill="#ffffff" '
+                             f'fill-opacity="{f(t["top_hi"])}"/>')
             parts.append(group(prefix + piece, px, y, R, h,
                                f'<rect x="{f(px)}" y="{f(y)}" width="{R}" height="{h}" fill="{fill}"{op}/>'
                                + hairline))
@@ -156,7 +164,7 @@ PaddingRight=0
 
 
 def metadata(name):
-    label = {"NovrinDawn": "Novrin Dawn", "NovrinDusk": "Novrin Dusk"}[name]
+    label = {"NovrinDawn": "Novrin Dawn", "NovrinDusk": "Novrin Dusk", "NovrinGlass": "Novrin Glass"}[name]
     return f"""[Desktop Entry]
 Name={label}
 Comment=Novrin window frame

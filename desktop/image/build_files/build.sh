@@ -7,6 +7,10 @@ RUNTIME=/ctx/shell/runtime
 PROFILE=/usr/share/kde-settings/kde-profile/default/xdg
 
 # --- Novrin system files and edition -----------------------------------------
+case "${NOVRIN_EDITION:-personal}" in  # R38-1: Normal is "personal"; "server" adds server.sh
+    personal|server) ;;
+    *) echo "unknown NOVRIN_EDITION '${NOVRIN_EDITION}': personal or server" >&2; exit 1 ;;
+esac
 cp -avf "/ctx/system_files"/. /
 echo "${NOVRIN_EDITION:-personal}" > /usr/share/novrin/edition
 
@@ -32,6 +36,7 @@ put() {
     require_file "$1"
     install -D -m 0644 "$1" "$2"
 }
+novrin_has_echo() { [[ "${NOVRIN_EDITION:-personal}" != server ]]; }  # novrin_has_echo: ECHO ships in Normal (personal) only, not in Server
 install_plasmoid() {  # every file of a Novrin plasmoid's source tree (R8-1: fixed lists missed new files)
     local src
     while IFS= read -r -d '' src; do
@@ -159,10 +164,20 @@ put "${RUNTIME}/color-schemes/NovrinDusk.colors" /usr/share/color-schemes/Novrin
 for scheme in NovrinCoast NovrinSage NovrinEmber NovrinGraphite; do
     put "${RUNTIME}/color-schemes/${scheme}.colors" "/usr/share/color-schemes/${scheme}.colors"
 done
+# R39: Novrin Glass. Dark-only wallpapers (contents/images/ alone, 3840x2160) and colour schemes,
+# both generated from design/glass-tokens.json.
+for wp in NovrinGlassNavy NovrinGlassViolet NovrinGlassEmerald NovrinGlassEmber; do
+    W="/usr/share/wallpapers/${wp}"
+    put "${ART}/wallpapers/${wp}/metadata.json" "${W}/metadata.json"
+    put "${ART}/LICENSE.md" "${W}/LICENSE.md"
+    put "${ART}/wallpapers/${wp}/contents/images/3840x2160.png" "${W}/contents/images/3840x2160.png"
+    put "${RUNTIME}/color-schemes/${wp}.colors" "/usr/share/color-schemes/${wp}.colors"
+done
 
 # --- Step D/E: layouts and the layout switcher ------------------------------------
 for layout in signature classic developer; do
     put "${RUNTIME}/layouts/${layout}.js" "/usr/share/novrin/layouts/${layout}.js"
+    novrin_has_echo || sed -i '1i var NOVRIN_EDITION = "server";' "/usr/share/novrin/layouts/${layout}.js"  # Server: no ECHO, CPU and memory on the desktop
 done
 put_exec "${RUNTIME}/bin/novrin-layout" /usr/bin/novrin-layout
 put "${RUNTIME}/applications/org.novrin.layout.desktop" /usr/share/applications/org.novrin.layout.desktop
@@ -196,7 +211,7 @@ put "${RUNTIME}/ai/menu/novrin-ai.directory" /usr/share/desktop-directories/novr
 # Novrin Global Themes (light and dark): colours, wallpaper, Signature layout, splash.
 # The theme layout is the wallpaper prelude followed by the Signature layout (one source).
 require_file "${RUNTIME}/layouts/global-theme-prelude.js"
-for lnf in org.novrin.dawn.desktop org.novrin.dusk.desktop org.novrin.coast.desktop org.novrin.sage.desktop org.novrin.ember.desktop org.novrin.graphite.desktop org.novrin.mac.desktop org.novrin.macdusk.desktop org.novrin.eleven.desktop; do
+for lnf in org.novrin.dawn.desktop org.novrin.dusk.desktop org.novrin.coast.desktop org.novrin.sage.desktop org.novrin.ember.desktop org.novrin.graphite.desktop org.novrin.mac.desktop org.novrin.macdusk.desktop org.novrin.eleven.desktop org.novrin.glass-navy.desktop org.novrin.glass-violet.desktop org.novrin.glass-emerald.desktop org.novrin.glass-ember.desktop; do
     for f in metadata.json contents/defaults; do
         put "${RUNTIME}/look-and-feel/${lnf}/${f}" "/usr/share/plasma/look-and-feel/${lnf}/${f}"
     done
@@ -206,11 +221,13 @@ for lnf in org.novrin.dawn.desktop org.novrin.dusk.desktop org.novrin.coast.desk
     [[ "${lnf}" == org.novrin.eleven.desktop ]] && layout=classic.js
     cat "${RUNTIME}/layouts/global-theme-prelude.js" "${RUNTIME}/layouts/${layout}" \
         > "/usr/share/plasma/look-and-feel/${lnf}/contents/layouts/org.kde.plasma.desktop-layout.js"
+    novrin_has_echo || sed -i '1i var NOVRIN_EDITION = "server";' "/usr/share/plasma/look-and-feel/${lnf}/contents/layouts/org.kde.plasma.desktop-layout.js"  # Server: no ECHO, CPU and memory on the desktop
 done
 # Changes to the layout for desktops that already exist: Plasma runs each script once per user.
 PLASMA_UPDATES=/usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates
 test -d "${PLASMA_UPDATES}" || { echo "Plasma update scripts folder missing: ${PLASMA_UPDATES}" >&2; exit 1; }
 for script in "${RUNTIME}"/plasma-updates/*.js; do
+    novrin_has_echo && [[ "${script##*/}" == novrin-2027-01-server-desktop.js ]] && continue  # Server only: moves a Normal desktop over
     put "${script}" "${PLASMA_UPDATES}/$(basename "${script}")"
 done
 SPLASH=/usr/share/plasma/look-and-feel/org.novrin.dawn.desktop/contents/splash
@@ -242,8 +259,12 @@ put "${RUNTIME}/browser/chromium/start/index.html" /usr/share/novrin/chromium/st
 # The ECHO side panel: a small extension, signed here with a key made for this build and then
 # deleted (none is kept anywhere), force-installed from the same folder; the policies naming its
 # id are written next to it. Its novrin-echo: links go to "novrin-home ask-url".
+if novrin_has_echo; then
 ECHO_ID="$(python3 /ctx/pack-echo.py "${RUNTIME}/browser/echo-extension" /usr/share/novrin/chromium)"
 put "${RUNTIME}/applications/org.novrin.echo-link.desktop" /usr/share/applications/org.novrin.echo-link.desktop
+fi  # novrin_has_echo
+# Server: no side panel and no novrin-echo: handler; the same policy file, uBlock Origin Lite alone in it.
+novrin_has_echo || python3 /ctx/pack-echo.py --no-echo /usr/share/novrin/chromium
 # Browser round two (docs/NOVRIN-BROWSER.md): the privacy defaults are recommended policies (the
 # file above); the two Chromium will not take as recommended (promotions, sign-in interception)
 # are managed here; uBlock Origin Lite is force-installed from the Web Store (pack-echo.py's list).
@@ -332,10 +353,15 @@ EOF_NOTE
 # browser's (pack-echo.py), from an update manifest naming the CRX by its path outside the Flatpak
 # sandbox; its novrin-echo: links open without a prompt from its own origin only.
 require_file "${RUNTIME}/browser/brave/policies/managed/novrin-brave.json"
+if novrin_has_echo; then
 sed "s/@ECHO_ID@/${ECHO_ID}/g" "${RUNTIME}/browser/brave/policies/managed/novrin-brave.json" \
     | install -D -m 0644 /dev/stdin /etc/brave/policies/managed/novrin-brave.json
 sed 's#file:///app/chromium/policies/novrin/#file:///usr/share/novrin/chromium/#' /usr/share/novrin/chromium/echo/update.xml \
     | install -D -m 0644 /dev/stdin /usr/share/novrin/brave/echo/update.xml
+fi  # novrin_has_echo
+# Server: the same policies without ECHO's two (its forcelist entry and its novrin-echo: links).
+novrin_has_echo || python3 -I -c 'import json, sys; p = json.load(open(sys.argv[1], encoding="utf-8")); [p.pop(k) for k in ("ExtensionInstallForcelist", "AutoLaunchProtocolsFromOrigins")]; print(json.dumps(p, indent=2))' \
+    "${RUNTIME}/browser/brave/policies/managed/novrin-brave.json" | install -D -m 0644 /dev/stdin /etc/brave/policies/managed/novrin-brave.json
 # Vertical tabs on for each new profile: no policy sets them, so Brave's own preference
 # (brave.tabs.vertical_tabs_enabled, brave-core browser/ui/tabs/brave_tab_prefs.cc) goes in the
 # initial_preferences file next to the binary, merged into one the package may already ship.
@@ -367,6 +393,9 @@ printf '[Formats]\nLANG=en_GB.UTF-8\n' > "${PROFILE}/plasma-localerc"
 put_exec "${RUNTIME}/bin/novrin-run-exe" /usr/bin/novrin-run-exe
 put "${RUNTIME}/applications/org.novrin.windows-app.desktop" /usr/share/applications/org.novrin.windows-app.desktop
 put "${RUNTIME}/kde-mimeapps.list" /etc/xdg/kde-mimeapps.list
+# Server: no ECHO, so no novrin-echo: handler (one line in Default Applications, one in Added Associations).
+novrin_has_echo || [[ "$(sed -i -e '/^x-scheme-handler\/novrin-echo=/{w /dev/stdout' -e 'd}' /etc/xdg/kde-mimeapps.list | wc -l)" -eq 2 ]] \
+    || { echo "Server edition: kde-mimeapps.list's two novrin-echo lines not found" >&2; exit 1; }
 # First start: the app store arrives from Flathub a few minutes after login. Until then its dock
 # icon would be blank; this stand-in shows the icon and says "still installing".
 # Flatpak's exports come earlier in XDG_DATA_DIRS (its environment generator), so the real
@@ -734,6 +763,14 @@ for theme in NovrinMacDawn NovrinMacDusk NovrinElevenDawn NovrinElevenDusk; do
     put "${RUNTIME}/kvantum/${theme}/${theme}.kvconfig" "/usr/share/Kvantum/${theme}/${theme}.kvconfig"
     put "${RUNTIME}/kvantum/${theme}/${theme}.svg" "/usr/share/Kvantum/${theme}/${theme}.svg"
 done
+# Novrin Glass application styles (R39-2): one dark theme per glass colour style; novrin-quick
+# writes theme=NovrinGlass<Style>. The alias loop below gives each its <Theme>Dark twin.
+GLASS_KV_THEMES=(NovrinGlassNavy NovrinGlassViolet NovrinGlassEmerald NovrinGlassEmber)
+KV_THEMES+=("${GLASS_KV_THEMES[@]}")
+for theme in "${GLASS_KV_THEMES[@]}"; do
+    put "${RUNTIME}/kvantum/${theme}/${theme}.kvconfig" "/usr/share/Kvantum/${theme}/${theme}.kvconfig"
+    put "${RUNTIME}/kvantum/${theme}/${theme}.svg" "/usr/share/Kvantum/${theme}/${theme}.svg"
+done
 # <Theme>Dark aliases (R7-1): kvantum-dark looks for "<theme>Dark" and, when it is missing, draws
 # Kvantum's plain default (white, unstyled menus). So every theme whose name doesn't end in Dark
 # and has no real dark twin gets one: a folder whose <name>.kvconfig and <name>.svg are links
@@ -755,8 +792,8 @@ for theme in "${KV_THEMES[@]}"; do
     KV_ALIASES+=("${alias_name}:${target}")
 done
 KV_THEMES+=("${KV_ALIASES[@]%%:*}")
-# Plasma styles (make-plasma-theme.py): novrin-mac and novrin-eleven beside novrin.
-for style in novrin-mac novrin-eleven; do
+# Plasma styles (make-plasma-theme.py): novrin-mac, novrin-eleven and novrin-glass (R39-2) beside novrin.
+for style in novrin-mac novrin-eleven novrin-glass; do
     while IFS= read -r -d '' src; do
         put "${src}" "/usr/share/plasma/desktoptheme/${style}/${src#"${RUNTIME}/desktoptheme/${style}/"}"
     done < <(find "${RUNTIME}/desktoptheme/${style}" -type f -print0)
@@ -798,7 +835,7 @@ for theme in NovrinMacDawn NovrinMacDusk NovrinElevenDawn NovrinElevenDusk; do
     { test -s "/usr/share/Kvantum/${theme}/${theme}.svg" && test -s "/usr/share/Kvantum/${theme}/${theme}.kvconfig"; } \
         || { echo "Kvantum theme ${theme} incomplete" >&2; exit 1; }
 done
-for style in novrin-mac novrin-eleven; do
+for style in novrin-mac novrin-eleven novrin-glass; do
     for f in metadata.json plasmarc widgets/panel-background.svg dialogs/background.svg widgets/tooltip.svg \
              widgets/background.svg widgets/tasks.svg solid/widgets/panel-background.svg \
              solid/dialogs/background.svg translucent/widgets/panel-background.svg translucent/dialogs/background.svg; do
@@ -935,8 +972,10 @@ for f in managed/novrin-quiet.json managed/novrin-privacy.json managed/novrin-ec
     sed -e "s#${SANDBOX_NOVRIN}#file:///usr/share/novrin/chromium/#g" -e 's#/echo/update\.xml"#/echo/update-chrome.xml"#' \
         "/usr/share/novrin/chromium/policies/${f}" > "${CHROME_POLICIES}/${f}"
 done
+if novrin_has_echo; then
 sed "s#${SANDBOX_NOVRIN}#file:///usr/share/novrin/chromium/#g" /usr/share/novrin/chromium/echo/update.xml \
     > /usr/share/novrin/chromium/echo/update-chrome.xml
+fi  # novrin_has_echo
 # R29: Memory Saver on (Chrome only, so not in the shared Chromium tree): background tabs give their
 # memory back. HighEfficiencyModeEnabled is Chrome's policy for it (Chrome Enterprise policy list).
 put "${RUNTIME}/browser/chrome/policies/managed/novrin-memory.json" "${CHROME_POLICIES}/managed/novrin-memory.json"
@@ -1120,6 +1159,7 @@ grep -qx 'ExecStart=/usr/libexec/novrin-vpn-killswitch restore' /usr/lib/systemd
 systemctl is-enabled novrin-vpn-killswitch.service >/dev/null || { echo "novrin-vpn-killswitch.service not enabled" >&2; exit 1; }
 [[ -x /usr/sbin/nft ]] || { echo "nft missing (the VPN kill switch needs it)" >&2; exit 1; }
 # --- end Plan 4 -------------------------------------------------------------------------------------
+if novrin_has_echo; then
 # --- ECHO native, phase 1 (E5, docs/echo-native/ARCHITECTURE.md) ----------------------
 # The engine: llama.cpp's llama-server (MIT) built from a pinned release tag, CPU only. Every
 # x86-64 CPU variant is built and the best one for the computer is picked at run time (AVX2 on
@@ -1303,6 +1343,7 @@ done
     || { echo "ECHO companion art incomplete (16 characters and 3 pet sheets expected)" >&2; exit 1; }
 test -x /usr/bin/pdftotext \
     || { echo "pdftotext missing (poppler-utils, from the base image): ECHO reads PDF attachments with it" >&2; exit 1; }
+fi  # novrin_has_echo
 # Novrin Plasma theme (glass top bar, dock, pop-ups, tooltips, desktop widgets) and the
 # Novrin Workspaces pill switcher. Both are original Novrin work generated or written in
 # desktop/shell/runtime (tools/make-plasma-theme.py, plasmoids/org.novrin.workspaces).
@@ -1320,7 +1361,12 @@ put_exec "${RUNTIME}/bin/novrin-agent-mcp" /usr/bin/novrin-agent-mcp
 put_exec "${RUNTIME}/bin/novrin-agent" /usr/bin/novrin-agent
 # Novrin Home (top bar, Meta key) and the helper that lists apps, keeps favourites and opens ECHO.
 install_plasmoid org.novrin.home
+novrin_has_echo || [[ "$(sed -i 's/^    readonly property bool novrinServer: false$/    readonly property bool novrinServer: true/w /dev/stdout' /usr/share/plasma/plasmoids/org.novrin.home/contents/ui/main.qml | wc -l)" -eq 1 ]] \
+    || { echo "Server edition: Home's ECHO card switch (novrinServer) not found once" >&2; exit 1; }
 put_exec "${RUNTIME}/bin/novrin-home" /usr/bin/novrin-home
+# Server: ECHO leaves Home's default favourites (its one line in DEFAULT_FAVOURITES).
+novrin_has_echo || [[ "$(sed -i -e '/^DEFAULT_FAVOURITES = \[$/,/^\]$/{/^    "org\.novrin\.echo\.desktop",$/{w /dev/stdout' -e 'd;};}' /usr/bin/novrin-home | wc -l)" -eq 1 ]] \
+    || { echo "Server edition: ECHO not found once in novrin-home's DEFAULT_FAVOURITES" >&2; exit 1; }
 # Novrin Dock (Release five, Dele 6 Dec): the Signature layout's dock, with macOS-style
 # magnification and bounce and the trash built in; `novrin-dock classic|novrin` switches between it
 # and Plasma's own dock (the one-time update in plasma-updates/ moves existing docks over).
@@ -1333,12 +1379,17 @@ install_plasmoid org.novrin.stack
 install_plasmoid org.novrin.dockstrut
 # Novrin Start: the Eleven taskbar's Start menu (pinned apps, All apps, search, power), in place of Kickoff.
 install_plasmoid org.novrin.start
+# Server: ECHO leaves Novrin Start's default favorites (a comma-separated list, ECHO in the middle).
+novrin_has_echo || [[ "$(sed -i '/^    <entry name="favorites" type="StringList">$/,/^    <\/entry>$/s/,org\.novrin\.echo\.desktop,/,/w /dev/stdout' /usr/share/plasma/plasmoids/org.novrin.start/contents/config/main.xml | wc -l)" -eq 1 ]] \
+    || { echo "Server edition: ECHO not found once in Novrin Start's default favorites" >&2; exit 1; }
 # Novrin desktop widgets (Release thirteen): Today, System (ksystemstats sensors) and Ask ECHO
 # (novrin-home ask). The Signature and Classic layouts and plasma-updates/aevora-2026-12-widgets.js
 # place them on the main desktop.
 install_plasmoid org.novrin.today
 install_plasmoid org.novrin.sysmon
+if novrin_has_echo; then
 install_plasmoid org.novrin.askecho
+fi  # novrin_has_echo
 # Release twenty-one: Weather (Open-Meteo, no key; Lagos until the person sets a city) and Battery and
 # Devices (Plasma's powermanagement engine). The layouts place them for new desktops and
 # plasma-updates/aevora-2026-12-weather-power.js for existing ones.
@@ -1449,8 +1500,9 @@ put "${RUNTIME}/kwinrulesrc" /etc/xdg/kwinrulesrc
 for f in metadata.json contents/ui/main.qml contents/ui/Picker.qml contents/ui/Assist.qml contents/code/layouts.js; do
     put "${RUNTIME}/kwin-scripts/org.novrin.snaplayouts/${f}" "/usr/share/kwin/scripts/org.novrin.snaplayouts/${f}"
 done
-# Novrin window frames (KWin Aurorae themes, generated by tools/make-window-frames.py).
-for theme in NovrinDawn NovrinDusk; do
+# Novrin window frames (KWin Aurorae themes, generated by tools/make-window-frames.py);
+# NovrinGlass is the Novrin Glass looks' frame (R39-2).
+for theme in NovrinDawn NovrinDusk NovrinGlass; do
     for f in metadata.desktop "${theme}rc" decoration.svg close.svg minimize.svg maximize.svg restore.svg; do
         put "${RUNTIME}/aurorae/${theme}/${f}" "/usr/share/aurorae/themes/${theme}/${f}"
     done
@@ -1529,6 +1581,7 @@ done
 # R5-motion: Meta+Tab opens Overview, once per user (kconf_update; kglobalacceld has no /etc/xdg layer).
 put "${RUNTIME}/kconf_update/aevora-motion-shortcuts.upd" /usr/share/kconf_update/aevora-motion-shortcuts.upd
 put "${RUNTIME}/kconf_update/aevora-motion-shortcuts.py" /usr/share/kconf_update/aevora-motion-shortcuts.py
+if novrin_has_echo; then
 # Release seven: drop the Android launcher's old icon copy of org.novrin.echo.desktop, once per
 # user, so the dock's ECHO pin opens the native ECHO (kconf_update/aevora-echo-native-launcher.py).
 put "${RUNTIME}/kconf_update/aevora-echo-native-launcher.upd" /usr/share/kconf_update/aevora-echo-native-launcher.upd
@@ -1537,6 +1590,7 @@ put "${RUNTIME}/kconf_update/aevora-echo-native-launcher.py" /usr/share/kconf_up
 # (kconf_update/aevora-echo-android-cleanup.py). Native ECHO's own folders are not touched.
 put "${RUNTIME}/kconf_update/aevora-echo-android-cleanup.upd" /usr/share/kconf_update/aevora-echo-android-cleanup.upd
 put "${RUNTIME}/kconf_update/aevora-echo-android-cleanup.py" /usr/share/kconf_update/aevora-echo-android-cleanup.py
+fi  # novrin_has_echo
 # R20: launchers for sites in their own window made with Chromium (--app=) open in Google Chrome,
 # once per user (kconf_update/aevora-chrome-web-apps.py). Installed web apps (--app-id=) are kept.
 put "${RUNTIME}/kconf_update/aevora-chrome-web-apps.upd" /usr/share/kconf_update/aevora-chrome-web-apps.upd
@@ -1567,6 +1621,8 @@ put "${RUNTIME}/frozen/user-updates-old-glob" /usr/share/novrin/frozen/user-upda
 # dock pins and habits survive the update (compat/bin, compat/applications; hidden from menus).
 for shim in "${RUNTIME}"/compat/bin/*; do put_exec "${shim}" "/usr/bin/${shim##*/}"; done
 for alias in "${RUNTIME}"/compat/applications/*.desktop; do put "${alias}" "/usr/share/applications/${alias##*/}"; done
+novrin_has_echo || while IFS= read -r f; do rm -f -- "/usr/bin/${f##*/}" "/usr/share/applications/${f##*/}"; done \
+    < <(grep -l -E '^(exec novrin-echo-|Icon=org\.novrin\.echo$)' "${RUNTIME}"/compat/bin/* "${RUNTIME}"/compat/applications/*.desktop)  # novrin_has_echo: Server drops the old names of ECHO
 systemctl --global enable novrin-user-updates.service
 test -x /usr/libexec/kf6/kconf_update || { echo "kconf_update missing: Novrin's user updates cannot run" >&2; exit 1; }
 test -L /etc/systemd/user/plasma-workspace.target.wants/novrin-user-updates.service \
@@ -1635,9 +1691,12 @@ done
 assert_line() {  # file, exact line
     grep -qxF -- "$2" "$1" || { echo "expected '$2' in $1" >&2; exit 1; }
 }
+# R38-1: Novrin Server, the desktop plus the self-hosting stack (after Shield's zones, before the checks).
+# shellcheck source=/dev/null # server.sh is linted on its own (premerge Shell lint lists it)
+[[ "${NOVRIN_EDITION:-personal}" != server ]] || source /ctx/server.sh
 for f in /usr/lib/os-release /etc/os-release; do
     assert_line "${f}" 'NAME="Novrin"'
-    assert_line "${f}" 'PRETTY_NAME="Novrin"'
+    assert_line "${f}" "PRETTY_NAME=\"Novrin$([[ "${NOVRIN_EDITION:-personal}" != server ]] || echo ' Server')\""
     assert_line "${f}" 'LOGO=novrin'
     assert_line "${f}" 'DEFAULT_HOSTNAME="novrin"'
     assert_line "${f}" 'VARIANT="Development build"'
@@ -1728,6 +1787,30 @@ assert_line /usr/share/plasma/look-and-feel/org.novrin.dawn.desktop/contents/def
 for lnf in dusk ember graphite macdusk; do
     assert_line "/usr/share/plasma/look-and-feel/org.novrin.${lnf}.desktop/contents/defaults" 'widgetStyle=kvantum'
 done
+# R39: the Novrin Glass looks, their colour schemes and wallpapers (Signature layout like the others).
+for style in Navy Violet Emerald Ember; do
+    lnf="/usr/share/plasma/look-and-feel/org.novrin.glass-${style,,}.desktop"
+    test -s "${lnf}/metadata.json" || { echo "Novrin Glass ${style} Global Theme missing" >&2; exit 1; }
+    test -s "${lnf}/contents/layouts/org.kde.plasma.desktop-layout.js" || { echo "Novrin Glass ${style} layout missing" >&2; exit 1; }
+    assert_line "${lnf}/contents/defaults" 'widgetStyle=kvantum'
+    assert_line "${lnf}/contents/defaults" "ColorScheme=NovrinGlass${style}"
+    assert_line "${lnf}/contents/defaults" "Image=NovrinGlass${style}"
+    assert_line "${lnf}/contents/defaults" 'name=novrin-glass'
+    assert_line "${lnf}/contents/defaults" 'theme=__aurorae__svg__NovrinGlass'
+    test -s "/usr/share/color-schemes/NovrinGlass${style}.colors" || { echo "colour scheme NovrinGlass${style} missing" >&2; exit 1; }
+    test -s "/usr/share/wallpapers/NovrinGlass${style}/contents/images/3840x2160.png" || { echo "wallpaper NovrinGlass${style} missing" >&2; exit 1; }
+    kv="/usr/share/Kvantum/NovrinGlass${style}"
+    { test -s "${kv}/NovrinGlass${style}.kvconfig" && test -s "${kv}/NovrinGlass${style}.svg"; } \
+        || { echo "Kvantum theme NovrinGlass${style} incomplete" >&2; exit 1; }
+    [[ "$(readlink -f "${kv}Dark/NovrinGlass${style}Dark.svg")" == "${kv}/NovrinGlass${style}.svg" ]] \
+        || { echo "Kvantum alias NovrinGlass${style}Dark missing" >&2; exit 1; }
+done
+# R39-2: the glass looks' Plasma style (asserted with novrin-mac above) and window frame.
+for f in metadata.desktop NovrinGlassrc decoration.svg close.svg minimize.svg maximize.svg restore.svg; do
+    test -s "/usr/share/aurorae/themes/NovrinGlass/${f}" || { echo "window frame NovrinGlass missing ${f}" >&2; exit 1; }
+done
+test -s /usr/share/plasma/desktoptheme/novrin-glass/translucent/dialogs/background.svg \
+    || { echo "Plasma style novrin-glass missing" >&2; exit 1; }
 for pair in "${KV_ALIASES[@]}"; do   # every <Theme>Dark alias resolves to a non-empty theme
     { test -s "/usr/share/Kvantum/${pair%%:*}/${pair%%:*}.kvconfig" && test -s "/usr/share/Kvantum/${pair%%:*}/${pair%%:*}.svg" \
         && [[ "$(readlink -f "/usr/share/Kvantum/${pair%%:*}/${pair%%:*}.svg")" == "/usr/share/Kvantum/${pair#*:}/${pair#*:}.svg" ]]; } \
@@ -1768,6 +1851,8 @@ assert_line /usr/share/plasma/look-and-feel/org.novrin.dawn.desktop/contents/def
 assert_line /usr/share/plasma/look-and-feel/org.novrin.dusk.desktop/contents/defaults 'theme=__aurorae__svg__NovrinDusk'
 grep -q 'org.novrin.controlcentre' /usr/share/plasma/look-and-feel/org.novrin.dawn.desktop/contents/layouts/org.kde.plasma.desktop-layout.js
 test -x /usr/bin/novrin-quick
+grep -q '^ *motion)' /usr/bin/novrin-quick || { echo "novrin-quick has no motion styles" >&2; exit 1; }
+if novrin_has_echo; then
 test -s /usr/share/applications/org.novrin.echo.desktop
 [[ ! -e /usr/share/applications/org.novrin.echo-native.desktop ]] || { echo "a second native ECHO launcher" >&2; exit 1; }
 [[ ! -e /usr/share/applications/org.novrin.echo-android.desktop && ! -e /usr/bin/novrin-echo ]] \
@@ -1776,6 +1861,50 @@ for f in aevora-echo-native-launcher aevora-echo-android-cleanup; do
     { test -s "/usr/share/kconf_update/${f}.upd" && test -s "/usr/share/kconf_update/${f}.py"; } \
         || { echo "one-time ECHO update ${f} missing" >&2; exit 1; }
 done
+fi  # novrin_has_echo
+# >>> novrin_has_echo: ECHO per edition. Normal has the app; Server has none of it (test-echo-edition.sh).
+if novrin_has_echo; then
+    for p in /usr/bin/novrin-echo-native /usr/share/applications/org.novrin.echo.desktop /usr/share/plasma/plasmoids/org.novrin.askecho; do
+        [[ -e "${p}" ]] || { echo "Normal edition: ECHO's ${p} is missing" >&2; exit 1; }
+    done
+else
+    for p in /usr/bin/novrin-echo-native /usr/bin/novrin-echo-pet /usr/libexec/novrin/novrin-echo-daemon \
+             /usr/share/applications/org.novrin.echo.desktop /usr/share/plasma/plasmoids/org.novrin.askecho \
+             /usr/share/novrin/echo /usr/lib/novrin/echo /usr/libexec/novrin/echo-llama /usr/libexec/novrin/echo-llama-server \
+             /usr/libexec/novrin/echo-whisper /usr/libexec/novrin/echo-whisper-cli \
+             /usr/share/kconf_update/aevora-echo-native-launcher.upd /usr/share/kconf_update/aevora-echo-android-cleanup.upd; do
+        [[ ! -e "${p}" && ! -L "${p}" ]] || { echo "Server edition: ECHO's ${p} is installed" >&2; exit 1; }
+    done
+    for f in "${RUNTIME}"/compat/bin/* "${RUNTIME}"/compat/applications/*.desktop; do  # ECHO's old names (compat)
+        grep -q -E '^(exec novrin-echo-|Icon=org\.novrin\.echo$)' "${f}" || continue
+        [[ ! -e "/usr/bin/${f##*/}" && ! -e "/usr/share/applications/${f##*/}" ]] \
+            || { echo "Server edition: ECHO's old name ${f##*/} is installed" >&2; exit 1; }
+    done
+    ECHO_LEFT="$(find /usr/share/icons/hicolor -name 'org.novrin.echo.png')"
+    [[ -z "${ECHO_LEFT}" ]] || { echo "Server edition: ECHO's icons are installed: ${ECHO_LEFT}" >&2; exit 1; }
+    # The browser: no ECHO side panel (no CRX, no update manifest), no novrin-echo: handler, nothing
+    # calling "novrin-home ask-url", and the one forcelist naming uBlock Origin Lite alone (pack-echo.py --no-echo).
+    for p in /usr/share/novrin/chromium/echo /usr/share/novrin/brave/echo \
+             /usr/share/applications/org.novrin.echo-link.desktop /usr/share/applications/org.*.echo-link.desktop; do  # old name too
+        [[ ! -e "${p}" && ! -L "${p}" ]] || { echo "Server edition: ECHO's ${p} is installed" >&2; exit 1; }
+    done
+    ECHO_LEFT="$(find /usr/share/novrin -name '*.crx')"
+    [[ -z "${ECHO_LEFT}" ]] || { echo "Server edition: an ECHO extension is installed: ${ECHO_LEFT}" >&2; exit 1; }
+    ! grep -q 'novrin-echo' /etc/xdg/kde-mimeapps.list || { echo "Server edition: kde-mimeapps.list names the novrin-echo: handler" >&2; exit 1; }
+    ! grep -rqsF 'novrin-home ask-url' /usr/share/applications /etc/xdg || { echo "Server edition: something still runs novrin-home ask-url" >&2; exit 1; }
+    python3 -I - <<'PY'
+import json, pathlib, sys
+UBLOCK = "ddkjiahejlhfcafbddmgiahcphecmpfh;https://clients2.google.com/service/update2/crx"
+for f in ("/usr/share/novrin/chromium/policies/managed/novrin-echo.json", "/etc/opt/chrome/policies/managed/novrin-echo.json"):
+    if json.loads(pathlib.Path(f).read_text(encoding="utf-8")) != {"ExtensionInstallForcelist": [UBLOCK]}:
+        sys.exit(f"Server edition: {f} is not uBlock Origin Lite's forcelist alone")
+for d in ("/usr/share/novrin/chromium/policies", "/etc/opt/chrome/policies", "/etc/brave/policies"):
+    for f in pathlib.Path(d).rglob("*.json"):
+        if any(w in f.read_text(encoding="utf-8") for w in ("novrin-echo", "chrome-extension://", "/echo/")):
+            sys.exit(f"Server edition: {f} names ECHO")
+PY
+fi  # novrin_has_echo
+# <<< novrin_has_echo
 # Every Waydroid/LXC folder in /var is also created at boot (machines that update into this image).
 for d in /var/lib/lxc /var/lib/lxcfs /var/lib/waydroid; do
     grep -qE "^d ${d} " /usr/lib/tmpfiles.d/novrin-waydroid.conf || { echo "no tmpfiles entry for ${d}" >&2; exit 1; }
@@ -1796,6 +1925,9 @@ python3 /ctx/prune-looks.py /
 for lnf in org.novrin.dawn.desktop org.novrin.dusk.desktop org.novrin.coast.desktop org.novrin.sage.desktop org.novrin.ember.desktop org.novrin.graphite.desktop org.novrin.mac.desktop org.novrin.macdusk.desktop org.novrin.eleven.desktop; do
     { test -s "/usr/share/plasma/look-and-feel/${lnf}/metadata.json" && test -s "/usr/share/plasma/look-and-feel/${lnf}/contents/defaults"; } \
         || { echo "Novrin Global Theme ${lnf} missing after pruning" >&2; exit 1; }
+done
+for lnf in org.novrin.glass-navy.desktop org.novrin.glass-violet.desktop org.novrin.glass-emerald.desktop org.novrin.glass-ember.desktop; do   # R39
+    test -s "/usr/share/plasma/look-and-feel/${lnf}/contents/defaults" || { echo "Novrin Global Theme ${lnf} missing after pruning" >&2; exit 1; }
 done
 test -s /usr/share/plasma/look-and-feel/org.kde.breeze.desktop/metadata.json || { echo "Breeze fallback Global Theme removed" >&2; exit 1; }
 test -d /usr/share/plasma/desktoptheme/default || { echo "fallback Plasma style removed" >&2; exit 1; }
@@ -1832,6 +1964,7 @@ done
 for plasmoid in org.novrin.dock org.novrin.dockstrut org.novrin.home org.novrin.workspaces org.novrin.controlcentre org.novrin.files org.novrin.start \
                 org.novrin.storage org.novrin.today org.novrin.sysmon org.novrin.askecho org.novrin.weather org.novrin.power-widget \
                 org.novrin.stack; do
+    novrin_has_echo || [[ "${plasmoid}" != org.novrin.askecho ]] || continue
     [[ "$(cd "${RUNTIME}/plasmoids/${plasmoid}" && find . -type f | sort)" == "$(cd "/usr/share/plasma/plasmoids/${plasmoid}" && find . -type f | sort)" ]] \
         || { echo "installed ${plasmoid} differs from its source tree" >&2; exit 1; }
 done
@@ -1842,6 +1975,7 @@ grep -q '"Id": "org.novrin.dock"' /usr/share/plasma/plasmoids/org.novrin.dock/me
     || { echo "Novrin Dock metadata has the wrong id" >&2; exit 1; }
 # Novrin desktop widgets: right ids, and the layouts and the one-time update place them.
 for plasmoid in org.novrin.today org.novrin.sysmon org.novrin.askecho org.novrin.weather org.novrin.power-widget; do
+    novrin_has_echo || [[ "${plasmoid}" != org.novrin.askecho ]] || continue
     { test -s "/usr/share/plasma/plasmoids/${plasmoid}/contents/ui/main.qml" \
         && grep -q "\"Id\": \"${plasmoid}\"" "/usr/share/plasma/plasmoids/${plasmoid}/metadata.json"; } \
         || { echo "${plasmoid} missing or has the wrong id" >&2; exit 1; }
@@ -2002,6 +2136,7 @@ start = "file:///app/chromium/policies/novrin/start/index.html"
 if p.get("HomepageLocation") != start or p.get("NewTabPageLocation") != start or p.get("BrowserThemeColor") != "#2F6FEB":
     sys.exit("browser policies do not point at the Novrin start page and colour")
 PY
+if novrin_has_echo; then
 # The ECHO side panel: packed and signed, installed by policy from its own update manifest, its
 # links allowed from its own origin only, and the desktop handler for those links registered.
 # One check that can fail: the id the generator printed, the one in the policies and the one in
@@ -2036,6 +2171,7 @@ if printed != ext \
 PY
 assert_line /etc/xdg/kde-mimeapps.list 'x-scheme-handler/novrin-echo=org.novrin.echo-link.desktop'
 assert_line /usr/share/applications/org.novrin.echo-link.desktop 'Exec=novrin-home ask-url %u'
+fi  # novrin_has_echo
 # Browser round two: privacy defaults recommended, the quiet pair managed, Novrin Browser's entry,
 # icon and the login step that copies the entry in.
 python3 - /usr/share/novrin/chromium/policies <<'PY'
@@ -2091,6 +2227,7 @@ assert_line /usr/lib/tmpfiles.d/novrin-chrome.conf 'L /var/opt/google/chrome - -
     || { echo "Google's Chrome repository or its cron job left enabled" >&2; exit 1; }
 assert_line /etc/default/google-chrome 'repo_add_once="false"'
 rpm -q gpg-pubkey --qf '%{SUMMARY}\n' | grep -qi google || { echo "Google's signing key not imported" >&2; exit 1; }
+if novrin_has_echo; then
 python3 - /etc/opt/chrome/policies <<'PY'
 import json, pathlib, sys
 d = pathlib.Path(sys.argv[1])
@@ -2114,6 +2251,29 @@ if found:
 PY
 grep -qF "codebase='file:///usr/share/novrin/chromium/echo/echo.crx'" /usr/share/novrin/chromium/echo/update-chrome.xml \
     || { echo "Chrome's ECHO update manifest does not name the CRX on the host" >&2; exit 1; }
+fi  # novrin_has_echo
+if ! novrin_has_echo; then  # Server: the same Chrome checks; its forcelist is uBlock Origin Lite's alone
+python3 -I - /etc/opt/chrome/policies <<'PY'
+import json, pathlib, sys
+d = pathlib.Path(sys.argv[1])
+want = {"managed/novrin-quiet.json", "managed/novrin-privacy.json", "managed/novrin-echo.json", "recommended/novrin.json",
+        "managed/novrin-memory.json"}
+have = {f.relative_to(d).as_posix() for f in d.rglob("*.json")}
+if have != want:
+    sys.exit(f"Chrome policies: {sorted(have)}")
+p = {f: json.load(open(d / f, encoding="utf-8")) for f in want}
+text = "".join(json.dumps(v) for v in p.values())
+start = "file:///usr/share/novrin/chromium/start/index.html"
+if "/app/chromium" in text or p["recommended/novrin.json"].get("HomepageLocation") != start \
+        or p["managed/novrin-privacy.json"].get("DnsOverHttpsMode") != "off" \
+        or p["managed/novrin-memory.json"] != {"HighEfficiencyModeEnabled": True}:
+    sys.exit("Chrome policies do not point at the host's Novrin folder")
+BLOCKING = {"BrowserSignin", "SyncDisabled", "SyncTypesListDisabled", "PasswordManagerEnabled", "RestrictSigninToPattern"}
+found = sorted(k for v in p.values() for k in v if k in BLOCKING)
+if found:
+    sys.exit(f"Chrome policies block Google sign-in, sync or passwords: {found}")
+PY
+fi  # ! novrin_has_echo
 test -s /usr/share/icons/hicolor/scalable/apps/org.novrin.browser.svg || { echo "Novrin Browser icon missing" >&2; exit 1; }
 test -x /usr/libexec/novrin/novrin-browser-launcher || { echo "novrin-browser-launcher not installed" >&2; exit 1; }
 test -L /etc/systemd/user/plasma-workspace.target.wants/novrin-browser-launcher.service \
@@ -2127,6 +2287,7 @@ test -s /usr/share/applications/brave-browser.desktop || { echo "Brave's Start m
 ! grep -qF /opt/brave.com /usr/share/applications/brave-browser.desktop \
     || { echo "brave-browser.desktop still names /opt/brave.com" >&2; exit 1; }
 assert_line /usr/lib/tmpfiles.d/novrin-brave.conf 'L /var/opt/brave.com - - - - /usr/lib/brave.com'
+if novrin_has_echo; then
 python3 -I - /etc/brave/policies/managed /usr/share/novrin/brave/echo/update.xml /usr/lib/brave.com/brave/initial_preferences "${ECHO_ID}" <<'PY'
 import json, pathlib, sys
 managed, update, prefs, ext = sys.argv[1:]
@@ -2144,6 +2305,21 @@ if f"<app appid='{ext}'>" not in xml or "codebase='file:///usr/share/novrin/chro
 if json.loads(pathlib.Path(prefs).read_text(encoding="utf-8")).get("brave", {}).get("tabs", {}).get("vertical_tabs_enabled") is not True:
     sys.exit("Brave's vertical tabs are not preset")
 PY
+fi  # novrin_has_echo
+if ! novrin_has_echo; then  # Server: the same Brave checks without ECHO (test-echo-edition.sh)
+python3 -I - /etc/brave/policies/managed /usr/lib/brave.com/brave/initial_preferences <<'PY'
+import json, pathlib, sys
+managed, prefs = sys.argv[1:]
+files = sorted(f.name for f in pathlib.Path(managed).iterdir())
+p = json.loads(pathlib.Path(managed, "novrin-brave.json").read_text(encoding="utf-8"))
+want = {"BraveRewardsDisabled": True, "BraveWalletDisabled": True, "BraveVPNDisabled": True,
+        "BraveAIChatEnabled": False, "BraveNewsDisabled": True, "TorDisabled": True, "DnsOverHttpsMode": "off"}
+if files != ["novrin-brave.json"] or p != want:
+    sys.exit("Server edition: Brave policies missing or changed")
+if json.loads(pathlib.Path(prefs).read_text(encoding="utf-8")).get("brave", {}).get("tabs", {}).get("vertical_tabs_enabled") is not True:
+    sys.exit("Brave's vertical tabs are not preset")
+PY
+fi  # ! novrin_has_echo
 ! grep -rlis 'brave' /etc/yum.repos.d || { echo "a Brave repository is left in /etc/yum.repos.d" >&2; exit 1; }
 [[ ! -e /etc/cron.daily/brave-browser ]] || { echo "Brave's repository job left in cron.daily" >&2; exit 1; }
 BRAVE_KEYS="$(rpm -q gpg-pubkey --qf '%{SUMMARY}\n')"
@@ -2230,8 +2406,16 @@ rm -rf "${CHATGPT_GNUPG}"
     || { echo "OpenAI's signing key in the image (${CHATGPT_KEY_FPRS:-none}) isn't the one novrin-chatgpt-desktop pins (${CHATGPT_FPR:-none})" >&2; exit 1; }
 # Every app pinned by a layout (dock, task bar) or by Home's default favourites is installed:
 # a missing entry shows as a placeholder icon. (tools/tests/test-pinned-apps.sh checks the
-# same against the repository.)
-PINNED_APPS="$( { grep -ho '"applications:[^"]*\.desktop"' "${RUNTIME}"/layouts/*.js | sed 's/^"applications:\(.*\)"$/\1/'
+# same against the repository.) In Server the layouts drop the apps NOVRIN_SERVER_DROPS names (its
+# one line in the installed Signature layout); only the layouts' pins skip them, as novrin-home is
+# the installed copy Server has already taken them out of.
+SERVER_DROPS=""
+if ! novrin_has_echo; then
+    SERVER_DROPS="$(sed -n 's/^var NOVRIN_SERVER_DROPS = \[\(.*\)\];$/\1/p' /usr/share/novrin/layouts/signature.js | tr -d '" ' | tr , ' ')"
+    [[ -n "${SERVER_DROPS}" ]] || { echo "Server edition: NOVRIN_SERVER_DROPS not found in the installed Signature layout" >&2; exit 1; }
+fi
+PINNED_APPS="$( { grep -ho '"applications:[^"]*\.desktop"' "${RUNTIME}"/layouts/*.js | sed 's/^"applications:\(.*\)"$/\1/' \
+        | awk -v drops="${SERVER_DROPS}" 'BEGIN { n = split(drops, d, " "); for (i = 1; i <= n; i++) skip[d[i]] = 1 } !($0 in skip)'
     sed -n '/^DEFAULT_FAVOURITES = \[/,/^\]/s/^ *"\([^"]*\.desktop\)",$/\1/p' /usr/bin/novrin-home; } | sort -u)"
 [[ -n "${PINNED_APPS}" ]] || { echo "no pinned apps found in the layouts and novrin-home" >&2; exit 1; }
 while IFS= read -r app; do

@@ -1,0 +1,22 @@
+# Novrin Server: MongoDB. Off by default unless it has [Install]; see README.md (runtime/server).
+[Unit]
+Description=Novrin Server: MongoDB
+Wants=network-online.target
+After=network-online.target
+OnFailure=novrin-server-alert@%n.service
+
+[Container]
+ContainerName=novrin-mongodb
+Image=docker.io/library/mongo:8.0@sha256:a41c17abd625b1417858c7c316906cf295f219a8d2fa19340b96be04b3233908
+Network=novrin.network
+PublishPort=127.0.0.1:27017:27017
+Volume=/var/lib/novrin-server/mongodb/data:/data/db:Z
+EnvironmentFile=/var/lib/novrin-server/secrets/mongodb.env
+Environment=MONGO_INITDB_ROOT_USERNAME=root
+# WiredTiger would otherwise take half of (RAM - 1 GB) for its cache.
+Exec=--wiredTigerCacheSizeGB 0.25
+
+[Service]
+ExecStartPre=/usr/bin/novrin-server prepare mongodb
+Restart=on-failure
+TimeoutStartSec=900

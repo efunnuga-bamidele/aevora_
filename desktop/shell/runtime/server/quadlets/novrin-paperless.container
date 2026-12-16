@@ -1,0 +1,31 @@
+# Novrin Server: Paperless-ngx. Off by default unless it has [Install]; see docs/files-media.md (runtime/server).
+# SQLite in the data folder (no PAPERLESS_DBHOST); the task queue is the shared Valkey, database 1.
+[Unit]
+Description=Novrin Server: Paperless-ngx (documents)
+Wants=network-online.target
+After=network-online.target novrin-valkey.service
+Requires=novrin-valkey.service
+OnFailure=novrin-server-alert@%n.service
+
+[Container]
+ContainerName=novrin-paperless
+Image=ghcr.io/paperless-ngx/paperless-ngx:latest@sha256:8e9c6b70613bedf4c5c9cfaf651a75707261c8d6e83f43efbe7e21bd207e6056
+Network=novrin.network
+PublishPort=127.0.0.1:13009:8000
+Volume=/var/lib/novrin-server/paperless/data:/usr/src/paperless/data:Z
+Volume=/var/lib/novrin-server/paperless/media:/usr/src/paperless/media:Z
+Volume=/var/lib/novrin-server/paperless/consume:/usr/src/paperless/consume:Z
+Volume=/var/lib/novrin-server/paperless/export:/usr/src/paperless/export:Z
+Environment=PAPERLESS_ADMIN_USER=admin PAPERLESS_OCR_LANGUAGE=eng
+# PAPERLESS_URL.
+EnvironmentFile=/var/lib/novrin-server/paperless.env
+# PAPERLESS_SECRET_KEY, PAPERLESS_ADMIN_PASSWORD, PAPERLESS_REDIS (it holds the Valkey password).
+EnvironmentFile=/var/lib/novrin-server/secrets/paperless.env
+HealthCmd=curl -fsS -m 5 http://127.0.0.1:8000
+HealthStartPeriod=5m
+Notify=healthy
+
+[Service]
+ExecStartPre=/usr/bin/novrin-server prepare paperless
+Restart=on-failure
+TimeoutStartSec=900

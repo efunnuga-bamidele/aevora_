@@ -1,0 +1,10 @@
+# Novrin Server: Nextcloud background jobs (cron.php; its first run switches Nextcloud to "Cron" mode).
+# Requisite: never starts Nextcloud, only runs while it is up.
+[Unit]
+Description=Novrin Server: Nextcloud background jobs
+Requisite=novrin-nextcloud.service
+After=novrin-nextcloud.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/podman exec -u www-data novrin-nextcloud php -f /var/www/html/cron.php

@@ -1,0 +1,71 @@
+{
+  "name": "Novrin Glass",
+  "version": 1,
+  "defaultColourStyle": "navy",
+  "defaultMotionStyle": "fluid",
+  "colourStyles": {
+    "navy": {
+      "name": "Novrin Glass Navy",
+      "backdrop": ["#131b4a", "#0e1330", "#0a0e25"],
+      "accent": ["#4a6cf0", "#3554d1", "#14a89a"],
+      "highlight": "#a8dcff",
+      "glowLeft": "#3554d1",
+      "glowRight": "#14b8a6"
+    },
+    "violet": {
+      "name": "Novrin Glass Violet",
+      "backdrop": ["#2d1260", "#1c0b3d", "#0f0624"],
+      "accent": ["#8b5cf6", "#a21caf", "#ec4899"],
+      "highlight": "#e9b8ff",
+      "glowLeft": "#7c3aed",
+      "glowRight": "#db2777"
+    },
+    "emerald": {
+      "name": "Novrin Glass Emerald",
+      "backdrop": ["#073b36", "#06241f", "#031512"],
+      "accent": ["#34d399", "#059669", "#0891b2"],
+      "highlight": "#a7f3d0",
+      "glowLeft": "#059669",
+      "glowRight": "#06b6d4"
+    },
+    "ember": {
+      "name": "Novrin Glass Ember",
+      "backdrop": ["#3d160a", "#250d08", "#140605"],
+      "accent": ["#fb923c", "#ea580c", "#e11d48"],
+      "highlight": "#fed7aa",
+      "glowLeft": "#ea580c",
+      "glowRight": "#e11d48"
+    }
+  },
+  "gradients": {
+    "backdrop": {"angleDeg": 165, "stops": [0, 0.48, 1]},
+    "accent": {"angleDeg": 135, "stops": [0, 0.5, 1]},
+    "glowLeftAlpha": 0.55,
+    "glowRightAlpha": 0.30
+  },
+  "text": {
+    "primary": "#eef2ff",
+    "secondary": "rgba(226,232,255,0.76)"
+  },
+  "glass": {
+    "fillTop": "rgba(255,255,255,0.085)",
+    "fillBottom": "rgba(255,255,255,0.035)",
+    "borderWidth": 1,
+    "border": "rgba(255,255,255,0.11)",
+    "borderRange": [0.10, 0.12]
+  },
+  "radius": {
+    "window": 14,
+    "popup": 20,
+    "popupRange": [18, 22],
+    "card": 20,
+    "button": 12,
+    "row": 10
+  },
+  "motionStyles": {
+    "fluid": {"name": "Fluid", "easing": "cubic-bezier(.32,1.22,.48,1)", "layoutMs": 750, "hoverMs": 350, "kwinAnimationDurationFactor": 1.0},
+    "calm": {"name": "Calm", "easing": "cubic-bezier(.25,.1,.25,1)", "layoutMs": 1100, "hoverMs": 600, "kwinAnimationDurationFactor": 1.4},
+    "snappy": {"name": "Snappy", "easing": "cubic-bezier(.3,1.08,.5,1)", "layoutMs": 320, "hoverMs": 180, "kwinAnimationDurationFactor": 0.6},
+    "minimal": {"name": "Minimal", "easing": "linear", "fadesOnly": true, "layoutMs": 150, "hoverMs": 0, "kwinAnimationDurationFactor": 0.5}
+  }
+}

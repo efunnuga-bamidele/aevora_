@@ -1,0 +1,8 @@
+# Vaultwarden (passwords): own login (accounts in the app; /admin is off). X-Real-IP (its IP_HEADER)
+# carries the client's address into its failed-login lines, for fail2ban's novrin-vaultwarden jail.
+{$NOVRIN_SERVER_NAME}:8408, {$NOVRIN_SERVER_TS_NAME:localhost}:8408 {
+	import novrin_private
+	reverse_proxy 127.0.0.1:13008 {
+		header_up X-Real-IP {remote_host}
+	}
+}

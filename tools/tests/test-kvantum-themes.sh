@@ -3,8 +3,8 @@
 #  1. The committed themes are exactly what make-kvantum-themes.py produces.
 #  2. Each SVG is well-formed XML with unique element ids and no byte-order mark.
 #  3. Every element the kvconfig points at exists, in all nine pieces where it is a frame.
-#  4. Every theme defines the same elements (Novrin, the accent families, Mac and Eleven).
-#  5. <Theme>Dark aliases resolve (as build.sh makes them).
+#  4. Every theme defines the same elements (Novrin, the accent families, Mac, Eleven and Glass).
+#  5. build.sh installs every committed theme, and <Theme>Dark aliases resolve (as build.sh makes them).
 #  6. R13: macOS-like context menus, roomier text margins and 8 px capsule progress bars.
 # Usage: bash tools/tests/test-kvantum-themes.sh
 set -uo pipefail
@@ -27,9 +27,19 @@ done
 [[ "$(list_themes "${WORK}" | paste -sd,)" == "$(list_themes "${RUNTIME}/kvantum" | paste -sd,)" ]] || { echo "FAIL committed theme set differs from the generator"; exit 1; }
 echo "ok  committed themes match the generator"
 
-# 5. <Theme>Dark aliases (R7-1): the block build.sh runs, on a scratch Kvantum folder. kvantum-dark
-# looks for <theme>Dark: it must resolve, with a non-empty kvconfig and svg, for every theme.
+# 5. build.sh's install block (from clearing /usr/share/Kvantum to the alias loop) names every
+# committed theme, so none is left out of the image (R39-2 added the four NovrinGlass themes).
 BUILD="${HERE}/../../desktop/image/build_files/build.sh"
+sed -n '\|^find /usr/share/Kvantum -mindepth 1|,/^# <Theme>Dark aliases/p' "${BUILD}" > "${WORK}/install-block.sh"
+missing=""
+for theme in $(list_themes "${RUNTIME}/kvantum"); do
+    grep -qw -- "${theme}" "${WORK}/install-block.sh" || missing+=" ${theme}"
+done
+[[ -z "${missing}" ]] || { echo "FAIL build.sh does not install Kvantum theme(s):${missing}"; exit 1; }
+echo "ok  build.sh installs every committed Kvantum theme"
+
+# <Theme>Dark aliases (R7-1): the block build.sh runs, on a scratch Kvantum folder. kvantum-dark
+# looks for <theme>Dark: it must resolve, with a non-empty kvconfig and svg, for every theme.
 KVROOT="${WORK}/kv-root"; mkdir -p "${KVROOT}"
 mapfile -t KV_THEMES < <(list_themes "${RUNTIME}/kvantum"); KV_ALIASES=()
 for t in "${KV_THEMES[@]}"; do cp -R "${RUNTIME}/kvantum/${t}" "${KVROOT}/${t}"; done
@@ -84,10 +94,12 @@ SINGLE = ["checkbox-normal", "checkbox-focused", "checkbox-checked-normal", "che
 failures = []
 id_sets = {}
 themes = sorted(d.name for d in root.iterdir() if d.is_dir() and d.name.startswith("Novrin"))
-# Novrin, four accent families and the Mac and Eleven styles, each light and dark.
+# Novrin, four accent families and the Mac and Eleven styles, each light and dark, and the four
+# (dark) Novrin Glass colour styles (R39-2).
 WANT = {"Novrin", "NovrinDark"} | {f + v for f in ("NovrinCoast", "NovrinEmber", "NovrinSage", "NovrinGraphite")
                                    for v in ("", "Dark")} \
-       | {f + v for f in ("NovrinMac", "NovrinEleven") for v in ("Dawn", "Dusk")}
+       | {f + v for f in ("NovrinMac", "NovrinEleven") for v in ("Dawn", "Dusk")} \
+       | {"NovrinGlass" + s for s in ("Navy", "Violet", "Emerald", "Ember")}
 if set(themes) != WANT:
     failures.append(f"expected themes {sorted(WANT)}, found {themes}")
 for theme in themes:
@@ -242,7 +254,8 @@ for theme in themes:
         want(item, k, v, "MenuItem")
     # Hover: an accent pill, 5 px in from the menu's sides, readable under white text.
     # The accent is link.color: dark themes' highlight.color is their deepened selection fill.
-    accent = key(cfg, "link.color")
+    # The glass themes' links are the light highlight (R39-2), so theirs is highlight.color.
+    accent = key(cfg, "highlight.color" if theme.startswith("NovrinGlass") else "link.color")
     for state in ("toggled", "focused", "pressed"):
         for piece in ("", "-topleft", "-top", "-topright", "-left", "-right", "-bottomleft", "-bottom", "-bottomright"):
             if f"menuitem-{state}{piece}" not in els:
@@ -323,6 +336,41 @@ for theme in themes:
 for line in failures:
     print("FAIL", line)
 print(f"ok  R13 menu, padding and progress bar values across {len(themes)} themes" if not failures else "")
+sys.exit(1 if failures else 0)
+PY
+
+# 7. R39-2: links are readable. In every dark theme, link.color is 4.5:1 or better against the
+# window and base colours it is drawn on (the glass themes' links were the deepened accent).
+python3 - "${RUNTIME}/kvantum" <<'PY' || status=1
+import pathlib, re, sys
+
+failures, n = [], 0
+
+
+def lum(h):
+    c = [int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    c = [v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4 for v in c]
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+
+
+def contrast(a, b):
+    hi, lo = sorted((lum(a), lum(b)), reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+for kv in sorted(pathlib.Path(sys.argv[1]).glob("*/*.kvconfig")):
+    cfg = kv.read_text(encoding="utf-8")
+    if "respect_darkness=true" not in cfg:
+        continue
+    n += 1
+    get = lambda k: re.search(rf"^{re.escape(k)}=(#[0-9A-Fa-f]{{6}})$", cfg, re.M).group(1)
+    link = get("link.color")
+    for bg in ("window.color", "base.color"):
+        if contrast(link, get(bg)) < 4.5:
+            failures.append(f"{kv.stem} link.color {link} is under 4.5:1 on {bg} {get(bg)}")
+for line in failures:
+    print("FAIL", line)
+print(f"ok  link.color is 4.5:1 on window and base in {n} dark themes" if not failures else "")
 sys.exit(1 if failures else 0)
 PY
 exit "${status}"

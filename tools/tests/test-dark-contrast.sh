@@ -75,7 +75,7 @@ grep -qE "^[[:space:]]*XDG_CONFIG_DIRS=\"\\\$X/config/kdedefaults:/etc/xdg\"" "$
 result "look-screenshot: the nested session has ~/.config/kdedefaults first in XDG_CONFIG_DIRS" $?
 
 # --- the dark looks name dark icon themes and light-on-dark colours --------------------------------
-for look in dusk macdusk ember graphite; do
+for look in dusk macdusk ember graphite glass-navy glass-violet glass-emerald glass-ember; do
     scheme="$(defaults_key "${look}" '[kdeglobals][General]' ColorScheme)"
     icons="$(defaults_key "${look}" '[kdeglobals][Icons]' Theme)"
     case "${icons}" in NovrinDark|WhiteSur-dark) st=0 ;; *) st=1 ;; esac

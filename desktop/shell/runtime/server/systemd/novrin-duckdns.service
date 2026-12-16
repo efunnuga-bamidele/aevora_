@@ -1,0 +1,13 @@
+# Novrin Server: point <sub>.duckdns.org at this network's public address. "duckdns update" runs
+# curl -fsS --max-time 20 -K /var/lib/novrin-server/secrets/duckdns.curl (the token stays in that
+# file) and fails unless DuckDNS answers OK. Started by novrin-duckdns.timer.
+[Unit]
+Description=Novrin Server: DuckDNS update
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=/var/lib/novrin-server/secrets/duckdns.curl
+OnFailure=novrin-server-alert@%n.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/novrin-server duckdns update

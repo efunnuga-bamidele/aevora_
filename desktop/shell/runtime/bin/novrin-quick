@@ -4,13 +4,14 @@
 #                                    phone: "" none, yes KDE Connect, connected a paired phone in reach)
 #   novrin-quick wifi on|off
 #   novrin-quick bluetooth on|off
-#   novrin-quick theme dawn|dusk|coast|sage|ember|graphite
+#   novrin-quick theme <look>        dawn dusk coast sage ember graphite, or glass-navy|violet|emerald|ember
 #   novrin-quick sync-style          match the application style (Kvantum) to the active theme
 #   novrin-quick volume <0-100>
 #   novrin-quick brightness <0-100>
 #   novrin-quick phone               open Novrin Link (KDE Connect) to pair or reach a phone
 #   novrin-quick dock novrin|classic the Novrin Dock or Plasma's own dock (novrin-dock)
-#   novrin-quick animations on       animation speed back to normal (status: animations=off at Instant)
+#   novrin-quick animations on       animation speed back to the motion style's (status: animations=off at Instant)
+#   novrin-quick motion <style>      fluid calm snappy minimal: KWin effects and speed (status: motion=)
 #   novrin-quick desktop <id>        switch to the virtual desktop with that KWin id (workspace pills)
 # Anything a machine does not have (no Wi-Fi, no Bluetooth, no backlight) is reported empty,
 # and the Control Centre hides or dims that control.
@@ -23,6 +24,9 @@ T="timeout 1"
 QDBUS="$(command -v qdbus-qt6 || command -v qdbus6 || command -v qdbus || echo qdbus-qt6)"
 
 THEMES="dawn dusk coast sage ember graphite"
+# Novrin Glass (R39): the Control Centre's second row of dots ("Glass"), so theme takes them too.
+# All four are dark; each has its own Kvantum theme, NovrinGlass<Style>.
+GLASS_LOOKS="glass-navy glass-violet glass-emerald glass-ember"
 # Looks the Control Centre does not offer as dots but which are still Novrin's: they keep their
 # own Kvantum theme (their styles use widgetStyle=kvantum with the theme named in full).
 EXTRA_LOOKS="mac macdusk eleven"
@@ -39,6 +43,10 @@ family_of() {
         mac) echo NovrinMacDawn ;;
         macdusk) echo NovrinMacDusk ;;
         eleven) echo NovrinElevenDawn ;;
+        glass-navy) echo NovrinGlassNavy ;;
+        glass-violet) echo NovrinGlassViolet ;;
+        glass-emerald) echo NovrinGlassEmerald ;;
+        glass-ember) echo NovrinGlassEmber ;;
         *) echo Novrin ;;
     esac
 }
@@ -47,17 +55,17 @@ family_of() {
 # gtk-theme-name stays empty and GTK 3 apps draw Adwaita on every look.
 gtk_theme_of() {
     case "$1" in
-        dusk | ember | graphite | macdusk) echo Breeze-Dark ;;
+        dusk | ember | graphite | macdusk | glass-navy | glass-violet | glass-emerald | glass-ember) echo Breeze-Dark ;;
         *) echo Breeze ;;
     esac
 }
 
-current_theme() {  # one of THEMES or EXTRA_LOOKS (dawn for anything else)
+current_theme() {  # one of THEMES, GLASS_LOOKS or EXTRA_LOOKS (dawn for anything else)
     local lnf name
     lnf="$(${T} kreadconfig6 --group KDE --key LookAndFeelPackage 2>/dev/null)"
     name="${lnf#org.novrin.}"
     name="${name%.desktop}"
-    case " ${THEMES} ${EXTRA_LOOKS} " in
+    case " ${THEMES} ${GLASS_LOOKS} ${EXTRA_LOOKS} " in
         *" ${name} "*) echo "${name}" ;;
         *) echo dawn ;;
     esac
@@ -214,10 +222,86 @@ restart_shell() {  # restart plasmashell's service once, and never leave the des
 
 # System Settings' animation speed: "off" at Instant (kdeglobals [KDE] AnimationDurationFactor=0),
 # where the dock neither magnifies nor bounces and Release five's motion is gone; "on" otherwise.
+# kreadconfig6 is given --default 1, so an unset key reads as 1; an empty answer therefore means the
+# timed read failed, which is "unknown": status shows "on", and set_motion leaves the speed alone
+# rather than overwrite a possible Instant.
+animation_factor() {
+    ${T} kreadconfig6 --file kdeglobals --group KDE --key AnimationDurationFactor --default 1 2>/dev/null
+}
 animations() {
     local factor
-    factor="$(${T} kreadconfig6 --file kdeglobals --group KDE --key AnimationDurationFactor 2>/dev/null)"
+    factor="$(animation_factor)"
     if awk -v f="${factor}" 'BEGIN { exit !(f != "" && f + 0 == 0) }'; then echo off; else echo on; fi
+}
+
+# Motion styles (design/glass-tokens.json motionStyles, R39-3). The choice is kept in
+# ~/.config/novrinrc [Motion] Style for the Novrin apps and plasmoids to read; a missing or unknown
+# value is fluid, which is what the image's look/kwinrc already turns on for a new user.
+MOTION_STYLES="fluid calm snappy minimal"
+NOVRINRC="${XDG_CONFIG_HOME:-${HOME}/.config}/novrinrc"
+
+# Plasma's animation speed (kdeglobals AnimationDurationFactor) for each style: the tokens'
+# kwinAnimationDurationFactor. KWin's effects and every Kirigami/QML duration follow it.
+motion_factor() {
+    case "$1" in
+        calm) echo 1.4 ;;
+        snappy) echo 0.6 ;;
+        minimal) echo 0.5 ;;
+        *) echo 1 ;;
+    esac
+}
+
+# KWin effects ([Plugins] <id>Enabled, ids as in kwin src/plugins) for each style. Fluid is the
+# image default; Calm keeps those effects and slows them through the factor alone; Snappy
+# minimises with Squash, the quicker one; Minimal only fades (windows, desktops, menus) and turns
+# off the maximize, popup-morph, aperture and full-screen effects (KDE's defaults are all on).
+motion_effects() {
+    case "$1" in
+        snappy) echo scaleEnabled=true fadeEnabled=false magiclampEnabled=false squashEnabled=true slideEnabled=true \
+            fadedesktopEnabled=false slidingpopupsEnabled=true fadingpopupsEnabled=true \
+            maximizeEnabled=true morphingpopupsEnabled=true windowapertureEnabled=true fullscreenEnabled=true ;;
+        minimal) echo scaleEnabled=false fadeEnabled=true magiclampEnabled=false squashEnabled=false slideEnabled=false \
+            fadedesktopEnabled=true slidingpopupsEnabled=false fadingpopupsEnabled=true \
+            maximizeEnabled=false morphingpopupsEnabled=false windowapertureEnabled=false fullscreenEnabled=false ;;
+        *) echo scaleEnabled=true fadeEnabled=false magiclampEnabled=true squashEnabled=false slideEnabled=true \
+            fadedesktopEnabled=false slidingpopupsEnabled=true fadingpopupsEnabled=true \
+            maximizeEnabled=true morphingpopupsEnabled=true windowapertureEnabled=true fullscreenEnabled=true ;;
+    esac
+}
+
+current_motion() {  # the picked style; a plain file read, so status never waits on it
+    local style
+    style="$(awk -F= '/^\[/ { g = ($0 == "[Motion]") } g && $1 == "Style" { v = $2 } END { print v }' \
+        "${NOVRINRC}" 2>/dev/null)"
+    case " ${MOTION_STYLES} " in
+        *" ${style} "*) echo "${style}" ;;
+        *) echo fluid ;;
+    esac
+}
+
+set_motion() {
+    local style="$1" kv id factor_now
+    for kv in $(motion_effects "${style}"); do
+        kwriteconfig6 --file kwinrc --group Plugins --key "${kv%%=*}" "${kv#*=}"
+    done
+    kwriteconfig6 --file "${NOVRINRC}" --group Motion --key Style "${style}"
+    # Animations off (Instant) is the person's own setting and stays off; "animations on" later
+    # brings back this style's speed.
+    factor_now="$(animation_factor)"
+    if [[ -n "${factor_now}" ]] && ! awk -v f="${factor_now}" 'BEGIN { exit !(f + 0 == 0) }'; then
+        kwriteconfig6 --file kdeglobals --group KDE --key AnimationDurationFactor --notify "$(motion_factor "${style}")"
+    fi
+    # A reconfigure alone does not load or unload a running effect: ask KWin's Effects interface
+    # for each one, as System Settings > Desktop Effects does, then reconfigure for the rest.
+    for kv in $(motion_effects "${style}"); do
+        id="${kv%%Enabled=*}"
+        if [[ "${kv#*=}" == true ]]; then
+            ${T} "${QDBUS}" org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect "${id}" >/dev/null 2>&1 || true
+        else
+            ${T} "${QDBUS}" org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect "${id}" >/dev/null 2>&1 || true
+        fi
+    done
+    ${T} "${QDBUS}" org.kde.KWin /KWin reconfigure >/dev/null 2>&1 || true
 }
 
 has_bluetooth() {
@@ -244,6 +328,7 @@ status() {
     IFS= read -r anims <&"${anim}" || anims=on
     printf 'animations=%s\n' "${anims}"
     exec {anim}<&-
+    printf 'motion=%s\n' "$(current_motion)"
     # The Phone tile shows only where KDE Connect is installed, and turns green while a paired
     # phone is in reach (kdeconnect-cli prints one id per such device).
     if command -v kdeconnect-app >/dev/null; then
@@ -277,9 +362,9 @@ case "${1:-}" in
         has_bluetooth || exit 1
         ${T} bluetoothctl power "$2" >/dev/null ;;
     theme)
-        case " ${THEMES} " in
+        case " ${THEMES} ${GLASS_LOOKS} " in
             *" ${2:-} "*) ;;
-            *) echo "expected one of: ${THEMES}" >&2; exit 2 ;;
+            *) echo "expected one of: ${THEMES} ${GLASS_LOOKS}" >&2; exit 2 ;;
         esac
         plasma-apply-lookandfeel -a "org.novrin.$2.desktop"
         # The Control Centre runs this inside plasmashell's own cgroup, where a shell restart kills
@@ -306,7 +391,14 @@ case "${1:-}" in
     animations)
         [[ "${2:-}" == on ]] || exit 2
         # --notify: KWin and Plasma pick the new speed up at once, as from System Settings.
-        kwriteconfig6 --file kdeglobals --group KDE --key AnimationDurationFactor --notify 1 ;;
+        # The speed is the picked motion style's (1 for Fluid, the default).
+        kwriteconfig6 --file kdeglobals --group KDE --key AnimationDurationFactor --notify "$(motion_factor "$(current_motion)")" ;;
+    motion)
+        case " ${MOTION_STYLES} " in
+            *" ${2:-} "*) ;;
+            *) echo "expected one of: ${MOTION_STYLES}" >&2; exit 2 ;;
+        esac
+        set_motion "$2" ;;
     desktop)
         # Workspace pills and Home's cards (R8-2): QML cannot call VirtualDesktopInfo.requestActivate
         # (not Q_INVOKABLE in plasma-workspace 6.8) and the Pager's QML module lives inside its applet
@@ -316,6 +408,6 @@ case "${1:-}" in
         ${T} gdbus call --session --dest org.kde.KWin --object-path /VirtualDesktopManager \
             --method org.freedesktop.DBus.Properties.Set org.kde.KWin.VirtualDesktopManager current "<'$2'>" >/dev/null ;;
     *)
-        sed -n '2,14s/^# \{0,1\}//p' "$0" >&2
+        sed -n '2,15s/^# \{0,1\}//p' "$0" >&2
         exit 2 ;;
 esac

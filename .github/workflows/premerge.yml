@@ -218,6 +218,8 @@ jobs:
         run: bash tools/tests/test-novrin-server-vpn.sh
       - name: Novrin Server nightly backups (restic; USB mount unit never formatted, dumps, retention, restore dry run)
         run: bash tools/tests/test-novrin-server-backup.sh
+      - name: Novrin Server admin commands (fail2ban bans and unban, Samba passwords on stdin only, VPN device QR as JSON)
+        run: bash tools/tests/test-novrin-server-admin.sh
       - name: Novrin Server remote reach (public name, DuckDNS, reach-check, Headscale, exit node, auto-updates, expose)
         run: bash tools/tests/test-novrin-server-remote.sh
       - name: Novrin Server CA trust (Caddy's root in the system trust store, rotation, non-CA refused)
@@ -295,6 +297,7 @@ jobs:
           tools/tests/test-memory-tuning.sh
           desktop/image/build_files/server.sh desktop/shell/runtime/server/bin/novrin-server tools/tests/test-novrin-server.sh
           desktop/shell/runtime/server/commands.d/*.sh tools/tests/test-novrin-server-vpn.sh tools/tests/test-novrin-server-backup.sh
+          tools/tests/test-novrin-server-admin.sh
           desktop/shell/runtime/server/prepare.d/*.sh desktop/shell/runtime/server/hooks.d/*.sh
           desktop/shell/runtime/server/config/mosquitto/entry.sh tools/tests/test-novrin-server-remote.sh tools/tests/test-echo-edition.sh tools/tests/test-server-apps.sh
           tools/build-server-manual.sh tools/tests/test-server-manual.sh tools/tests/test-server-ca-trust.sh

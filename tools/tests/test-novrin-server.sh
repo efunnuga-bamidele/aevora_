@@ -20,7 +20,8 @@ bad() { echo "     $*"; }  # one offending item, printed above its FAIL line
 rows() { awk -F'\t' 'NR > 1' "${CATALOG}"; }
 field() { awk -F'\t' -v id="$1" -v n="$2" 'NR > 1 && $1 == id { print $n }' "${CATALOG}"; }
 IDS=(); while IFS= read -r id; do IDS+=("${id}"); done < <(rows | cut -f1)
-CONTAINER_APPS=(); for id in "${IDS[@]}"; do [[ "$(field "${id}" 8)" == novrin-* ]] && CONTAINER_APPS+=("${id}"); done
+# A novrin-* unit shipped in systemd/ (a plain unit, e.g. novrin-backup.timer) is not a quadlet: as is_unit_app.
+CONTAINER_APPS=(); for id in "${IDS[@]}"; do [[ "$(field "${id}" 8)" == novrin-* && ! -f "${SRV}/systemd/$(field "${id}" 8 | cut -d, -f1)" ]] && CONTAINER_APPS+=("${id}"); done
 units_of() { field "$1" 8 | tr ',' '\n'; }
 quadlet_of() { echo "${1%.service}.container"; }
 have_quadlets() { local u; for u in $(units_of "$1"); do [[ -f "${Q}/$(quadlet_of "${u}")" ]] || return 1; done; }

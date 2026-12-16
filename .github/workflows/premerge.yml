@@ -210,6 +210,8 @@ jobs:
         run: bash tools/tests/test-novrin-apps-wiring.sh
       - name: Novrin Server (catalog, pinned images, localhost-only ports, no memory ceilings, novrin-server helper)
         run: bash tools/tests/test-novrin-server.sh
+      - name: Novrin Server nightly backups (restic; USB mount unit never formatted, dumps, retention, restore dry run)
+        run: bash tools/tests/test-novrin-server-backup.sh
 
       - name: Looks (Novrin Mac Dawn and Dusk, stock themes removed, Plasma fallbacks kept, one-time move to Dawn)
         run: bash tools/tests/test-looks.sh
@@ -276,7 +278,7 @@ jobs:
           tools/tests/test-dark-contrast.sh tools/look-screenshot.sh tools/tests/test-widgets.sh
           tools/tests/test-boot-health.sh tools/tests/test-default-apps.sh tools/tests/test-memory-safety.sh
           tools/tests/test-memory-tuning.sh
-          desktop/image/build_files/server.sh desktop/shell/runtime/server/bin/novrin-server tools/tests/test-novrin-server.sh
+          desktop/image/build_files/server.sh desktop/shell/runtime/server/bin/novrin-server tools/tests/test-novrin-server.sh desktop/shell/runtime/server/commands.d/backup.sh desktop/shell/runtime/server/commands.d/restore.sh tools/tests/test-novrin-server-backup.sh
 
   smoke-build:
     name: Unprivileged smoke build (no push)

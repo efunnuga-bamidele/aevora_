@@ -1,0 +1,12 @@
+# Novrin Server: the daily backup staleness check at 12:00. Enabled only by "novrin-server backup
+# setup" and "novrin-server enable backups".
+[Unit]
+Description=Novrin Server: daily check that the backups are recent
+
+[Timer]
+OnCalendar=*-*-* 12:00
+Persistent=true
+Unit=novrin-backup-stale.service
+
+[Install]
+WantedBy=timers.target

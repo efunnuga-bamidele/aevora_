@@ -54,7 +54,7 @@ devices. The RAM figures are rough: what the app uses when idle on a small home 
 | `headscale` | Headscale (your own Tailscale server) | Your own coordination server for the stock Tailscale apps; needs a public name ([docs/remote-access.md](docs/remote-access.md)) | off | `https://<public name>/` | ~50 MB | `novrin-server public-name <name>` (or `duckdns <sub>`), then `novrin-server enable headscale` |
 | `headplane` | Headplane (Headscale web UI) | Manage Headscale's users, devices and routes in a browser | off | `https://<host>.local:8417/` | ~80 MB | `novrin-server enable headplane`; log in with a key from `novrin-server headscale apikey` |
 | `supabase` | Supabase | Postgres back end with auth, storage, realtime and Studio ([docs/supabase.md](docs/supabase.md)) | off | `https://<host>.local:8430/` | ~2–4 GB | `novrin-server enable supabase` |
-| `backups` | restic + borgmatic | Scheduled, encrypted backups of /var/lib/novrin-server | off | - | ~0 idle, ~300 MB while backing up | set the repository in `/etc/borgmatic/config.yaml`, then `novrin-server enable backups` |
+| `backups` | Nightly backups (restic) | Nightly encrypted restic backups to a USB drive or over the tailnet ([docs/backups.md](docs/backups.md)) | off | - | ~0 idle, ~300 MB while backing up | `novrin-server backup setup usb` (or `rest <url>`, `sftp <user@host:/path>`) |
 
 An app that `novrin-server list` shows as `soon` is in the catalog but not yet in this version;
 `novrin-server enable` says "not available yet" for it and changes nothing.

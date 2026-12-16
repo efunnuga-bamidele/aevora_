@@ -35,13 +35,14 @@ STATE="${ROOT}/var/lib/novrin-server"
 SECRETS="${STATE}/secrets"
 CADDY_CA="/var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt"
 CA_ANCHOR="${ROOT}/etc/pki/ca-trust/source/anchors/novrin-server-caddy.crt"  # world-readable copy (R43-1)
+CA_BUNDLE="${ROOT}/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem"  # what update-ca-trust writes
 ENABLE_CONF=50-novrin-enable.conf
 AUTOUPDATE_CONF=40-novrin-autoupdate.conf
 POLICY=novrin-server-lan
 
 die() { echo "novrin-server: $*" >&2; exit 1; }
 usage() {
-    sed -n '2,23s/^# \{0,1\}//p' "$0" >&2
+    sed -n '2,/^[^#]/{/^#/s/^# \{0,1\}//p}' "$0" >&2  # the whole header comment, however long
     local f
     for f in "${SHARE}"/commands.d/*.sh; do [[ -f "${f}" ]] && sed -n 's/^#: \{0,1\}//p' "${f}" >&2; done
     exit 2
@@ -511,10 +512,16 @@ cmd_ca_trust() {
     pem="$(openssl x509 -in "${src}" -outform PEM 2>/dev/null)" || die "${CADDY_CA} is not a certificate; nothing trusted"
     openssl x509 -noout -ext basicConstraints <<< "${pem}" 2>/dev/null | grep -q 'CA:TRUE' \
         || die "${CADDY_CA} is not a CA certificate (no CA:TRUE); nothing trusted"
-    [[ -f "${CA_ANCHOR}" && "$(cat "${CA_ANCHOR}")" == "${pem}" ]] && return 0
+    # Unchanged, and update-ca-trust has run since it was written (the extracted bundle is newer):
+    # nothing to do. A bundle older than the anchor means an earlier update-ca-trust failed: run it again.
+    if [[ -f "${CA_ANCHOR}" && "$(cat "${CA_ANCHOR}")" == "${pem}" ]]; then
+        [[ "${CA_BUNDLE}" -nt "${CA_ANCHOR}" ]] && return 0
+    else
+        need_root
+        mkdir -p "$(dirname "${CA_ANCHOR}")"
+        printf '%s\n' "${pem}" | safe_write "${CA_ANCHOR}" 0644
+    fi
     need_root
-    mkdir -p "$(dirname "${CA_ANCHOR}")"
-    printf '%s\n' "${pem}" | safe_write "${CA_ANCHOR}" 0644
     update-ca-trust
     echo "Caddy's local root certificate is trusted on this machine (${CA_ANCHOR#"${ROOT}"})."
 }

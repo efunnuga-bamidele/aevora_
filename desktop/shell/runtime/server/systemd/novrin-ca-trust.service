@@ -7,6 +7,10 @@ Description=Novrin Server: trust Caddy's local root certificate
 [Service]
 Type=oneshot
 ExecStart=/usr/bin/novrin-server ca-trust
+# The boot run can race Caddy's first start and read a half-written root.crt; the path unit's start
+# then merges into that failing job. Try again a few seconds later.
+Restart=on-failure
+RestartSec=5
 
 [Install]
 WantedBy=multi-user.target

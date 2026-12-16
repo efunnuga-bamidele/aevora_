@@ -12,14 +12,14 @@ ANCHOR="${ANCHOR:-/etc/pki/ca-trust/source/anchors/novrin-server-caddy.crt}"
 # since Chromium 146, docs/linux/cert_management.md). Creating ~/.pki/nssdb would move Chrome off an
 # existing new-location database, so it is never created.
 if [[ -z "${NSSDB:-}" ]]; then
-    if [[ -f "${HOME}/.pki/nssdb/cert9.db" ]]; then NSSDB="sql:${HOME}/.pki/nssdb"; else NSSDB="sql:${XDG_DATA_HOME:-${HOME}/.local/share}/pki/nssdb"; fi
+    if [[ -d "${HOME}/.pki/nssdb" ]]; then NSSDB="sql:${HOME}/.pki/nssdb"; else NSSDB="sql:${XDG_DATA_HOME:-${HOME}/.local/share}/pki/nssdb"; fi
 fi
 NICK="Novrin Server (Caddy local CA)"
 
 [[ -f "${ANCHOR}" ]] || exit 0
 dir="${NSSDB#sql:}"
 if [[ ! -f "${dir}/cert9.db" ]]; then
-    mkdir -p "${dir}"
+    [[ -d "${dir}" ]] || { mkdir -p "$(dirname "${dir}")"; mkdir -m 0700 "${dir}"; }
     certutil -N -d "${NSSDB}" --empty-password
 fi
 want="$(openssl x509 -noout -fingerprint -sha256 -in "${ANCHOR}")"

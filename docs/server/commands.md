@@ -26,6 +26,7 @@ novrin-server: turn the self-hosted apps of Novrin Server on and off.
 The catalog is /usr/share/novrin-server/apps.tsv; an app's quadlets live in
 /usr/share/containers/systemd and are switched on by a drop-in with [Install] in
 /etc/containers/systemd/<unit>.container.d/50-novrin-enable.conf. Nothing here deletes data.
+Testing: NOVRIN_SERVER_ROOT prefixes every path under /etc, /var and /usr/share.
 ```
 
 ## Commands added by features

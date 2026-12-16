@@ -15,7 +15,8 @@ result() { if [[ "$2" -eq 0 ]]; then pass=$((pass + 1)); echo "ok   $1"; else fa
 CADDY_CA=/var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt
 TROOT="${WORK}/root"; SRC="${TROOT}${CADDY_CA}"; ANCHOR="${TROOT}/etc/pki/ca-trust/source/anchors/novrin-server-caddy.crt"
 mkdir -p "${WORK}/bin" "$(dirname "${SRC}")"
-printf '#!/bin/sh\necho update-ca-trust >> "%s/calls"\n' "${WORK}" > "${WORK}/bin/update-ca-trust"
+printf '#!/bin/sh\necho update-ca-trust >> "%s/calls"\nmkdir -p "%s/root/etc/pki/ca-trust/extracted/pem" && touch "%s/root/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem"\n' \
+    "${WORK}" "${WORK}" "${WORK}" > "${WORK}/bin/update-ca-trust"
 chmod +x "${WORK}/bin/update-ca-trust"
 run() { NOVRIN_SERVER_ROOT="${TROOT}" PATH="${WORK}/bin:${PATH}" bash "${BIN}" ca-trust > "${WORK}/out" 2>&1; }
 calls() { if [[ -f "${WORK}/calls" ]]; then wc -l < "${WORK}/calls"; else echo 0; fi; }
@@ -148,7 +149,9 @@ grep -qx 'PathChanged=/etc/pki/ca-trust/source/anchors/novrin-server-caddy.crt' 
     && grep -qx 'Unit=novrin-ca-trust-user.service' "${UP}" && grep -qx 'Type=oneshot' "${US}" 2>/dev/null \
     && grep -qx 'ExecStart=/usr/libexec/novrin-server/novrin-ca-trust-user' "${US}" \
     && grep -qx 'WantedBy=default.target' "${UP}" && grep -qx 'WantedBy=default.target' "${US}" \
-    && ! grep -qE '^(MemoryHigh|MemoryMax)=' "${UP}" "${US}" && [[ -x "${USER_BIN}" ]]
+    && ! grep -qE '^(MemoryHigh|MemoryMax)=' "${UP}" "${US}" && [[ -x "${USER_BIN}" ]] \
+    && grep -qx 'ConditionUser=!@system' "${UP}" && grep -qx 'ConditionUser=!@system' "${US}"
+result "user units: the path unit watches the anchor and starts the oneshot at login, not for system accounts (no memory ceiling)" $?
 # Which database: ~/.pki/nssdb only when it already exists, else the Chromium 146+ location.
 H="${WORK}/home"; mkdir -p "${H}"
 dbrun() { : > "${CU}/log"; rm -f "${CU}/cert"; env -u NSSDB -u XDG_DATA_HOME HOME="${H}" ANCHOR="${UANCHOR}" FAKE_CERTUTIL_STATE="${CU}" FAKE_CERTUTIL_DB="$1" FAKE_CERTUTIL_NICK="${NICK}" \
@@ -158,7 +161,20 @@ result "user script: with no database it makes the Chromium 146+ one (~/.local/s
 rm -rf "${H:?}"/.local; mkdir -p "${H}/.pki/nssdb"; : > "${H}/.pki/nssdb/cert9.db"
 dbrun "sql:${H}/.pki/nssdb" && [[ ! -e "${H}/.local/share/pki" ]]
 result "user script: an existing ~/.pki/nssdb (the one Chrome then uses) gets the root" $?
-result "user units: the path unit watches the anchor and starts the oneshot at login (no memory ceiling)" $?
+rm -rf "${H:?}"/.pki "${H:?}"/.local; mkdir -p "${H}/.pki/nssdb"  # there, but no cert9.db yet
+dbrun "sql:${H}/.pki/nssdb" && [[ ! -e "${H}/.local/share/pki" && -f "${H}/.pki/nssdb/cert9.db" ]]
+result "user script: an empty ~/.pki/nssdb folder still decides (Chrome uses the folder it finds)" $?
+rm -rf "${H:?}"/.pki; dbrun "sql:${H}/.local/share/pki/nssdb" && [[ "$(stat -c %a "${H}/.local/share/pki/nssdb")" == 700 ]]
+result "user script: a database folder it makes is private (0700)" $?
+# The anchor is unchanged but update-ca-trust never finished (bundle older than the anchor): run it again.
+cp "${WORK}/ca2.crt" "${SRC}"; run  # back to a good root, anchor and bundle up to date
+rm -f "${TROOT}/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem"; : > "${WORK}/calls"; run && [[ "$(calls)" -eq 1 ]] \
+    && : > "${WORK}/calls" && run && [[ "$(calls)" -eq 0 ]]
+result "ca-trust: an unchanged anchor whose update-ca-trust never finished gets it run again" $?
+grep -qx 'Restart=on-failure' "${SRV}/systemd/novrin-ca-trust.service"
+result "ca-trust unit: a run that read a half-written root.crt tries again (Restart=on-failure)" $?
+out="$(bash "${BIN}" 2>&1)"; grep -qF 'Testing: NOVRIN_SERVER_ROOT prefixes' <<< "${out}" && ! grep -qF 'set -euo' <<< "${out}"
+result "usage: prints the whole header, down to its last line" $?
 
 # shellcheck disable=SC2016  # the quoted strings are server.sh/build.sh source text to find, not expansions
 grep -qw nss-tools <<<"$(sed -n '/^SERVER_RPMS=(/,/)/p' "${SERVER_SH}")" \

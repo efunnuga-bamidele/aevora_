@@ -1,6 +1,7 @@
 # Novrin Server (R43-2): when novrin-ca-trust.service writes or replaces the system anchor, update this
 # person's NSS database (novrin-ca-trust-user.service). User unit, enabled for everyone by server.sh.
 [Unit]
+ConditionUser=!@system
 Description=Novrin Server: watch the system copy of Caddy's local root certificate
 
 [Path]

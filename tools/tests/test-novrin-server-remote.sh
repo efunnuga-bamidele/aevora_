@@ -25,6 +25,7 @@ case "${me} $1" in
     "upnpc -l") echo "${STUB_UPNP_LIST:-}" ;;
     "tailscale netcheck") [[ -z "${STUB_GLOBALV4:-}" ]] || printf '{\n\t"GlobalV4": "%s:41641"\n}\n' "${STUB_GLOBALV4}" ;;
     "getent ahostsv4") [[ -n "${STUB_DNS:-}" ]] && echo "${STUB_DNS}      STREAM $2" || exit 2 ;;
+    "podman auto-update") echo "${STUB_AUTOUPDATE:-[]}"; exit "${STUB_AUTOUPDATE_RC:-0}" ;;
     "systemctl is-enabled") echo enabled ;;
     "systemctl is-active") echo inactive; exit 3 ;;
     "systemctl start")
@@ -44,7 +45,7 @@ mkroot() {  # mkroot DIR: the files build_files/server.sh installs, at the same 
     cp "${SRV}/apps.tsv" "$1/usr/share/novrin-server/apps.tsv"
     cp -r "${SRV}/prepare.d" "${SRV}/config" "${SRV}/commands.d" "${SRV}/hooks.d" "$1/usr/share/novrin-server/"
     cp -r "${SRV}/caddy/Caddyfile" "${SRV}/caddy/apps" "${SRV}/caddy/public" "$1/usr/share/novrin-server/caddy/"
-    cp "${SRV}/quadlets"/* "$1/usr/share/containers/systemd/"
+    cp -r "${SRV}/quadlets"/. "$1/usr/share/containers/systemd/"
 }
 ns() { : > "${CALLS}"; "${BIN}" "$@" > "${OUT}" 2> "${ERR}"; }
 called() { grep -qE "$1" "${CALLS}"; }
@@ -149,6 +150,57 @@ result "exit-node on: forwarding sysctl file, tailscale advertises, approval ste
 ns exit-node off; rc=$?
 [[ ${rc} -eq 0 && ! -e "${XS}" ]] && called '^tailscale set --advertise-exit-node=false$'
 result "exit-node off: stops advertising and removes the sysctl file" $?
+
+# --- nightly container updates (R38): the report, the shipped drop-ins and the pin mask ------------
+U="${WORK}/upd"; mkroot "${U}"; export NOVRIN_SERVER_ROOT="${U}"
+mkdir -p "${U}/var/lib/novrin-server/secrets"; echo 'NTFY_TOKEN=tk_testtoken' > "${U}/var/lib/novrin-server/secrets/ntfy.env"
+SAMPLE='[{"Unit":"novrin-ntfy.service","Container":"abc (novrin-ntfy)","Image":"docker.io/binwiederhier/ntfy:v2.38.4","Policy":"registry","Updated":"true"},
+{"Unit":"novrin-homepage.service","Container":"def (novrin-homepage)","Image":"ghcr.io/gethomepage/homepage:latest","Policy":"registry","Updated":"rolled back"},
+{"Unit":"novrin-dozzle.service","Container":"ghi (novrin-dozzle)","Image":"x","Policy":"registry","Updated":"false"}]'
+STUB_AUTOUPDATE="${SAMPLE}" ns autoupdate run; rc=$?
+[[ ${rc} -ne 0 ]] && called '^podman auto-update --format json$' && [[ "$(grep -c '^curl ' "${CALLS}")" -eq 1 ]] \
+    && grep -q '^curl .*Priority: high' "${CALLS}" && grep -q 'novrin-ntfy.service' "${CALLS}" && grep -q 'novrin-homepage.service' "${CALLS}" \
+    && ! grep -q 'novrin-dozzle' "${CALLS}" && ! grep -q tk_testtoken "${CALLS}"
+result "autoupdate run: one updated and one rolled back unit: one high-priority notify naming both, exit non-zero" $?
+STUB_AUTOUPDATE='[{"Unit":"novrin-ntfy.service","Policy":"registry","Updated":"true"}]' ns autoupdate run; rc=$?
+[[ ${rc} -eq 0 && "$(grep -c '^curl ' "${CALLS}")" -eq 1 ]] && ! grep -q 'Priority: high' "${CALLS}"
+result "autoupdate run: only an update: one notify at default priority, exit 0" $?
+STUB_AUTOUPDATE='[{"Unit":"novrin-ntfy.service","Policy":"registry","Updated":"false"}]' ns autoupdate run; rc=$?
+[[ ${rc} -eq 0 ]] && ! called '^curl '
+result "autoupdate run: nothing updated: no notify, exit 0" $?
+STUB_AUTOUPDATE='' ns autoupdate run; rc=$?
+[[ ${rc} -eq 0 ]] && ! called '^curl '
+result "autoupdate run: podman prints nothing: no notify, exit 0" $?
+
+HD="${U}/etc/containers/systemd/novrin-homepage.container.d/40-novrin-autoupdate.conf"
+SHIPPED="${U}/usr/share/containers/systemd/novrin-homepage.container.d/40-novrin-autoupdate.conf"
+repo_tag() { sed -n 's/^Image=//p' "$1" | head -n 1 | sed 's/@.*//'; }
+r=0
+for a in homepage ntfy; do
+    d="${SRV}/quadlets/novrin-${a}.container.d/40-novrin-autoupdate.conf"
+    [[ -f "${d}" && "$(sed -n 's/^Image=//p' "${d}")" == "$(repo_tag "${SRV}/quadlets/novrin-${a}.container")" ]] \
+        && grep -qx 'AutoUpdate=registry' "${d}" && ! grep -q '@sha256' "${d}" || r=1
+done
+result "core apps ship a drop-in whose Image is the quadlet's own repo:tag, digest dropped" "${r}"
+ns list; grep -qE '^homepage .* auto ' "${OUT}"
+result "list: homepage follows its tag from the shipped drop-in" $?
+ns pin homepage; rc=$?
+[[ ${rc} -eq 0 && -f "${HD}" && ! -s "${HD}" && -f "${U}/etc/novrin-server/pinned/homepage" ]] && ns list && grep -qE '^homepage .* pinned ' "${OUT}"
+result "pin homepage writes an empty /etc drop-in that masks the shipped one" $?
+ns unpin homepage; rc=$?
+[[ ${rc} -eq 0 && ! -e "${HD}" && -f "${SHIPPED}" && ! -e "${U}/etc/novrin-server/pinned/homepage" ]] && ns list && grep -qE '^homepage .* auto ' "${OUT}"
+result "unpin homepage removes the /etc drop-in" $?
+ns autoupdate status; rc=$?
+[[ ${rc} -eq 0 ]] && grep -q '^auto_update=.*homepage' "${OUT}" && grep -q '^pinned=$' "${OUT}"
+result "autoupdate status lists apps that follow their tag and the pinned ones" $?
+ns autoupdate now; rc=$?
+[[ ${rc} -eq 0 ]] && called '^systemctl start podman-auto-update.service$'
+result "autoupdate now starts the update service" $?
+SH="${HERE}/../../desktop/image/build_files/server.sh"
+grep -qE '^systemctl enable .*podman-auto-update\.timer' "${SH}" \
+    && grep -q 'podman-auto-update.timer.d/50-novrin.conf' "${SH}" && grep -q 'podman-auto-update.service.d/50-novrin.conf' "${SH}" \
+    && grep -qE 'for unit in .*podman-auto-update\.timer' "${SH}"
+result "server.sh enables podman-auto-update.timer, checks it, and installs both drop-ins" $?
 
 echo "novrin-server remote: ${pass} passed, ${fail} failed"
 exit $(( fail > 0 ))

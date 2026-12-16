@@ -244,6 +244,7 @@ PLASMA_UPDATES=/usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates
 test -d "${PLASMA_UPDATES}" || { echo "Plasma update scripts folder missing: ${PLASMA_UPDATES}" >&2; exit 1; }
 for script in "${RUNTIME}"/plasma-updates/*.js; do
     novrin_has_echo && [[ "${script##*/}" == novrin-2027-01-server-desktop.js ]] && continue  # Server only: moves a Normal desktop over
+    novrin_has_echo && [[ "${script##*/}" == novrin-2027-02-server-control.js ]] && continue  # Server only: pins Novrin Server Control (R44-34)
     put "${script}" "${PLASMA_UPDATES}/$(basename "${script}")"
 done
 SPLASH=/usr/share/plasma/look-and-feel/org.novrin.dawn.desktop/contents/splash

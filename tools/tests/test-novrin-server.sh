@@ -209,7 +209,7 @@ mkroot() {  # mkroot DIR: the files build_files/server.sh installs, at the same 
     mkdir -p "$1/usr/lib/systemd/system"
     [[ -d "${SRV}/systemd" ]] && find "${SRV}/systemd" -maxdepth 1 -type f \( -name "*.service" -o -name "*.timer" \) -exec cp -t "$1/usr/lib/systemd/system/" {} +
     cp -r "${SRV}/caddy/Caddyfile" "${SRV}/caddy/apps" "$1/usr/share/novrin-server/caddy/"
-    cp "${Q}"/* "$1/usr/share/containers/systemd/"
+    cp -r "${Q}"/. "$1/usr/share/containers/systemd/"
 }
 ns() { : > "${CALLS}"; "${BIN}" "$@" > "${OUT}" 2> "${ERR}"; }  # run novrin-server; calls.log holds its calls
 called() { grep -qE "$1" "${CALLS}"; }
@@ -321,7 +321,7 @@ fi
 QL=/usr/libexec/podman/quadlet
 major="$(PATH="${PATH#"${STUBS}:"}" podman --version 2>/dev/null | sed -n 's/^podman version \([0-9]*\).*/\1/p')"
 if [[ -x "${QL}" && "${major:-0}" -ge 5 ]]; then
-    mkdir -p "${WORK}/quadlets"; cp "${Q}"/* "${WORK}/quadlets/"
+    mkdir -p "${WORK}/quadlets"; cp -r "${Q}"/. "${WORK}/quadlets/"
     QUADLET_UNIT_DIRS="${WORK}/quadlets" "${QL}" -dryrun > "${WORK}/dryrun.out" 2> "${WORK}/dryrun.err"; rc=$?
     [[ ${rc} -eq 0 ]] || sed 's/^/     /' "${WORK}/dryrun.err"
     result "quadlet -dryrun (podman ${major}) converts every quadlet without errors" "${rc}"

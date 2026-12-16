@@ -12,6 +12,7 @@
 #   novrin-server dns53 on [--lan] | off    AdGuard Home answers DNS on port 53 (Tailscale, VPN; LAN with --lan)
 #   novrin-server device <id> <path>        pass a device (e.g. /dev/serial/by-id/...) into an app
 #   novrin-server pin <id> | unpin <id>     stay on the shipped image digest | follow its tag (podman auto-update)
+#   novrin-server autoupdate status|now     nightly container updates (04:00): next run, pinned apps; update now
 #   novrin-server notify <title> <message> [priority]
 #                                           push a system alert to ntfy (silent when ntfy is off)
 #   novrin-server ntfy-user <name>          add your ntfy admin user (ntfy asks for the password)
@@ -38,7 +39,7 @@ POLICY=novrin-server-lan
 
 die() { echo "novrin-server: $*" >&2; exit 1; }
 usage() {
-    sed -n '2,22s/^# \{0,1\}//p' "$0" >&2
+    sed -n '2,23s/^# \{0,1\}//p' "$0" >&2
     local f
     for f in "${SHARE}"/commands.d/*.sh; do [[ -f "${f}" ]] && sed -n 's/^#: \{0,1\}//p' "${f}" >&2; done
     exit 2
@@ -227,14 +228,30 @@ cmd_prepare() {
 autoupdate_on() {  # write the auto-update drop-in for every unit of the loaded app
     local u img
     for u in $(units); do
+        if shipped_autoupdate "${u}"; then rm -f "${ETC_QUADLETS}/$(quadlet_of "${u}").d/${AUTOUPDATE_CONF}"; continue; fi
         img="$(sed -n 's/^Image=//p' "${QUADLETS}/$(quadlet_of "${u}")" | head -n 1)"
         mkdir -p "${ETC_QUADLETS}/$(quadlet_of "${u}").d"
         printf '# Written by novrin-server: follow %s (podman auto-update). "novrin-server pin %s" removes it.\n[Container]\nImage=%s\nAutoUpdate=registry\n' \
             "${img%@*}" "${A_ID}" "${img%@*}" > "${ETC_QUADLETS}/$(quadlet_of "${u}").d/${AUTOUPDATE_CONF}"
     done
 }
-autoupdate_off() { local u; for u in $(units); do rm -f "${ETC_QUADLETS}/$(quadlet_of "${u}").d/${AUTOUPDATE_CONF}"; done; }
-is_auto() { [[ -f "${ETC_QUADLETS}/$(quadlet_of "$(units | head -n 1)").d/${AUTOUPDATE_CONF}" ]]; }
+# Core apps (Homepage, ntfy) ship their drop-in in /usr/share/containers/systemd/<unit>.container.d/,
+# so they follow their tag from the first boot. pin masks it with an EMPTY same-named file in /etc
+# (Quadlet reads /etc first and takes the first file of a name); unpin removes that file.
+shipped_autoupdate() { [[ -f "${QUADLETS}/$(quadlet_of "$1").d/${AUTOUPDATE_CONF}" ]]; }
+autoupdate_off() {  # pin: no auto-update for every unit of the loaded app
+    local u d
+    for u in $(units); do
+        d="${ETC_QUADLETS}/$(quadlet_of "${u}").d"
+        if shipped_autoupdate "${u}"; then mkdir -p "${d}"; : > "${d}/${AUTOUPDATE_CONF}"; else rm -f "${d}/${AUTOUPDATE_CONF}"; fi
+    done
+}
+is_auto() {  # the first unit follows its tag: an /etc drop-in with content, else the shipped one unless masked
+    local u f
+    u="$(units | head -n 1)"
+    f="${ETC_QUADLETS}/$(quadlet_of "${u}").d/${AUTOUPDATE_CONF}"
+    if [[ -e "${f}" ]]; then [[ -s "${f}" ]]; else shipped_autoupdate "${u}"; fi
+}
 cmd_pin() {  # cmd_pin pin|unpin ID
     [[ $# -eq 2 ]] || usage
     app "$2"

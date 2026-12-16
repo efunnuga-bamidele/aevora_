@@ -48,6 +48,9 @@ server_install_tree() {  # HOW FROM TO [FIND-ARGS...]: each file find selects in
 put_exec "${SERVER}/bin/novrin-server" /usr/bin/novrin-server
 put "${SERVER}/apps.tsv" /usr/share/novrin-server/apps.tsv
 server_install_tree put "${SERVER}/quadlets" /usr/share/containers/systemd -maxdepth 1
+# Core apps follow their image tag from the first boot (nightly, see docs/updates.md): drop-ins that
+# override the quadlet's digest-pinned Image=. "novrin-server pin <id>" masks one from /etc.
+server_install_tree put "${SERVER}/quadlets" /usr/share/containers/systemd -mindepth 2 -path '*.container.d/*.conf'
 server_install_tree put_exec "${SERVER}/prepare.d" /usr/share/novrin-server/prepare.d -maxdepth 1 -name '*.sh'
 # Feature commands (novrin-server vpn, backup, ...) and the per-app guides; either folder may still be empty.
 if compgen -G "${SERVER}/commands.d/*.sh" >/dev/null; then
@@ -68,6 +71,8 @@ server_install_tree put "${SERVER}/systemd" /usr/lib/systemd/system -maxdepth 1 
 put "${SERVER}/firewalld/novrin-server-lan.xml" /usr/lib/firewalld/policies/novrin-server-lan.xml
 put "${SERVER}/firewalld/zones/novrin-vpn.xml" /usr/lib/firewalld/zones/novrin-vpn.xml
 put "${SERVER}/firewalld/policies/novrin-vpn-out.xml" /usr/lib/firewalld/policies/novrin-vpn-out.xml
+put "${SERVER}/systemd/podman-auto-update.timer.d/50-novrin.conf" /usr/lib/systemd/system/podman-auto-update.timer.d/50-novrin.conf
+put "${SERVER}/systemd/podman-auto-update.service.d/50-novrin.conf" /usr/lib/systemd/system/podman-auto-update.service.d/50-novrin.conf
 put "${SERVER}/systemd/wg-quick@wg0.service.d/50-novrin-alert.conf" /usr/lib/systemd/system/wg-quick@wg0.service.d/50-novrin-alert.conf
 put "${SERVER}/tmpfiles/novrin-server.conf" /usr/lib/tmpfiles.d/novrin-server.conf
 put "${SERVER}/README.md" /usr/share/doc/novrin-server/README.md
@@ -93,8 +98,9 @@ put "${SERVER}/config/pocketbase/novrin-pocketbase.sysusers" /usr/lib/sysusers.d
 
 # --- The core runs at boot. Quadlet units (Homepage) are generated and enable themselves through
 # their own [Install] section; they are never systemctl-enabled.
-systemctl enable cockpit.socket podman.socket caddy.service
-for unit in cockpit.socket podman.socket caddy.service tailscaled.service; do
+# podman-auto-update.timer: containers follow their tag nightly at 04:00 (its drop-in above).
+systemctl enable cockpit.socket podman.socket caddy.service podman-auto-update.timer
+for unit in cockpit.socket podman.socket caddy.service tailscaled.service podman-auto-update.timer; do
     systemctl is-enabled "${unit}" >/dev/null || { echo "${unit} not enabled" >&2; exit 1; }
 done
 
@@ -122,9 +128,9 @@ firewall-offline-cmd --get-policies | tr ' ' '\n' | grep -qx novrin-server-lan \
 ! grep -rlE '^[[:space:]]*(MemoryHigh|MemoryMax|MemorySwapMax)[[:space:]]*=' \
     /usr/share/containers/systemd /usr/lib/systemd/system/caddy.service.d \
     || { echo "a Novrin Server unit sets a memory ceiling (files above)" >&2; exit 1; }
-! grep -rhE '^[[:space:]]*Image[[:space:]]*=' /usr/share/containers/systemd | grep -v '@sha256:' \
+! grep -rhE --include='*.container' '^[[:space:]]*Image[[:space:]]*=' /usr/share/containers/systemd | grep -v '@sha256:' \
     || { echo "a Novrin Server image is not pinned by digest (lines above)" >&2; exit 1; }
-grep -rqE '^[[:space:]]*Image[[:space:]]*=' /usr/share/containers/systemd \
+grep -rqE --include='*.container' '^[[:space:]]*Image[[:space:]]*=' /usr/share/containers/systemd \
     || { echo "no Novrin Server container image found" >&2; exit 1; }
 
 # --- Edition name: /usr/share/novrin/edition is written by build.sh from NOVRIN_EDITION.

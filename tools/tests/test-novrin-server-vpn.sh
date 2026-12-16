@@ -43,7 +43,7 @@ mkroot() {  # the files build_files/server.sh installs that novrin-server vpn an
     mkdir -p "$1/usr/share/novrin-server" "$1/usr/share/containers/systemd"
     cp "${SRV}/apps.tsv" "$1/usr/share/novrin-server/apps.tsv"
     cp -r "${SRV}/commands.d" "${SRV}/config" "$1/usr/share/novrin-server/"
-    cp "${SRV}/quadlets"/* "$1/usr/share/containers/systemd/"
+    cp -r "${SRV}/quadlets"/. "$1/usr/share/containers/systemd/"
     printf '[Container]\nImage=docker.io/adguard/adguardhome:latest\n' > "$1/usr/share/containers/systemd/novrin-adguard.container"
 }
 ns() { : > "${CALLS}"; "${BIN}" "$@" > "${OUT}" 2> "${ERR}"; }

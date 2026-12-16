@@ -3,7 +3,7 @@
 # Sourced by novrin-server, which provides the helpers. "status" runs as any user; the rest needs root.
 #:   novrin-server vpn status               enabled, port, endpoint and number of devices (any user)
 #:   novrin-server vpn enable | disable     the VPN server on or off (keys and devices are kept)
-#:   novrin-server vpn add-device <name>    a new device: its config file, and a QR code in a terminal
+#:   novrin-server vpn add-device <name> [--json]  a new device: its config file, and a QR code (--json: as SVG)
 #:   novrin-server vpn remove-device <name> revoke a device
 #:   novrin-server vpn list                 the devices and their addresses
 
@@ -156,8 +156,8 @@ vpn_user_copy() {  # vpn_user_copy USER DIR FILE SRC: SRC to FILE in DIR as USER
     ) 2> /dev/null
 }
 
-vpn_add() {
-    local name="$1" n f used e ula priv pub psk client pw user home dir out
+vpn_add() {  # vpn_add NAME [--json]
+    local name="$1" json="${2:-}" n f used e ula priv pub psk client pw user home dir out svg
     vpn_name_ok "${name}" || vpn_fail "invalid name"
     need_root
     vpn_on || vpn_fail "vpn is not enabled"
@@ -199,6 +199,11 @@ vpn_add() {
     echo "${name}" >> "${VPN_DIR}/devices.list"
     vpn_render
     vpn_sync
+    if [[ "${json}" == --json ]]; then  # the SVG holds the device's key: only ever on stdout, through a pipe
+        svg="$(qrencode -t SVG -o - < "${client}")" || vpn_fail "could not make the QR code; the device file is ${out}"
+        printf '%s' "${svg}" | jq -Rsc --arg name "${name}" --arg conf "${out}" '{name: $name, conf: $conf, qr_svg: .}'
+        return
+    fi
     echo "conf=${out}"
     if [ -t 2 ]; then qrencode -t ansiutf8 < "${client}" >&2; fi
 }
@@ -232,7 +237,7 @@ cmd_main() {
         status) [[ $# -eq 1 ]] || usage; vpn_status ;;
         enable) [[ $# -eq 1 ]] || usage; need_root; vpn_enable ;;
         disable) [[ $# -eq 1 ]] || usage; need_root; vpn_disable ;;
-        add-device) [[ $# -eq 2 ]] || usage; vpn_add "$2" ;;
+        add-device) [[ $# -eq 2 || ($# -eq 3 && "$3" == --json) ]] || usage; vpn_add "$2" "${3:-}" ;;
         remove-device) [[ $# -eq 2 ]] || usage; vpn_remove "$2" ;;
         list) [[ $# -eq 1 ]] || usage; need_root; vpn_list ;;
         *) usage ;;

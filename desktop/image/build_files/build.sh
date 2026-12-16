@@ -746,6 +746,14 @@ for theme in NovrinMacDawn NovrinMacDusk NovrinElevenDawn NovrinElevenDusk; do
     put "${RUNTIME}/kvantum/${theme}/${theme}.kvconfig" "/usr/share/Kvantum/${theme}/${theme}.kvconfig"
     put "${RUNTIME}/kvantum/${theme}/${theme}.svg" "/usr/share/Kvantum/${theme}/${theme}.svg"
 done
+# Novrin Glass application styles (R38-2): one dark theme per glass colour style; novrin-quick
+# writes theme=NovrinGlass<Style>. The alias loop below gives each its <Theme>Dark twin.
+GLASS_KV_THEMES=(NovrinGlassNavy NovrinGlassViolet NovrinGlassEmerald NovrinGlassEmber)
+KV_THEMES+=("${GLASS_KV_THEMES[@]}")
+for theme in "${GLASS_KV_THEMES[@]}"; do
+    put "${RUNTIME}/kvantum/${theme}/${theme}.kvconfig" "/usr/share/Kvantum/${theme}/${theme}.kvconfig"
+    put "${RUNTIME}/kvantum/${theme}/${theme}.svg" "/usr/share/Kvantum/${theme}/${theme}.svg"
+done
 # <Theme>Dark aliases (R7-1): kvantum-dark looks for "<theme>Dark" and, when it is missing, draws
 # Kvantum's plain default (white, unstyled menus). So every theme whose name doesn't end in Dark
 # and has no real dark twin gets one: a folder whose <name>.kvconfig and <name>.svg are links
@@ -1829,7 +1837,11 @@ for style in Navy Violet Emerald Ember; do
     assert_line "${lnf}/contents/defaults" 'theme=__aurorae__svg__NovrinGlass'
     test -s "/usr/share/color-schemes/NovrinGlass${style}.colors" || { echo "colour scheme NovrinGlass${style} missing" >&2; exit 1; }
     test -s "/usr/share/wallpapers/NovrinGlass${style}/contents/images/3840x2160.png" || { echo "wallpaper NovrinGlass${style} missing" >&2; exit 1; }
-    # part 2: assert /usr/share/Kvantum/NovrinGlass${style}/NovrinGlass${style}.kvconfig here.
+    kv="/usr/share/Kvantum/NovrinGlass${style}"
+    { test -s "${kv}/NovrinGlass${style}.kvconfig" && test -s "${kv}/NovrinGlass${style}.svg"; } \
+        || { echo "Kvantum theme NovrinGlass${style} incomplete" >&2; exit 1; }
+    [[ "$(readlink -f "${kv}Dark/NovrinGlass${style}Dark.svg")" == "${kv}/NovrinGlass${style}.svg" ]] \
+        || { echo "Kvantum alias NovrinGlass${style}Dark missing" >&2; exit 1; }
 done
 # R38-2: the glass looks' Plasma style (asserted with novrin-mac above) and window frame.
 for f in metadata.desktop NovrinGlassrc decoration.svg close.svg minimize.svg maximize.svg restore.svg; do

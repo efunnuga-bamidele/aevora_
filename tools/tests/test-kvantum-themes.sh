@@ -3,8 +3,8 @@
 #  1. The committed themes are exactly what make-kvantum-themes.py produces.
 #  2. Each SVG is well-formed XML with unique element ids and no byte-order mark.
 #  3. Every element the kvconfig points at exists, in all nine pieces where it is a frame.
-#  4. Every theme defines the same elements (Novrin, the accent families, Mac and Eleven).
-#  5. <Theme>Dark aliases resolve (as build.sh makes them).
+#  4. Every theme defines the same elements (Novrin, the accent families, Mac, Eleven and Glass).
+#  5. build.sh installs every committed theme, and <Theme>Dark aliases resolve (as build.sh makes them).
 #  6. R13: macOS-like context menus, roomier text margins and 8 px capsule progress bars.
 # Usage: bash tools/tests/test-kvantum-themes.sh
 set -uo pipefail
@@ -27,9 +27,19 @@ done
 [[ "$(list_themes "${WORK}" | paste -sd,)" == "$(list_themes "${RUNTIME}/kvantum" | paste -sd,)" ]] || { echo "FAIL committed theme set differs from the generator"; exit 1; }
 echo "ok  committed themes match the generator"
 
-# 5. <Theme>Dark aliases (R7-1): the block build.sh runs, on a scratch Kvantum folder. kvantum-dark
-# looks for <theme>Dark: it must resolve, with a non-empty kvconfig and svg, for every theme.
+# 5. build.sh's install block (from clearing /usr/share/Kvantum to the alias loop) names every
+# committed theme, so none is left out of the image (R38-2 added the four NovrinGlass themes).
 BUILD="${HERE}/../../desktop/image/build_files/build.sh"
+sed -n '\|^find /usr/share/Kvantum -mindepth 1|,/^# <Theme>Dark aliases/p' "${BUILD}" > "${WORK}/install-block.sh"
+missing=""
+for theme in $(list_themes "${RUNTIME}/kvantum"); do
+    grep -qw -- "${theme}" "${WORK}/install-block.sh" || missing+=" ${theme}"
+done
+[[ -z "${missing}" ]] || { echo "FAIL build.sh does not install Kvantum theme(s):${missing}"; exit 1; }
+echo "ok  build.sh installs every committed Kvantum theme"
+
+# <Theme>Dark aliases (R7-1): the block build.sh runs, on a scratch Kvantum folder. kvantum-dark
+# looks for <theme>Dark: it must resolve, with a non-empty kvconfig and svg, for every theme.
 KVROOT="${WORK}/kv-root"; mkdir -p "${KVROOT}"
 mapfile -t KV_THEMES < <(list_themes "${RUNTIME}/kvantum"); KV_ALIASES=()
 for t in "${KV_THEMES[@]}"; do cp -R "${RUNTIME}/kvantum/${t}" "${KVROOT}/${t}"; done
@@ -84,10 +94,12 @@ SINGLE = ["checkbox-normal", "checkbox-focused", "checkbox-checked-normal", "che
 failures = []
 id_sets = {}
 themes = sorted(d.name for d in root.iterdir() if d.is_dir() and d.name.startswith("Novrin"))
-# Novrin, four accent families and the Mac and Eleven styles, each light and dark.
+# Novrin, four accent families and the Mac and Eleven styles, each light and dark, and the four
+# (dark) Novrin Glass colour styles (R38-2).
 WANT = {"Novrin", "NovrinDark"} | {f + v for f in ("NovrinCoast", "NovrinEmber", "NovrinSage", "NovrinGraphite")
                                    for v in ("", "Dark")} \
-       | {f + v for f in ("NovrinMac", "NovrinEleven") for v in ("Dawn", "Dusk")}
+       | {f + v for f in ("NovrinMac", "NovrinEleven") for v in ("Dawn", "Dusk")} \
+       | {"NovrinGlass" + s for s in ("Navy", "Violet", "Emerald", "Ember")}
 if set(themes) != WANT:
     failures.append(f"expected themes {sorted(WANT)}, found {themes}")
 for theme in themes:

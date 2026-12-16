@@ -23,6 +23,8 @@ case "${me}" in
     restic) echo "restic $* REPO=${RESTIC_REPOSITORY:-} PWFILE=${RESTIC_PASSWORD_FILE:-}" >> "${CALLS}"
         echo "restic REST=${RESTIC_REST_USERNAME:-}:${RESTIC_REST_PASSWORD:-}" >> "${ENVLOG}" ;;
     podman) echo "podman $*" >> "${CALLS}"; echo "podman MYSQL_PWD=${MYSQL_PWD:-}" >> "${ENVLOG}" ;;
+    # curl: the message itself comes on stdin (--data-binary @-); log it after the arguments.
+    curl) echo "curl $* $( [[ " $* " == *" @- "* ]] && cat )" >> "${CALLS}" ;;
     *) echo "${me} $*" >> "${CALLS}" ;;
 esac
 case "${me} $1" in
@@ -50,7 +52,7 @@ mkroot() {  # mkroot DIR: the files build_files/server.sh installs, at the same 
     cp "${SRV}/apps.tsv" "$1/usr/share/novrin-server/apps.tsv"
     cp -r "${SRV}/prepare.d" "${SRV}/config" "${SRV}/commands.d" "${SRV}/hooks.d" "$1/usr/share/novrin-server/"
     cp -r "${SRV}/caddy/Caddyfile" "${SRV}/caddy/apps" "$1/usr/share/novrin-server/caddy/"
-    cp "${SRV}/quadlets"/* "$1/usr/share/containers/systemd/"
+    cp -r "${SRV}/quadlets"/* "$1/usr/share/containers/systemd/"
     cp "${SRV}/systemd"/*.service "${SRV}/systemd"/*.timer "$1/usr/lib/systemd/system/"
     mkdir -p "$1/etc" "$1/var/lib/novrin-server/secrets"
     printf '/dev/sda1 / ext4 defaults 0 1\n' > "$1/etc/fstab"

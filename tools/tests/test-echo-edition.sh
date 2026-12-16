@@ -65,8 +65,8 @@ result "every ECHO install line is inside an if novrin_has_echo block" $?
 # Loops that name ECHO's pieces skip them in Server; the compat shims and aliases are removed there.
 [[ "$(grep -c -xF "    novrin_has_echo || [[ \"\${plasmoid}\" != org.novrin.askecho ]] || continue" "${BUILD}")" -eq 2 ]]
 result "both plasmoid checks skip org.novrin.askecho in Server" $?
-grep -qxF "    novrin_has_echo || [[ \"\${app}\" != org.novrin.echo.desktop ]] || continue" "${BUILD}"
-result "the pinned-apps check skips ECHO in Server" $?
+! grep -qF "[[ \"\${app}\" != org.novrin.echo.desktop ]]" "${BUILD}"
+result "the pinned-apps check has no hard-coded ECHO skip (the layout's NOVRIN_SERVER_DROPS instead)" $?
 ECHO_COMPAT='^(exec novrin-echo-|Icon=org\.novrin\.echo$)'  # how build.sh finds ECHO's old names in compat/
 grep -qxF "novrin_has_echo || while IFS= read -r f; do rm -f -- \"/usr/bin/\${f##*/}\" \"/usr/share/applications/\${f##*/}\"; done \\" "${BUILD}" \
     && grep -qF "< <(grep -l -E '${ECHO_COMPAT}' \"\${RUNTIME}\"/compat/bin/* \"\${RUNTIME}\"/compat/applications/*.desktop)" "${BUILD}" \
@@ -87,6 +87,56 @@ HOME_QML="${RT}/plasmoids/org.novrin.home/contents/ui/main.qml"
     && grep -A2 -F '// ECHO: where it runs, and a few questions to start with.' "${HOME_QML}" | grep -qxF '                    visible: !root.novrinServer' \
     && grep -qF "s/^    readonly property bool novrinServer: false\$/    readonly property bool novrinServer: true/" "${BUILD}"
 result "Home's ECHO card is hidden in Server (novrinServer, set by build.sh)" $?
+
+# Home has no ECHO text in Server: the search box, the Ask ECHO button and result, the Enter fallback.
+grep -qxF '                    placeholderText: root.novrinServer ? i18n("Search apps") : i18n("Search apps, or ask ECHO")' "${HOME_QML}" \
+    && grep -A2 -F 'id: askButton' "${HOME_QML}" | grep -qxF '                    visible: !root.novrinServer' \
+    && grep -B4 -F 'text: i18n("Ask ECHO: “%1”", root.query.trim())' "${HOME_QML}" | grep -qxF '                    visible: !root.novrinServer && root.query.trim() !== ""' \
+    && grep -qxF '                        else if (!root.novrinServer) root.ask(root.query.trim());' "${HOME_QML}" \
+    && grep -qxF '                visible: !root.novrinServer && root.echoKind === "missing" && home.browsing' "${HOME_QML}"
+result "Home's search says only \"Search apps\" and offers no Ask ECHO in Server" $?
+
+# The Server lines of build.sh, run on copies (novrin_has_echo false): the line after COMMENT,
+# joined with its continuation, with the image path FROM replaced by TO. Prints what the line printed.
+server_line() {  # server_line COMMENT FROM TO
+    local line
+    line="$(grep -A2 -xF -- "$1" "${BUILD}" | sed -n '2,3p' | sed -z 's/ \\\n */ /')"
+    [[ -n "${line}" ]] || { echo "    build.sh has no line after: $1"; return 1; }
+    line="${line//"$2"/"$3"}"
+    ( eval "${line//novrin_has_echo/false}" )
+}
+cp "${RT}/bin/novrin-home" "${WORK}/novrin-home"
+server_line '# Server: ECHO leaves Home'"'"'s default favourites (its one line in DEFAULT_FAVOURITES).' /usr/bin/novrin-home "${WORK}/novrin-home" \
+    && grep -q '^    "org\.novrin\.echo\.desktop",$' "${RT}/bin/novrin-home" \
+    && ! grep -qF 'org.novrin.echo.desktop' "${WORK}/novrin-home" \
+    && [[ "$(diff "${RT}/bin/novrin-home" "${WORK}/novrin-home" | grep -c '^<')" -eq 1 ]]
+result "build.sh takes ECHO out of novrin-home's DEFAULT_FAVOURITES in Server (one line)" $?
+START_XML="${RT}/plasmoids/org.novrin.start/contents/config/main.xml"
+cp "${START_XML}" "${WORK}/start.xml"
+server_line '# Server: ECHO leaves Novrin Start'"'"'s default favorites (a comma-separated list, ECHO in the middle).' \
+        /usr/share/plasma/plasmoids/org.novrin.start/contents/config/main.xml "${WORK}/start.xml" \
+    && grep -qF ',org.novrin.echo.desktop,' "${START_XML}" \
+    && ! grep -qF 'org.novrin.echo.desktop' "${WORK}/start.xml" \
+    && [[ "$(diff "${START_XML}" "${WORK}/start.xml" | grep -c '^<')" -eq 1 ]]
+result "build.sh takes ECHO out of Novrin Start's default favorites in Server (one entry)" $?
+
+# The pinned-apps check: Server skips only the layout's NOVRIN_SERVER_DROPS, and only in the layouts'
+# pins; novrin-home is the installed, already Server copy. Run on the repository's files.
+[[ "$(grep -c -x 'var NOVRIN_SERVER_DROPS = \["org\.novrin\.echo\.desktop"\];' "${RT}/layouts/signature.js")" -eq 1 ]] \
+    && grep -qF 'if (novrinServer) novrinPins = novrinPins.filter(function (p) { return NOVRIN_SERVER_DROPS.indexOf(' "${RT}/layouts/signature.js"
+result "Signature owns the Server drops (NOVRIN_SERVER_DROPS) and its Server filter uses them" $?
+{ echo 'var NOVRIN_EDITION = "server";'; cat "${RT}/layouts/signature.js"; } > "${WORK}/signature.js"
+sed -n '/^SERVER_DROPS=""$/,/^\[\[ -n "..PINNED_APPS." \]\]/p' "${BUILD}" \
+    | sed -e "s#/usr/share/novrin/layouts/signature.js#${WORK}/signature.js#" -e "s#/usr/bin/novrin-home#${WORK}/novrin-home#" > "${WORK}/pinned"
+pinned() {  # pinned true|false: PINNED_APPS as build.sh makes it, Normal (true) or Server (false)
+    local frag
+    frag="$(cat "${WORK}/pinned")"
+    ( export RUNTIME="${RT}"; eval "${frag//novrin_has_echo/$1}"; echo "${PINNED_APPS}" )
+}
+[[ -s "${WORK}/pinned" ]] && PIN_SERVER="$(pinned false)" && PIN_NORMAL="$(cp "${RT}/bin/novrin-home" "${WORK}/novrin-home" && pinned true)" \
+    && ! grep -qxF org.novrin.echo.desktop <<< "${PIN_SERVER}" && grep -qxF org.novrin.echo.desktop <<< "${PIN_NORMAL}" \
+    && [[ "$(grep -vxF org.novrin.echo.desktop <<< "${PIN_NORMAL}")" == "${PIN_SERVER}" ]]
+result "the pinned-apps check: Server has no ECHO to check, Normal checks it, and nothing else differs" $?
 
 # --- per-edition assertions -------------------------------------------------------------------
 sed -n '/^# >>> novrin_has_echo/,/^# <<< novrin_has_echo/p' "${BUILD}" > "${WORK}/assert"

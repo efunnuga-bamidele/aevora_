@@ -1,0 +1,9 @@
+# Novrin Server: weekly check that the internet can reach this machine; alerts through ntfy when not.
+[Unit]
+Description=Novrin Server: reach check
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/novrin-server reach-check --notify

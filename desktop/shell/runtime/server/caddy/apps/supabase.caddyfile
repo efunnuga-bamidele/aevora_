@@ -1,0 +1,5 @@
+# Supabase (API and Studio, through Kong): own login for Studio (user supabase; novrin-server secret supabase).
+{$NOVRIN_SERVER_NAME}:8430, {$NOVRIN_SERVER_TS_NAME:localhost}:8430 {
+	import novrin_private
+	reverse_proxy 127.0.0.1:13030
+}

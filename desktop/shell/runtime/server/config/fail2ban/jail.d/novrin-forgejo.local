@@ -1,0 +1,11 @@
+# Novrin Server: ban an address after repeated failed Forgejo logins (web sign-in), read from the
+# container's journal. Forgejo sees the real client address through Caddy (X-Forwarded-For).
+[novrin-forgejo]
+enabled = true
+backend = systemd
+journalmatch = CONTAINER_NAME=novrin-forgejo
+filter = novrin-forgejo
+port = 8410,2222
+maxretry = 5
+findtime = 10m
+bantime = 1h

@@ -1,0 +1,13 @@
+# Novrin Server: reach check once a week. Enabled by "novrin-server public-name <name>" (and so by
+# "duckdns <sub>"), disabled by "novrin-server public-name clear".
+[Unit]
+Description=Novrin Server: weekly reach check
+
+[Timer]
+OnCalendar=weekly
+Persistent=true
+RandomizedDelaySec=1h
+Unit=novrin-reach-check.service
+
+[Install]
+WantedBy=timers.target

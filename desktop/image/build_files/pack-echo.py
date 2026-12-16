@@ -2,6 +2,8 @@
 """Pack the ECHO side-panel extension for the Novrin browser and write the policies naming it.
 
   pack-echo.py SOURCE-DIR CHROMIUM-DIR      prints the extension id on standard output
+  pack-echo.py --no-echo CHROMIUM-DIR       the Server edition: no ECHO, so only the policy file,
+                                            its forcelist naming uBlock Origin Lite alone
 
 CHROMIUM-DIR is /usr/share/novrin/chromium in the image, seen by Flathub's Chromium as
 /app/chromium/policies/novrin (docs/NOVRIN-BROWSER.md). Written there:
@@ -99,8 +101,14 @@ def pack(archive):
 
 
 def main(argv):
+    if len(argv) == 2 and argv[0] == "--no-echo":  # Server: no CRX, no update manifest, no ECHO id
+        dest = pathlib.Path(argv[1])
+        (dest / "policies" / "managed").mkdir(parents=True, exist_ok=True)
+        (dest / "policies" / "managed" / "novrin-echo.json").write_text(
+            json.dumps({"ExtensionInstallForcelist": [UBLOCK_LITE]}, indent=2) + "\n", encoding="utf-8")
+        return
     if len(argv) != 2:
-        sys.exit("usage: pack-echo.py SOURCE-DIR CHROMIUM-DIR")
+        sys.exit("usage: pack-echo.py SOURCE-DIR CHROMIUM-DIR | pack-echo.py --no-echo CHROMIUM-DIR")
     src, dest = pathlib.Path(argv[0]), pathlib.Path(argv[1])
     version = json.loads((src / "manifest.json").read_text(encoding="utf-8"))["version"]
     ext_id, crx = pack(zip_folder(src))

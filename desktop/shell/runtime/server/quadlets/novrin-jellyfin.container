@@ -1,0 +1,25 @@
+# Novrin Server: Jellyfin. Off by default unless it has [Install]; see docs/files-media.md (runtime/server).
+# Media is read from /var/lib/novrin-server/media (read-only). The Intel GPU (/dev/dri) is passed in
+# for hardware transcoding when the machine has one ("-": skipped when it is missing).
+[Unit]
+Description=Novrin Server: Jellyfin (media)
+Wants=network-online.target
+After=network-online.target
+OnFailure=novrin-server-alert@%n.service
+
+[Container]
+ContainerName=novrin-jellyfin
+Image=docker.io/jellyfin/jellyfin:latest@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771
+Network=novrin.network
+PublishPort=127.0.0.1:13005:8096
+Volume=/var/lib/novrin-server/jellyfin/config:/config:Z
+Volume=/var/lib/novrin-server/jellyfin/cache:/cache:Z
+Volume=/var/lib/novrin-server/media:/media:ro,Z
+AddDevice=-/dev/dri
+HealthCmd=curl -fsS -m 5 http://127.0.0.1:8096/health
+Notify=healthy
+
+[Service]
+ExecStartPre=/usr/bin/novrin-server prepare jellyfin
+Restart=on-failure
+TimeoutStartSec=900

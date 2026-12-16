@@ -1,0 +1,13 @@
+# Novrin Server: the nightly backup at 03:00 (a missed night runs at the next boot). Enabled only by
+# "novrin-server backup setup" and "novrin-server enable backups".
+[Unit]
+Description=Novrin Server: nightly backup at 03:00
+
+[Timer]
+OnCalendar=*-*-* 03:00
+Persistent=true
+RandomizedDelaySec=15m
+Unit=novrin-backup.service
+
+[Install]
+WantedBy=timers.target

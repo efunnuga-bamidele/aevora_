@@ -1,0 +1,14 @@
+# restic --exclude-file for the nightly backup (novrin-server backup run): caches, previews and
+# transcodes that the apps rebuild, and the databases' raw files (the run dumps them to
+# /var/lib/novrin-server/backup-dumps instead, which is backed up).
+/var/lib/novrin-server/immich/library/thumbs
+/var/lib/novrin-server/immich/library/encoded-video
+/var/lib/novrin-server/jellyfin/cache
+/var/lib/novrin-server/jellyfin/config/transcodes
+/var/lib/novrin-server/nextcloud/data/appdata_*/preview
+*/cache/*
+/var/lib/novrin-server/postgres/data
+/var/lib/novrin-server/mariadb/data
+/var/lib/novrin-server/mongodb/data
+/var/lib/novrin-server/immich/postgres
+/var/lib/novrin-server/supabase/volumes/db/data

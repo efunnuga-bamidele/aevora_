@@ -1,0 +1,25 @@
+# Novrin Server: Supabase, the official compose project (config/supabase, see NOTICE) run by Fedora's
+# docker compose against Podman's root API. Off until "novrin-server enable supabase" (systemctl
+# enable --now); "disable" stops it with "down", which keeps the data (never -v).
+[Unit]
+Description=Novrin Server: Supabase
+Requires=podman.socket
+After=podman.socket network-online.target
+Wants=network-online.target
+OnFailure=novrin-server-alert@%n.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# "-": the folder is made by the prepare step on the first start.
+WorkingDirectory=-/var/lib/novrin-server/supabase
+Environment=DOCKER_HOST=unix:///run/podman/podman.sock
+ExecStartPre=/usr/bin/novrin-server prepare supabase
+ExecStart=/usr/bin/docker compose -p novrin-supabase --env-file /var/lib/novrin-server/supabase.env --env-file /var/lib/novrin-server/secrets/supabase.env up -d --wait --wait-timeout 1500
+ExecStop=/usr/bin/docker compose -p novrin-supabase --env-file /var/lib/novrin-server/supabase.env --env-file /var/lib/novrin-server/secrets/supabase.env down
+# The first start downloads about 3 GB of images.
+TimeoutStartSec=1800
+TimeoutStopSec=300
+
+[Install]
+WantedBy=multi-user.target

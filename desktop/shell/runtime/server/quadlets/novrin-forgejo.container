@@ -1,0 +1,29 @@
+# Novrin Server: Forgejo (Git). Off by default unless it has [Install]; see docs/forgejo.md (runtime/server).
+# Host network: Git over SSH on 2222 is Forgejo's built-in server (firewalld INPUT applies; the home
+# zone already allows 1025-65535). The web UI listens on 127.0.0.1:13010 only, behind Caddy on 8410.
+# Sign-ups are off: the first admin is made with "forgejo admin user create" (docs/forgejo.md).
+[Unit]
+Description=Novrin Server: Forgejo (Git)
+Wants=network-online.target
+After=network-online.target
+OnFailure=novrin-server-alert@%n.service
+
+[Container]
+ContainerName=novrin-forgejo
+Image=codeberg.org/forgejo/forgejo:13@sha256:d05b9e587f02a746784d42c815c486b1d4f138646128f990a841833f513fe088
+Network=host
+# The image's own OpenSSH (run as root by s6) would take the same port as the built-in server:
+# drop its s6 service from this container's writable layer, then start s6 as the image does.
+Exec=/bin/sh -c "rm -rf /etc/s6/openssh && exec /usr/bin/s6-svscan /etc/s6"
+Volume=/var/lib/novrin-server/forgejo:/data:Z
+# Rendered by "novrin-server prepare forgejo": ROOT_URL, SSH_DOMAIN and the fixed settings.
+EnvironmentFile=/var/lib/novrin-server/forgejo.env
+# SECRET_KEY and INTERNAL_TOKEN, generated once.
+EnvironmentFile=/var/lib/novrin-server/secrets/forgejo.env
+HealthCmd=curl -fsS -o /dev/null http://127.0.0.1:13010/api/healthz
+Notify=healthy
+
+[Service]
+ExecStartPre=/usr/bin/novrin-server prepare forgejo
+Restart=on-failure
+TimeoutStartSec=900

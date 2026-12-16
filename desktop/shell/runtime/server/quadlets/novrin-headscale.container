@@ -1,0 +1,28 @@
+# Novrin Server: Headscale, your own Tailscale coordination server. Off by default; see
+# docs/remote-access.md (runtime/server). It needs a public name: "novrin-server enable headscale"
+# refuses without one, then adds the public Caddy site (443, Let's Encrypt) and opens 3478/udp.
+# Host network: its API, metrics and gRPC listen on 127.0.0.1 only (Caddy and Headplane reach them
+# there); only the DERP relay's STUN answers on 0.0.0.0:3478/udp. The CLI talks to the unix socket in
+# the tmpfs: podman exec novrin-headscale headscale ... ("novrin-server headscale" wraps it).
+[Unit]
+Description=Novrin Server: Headscale
+Wants=network-online.target
+After=network-online.target
+OnFailure=novrin-server-alert@%n.service
+
+[Container]
+ContainerName=novrin-headscale
+Image=docker.io/headscale/headscale:v0.29.8@sha256:f549a444481d7ab0ad8b506a7ee43cadb00001a20fbaec34b56f8ccb136735e0
+Exec=serve
+Network=host
+# The config is shared with Headplane (read-only there), hence the lowercase z.
+Volume=/var/lib/novrin-server/headscale/config:/etc/headscale:z
+Volume=/var/lib/novrin-server/headscale/data:/var/lib/headscale:Z
+Tmpfs=/var/run/headscale
+HealthCmd=headscale health
+Notify=healthy
+
+[Service]
+ExecStartPre=/usr/bin/novrin-server prepare headscale
+Restart=on-failure
+TimeoutStartSec=900

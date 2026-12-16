@@ -1,0 +1,15 @@
+# Novrin Server: ntfy. Rendered by "novrin-server prepare ntfy"; edits here are overwritten.
+base-url: "https://@NOVRIN_SERVER_NAME@:8420"
+listen-http: ":80"
+behind-proxy: true
+cache-file: "/var/lib/ntfy/cache.db"
+auth-file: "/var/lib/ntfy/user.db"
+auth-default-access: "deny-all"
+attachment-cache-dir: "/var/lib/ntfy/attachments"
+# The system publisher: write-only to novrin-alerts, with a generated token (secrets/ntfy.env).
+auth-users:
+  - "novrin-system:@NTFY_SYSTEM_HASH@:user"
+auth-access:
+  - "novrin-system:novrin-alerts:wo"
+auth-tokens:
+  - "novrin-system:@NTFY_TOKEN@:novrin-server alerts"

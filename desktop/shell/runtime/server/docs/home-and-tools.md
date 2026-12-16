@@ -90,3 +90,36 @@ figures are rough, for a 16 GB laptop; no app has a memory ceiling.
 - Security: the Podman socket is mounted read-only, but it still lets Dozzle see every container, its
   settings and its logs, and logs can contain secrets. SELinux separation is switched off for this
   container (the socket cannot be relabelled). Whoever has the web password can read all logs.
+
+## Netdata (`netdata`): live charts of the server
+
+- Address: `https://<server>:8412`.
+- First login: the browser asks for user `admin` and the web password (`WEB_PASSWORD` from
+  `sudo novrin-server secret caddy`); Netdata has no login of its own.
+- RAM: about 200 MB (history is kept at a 2-second interval, with a 32 MiB cache).
+- Data: `/var/lib/novrin-server/netdata` (`config`, `lib` for history, `cache`). The first start writes
+  `config/netdata.conf` once; edit it freely, it is not overwritten.
+- Cloud: off. Netdata Cloud is never claimed and anonymous telemetry is disabled.
+- Security: Netdata runs in the host's process namespace with `SYS_PTRACE` and read-only `/proc` and
+  `/sys`, so it sees every process and its command line. SELinux separation is switched off for this
+  container (it must read `/proc`). It gets no Podman socket and no view of the root filesystem. Whoever
+  has the web password can see all of this.
+
+## AdGuard Home (`adguard`): ad and tracker blocking for your network
+
+- Address: `https://<server>:8415`. Until you finish the setup wizard this shows the wizard; afterwards
+  it shows AdGuard's own login.
+- First setup, in the wizard:
+  - Admin web interface: keep port 80 (that is the port inside the container; Caddy reaches it).
+  - DNS server: keep port 53.
+  - Pick an admin user and password, then under Settings, DNS settings set the upstream to
+    `https://dns.quad9.net/dns-query`, the same resolver as Shield.
+- RAM: about 60 MB.
+- Data: `/var/lib/novrin-server/adguard` (`conf` has the settings and users, `work` the statistics and
+  query log).
+- Port 53 stays off until you run `sudo novrin-server dns53 on`. That publishes DNS on the Tailscale and
+  VPN addresses only; `--lan` adds your home network's address, with a warning (a published port
+  bypasses the firewall, so on another network with the same address it would answer strangers).
+- Shield's DNS (systemd-resolved with Quad9) is untouched: this laptop keeps using it.
+- Point your other devices at the server's tailnet IP as their DNS server, or set it as the tailnet's
+  DNS in Headscale so every device gets it.

@@ -1,0 +1,30 @@
+# Novrin Server: Netdata (live charts). Off by default unless it has [Install]; see docs/home-and-tools.md (runtime/server).
+# Netdata has no login: Caddy asks for the web password. --pid=host and SYS_PTRACE let it see every process;
+# /proc and /sys are read-only. SecurityLabelDisable lets it read them. No docker socket, no /host/root mount.
+[Unit]
+Description=Novrin Server: Netdata (live charts)
+Wants=network-online.target
+After=network-online.target
+OnFailure=novrin-server-alert@%n.service
+
+[Container]
+ContainerName=novrin-netdata
+Image=docker.io/netdata/netdata:stable@sha256:2da5100232978bcae211f78e7fe33a7032d75333b5235412bfab743ed1e0c002
+Network=novrin.network
+PublishPort=127.0.0.1:13012:19999
+PodmanArgs=--pid=host
+AddCapability=SYS_PTRACE
+SecurityLabelDisable=true
+Volume=/proc:/host/proc:ro
+Volume=/sys:/host/sys:ro
+Volume=/etc/os-release:/host/etc/os-release:ro
+Volume=/var/lib/novrin-server/netdata/config:/etc/netdata:Z
+Volume=/var/lib/novrin-server/netdata/lib:/var/lib/netdata:Z
+Volume=/var/lib/novrin-server/netdata/cache:/var/cache/netdata:Z
+Environment=DISABLE_TELEMETRY=1
+Environment=NETDATA_EXTRA_DEB_PACKAGES=
+
+[Service]
+ExecStartPre=/usr/bin/novrin-server prepare netdata
+Restart=on-failure
+TimeoutStartSec=900

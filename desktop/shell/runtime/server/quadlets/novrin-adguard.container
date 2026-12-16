@@ -1,0 +1,22 @@
+# Novrin Server: AdGuard Home (DNS ad blocking). Off by default unless it has [Install]; see docs/home-and-tools.md (runtime/server).
+# Port 53 is not published here: "novrin-server dns53 on" adds it (novrin-adguard.container.d/60-dns53.conf).
+# 13015 is the web interface after setup; 13115 is the first-run wizard on container port 3000.
+[Unit]
+Description=Novrin Server: AdGuard Home (DNS ad blocking)
+Wants=network-online.target
+After=network-online.target
+OnFailure=novrin-server-alert@%n.service
+
+[Container]
+ContainerName=novrin-adguard
+Image=docker.io/adguard/adguardhome:latest@sha256:bf07bd1fcdc47c4b5878897442d77ff8ed103de9cbe65c6b1d868829bf86d152
+Network=novrin.network
+PublishPort=127.0.0.1:13015:80
+PublishPort=127.0.0.1:13115:3000
+Volume=/var/lib/novrin-server/adguard/work:/opt/adguardhome/work:Z
+Volume=/var/lib/novrin-server/adguard/conf:/opt/adguardhome/conf:Z
+
+[Service]
+ExecStartPre=/usr/bin/novrin-server prepare adguard
+Restart=on-failure
+TimeoutStartSec=900

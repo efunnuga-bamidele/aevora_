@@ -37,6 +37,7 @@ put() {
     install -D -m 0644 "$1" "$2"
 }
 novrin_has_echo() { [[ "${NOVRIN_EDITION:-personal}" != server ]]; }  # novrin_has_echo: ECHO ships in Normal (personal) only, not in Server
+novrin_has_desktop_apps() { [[ "${NOVRIN_EDITION:-personal}" != server ]]; }  # novrin_has_desktop_apps: R42, desktop apps Normal ships and Server leaves out (test-server-apps.sh)
 install_plasmoid() {  # every file of a Novrin plasmoid's source tree (R8-1: fixed lists missed new files)
     local src
     while IFS= read -r -d '' src; do
@@ -193,18 +194,33 @@ for bundle in ai engineering developer vscode; do
     put "${RUNTIME}/bundles/${bundle}.list" "/usr/share/novrin/bundles/${bundle}.list"
 done
 put_exec "${RUNTIME}/bin/novrin-welcome" /usr/bin/novrin-welcome
+# Server: no local AI apps, so the tour skips their step (five lines: the question over three, the call, fi).
+novrin_has_desktop_apps || [[ "$(sed -i -e '/^if kdialog .*--yesno "Install AI apps that run on this computer /,/^fi$/{w /dev/stdout' -e 'd}' /usr/bin/novrin-welcome | wc -l)" -eq 5 ]] \
+    || { echo "Server edition: novrin-welcome's local AI step not found" >&2; exit 1; }
+# Server: the tour's opening line no longer names Install Local AI Apps.
+novrin_has_desktop_apps || [[ "$(sed -i 's/ (Desktop Layout, Install Local AI Apps)\./ (Desktop Layout)./w /dev/stdout' /usr/bin/novrin-welcome | wc -l)" -eq 1 ]] \
+    || { echo "Server edition: novrin-welcome's opening line not found" >&2; exit 1; }
 put "${RUNTIME}/applications/org.novrin.welcome.desktop" /usr/share/applications/org.novrin.welcome.desktop
 put "${RUNTIME}/applications/org.novrin.welcome-autostart.desktop" /etc/xdg/autostart/org.novrin.welcome.desktop
+if novrin_has_desktop_apps; then
 for entry in engineering developer; do
     put "${RUNTIME}/applications/org.novrin.bundle.${entry}.desktop" "/usr/share/applications/org.novrin.bundle.${entry}.desktop"
 done
+fi  # novrin_has_desktop_apps
 # Claude and ChatGPT are the vendors' desktop apps (below), not web launchers.
-for app in gemini perplexity deepseek copilot install-local; do
+for app in gemini copilot; do
     put "${RUNTIME}/ai/applications/org.novrin.ai.${app}.desktop" "/usr/share/applications/org.novrin.ai.${app}.desktop"
 done
+if novrin_has_desktop_apps; then
+for app in perplexity deepseek install-local; do
+    put "${RUNTIME}/ai/applications/org.novrin.ai.${app}.desktop" "/usr/share/applications/org.novrin.ai.${app}.desktop"
+done
+fi  # novrin_has_desktop_apps
 # R21: Netflix opens through the same helper as a Chrome web app (Chrome's Widevine plays it); it is
 # in Start under Media, not in the AI menu.
+if novrin_has_desktop_apps; then
 put "${RUNTIME}/applications/org.novrin.netflix.desktop" /usr/share/applications/org.novrin.netflix.desktop
+fi  # novrin_has_desktop_apps
 put "${RUNTIME}/ai/menu/novrin-ai.menu" /etc/xdg/menus/applications-merged/novrin-ai.menu
 put "${RUNTIME}/ai/menu/novrin-ai.directory" /usr/share/desktop-directories/novrin-ai.directory
 
@@ -385,17 +401,27 @@ chmod 0644 /usr/lib/brave.com/brave/initial_preferences
 # --- end R20 Brave ----------------------------------------------------------------------------
 # Windows programs (.exe, .msi) open by double-click through Bottles (Wine) in its Flatpak sandbox.
 # Bottles comes from Flathub on first start like the browser; novrin-run-exe asks once per program.
+if novrin_has_desktop_apps; then
 put "${RUNTIME}/flatpak/novrin-bottles.preinstall" /usr/share/flatpak/preinstall.d/novrin-bottles.preinstall
+fi  # novrin_has_desktop_apps
 # An office suite, so documents, spreadsheets and slides open by double-click (first boot, Flathub).
 put "${RUNTIME}/flatpak/novrin-office.preinstall" /usr/share/flatpak/preinstall.d/novrin-office.preinstall
 # Dates, numbers and currency follow British conventions unless the user chooses otherwise.
 printf '[Formats]\nLANG=en_GB.UTF-8\n' > "${PROFILE}/plasma-localerc"
+if novrin_has_desktop_apps; then
 put_exec "${RUNTIME}/bin/novrin-run-exe" /usr/bin/novrin-run-exe
 put "${RUNTIME}/applications/org.novrin.windows-app.desktop" /usr/share/applications/org.novrin.windows-app.desktop
+fi  # novrin_has_desktop_apps
 put "${RUNTIME}/kde-mimeapps.list" /etc/xdg/kde-mimeapps.list
+# Server: no Bottles, so no Windows-program handler: its five .exe/.msi lines go from each section.
+novrin_has_desktop_apps || [[ "$(sed -i -e '/^[^=]*=org\.novrin\.windows-app\.desktop;\?$/{w /dev/stdout' -e 'd}' /etc/xdg/kde-mimeapps.list | wc -l)" -eq 10 ]] \
+    || { echo "Server edition: kde-mimeapps.list's ten Windows-program lines not found" >&2; exit 1; }
 # Server: no ECHO, so no novrin-echo: handler (one line in Default Applications, one in Added Associations).
 novrin_has_echo || [[ "$(sed -i -e '/^x-scheme-handler\/novrin-echo=/{w /dev/stdout' -e 'd}' /etc/xdg/kde-mimeapps.list | wc -l)" -eq 2 ]] \
     || { echo "Server edition: kde-mimeapps.list's two novrin-echo lines not found" >&2; exit 1; }
+# Server: no VLC or Elisa, so their video and audio lines go (each type once per section); those types stay unset.
+novrin_has_desktop_apps || [[ "$(sed -i -E -e '/^(video\/[^=]*=org\.videolan\.VLC|audio\/[^=]*=org\.kde\.elisa)\.desktop;?$/{w /dev/stdout' -e 'd}' /etc/xdg/kde-mimeapps.list | wc -l)" -eq 50 ]] \
+    || { echo "Server edition: kde-mimeapps.list's 24 VLC and 26 Elisa lines not found" >&2; exit 1; }
 # First start: the app store arrives from Flathub a few minutes after login. Until then its dock
 # icon would be blank; this stand-in shows the icon and says "still installing".
 # Flatpak's exports come earlier in XDG_DATA_DIRS (its environment generator), so the real
@@ -452,11 +478,15 @@ put_exec "${RUNTIME}/bin/novrin-github-copilot" /usr/bin/novrin-github-copilot
 put "${RUNTIME}/applications/org.novrin.github-copilot.desktop" /usr/share/applications/org.novrin.github-copilot.desktop
 # VS Code with GitHub Copilot: Flathub's VS Code on first start like the browser (closed source,
 # so never in the image); novrin-vscode adds the Copilot extensions the first time it opens it.
+if novrin_has_desktop_apps; then
 put "${RUNTIME}/flatpak/novrin-vscode.preinstall" /usr/share/flatpak/preinstall.d/novrin-vscode.preinstall
 put_exec "${RUNTIME}/bin/novrin-vscode" /usr/bin/novrin-vscode
 put "${RUNTIME}/applications/org.novrin.vscode.desktop" /usr/share/applications/org.novrin.vscode.desktop
+fi  # novrin_has_desktop_apps
 # Media players from Flathub on first start: VLC opens video, Elisa music (kde-mimeapps.list).
+if novrin_has_desktop_apps; then
 put "${RUNTIME}/flatpak/novrin-media.preinstall" /usr/share/flatpak/preinstall.d/novrin-media.preinstall
+fi  # novrin_has_desktop_apps
 # Phone link: KDE Connect (in Aurora) is "Novrin Link". Aurora's default zone already opens
 # 1025-65535, which covers KDE Connect's 1714-1764; firewalld's kdeconnect service is added so
 # the zone names it, and stays open if those wide ranges are ever closed.
@@ -476,7 +506,9 @@ firewall-offline-cmd --zone="${FW_ZONE}" --add-service=kdeconnect
 # Changes run as root through pkexec; active local administrators need no password to strengthen
 # protection and their password to weaken it, for the listed commands of
 # /usr/libexec/novrin-shield-net only.
+if novrin_has_desktop_apps; then
 firewall-offline-cmd --zone=trusted --add-interface=waydroid0
+fi  # novrin_has_desktop_apps
 firewall-offline-cmd --zone=trusted --add-interface=tailscale0
 # Encrypted DNS: Quad9 over TLS when the network allows it (opportunistic, so captive portals keep
 # working), DNSSEC where the resolver supports it. Domains=~. routes lookups without a more
@@ -587,6 +619,11 @@ rm -rf /usr/share/plasma/look-and-feel/org.kde.breezedark.desktop \
        /usr/share/plasma/look-and-feel/org.kde.breezetwilight.desktop
 # (The stock colour schemes are removed at the end, after every package that ships some.)
 
+# Server: Aurora's Sunshine (game streaming host, its own RPM; nothing requires it) is removed.
+novrin_has_desktop_apps || ! rpm -q Sunshine > /dev/null || rpm -e Sunshine
+# Server: the Emoji Selector (plasma-desktop, kept) is hidden from the menu.
+novrin_has_desktop_apps || sed -i -e '/^NoDisplay=/d' -e 's/^\[Desktop Entry\]$/[Desktop Entry]\nNoDisplay=true/' /usr/share/applications/org.kde.plasma.emojier.desktop
+novrin_has_desktop_apps || grep -qx 'NoDisplay=true' /usr/share/applications/org.kde.plasma.emojier.desktop || { echo "could not hide the Emoji Selector" >&2; exit 1; }
 # Aurora's own links (community, documentation, offline guide) are hidden from the menu;
 # the system update entry stays, with a neutral description.
 for app in dev.getaurora.discussions dev.getaurora.documentation dev.getaurora.offline-docs; do
@@ -860,6 +897,7 @@ for theme in "${CURSOR_THEMES[@]}"; do
         || { echo "cursor theme ${theme}: default is not an Xcursor file" >&2; exit 1; }
 done
 # --- end R5-styles ----------------------------------------------------------------------------
+if novrin_has_desktop_apps; then
 # Waydroid: Android apps on the desktop. Fedora's package (GPL-3.0-only), installed so that
 # nothing already in the image changes. The Android system is not in the image: Waydroid
 # downloads it (waydroid init, about 1 GB) when the person sets it up. Fedora's preset enables
@@ -884,11 +922,14 @@ The Android system images are not part of Novrin: Waydroid downloads them when t
 sets Waydroid up (waydroid init).
 EOF_NOTE
 put "${RUNTIME}/systemd/novrin-waydroid.tmpfiles.conf" /usr/lib/tmpfiles.d/novrin-waydroid.conf
+fi  # novrin_has_desktop_apps
 # R7-8: room for every app that watches files (KDE warned at 90 % of 256 instances on the Chuwi).
 put "${RUNTIME}/systemd/novrin-inotify.sysctl.conf" /usr/lib/sysctl.d/60-novrin-inotify.conf
+if novrin_has_desktop_apps; then
 [[ -x /usr/bin/waydroid ]] || { echo "waydroid missing" >&2; exit 1; }
 [[ -e /usr/lib/systemd/system/waydroid-container.service ]] \
     || { echo "waydroid-container.service missing" >&2; exit 1; }
+fi  # novrin_has_desktop_apps
 # R37: NordVPN (R8-9) and Surfshark are gone; Novrin VPN 2.0 connects to the person's own Novrin
 # Server over WireGuard. Neither may come back in the image.
 # --- R20: Google Chrome, the Novrin browser (docs/NOVRIN-BROWSER.md; the user chose Chrome for
@@ -1134,6 +1175,7 @@ done
     || { echo "novrin-public allows more than dhcpv6-client" >&2; exit 1; }
 [[ "$(firewall-offline-cmd --zone=novrin-public --get-target)" == DROP ]] || { echo "novrin-public does not drop" >&2; exit 1; }
 for ifc in waydroid0 tailscale0; do
+    novrin_has_desktop_apps || [[ "${ifc}" != waydroid0 ]] || continue  # Server: no Waydroid, no bridge to trust
     firewall-offline-cmd --zone=trusted --query-interface="${ifc}" >/dev/null \
         || { echo "${ifc} is not in the trusted zone" >&2; exit 1; }
 done
@@ -1516,13 +1558,21 @@ for theme in Novrin NovrinDark NovrinCoast NovrinSage NovrinEmber; do
     while IFS= read -r -d '' src; do
         put "${src}" "/usr/share/icons/${theme}/${src#"${RUNTIME}/icons/${theme}/"}"
     done < <(find "${RUNTIME}/icons/${theme}" -type f -print0)
+    # Server: no icons for the apps it leaves out.
+    novrin_has_desktop_apps || rm -f "/usr/share/icons/${theme}"/scalable/apps/org.novrin.ai.{deepseek,perplexity,vscode}.svg \
+        "/usr/share/icons/${theme}"/scalable/apps/org.novrin.netflix.svg
     gtk-update-icon-cache -f "/usr/share/icons/${theme}" 2>/dev/null || true
 done
 # The AI assistants' tiles also go in hicolor, so they show under the other icon sets too.
-for icon in chatgpt claude gemini deepseek copilot perplexity github-copilot vscode; do
+for icon in chatgpt claude gemini copilot github-copilot; do
+    put "${RUNTIME}/icons/Novrin/scalable/apps/org.novrin.ai.${icon}.svg" "/usr/share/icons/hicolor/scalable/apps/org.novrin.ai.${icon}.svg"
+done
+if novrin_has_desktop_apps; then
+for icon in deepseek perplexity vscode; do
     put "${RUNTIME}/icons/Novrin/scalable/apps/org.novrin.ai.${icon}.svg" "/usr/share/icons/hicolor/scalable/apps/org.novrin.ai.${icon}.svg"
 done
 put "${RUNTIME}/icons/Novrin/scalable/apps/org.novrin.netflix.svg" /usr/share/icons/hicolor/scalable/apps/org.novrin.netflix.svg
+fi  # novrin_has_desktop_apps
 gtk-update-icon-cache -f /usr/share/icons/hicolor 2>/dev/null || true
 # More looks (Dele, 6 Dec: "the feel of macOS, Windows 11 ... more good looking options").
 # Open-source themes, each from a reviewed tag checked against its commit, so an update never
@@ -1623,6 +1673,8 @@ for shim in "${RUNTIME}"/compat/bin/*; do put_exec "${shim}" "/usr/bin/${shim##*
 for alias in "${RUNTIME}"/compat/applications/*.desktop; do put "${alias}" "/usr/share/applications/${alias##*/}"; done
 novrin_has_echo || while IFS= read -r f; do rm -f -- "/usr/bin/${f##*/}" "/usr/share/applications/${f##*/}"; done \
     < <(grep -l -E '^(exec novrin-echo-|Icon=org\.novrin\.echo$)' "${RUNTIME}"/compat/bin/* "${RUNTIME}"/compat/applications/*.desktop)  # novrin_has_echo: Server drops the old names of ECHO
+novrin_has_desktop_apps || while IFS= read -r f; do rm -f -- "/usr/bin/${f##*/}" "/usr/share/applications/${f##*/}"; done \
+    < <(grep -l -E '^(exec novrin-vscode |exec novrin-run-exe |Exec=novrin-vscode$|Exec=novrin-run-exe %f$|Exec=novrin-web-app (deepseek|perplexity|netflix)$|Exec=novrin-bundle --choose (ai|developer|engineering)$)' "${RUNTIME}"/compat/bin/* "${RUNTIME}"/compat/applications/*.desktop)  # Server drops the old names of the apps it leaves out
 systemctl --global enable novrin-user-updates.service
 test -x /usr/libexec/kf6/kconf_update || { echo "kconf_update missing: Novrin's user updates cannot run" >&2; exit 1; }
 test -L /etc/systemd/user/plasma-workspace.target.wants/novrin-user-updates.service \
@@ -1905,12 +1957,66 @@ for d in ("/usr/share/novrin/chromium/policies", "/etc/opt/chrome/policies", "/e
 PY
 fi  # novrin_has_echo
 # <<< novrin_has_echo
+# >>> novrin_has_desktop_apps: R42, the desktop apps Server leaves out; Normal keeps them all (test-server-apps.sh).
+if novrin_has_desktop_apps; then
+    for p in /usr/share/applications/org.novrin.ai.deepseek.desktop /usr/share/applications/org.novrin.ai.perplexity.desktop \
+             /usr/share/applications/org.novrin.ai.install-local.desktop /usr/share/applications/org.novrin.bundle.developer.desktop \
+             /usr/share/applications/org.novrin.bundle.engineering.desktop /usr/share/applications/org.novrin.vscode.desktop \
+             /usr/bin/novrin-vscode /usr/share/flatpak/preinstall.d/novrin-vscode.preinstall \
+             /usr/share/icons/hicolor/scalable/apps/org.novrin.ai.deepseek.svg /usr/share/icons/hicolor/scalable/apps/org.novrin.ai.perplexity.svg \
+             /usr/share/icons/hicolor/scalable/apps/org.novrin.ai.vscode.svg /usr/bin/waydroid /usr/lib/systemd/system/waydroid-container.service \
+             /usr/lib/tmpfiles.d/novrin-waydroid.conf /usr/share/licenses/novrin/waydroid.txt \
+             /usr/share/flatpak/preinstall.d/novrin-media.preinstall /usr/share/flatpak/preinstall.d/novrin-bottles.preinstall \
+             /usr/share/applications/org.novrin.netflix.desktop /usr/share/icons/hicolor/scalable/apps/org.novrin.netflix.svg; do
+        [[ -e "${p}" ]] || { echo "Normal edition: ${p} is missing" >&2; exit 1; }
+    done
+    grep -qF 'novrin-bundle --choose ai' /usr/bin/novrin-welcome || { echo "Normal edition: the tour has no local AI step" >&2; exit 1; }
+    [[ "$(grep -c -E '^(video/[^=]*=org\.videolan\.VLC|audio/[^=]*=org\.kde\.elisa)\.desktop;?$' /etc/xdg/kde-mimeapps.list)" -eq 50 ]] \
+        || { echo "Normal edition: kde-mimeapps.list lacks its VLC and Elisa lines" >&2; exit 1; }
+    firewall-offline-cmd --zone=trusted --query-interface=waydroid0 >/dev/null || { echo "Normal edition: waydroid0 is not trusted" >&2; exit 1; }
+    ! grep -qx 'NoDisplay=true' /usr/share/applications/org.kde.plasma.emojier.desktop || { echo "Normal edition: the Emoji Selector is hidden" >&2; exit 1; }
+else
+    for p in /usr/share/applications/org.novrin.ai.deepseek.desktop /usr/share/applications/org.novrin.ai.perplexity.desktop \
+             /usr/share/applications/org.novrin.ai.install-local.desktop /usr/share/applications/org.novrin.bundle.developer.desktop \
+             /usr/share/applications/org.novrin.bundle.engineering.desktop /usr/share/applications/org.novrin.vscode.desktop \
+             /usr/bin/novrin-vscode /usr/share/flatpak/preinstall.d/novrin-vscode.preinstall \
+             /usr/share/icons/hicolor/scalable/apps/org.novrin.ai.deepseek.svg /usr/share/icons/hicolor/scalable/apps/org.novrin.ai.perplexity.svg \
+             /usr/share/icons/hicolor/scalable/apps/org.novrin.ai.vscode.svg /usr/bin/waydroid /usr/lib/systemd/system/waydroid-container.service \
+             /usr/lib/tmpfiles.d/novrin-waydroid.conf /usr/share/licenses/novrin/waydroid.txt \
+             /usr/share/flatpak/preinstall.d/novrin-media.preinstall /usr/share/flatpak/preinstall.d/novrin-bottles.preinstall \
+             /usr/share/applications/org.novrin.netflix.desktop /usr/share/icons/hicolor/scalable/apps/org.novrin.netflix.svg; do
+        [[ ! -e "${p}" && ! -L "${p}" ]] || { echo "Server edition: ${p} is installed" >&2; exit 1; }
+    done
+    ! rpm -q waydroid >/dev/null 2>&1 || { echo "Server edition: waydroid is installed" >&2; exit 1; }
+    ! firewall-offline-cmd --zone=trusted --query-interface=waydroid0 >/dev/null 2>&1 || { echo "Server edition: waydroid0 is trusted" >&2; exit 1; }
+    ! grep -qiE 'vlc|elisa' /etc/xdg/kde-mimeapps.list || { echo "Server edition: kde-mimeapps.list names VLC or Elisa" >&2; exit 1; }
+    ! grep -rqsE 'com\.usebottles\.bottles|org\.videolan\.VLC|org\.kde\.elisa|com\.visualstudio\.code' /usr/share/flatpak/preinstall.d \
+        || { echo "Server edition: a preinstall names Bottles, VLC, Elisa or VS Code" >&2; exit 1; }
+    if grep -qF 'novrin-bundle' /usr/bin/novrin-welcome || ! bash -n /usr/bin/novrin-welcome; then echo "Server edition: the tour still offers local AI apps" >&2; exit 1; fi
+    ! grep -rlsE '^Exec=novrin-bundle|^Exec=novrin-web-app (deepseek|perplexity|netflix)$' /usr/share/applications /etc/xdg/autostart \
+        || { echo "Server edition: an entry above still offers a removed app" >&2; exit 1; }
+    for f in "${RUNTIME}"/compat/bin/* "${RUNTIME}"/compat/applications/*.desktop; do  # their old names (compat)
+        grep -q -E '^(exec novrin-vscode |exec novrin-run-exe |Exec=novrin-vscode$|Exec=novrin-run-exe %f$|Exec=novrin-web-app (deepseek|perplexity|netflix)$|Exec=novrin-bundle --choose (ai|developer|engineering)$)' "${f}" || continue
+        [[ ! -e "/usr/bin/${f##*/}" && ! -e "/usr/share/applications/${f##*/}" ]] || { echo "Server edition: old name ${f##*/} is installed" >&2; exit 1; }
+    done
+    assert_line /usr/share/applications/org.kde.plasma.emojier.desktop 'NoDisplay=true'
+    if rpm -q Sunshine > /dev/null || [[ -e /usr/lib/systemd/user/app-dev.lizardbyte.app.Sunshine.service ]] \
+        || compgen -G '/usr/share/applications/dev.lizardbyte.app.Sunshine*.desktop' > /dev/null; then
+        echo "Server edition: Sunshine is installed" >&2; exit 1
+    fi
+    ! grep -qF 'Install Local AI Apps' /usr/bin/novrin-welcome || { echo "Server edition: the tour names Install Local AI Apps" >&2; exit 1; }
+    ICONS_LEFT="$(find /usr/share/icons -name 'org.novrin.ai.deepseek.svg' -o -name 'org.novrin.ai.perplexity.svg' -o -name 'org.novrin.ai.vscode.svg' -o -name 'org.novrin.netflix.svg')"
+    [[ -z "${ICONS_LEFT}" ]] || { echo "Server edition: icons of removed apps: ${ICONS_LEFT}" >&2; exit 1; }
+fi  # novrin_has_desktop_apps
+# <<< novrin_has_desktop_apps
+if novrin_has_desktop_apps; then
 # Every Waydroid/LXC folder in /var is also created at boot (machines that update into this image).
 for d in /var/lib/lxc /var/lib/lxcfs /var/lib/waydroid; do
     grep -qE "^d ${d} " /usr/lib/tmpfiles.d/novrin-waydroid.conf || { echo "no tmpfiles entry for ${d}" >&2; exit 1; }
 done
 [[ "$(systemctl is-enabled waydroid-container.service)" == enabled ]] \
     || { echo "waydroid-container.service is not enabled" >&2; exit 1; }
+fi  # novrin_has_desktop_apps
 for tool in kdialog pkexec python3 git; do
     command -v "${tool}" >/dev/null || { echo "${tool} missing: Novrin's helpers need it" >&2; exit 1; }
 done
@@ -2093,8 +2199,10 @@ for theme in Novrin NovrinDark; do
         test -s "/usr/share/icons/${theme}/${f}" || { echo "icon theme ${theme} incomplete: ${f}" >&2; exit 1; }
     done
 done
+if novrin_has_desktop_apps; then
 test -x /usr/bin/novrin-run-exe
 test -s /usr/share/flatpak/preinstall.d/novrin-bottles.preinstall
+fi  # novrin_has_desktop_apps
 # The Novrin browser is Chrome, the default for web pages, its policies valid. R21: the Chromium
 # Flatpak is not preinstalled (flatpak preinstall removes it from machines that have it), and no
 # Chromium policy extension is linked into Flatpak.
@@ -2332,7 +2440,9 @@ assert_line "${PROFILE}/plasma-localerc" 'LANG=en_GB.UTF-8'
 # Captured first: "locale -a | grep -q" can fail under pipefail when grep exits early.
 LOCALES="$(locale -a)"
 grep -qix 'en_GB.utf8' <<<"${LOCALES}" || { echo "en_GB locale missing from the image" >&2; exit 1; }
-assert_line /etc/xdg/kde-mimeapps.list 'application/x-ms-dos-executable=org.novrin.windows-app.desktop'
+novrin_has_desktop_apps && assert_line /etc/xdg/kde-mimeapps.list 'application/x-ms-dos-executable=org.novrin.windows-app.desktop'
+novrin_has_desktop_apps || { [[ ! -e /usr/bin/novrin-run-exe && ! -e /usr/share/applications/org.novrin.windows-app.desktop ]] \
+    && ! grep -q 'windows-app' /etc/xdg/kde-mimeapps.list; } || { echo "Server edition: the Windows-program handler is installed" >&2; exit 1; }
 for scheme in NovrinDawn NovrinDusk NovrinCoast NovrinSage NovrinEmber NovrinGraphite; do
     test -s "/usr/share/color-schemes/${scheme}.colors" || { echo "colour scheme ${scheme} missing" >&2; exit 1; }
 done
@@ -2427,8 +2537,11 @@ done <<< "${PINNED_APPS}"
 test -x /usr/bin/novrin-web-app || { echo "AI web app helper missing" >&2; exit 1; }
 test -x /usr/bin/novrin-github-copilot || { echo "GitHub Copilot launcher missing" >&2; exit 1; }
 assert_line /usr/share/applications/org.novrin.ai.gemini.desktop 'Exec=novrin-web-app gemini'
+if novrin_has_desktop_apps; then
 assert_line /usr/share/applications/org.novrin.ai.deepseek.desktop 'Exec=novrin-web-app deepseek'
+fi  # novrin_has_desktop_apps
 assert_line /usr/share/applications/org.novrin.ai.copilot.desktop 'Exec=novrin-web-app copilot'
+if novrin_has_desktop_apps; then
 assert_line /usr/share/applications/org.novrin.ai.perplexity.desktop 'Exec=novrin-web-app perplexity'
 assert_line /usr/share/applications/org.novrin.netflix.desktop 'Exec=novrin-web-app netflix'
 assert_line /usr/share/applications/org.novrin.netflix.desktop 'StartupWMClass=chrome-www.netflix.com__-Default'
@@ -2438,14 +2551,17 @@ for theme in hicolor Novrin NovrinDark; do
     test -s "/usr/share/icons/${theme}/scalable/apps/org.novrin.netflix.svg" \
         || { echo "icon org.novrin.netflix missing in ${theme}" >&2; exit 1; }
 done
+fi  # novrin_has_desktop_apps
 assert_line /usr/share/applications/org.novrin.github-copilot.desktop 'Exec=novrin-github-copilot'
+if novrin_has_desktop_apps; then
 # VS Code with GitHub Copilot: preinstalled from Flathub on first start, never in the image.
 test -x /usr/bin/novrin-vscode || { echo "VS Code launcher missing" >&2; exit 1; }
 assert_line /usr/share/applications/org.novrin.vscode.desktop 'Exec=novrin-vscode'
 assert_line /usr/share/flatpak/preinstall.d/novrin-vscode.preinstall '[Flatpak Preinstall com.visualstudio.code]'
 assert_line /usr/share/novrin/bundles/vscode.list "com.visualstudio.code|VS Code: Microsoft's code editor, with GitHub Copilot"
 [[ ! -e /var/lib/flatpak/app/com.visualstudio.code ]] || { echo "VS Code is in the image; it must come from Flathub on first start" >&2; exit 1; }
-for icon in chatgpt claude gemini deepseek copilot perplexity github-copilot vscode; do
+fi  # novrin_has_desktop_apps
+for icon in chatgpt claude gemini copilot github-copilot $(novrin_has_desktop_apps && echo deepseek perplexity vscode); do
     for theme in hicolor Novrin NovrinDark; do
         test -s "/usr/share/icons/${theme}/scalable/apps/org.novrin.ai.${icon}.svg" \
             || { echo "icon org.novrin.ai.${icon} missing in ${theme}" >&2; exit 1; }
@@ -2459,10 +2575,12 @@ for gone in /usr/bin/nordvpn /usr/lib/nordvpn-gui /usr/share/flatpak/preinstall.
     [[ ! -e "${gone}" ]] || { echo "${gone}: NordVPN and Surfshark are no longer part of Novrin" >&2; exit 1; }
 done
 ! rpm -q nordvpn nordvpn-gui >/dev/null 2>&1 || { echo "a NordVPN package is still installed" >&2; exit 1; }
+if novrin_has_desktop_apps; then
 assert_line /usr/share/flatpak/preinstall.d/novrin-media.preinstall '[Flatpak Preinstall org.videolan.VLC]'
 assert_line /etc/xdg/kde-mimeapps.list 'video/mp4=org.videolan.VLC.desktop'
 assert_line /usr/share/flatpak/preinstall.d/novrin-media.preinstall '[Flatpak Preinstall org.kde.elisa]'
 assert_line /etc/xdg/kde-mimeapps.list 'audio/mpeg=org.kde.elisa.desktop'
+fi  # novrin_has_desktop_apps
 MIME_TYPES="$(cat /usr/share/mime/types)"
 while IFS='=' read -r type _; do
     grep -qxF -- "${type}" <<<"${MIME_TYPES}" || { echo "kde-mimeapps.list: ${type} is not a known MIME type" >&2; exit 1; }

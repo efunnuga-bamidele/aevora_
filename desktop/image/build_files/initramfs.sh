@@ -34,11 +34,15 @@ initrd_modules() { sed -n '/^dracut modules:$/,/^=\+$/p' "$1"; }
 #    both listings; everything else is still compared entry by entry.
 #    The Shield hardening sysctl file (R15) and the memory one (R18) are the same case as inotify,
 #    and so is the Server edition's non-local-bind file (R38-10); Normal never has it.
+#  - INITRD_MAY_DROP: parent files the Server edition removes along with their package. Aurora's
+#    Sunshine RPM ships modules-load.d/60-sunshine.conf (uhid), which dracut copies in; Server
+#    removes Sunshine (R42-4), so the rebuild lacks it. Left out of both listings, like the above.
 # Those sizes are blanked and that mode is normalised on both sides; path, mode, owner and group
 # of the other allowed entries are still compared.
 INITRD_MAY_ADD="usr/lib/sysctl.d/53-brave.conf usr/lib/sysctl.d/60-novrin-inotify.conf usr/lib/sysctl.d/60-novrin-hardening.conf usr/lib/sysctl.d/61-novrin-memory.conf usr/lib/sysctl.d/60-novrin-server.conf"
+INITRD_MAY_DROP="usr/lib/modules-load.d/60-sunshine.conf"
 initrd_allowed() {
-    awk -v allowed="usr/lib/initrd-release $*" -v may_add="${INITRD_MAY_ADD}" '
+    awk -v allowed="usr/lib/initrd-release $*" -v may_add="${INITRD_MAY_ADD} ${INITRD_MAY_DROP}" '
         BEGIN { n = split(allowed, a, " "); for (i = 1; i <= n; i++) size_may_change[a[i]] = 1
                 n = split(may_add, m, " "); for (i = 1; i <= n; i++) added[m[i]] = 1 }
         added[$1] { next }

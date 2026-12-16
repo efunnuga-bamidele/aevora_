@@ -106,6 +106,10 @@ expect pass "allowed: the image's own sysctl drop-in, which dracut copies in (R7
     '$a -rw-r--r--   1 root     root          424 Jan  1  1970 usr/lib/sysctl.d/60-novrin-inotify.conf'
 expect pass "allowed: the Server edition's sysctl drop-in, which dracut copies in (R38-10)" \
     '$a -rw-r--r--   1 root     root          449 Jan  1  1970 usr/lib/sysctl.d/60-novrin-server.conf'
+expect pass "allowed: Server drops Sunshine's modules-load file with the package (R42-4)" '' \
+    '$a -rw-r--r--   1 root     root           67 Jan  1  1970 usr/lib/modules-load.d/60-sunshine.conf'
+expect fail "another modules-load file dropped" '' \
+    '$a -rw-r--r--   1 root     root           10 Jan  1  1970 usr/lib/modules-load.d/99-other.conf'
 expect fail "another sysctl drop-in" '$a -rw-r--r--   1 root     root          100 Jan  1  1970 usr/lib/sysctl.d/99-other.conf'
 expect fail "NordVPN's ld.so.conf.d entry is no longer allowed (R37: NordVPN removed)" \
     '$a -rw-r--r--   1 root     root           17 Jan  1  1970 etc/ld.so.conf.d/nordvpn.conf'

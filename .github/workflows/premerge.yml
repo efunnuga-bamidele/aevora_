@@ -117,6 +117,8 @@ jobs:
         run: bash tools/tests/test-tray-cap.sh
       - name: ECHO per edition (Normal has it; Server has none, and its desktop has CPU and memory only)
         run: bash tools/tests/test-echo-edition.sh
+      - name: Server apps (Server leaves out the R42 desktop apps; Normal keeps them)
+        run: bash tools/tests/test-server-apps.sh
       - name: Novrin Files (file operations, opening at a folder, build wiring)
         run: bash tools/tests/test-novrin-files.sh
 
@@ -292,7 +294,7 @@ jobs:
           desktop/image/build_files/server.sh desktop/shell/runtime/server/bin/novrin-server tools/tests/test-novrin-server.sh
           desktop/shell/runtime/server/commands.d/*.sh tools/tests/test-novrin-server-vpn.sh tools/tests/test-novrin-server-backup.sh
           desktop/shell/runtime/server/prepare.d/*.sh desktop/shell/runtime/server/hooks.d/*.sh
-          desktop/shell/runtime/server/config/mosquitto/entry.sh tools/tests/test-novrin-server-remote.sh tools/tests/test-echo-edition.sh
+          desktop/shell/runtime/server/config/mosquitto/entry.sh tools/tests/test-novrin-server-remote.sh tools/tests/test-echo-edition.sh tools/tests/test-server-apps.sh
           tools/build-server-manual.sh tools/tests/test-server-manual.sh
 
   server-manual:

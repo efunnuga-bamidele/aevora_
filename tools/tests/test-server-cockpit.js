@@ -169,5 +169,42 @@ check("caLink", [C.caLink({ ca: { url: "https://srv.local/novrin-ca.crt" } }), C
     C.caLink({ server_name: "srv.example.com" }), C.caLink({ server_name: "bad name" }), C.caLink({ ca: { url: "javascript:x" }, server_name: "srv" })],
     ["https://srv.local/novrin-ca.crt", "https://srv.local/novrin-ca.crt", "https://srv.example.com/novrin-ca.crt", null, "https://srv.local/novrin-ca.crt"]);
 
+// --- the page's files -----------------------------------------------------------------------------
+const read = (f) => fs.readFileSync(path.join(PKG, f), "utf8");
+let manifest = null;
+try { manifest = JSON.parse(read("manifest.json")); } catch (e) { manifest = null; }
+const entry = manifest && manifest.menu && manifest.menu.index;
+check("manifest.json is JSON, version 0", manifest && manifest.version, 0);
+check("manifest.json: a main-menu entry labelled Novrin Server at index.html (URL /novrin-server)", entry && [entry.label, entry.path], ["Novrin Server", "index.html"]);
+check("manifest.json lets the VPN QR load from a Blob URL", /img-src[^;]*\bblob:/.test((manifest && manifest["content-security-policy"]) || ""), true);
+const html = read("index.html");
+check("index.html loads Cockpit, commands.js and the page script, in order",
+    [...html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/g)].map((m) => m[1]), ["../base1/cockpit.js", "commands.js", "novrin-server.js"]);
+check("index.html: no inline <script> code", [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)].filter((m) => !/\bsrc=/.test(m[1]) || m[2].trim() !== "").length, 0);
+check("index.html: no inline handlers or style attributes", /\son[a-z]+=|\sstyle=/i.test(html), false);
+check("index.html: no external URLs", (html.match(/(?:src|href)="(?:https?:)?\/\/[^"]*"|https?:\/\/[A-Za-z0-9]/g) || []), []);
+check("index.html: a panel for every section", ["apps", "overview", "backups", "vpn", "names", "expose", "security", "samba", "headscale", "garage", "exitnode", "reach", "updates", "trust"]
+    .filter((p) => !html.includes(`id="p-${p}"`) || !html.includes(`data-panel="${p}">`)), []);
+check("index.html: one confirm dialog", (html.match(/<dialog\b/g) || []).length, 1);
+const js = read("novrin-server.js"), cj = read("commands.js");
+check("no innerHTML/outerHTML/insertAdjacentHTML/document.write in the JS",
+    [js, cj].map((t) => /\.(innerHTML|outerHTML)\s*=|insertAdjacentHTML|document\.write/.test(t)), [false, false]);
+check("no innerHTML = assignment with a variable", [js, cj].some((t) => /innerHTML\s*\+?=\s*[A-Za-z_$`]/.test(t)), false);
+check("the page spawns in one place, and runs commands only through act()",
+    [(js.match(/cockpit\.spawn\(/g) || []).length, (js.match(/\brun\(/g) || []).length], [1, 2]);
+check("act() confirms DESTRUCTIVE actions", /async function act\(cmd\) \{\s*if \(C\.DESTRUCTIVE\.has\(cmd\.action\)\)/.test(js), true);
+check("the VPN QR is an image from a Blob URL", /new Blob\(\[dev\.qr_svg\]/.test(js) && /URL\.createObjectURL/.test(js), true);
+check("commands.js uses no DOM or cockpit", /\b(document|window|cockpit)\./.test(cj.replace(/^\s*\/\/.*$/gm, "")), false);
+const css = read("novrin-server.css");
+check("CSS: one column under 640px", /@media \(max-width: 640px\)[\s\S]*grid-template-columns: 1fr/.test(css), true);
+check("CSS: a reduced-motion rule", /@media \(prefers-reduced-motion: reduce\)\s*\{[\s\S]*(animation|transition): none/.test(css), true);
+check("CSS: the navy glass tokens", ["165deg", "#4a6cf0", "#3554d1", "#eef2ff", "rgba(226, 232, 255, 0.76)", "rgba(255, 255, 255, 0.085)",
+    "rgba(255, 255, 255, 0.035)", "rgba(255, 255, 255, 0.11)", "cubic-bezier(.32, 1.22, .48, 1)", "backdrop-filter", "--nv-r-card: 20px", "--nv-r-button: 12px", "--nv-r-row: 10px"]
+    .filter((t) => !css.includes(t)), []);
+check("CSS: 44px touch targets", /--nv-touch: 44px/.test(css) && /min-height: var\(--nv-touch\)/.test(css), true);
+check("CSS: no external fonts or imports", /@import|@font-face|url\(\s*["']?(https?:)?\/\//.test(css), false);
+for (const [f, t] of [["index.html", html], ["novrin-server.js", js], ["commands.js", cj], ["novrin-server.css", css], ["manifest.json", read("manifest.json")]])
+    check(`${f}: no Memory limits or other brands`, /MemoryHigh|MemoryMax|aevora|brave/i.test(t), false);
+
 console.log(fail ? `${fail} failed` : "all passed");
 process.exit(fail ? 1 : 0);

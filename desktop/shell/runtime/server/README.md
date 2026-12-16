@@ -46,6 +46,7 @@ devices. The RAM figures are rough: what the app uses when idle on a small home 
 | `vaultwarden` | Vaultwarden (passwords) | Bitwarden-compatible password manager | off | `https://<host>.local:8408/` | ~30 MB | `novrin-server enable vaultwarden` |
 | `paperless` | Paperless-ngx (documents) | Scan, OCR and search your paper documents | off | `https://<host>.local:8409/` | ~600 MB | `novrin-server enable paperless` |
 | `forgejo` | Forgejo (Git) | Self-hosted Git forge | off | `https://<host>.local:8410/` | ~150 MB | `novrin-server enable forgejo` |
+| `forgejorunner` | Forgejo Runner (CI jobs) | Runs Forgejo Actions jobs in rootless containers | off | - | ~100 MB idle | `novrin-server enable forgejorunner` |
 | `uptimekuma` | Uptime Kuma | Watches sites and services and alerts when they go down | off | `https://<host>.local:8411/` | ~150 MB | `novrin-server enable uptimekuma` |
 | `netdata` | Netdata | Live charts of CPU, memory, disks and network | off | `https://<host>.local:8412/` | ~200 MB | `novrin-server enable netdata` |
 | `dozzle` | Dozzle (container logs) | Live logs of the running containers | off | `https://<host>.local:8413/` | ~30 MB | `novrin-server enable dozzle` |

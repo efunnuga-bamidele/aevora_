@@ -54,3 +54,21 @@ Tokens are typed by you in the web UI and stored by Forgejo; nothing in Novrin S
 
 `novrin-server backup` runs `forgejo dump` every night while Forgejo is on (see backups.md): one
 archive with the database, the repositories and the settings.
+
+## CI jobs: the Forgejo Runner (optional, off)
+
+`novrin-server enable forgejorunner` (about 100 MB idle) turns Forgejo on too, then prepares the
+system user `novrin-runner`: a subuid/subgid range, lingering, and its own rootless Podman socket.
+Register it once with a token from Site administration, Actions, Runners, Create new runner:
+
+    sudo novrin-server forgejo runner-register
+
+The token is typed at a hidden prompt and passed to the runner on its standard input, never on a
+command line. The runner reaches Forgejo on `127.0.0.1:13010` (same machine, no TLS needed on
+loopback); its jobs run in `node:20-bookworm` containers (label `docker`) and reach Forgejo by its
+HTTPS name, trusting Caddy's certificate for that address only.
+
+**Risk:** a job runs code from your repositories, and whatever those repositories pull in, with
+access to `novrin-runner`'s containers and to your network. It is not root, but treat it as code
+running on your server: register the runner only for repositories you trust, and never let it run
+workflows from forks or other people's pull requests.

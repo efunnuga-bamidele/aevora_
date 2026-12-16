@@ -36,3 +36,4 @@ supabase	Supabase (Postgres, auth, storage, realtime)	backend	off	~2–4 GB	8430
 garage	Garage (S3 storage)	backend	off	~50 MB	8418	13018	novrin-garage.service	-	S3-compatible object storage for your apps and backups
 pocketbase	PocketBase	backend	off	~30–100 MB	8419	13019	novrin-pocketbase.service	-	Backend in one file: database, auth, file storage, realtime, admin UI
 rustdesk	RustDesk Server	remote	off	~30 MB	direct:21116	-	novrin-rustdesk.service,novrin-rustdesk-relay.service	-	Your own ID and relay server for RustDesk remote desktop
+forgejorunner	Forgejo Runner (CI jobs)	code	off	~100 MB idle	-	-	novrin-forgejo-runner.service	forgejo	Runs Forgejo Actions jobs in rootless containers

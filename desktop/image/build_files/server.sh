@@ -95,6 +95,7 @@ install -D -m 0755 /tmp/novrin-pocketbase/out/pocketbase /usr/libexec/novrin-ser
     || { echo "/usr/libexec/novrin-server/pocketbase is not PocketBase ${POCKETBASE_VERSION}" >&2; exit 1; }
 rm -rf /tmp/novrin-pocketbase
 put "${SERVER}/config/pocketbase/novrin-pocketbase.sysusers" /usr/lib/sysusers.d/novrin-pocketbase.conf
+put "${SERVER}/config/forgejorunner/novrin-runner.sysusers" /usr/lib/sysusers.d/novrin-runner.conf
 
 # --- The core runs at boot. Quadlet units (Homepage) are generated and enable themselves through
 # their own [Install] section; they are never systemctl-enabled.

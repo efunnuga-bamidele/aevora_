@@ -75,6 +75,13 @@ server_line '# Server: no local AI apps, so the tour skips their step (five line
     && [[ "$(diff "${RT}/bin/novrin-welcome" "${WORK}/welcome" | grep -c '^<')" -eq 5 ]] \
     && bash -n "${WORK}/welcome" && grep -qF 'novrin-quick theme' "${WORK}/welcome"
 result "Server's tour drops the local AI step (five lines) and stays valid bash" $?
+server_line '# Server: the tour'"'"'s opening line no longer names Install Local AI Apps.' \
+        /usr/bin/novrin-welcome "${WORK}/welcome" \
+    && ! grep -qF 'Install Local AI Apps' "${WORK}/welcome" && grep -qF '(Desktop Layout).' "${WORK}/welcome"
+result "Server's tour opening line names only Desktop Layout" $?
+grep -qxF 'novrin_has_desktop_apps || ! rpm -q Sunshine > /dev/null || rpm -e Sunshine' "${BUILD}" \
+    && grep -qF 'echo "Server edition: Sunshine is installed"' "${BUILD}"
+result "Server removes Aurora's Sunshine RPM and asserts it is gone" $?
 cp "${RT}/kde-mimeapps.list" "${WORK}/mime"
 server_line '# Server: no VLC or Elisa, so their video and audio lines go (each type once per section); those types stay unset.' \
         /etc/xdg/kde-mimeapps.list "${WORK}/mime" \

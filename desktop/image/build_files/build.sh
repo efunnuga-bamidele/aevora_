@@ -197,6 +197,9 @@ put_exec "${RUNTIME}/bin/novrin-welcome" /usr/bin/novrin-welcome
 # Server: no local AI apps, so the tour skips their step (five lines: the question over three, the call, fi).
 novrin_has_desktop_apps || [[ "$(sed -i -e '/^if kdialog .*--yesno "Install AI apps that run on this computer /,/^fi$/{w /dev/stdout' -e 'd}' /usr/bin/novrin-welcome | wc -l)" -eq 5 ]] \
     || { echo "Server edition: novrin-welcome's local AI step not found" >&2; exit 1; }
+# Server: the tour's opening line no longer names Install Local AI Apps.
+novrin_has_desktop_apps || [[ "$(sed -i 's/ (Desktop Layout, Install Local AI Apps)\./ (Desktop Layout)./w /dev/stdout' /usr/bin/novrin-welcome | wc -l)" -eq 1 ]] \
+    || { echo "Server edition: novrin-welcome's opening line not found" >&2; exit 1; }
 put "${RUNTIME}/applications/org.novrin.welcome.desktop" /usr/share/applications/org.novrin.welcome.desktop
 put "${RUNTIME}/applications/org.novrin.welcome-autostart.desktop" /etc/xdg/autostart/org.novrin.welcome.desktop
 if novrin_has_desktop_apps; then
@@ -611,6 +614,8 @@ rm -rf /usr/share/plasma/look-and-feel/org.kde.breezedark.desktop \
        /usr/share/plasma/look-and-feel/org.kde.breezetwilight.desktop
 # (The stock colour schemes are removed at the end, after every package that ships some.)
 
+# Server: Aurora's Sunshine (game streaming host, its own RPM; nothing requires it) is removed.
+novrin_has_desktop_apps || ! rpm -q Sunshine > /dev/null || rpm -e Sunshine
 # Server: the Emoji Selector (plasma-desktop, kept) is hidden from the menu.
 novrin_has_desktop_apps || sed -i -e '/^NoDisplay=/d' -e 's/^\[Desktop Entry\]$/[Desktop Entry]\nNoDisplay=true/' /usr/share/applications/org.kde.plasma.emojier.desktop
 novrin_has_desktop_apps || grep -qx 'NoDisplay=true' /usr/share/applications/org.kde.plasma.emojier.desktop || { echo "could not hide the Emoji Selector" >&2; exit 1; }
@@ -1987,6 +1992,11 @@ else
         [[ ! -e "/usr/bin/${f##*/}" && ! -e "/usr/share/applications/${f##*/}" ]] || { echo "Server edition: old name ${f##*/} is installed" >&2; exit 1; }
     done
     assert_line /usr/share/applications/org.kde.plasma.emojier.desktop 'NoDisplay=true'
+    if rpm -q Sunshine > /dev/null || [[ -e /usr/lib/systemd/user/app-dev.lizardbyte.app.Sunshine.service ]] \
+        || compgen -G '/usr/share/applications/dev.lizardbyte.app.Sunshine*.desktop' > /dev/null; then
+        echo "Server edition: Sunshine is installed" >&2; exit 1
+    fi
+    ! grep -qF 'Install Local AI Apps' /usr/bin/novrin-welcome || { echo "Server edition: the tour names Install Local AI Apps" >&2; exit 1; }
 fi  # novrin_has_desktop_apps
 # <<< novrin_has_desktop_apps
 if novrin_has_desktop_apps; then

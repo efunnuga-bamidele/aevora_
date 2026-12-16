@@ -1,8 +1,14 @@
-# Syncthing: own login (set it on the first visit).
+# Syncthing: no login until one is set, so Caddy asks for the web password (user admin) first.
 {$NOVRIN_SERVER_NAME}:8403, {$NOVRIN_SERVER_TS_NAME:localhost}:8403 {
 	import novrin_private
+	import novrin_access_log
+	basic_auth {
+		admin {$NOVRIN_WEB_HASH}
+	}
 	reverse_proxy 127.0.0.1:8384 {
 		# Syncthing refuses a Host header that is not its own address.
 		header_up Host {upstream_hostport}
+		# The web password is Caddy's; Syncthing would try it against its own GUI login if one is set.
+		header_up -Authorization
 	}
 }

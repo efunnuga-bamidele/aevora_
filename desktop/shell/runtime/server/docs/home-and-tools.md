@@ -70,9 +70,8 @@ figures are rough, for a 16 GB laptop; no app has a memory ceiling.
 ## Portainer CE (`portainer`): manage containers in a browser
 
 - Address: `https://<server>:8414`.
-- First login: create the admin user on first visit, **within 5 minutes of the first start**. After that
-  Portainer locks itself and shows a timeout page; run `sudo systemctl restart novrin-portainer` and
-  create the admin at once.
+- First login: user `admin`, password `ADMIN_PASSWORD` from `sudo novrin-server secret portainer`.
+  Novrin Server makes it at the first start, so nobody else can claim the admin on the first visit.
 - RAM: about 60 MB.
 - Data: `/var/lib/novrin-server/portainer` (users, settings).
 - Security: Portainer gets the Podman socket, which is root-equivalent access to Podman on this

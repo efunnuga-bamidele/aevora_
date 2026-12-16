@@ -1,4 +1,4 @@
-# Portainer: own login (the admin is created on first visit, within 5 minutes of the first start).
+# Portainer: own login; user admin is made at the first start from secrets/portainer-admin.
 {$NOVRIN_SERVER_NAME}:8414, {$NOVRIN_SERVER_TS_NAME:localhost}:8414 {
 	import novrin_private
 	reverse_proxy 127.0.0.1:13014

@@ -155,6 +155,27 @@ while IFS= read -r hit; do bad "${hit#"${SRV}/"}: a public site must not import 
     < <(grep -n 'novrin_private' "${SRV}"/caddy/public/*.caddyfile)
 result "every LAN site starts with import novrin_private; no public site imports it" "${r}"
 
+# Apps whose first visitor would become their admin are never left open: Portainer gets its admin from
+# a file made by prepare; Syncthing (no login until one is set), Dozzle and Netdata sit behind the web
+# password and stay private.
+r=0
+PQ="${Q}/novrin-portainer.container"
+pfile="$(sed -n 's/^Exec=.*--admin-password-file \([^ ]*\).*$/\1/p' "${PQ}")"
+[[ -n "${pfile}" ]] || { bad "novrin-portainer.container: Exec= does not pass --admin-password-file"; r=1; }
+grep -qxF "Volume=/var/lib/novrin-server/secrets/portainer-admin:${pfile:-?}:ro" "${PQ}" \
+    || { bad "novrin-portainer.container: secrets/portainer-admin is not mounted read-only at ${pfile:-?}"; r=1; }
+# shellcheck disable=SC2016 # literal ${SECRETS}
+grep -qF '${SECRETS}/portainer-admin' "${SRV}/prepare.d/portainer.sh" 2>/dev/null \
+    || { bad "prepare.d/portainer.sh does not write secrets/portainer-admin"; r=1; }
+for id in syncthing dozzle netdata; do
+    f="${SRV}/caddy/apps/${id}.caddyfile"
+    # shellcheck disable=SC2016 # literal {$NOVRIN_WEB_HASH}
+    awk '/^\timport novrin_private$/ { p = 1 } /^\tbasic_auth \{$/ { b = 1; next } b && /^\t\tadmin \{\$NOVRIN_WEB_HASH\}$/ { a = 1 } b && /^\t\}$/ { b = 0 }
+         END { exit !(p && a) }' "${f}" \
+        || { bad "caddy/apps/${id}.caddyfile: no import novrin_private, or no basic_auth with admin {\$NOVRIN_WEB_HASH}"; r=1; }
+done
+result "first visitor is never admin: Portainer's admin comes from a file; Syncthing, Dozzle, Netdata ask for the web password" "${r}"
+
 python3 - "${SRV}/firewalld/novrin-server-lan.xml" <<'PY'
 import sys, xml.etree.ElementTree as ET
 p = ET.parse(sys.argv[1]).getroot()
@@ -304,6 +325,15 @@ ns prepare forgejo; fs1="$(cat "${FSEC}" 2>/dev/null)"
 result "prepare forgejo: SECRET_KEY and INTERNAL_TOKEN in secrets/forgejo.env (0600), settings apart, data owned by 1000" $?
 ns prepare forgejo && [[ "$(cat "${FSEC}")" == "${fs1}" && "$(stat -c %a "${FSEC}")" == 600 && "$(grep -c . "${FSEC}")" -eq 2 ]]
 result "a second prepare forgejo keeps the same secrets (0600)" $?
+
+PENV="${T}/var/lib/novrin-server/secrets/portainer.env"; PADM="${T}/var/lib/novrin-server/secrets/portainer-admin"
+ns prepare portainer; pa1="$(cat "${PADM}" 2>/dev/null)"
+[[ -s "${PADM}" && "${pa1}" == "$(sed -n 's/^ADMIN_PASSWORD=//p' "${PENV}" 2>/dev/null)" && "$(wc -c < "${PADM}")" -eq "${#pa1}" \
+    && "$(stat -c %a "${PADM}")" == 600 && "$(stat -c %a "${PENV}")" == 600 ]] && called '^chown root:root .*/secrets/\.portainer-admin\.' \
+    && ! compgen -G "${T}/var/lib/novrin-server/secrets/.portainer-admin.*" > /dev/null
+result "prepare portainer: secrets/portainer-admin (0600, root, no newline) holds ADMIN_PASSWORD from secrets/portainer.env" $?
+ns prepare portainer && [[ "$(cat "${PADM}")" == "${pa1}" && "$(stat -c %a "${PADM}")" == 600 ]]
+result "a second prepare portainer keeps the same admin password (0600)" $?
 
 GENV="${T}/var/lib/novrin-server/secrets/garage.env"; GTOML="${T}/var/lib/novrin-server/garage/garage.toml"
 ns prepare garage; gs1="$(cat "${GENV}" 2>/dev/null)"

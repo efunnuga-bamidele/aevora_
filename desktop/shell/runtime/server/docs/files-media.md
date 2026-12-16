@@ -25,8 +25,9 @@ laptop; no app has a memory ceiling.
 ## Syncthing (`syncthing`): folders in sync between devices
 
 - Address: `https://<server>:8403` (the GUI itself only listens on 127.0.0.1:8384).
-- First login: none generated. On the first visit Syncthing asks for a GUI user and password and keeps
-  warning until you set them (Actions > Settings > GUI). Set them before anything else.
+- First login: the browser asks for user `admin` and the web password (`WEB_PASSWORD` from
+  `sudo novrin-server secret caddy`). You can still add Syncthing's own GUI user and password
+  (Actions > Settings > GUI) as a second login.
 - RAM: about 80 MB, more while scanning large folders.
 - Files: folders live under `/var/lib/novrin-server/syncthing` (inside the app: `/var/syncthing`);
   add new folders there, e.g. `/var/syncthing/Photos`. Files belong to UID/GID 1000, the first user

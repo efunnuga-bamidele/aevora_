@@ -1,0 +1,5 @@
+# Forgejo (Git): own login (no sign-ups; the first admin is made on the command line). Also the
+# container registry (<name>:8410/<user>/<image>).
+{$NOVRIN_SERVER_NAME}:8410, {$NOVRIN_SERVER_TS_NAME:localhost}:8410 {
+	reverse_proxy 127.0.0.1:13010
+}

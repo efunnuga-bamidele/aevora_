@@ -198,7 +198,7 @@ esac
 exit 0
 STUB
 chmod +x "${STUBS}/stub"
-for s in systemctl podman firewall-cmd caddy tailscale chcon ip curl pkexec; do ln -s stub "${STUBS}/${s}"; done
+for s in systemctl podman firewall-cmd caddy tailscale chcon ip curl pkexec chown; do ln -s stub "${STUBS}/${s}"; done
 export PATH="${STUBS}:${PATH}" CALLS NS_BIN="${BIN}"
 
 mkroot() {  # mkroot DIR: the files build_files/server.sh installs, at the same paths under DIR
@@ -229,6 +229,16 @@ pw="$(sed -n 's/^POSTGRES_PASSWORD=//p' "${ENV}" 2>/dev/null)"
 result "enable postgres: started, and its start made a 32-character password in secrets/postgres.env (0600)" $?
 ns prepare postgres && [[ "$(sed -n 's/^POSTGRES_PASSWORD=//p' "${ENV}")" == "${pw}" && "$(grep -c . "${ENV}")" -eq 1 ]]
 result "a second prepare postgres keeps the same password" $?
+
+FSEC="${T}/var/lib/novrin-server/secrets/forgejo.env"; FENV="${T}/var/lib/novrin-server/forgejo.env"
+ns prepare forgejo; fs1="$(cat "${FSEC}" 2>/dev/null)"
+[[ "$(sed -n 's/^FORGEJO__security__SECRET_KEY=//p' "${FSEC}" 2>/dev/null)" =~ ^[A-Za-z0-9]{64}$ \
+    && "$(sed -n 's/^FORGEJO__security__INTERNAL_TOKEN=//p' "${FSEC}")" =~ ^[A-Za-z0-9]{64}$ \
+    && "$(stat -c %a "${FSEC}")" == 600 ]] && called '^chown 1000:1000 .*/var/lib/novrin-server/forgejo$' \
+    && grep -qx 'FORGEJO__server__ROOT_URL=https://.*:8410/' "${FENV}" && ! grep -qi 'secret\|token' "${FENV}"
+result "prepare forgejo: SECRET_KEY and INTERNAL_TOKEN in secrets/forgejo.env (0600), settings apart, data owned by 1000" $?
+ns prepare forgejo && [[ "$(cat "${FSEC}")" == "${fs1}" && "$(stat -c %a "${FSEC}")" == 600 && "$(grep -c . "${FSEC}")" -eq 2 ]]
+result "a second prepare forgejo keeps the same secrets (0600)" $?
 
 GENV="${T}/var/lib/novrin-server/secrets/garage.env"; GTOML="${T}/var/lib/novrin-server/garage/garage.toml"
 ns prepare garage; gs1="$(cat "${GENV}" 2>/dev/null)"

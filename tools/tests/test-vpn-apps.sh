@@ -30,5 +30,8 @@ result "the initramfs no longer allows NordVPN's ld.so.conf.d entry" $?
 grep -qE '^novrin-vpn 2\.[0-9]+\.[0-9]+ https://github\.com/efunnuga-bamidele/novrin-vpn/releases/download/v2\.' "${LOCK}"
 result "apps.lock pins Novrin VPN 2.x (WireGuard to the person's own server)" $?
 
+grep -qxF 'rpm -q qrencode >/dev/null || dnf -y install --setopt=install_weak_deps=False qrencode' "${BUILD}"
+result "qrencode (needed by Novrin VPN 2.0) is installed before the apps' no-extras transaction" $?
+
 echo "vpn apps: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]

@@ -1020,6 +1020,8 @@ done < "${APPS_LOCK}"
 # novrin-shield requires /usr/bin/notify-send (libnotify), also used by Novrin Updates below; the
 # app install may add nothing, so libnotify goes in first.
 rpm -q libnotify >/dev/null || dnf -y install --setopt=install_weak_deps=False libnotify
+# R38: Novrin VPN 2.0 shows a profile as a QR code for the phone app (qrencode, from Fedora).
+rpm -q qrencode >/dev/null || dnf -y install --setopt=install_weak_deps=False qrencode
 # Every requirement of both RPMs must already be provided by the image (rpmlib() features and
 # scriptlet shells aside, and what the two RPMs provide themselves, such as config(NAME)), so a
 # missing one is named here rather than as an unexplained extra package. The first field is the

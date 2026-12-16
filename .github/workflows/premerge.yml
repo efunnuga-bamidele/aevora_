@@ -253,6 +253,8 @@ jobs:
           node tools/tests/test-tray-battery.js
           node tools/tests/test-widgets.js
           bash tools/tests/test-novrin-dock.sh
+      - name: Novrin Server Cockpit page (commands and their checks, confirmations, no innerHTML, glass look)
+        run: node tools/tests/test-server-cockpit.js
 
       - name: Shell lint
         run: >-

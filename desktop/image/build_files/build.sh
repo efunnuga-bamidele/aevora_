@@ -1756,6 +1756,8 @@ if [[ "${NOVRIN_EDITION:-personal}" != server ]]; then  # R43-1: Server's CA tru
     done
     [[ ! -e /usr/libexec/novrin-server/novrin-ca-trust-user ]] \
         || { echo "Normal edition: Server's novrin-ca-trust-user is installed" >&2; exit 1; }
+    [[ ! -e /usr/share/cockpit/novrin-server ]] \
+        || { echo "Normal edition: Server's Cockpit page is installed" >&2; exit 1; }  # R44-23
 fi
 for f in /usr/lib/os-release /etc/os-release; do
     assert_line "${f}" 'NAME="Novrin"'

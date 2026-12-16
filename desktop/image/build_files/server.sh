@@ -67,6 +67,11 @@ server_install_tree put "${SERVER}/config" /usr/share/novrin-server/config
 put "${SERVER}/caddy/Caddyfile" /usr/share/novrin-server/caddy/Caddyfile
 server_install_tree put "${SERVER}/caddy/apps" /usr/share/novrin-server/caddy/apps -maxdepth 1 -name '*.caddyfile'
 server_install_tree put "${SERVER}/caddy/public" /usr/share/novrin-server/caddy/public -maxdepth 1 -name '*.caddyfile'
+# R44-23: the Novrin Server page in Cockpit (https://<host>:9090/novrin-server), every file 0644.
+server_install_tree put "${SERVER}/cockpit/novrin-server" /usr/share/cockpit/novrin-server -maxdepth 1
+for f in manifest.json index.html; do
+    [[ -f "/usr/share/cockpit/novrin-server/${f}" ]] || { echo "the Cockpit page's ${f} is not installed" >&2; exit 1; }
+done
 put "${SERVER}/systemd/caddy-novrin-server.conf" /usr/lib/systemd/system/caddy.service.d/50-novrin-server.conf
 server_install_tree put "${SERVER}/systemd" /usr/lib/systemd/system -maxdepth 1 \( -name '*.service' -o -name '*.timer' -o -name '*.target' -o -name '*.path' \)
 put "${SERVER}/firewalld/novrin-server-lan.xml" /usr/lib/firewalld/policies/novrin-server-lan.xml

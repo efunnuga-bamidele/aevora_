@@ -91,6 +91,13 @@ figures are rough, for a 16 GB laptop; no app has a memory ceiling.
   settings and its logs, and logs can contain secrets. SELinux separation is switched off for this
   container (the socket cannot be relabelled). Whoever has the web password can read all logs.
 
+## Home Assistant (`homeassistant`): home automation hub
+
+- Address: `http://<server>:8123/`. Home Assistant answers on this port itself, not through Caddy.
+- First run: Home Assistant's onboarding asks you to create the owner account on the first visit.
+- RAM: about 400 MB.
+- Data: `/var/lib/novrin-server/homeassistant`.
+
 ## Netdata (`netdata`): live charts of the server
 
 - Address: `https://<server>:8412`.

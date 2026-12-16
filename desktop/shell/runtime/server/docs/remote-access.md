@@ -127,3 +127,11 @@ advertising; forwarding stays on until the next boot, as the containers need it.
 **A commercial VPN on the server** (Proton, Mullvad and the like) conflicts with all of this: it
 takes over the routes and DNS that the tailnet and the exit node rely on. Run such a VPN on the
 devices instead, or use this machine as their exit node.
+
+## fail2ban (`fail2ban`): ban repeated bad logins
+
+- What it does: bans an address for an hour after 5 failed logins in 10 minutes, for SSH, the web
+  login Caddy puts in front of apps, and Vaultwarden. The LAN is not exempt.
+- On and off: `novrin-server enable fail2ban`; it also turns on by itself with
+  `novrin-server public-name`.
+- RAM: about 40 MB.

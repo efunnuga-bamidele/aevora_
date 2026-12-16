@@ -86,3 +86,11 @@ laptop; no app has a memory ceiling.
   `paperless/export`.
 - Limits: OCR language is English (`eng`). Other languages need `PAPERLESS_OCR_LANGUAGE` and
   `PAPERLESS_OCR_LANGUAGES` changed in `novrin-paperless.container`.
+
+## Samba shares (`samba`): a Windows and macOS file share
+
+- Address: `smb://<server>/novrin`. Samba answers on port 445 itself, not through Caddy.
+- What it shares: `/var/lib/novrin-server/share`.
+- First run: after `novrin-server enable samba`, give your user a Samba password with
+  `sudo smbpasswd -a <you>`; connect with that user and password.
+- RAM: about 30 MB.

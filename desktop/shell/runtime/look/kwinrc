@@ -33,8 +33,8 @@ fadingpopupsEnabled=true
 startupfeedbackEnabled=true
 
 [Effect-blur]
-BlurStrength=10
-NoiseStrength=0
+BlurStrength=12
+NoiseStrength=2
 
 [Round-Corners]
 Size=14

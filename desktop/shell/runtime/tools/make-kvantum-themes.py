@@ -12,10 +12,15 @@ The output is two folders per theme, <Name>/<Name>.kvconfig and <Name>/<Name>.sv
 Control shapes come from SHAPES: "novrin" (the original values, used by Novrin and every accent
 family), "mac" (NovrinMacDawn/NovrinMacDusk: pill buttons with a soft vertical gradient, 6 px
 fields with a wide focus ring, overlay scroll bars) and "eleven"
-(NovrinElevenDawn/NovrinElevenDusk: flat, 4 px corners, an accent underline on focused fields).
+(NovrinElevenDawn/NovrinElevenDusk: flat, 4 px corners, an accent underline on focused fields)
+and "glass" (NovrinGlassNavy/Violet/Emerald/Ember, R38-2: frosted glass on the dark backdrops of
+design/glass-tokens.json, 12 px buttons, 10 px rows, translucent blurred menus and tooltips;
+normal windows stay opaque).
 Context menus are the same in every theme (R13): 10 px corners, a blurred translucent surface,
 24 px rows whose highlight is an inset accent pill with white text, inset separators.
 """
+import importlib.util
+import json
 import pathlib
 import sys
 
@@ -116,6 +121,43 @@ def family_palette(mode, accent):
 # Shaped styles: one Dawn and one Dusk theme each, on the Novrin (blue) palettes.
 SHAPED = {"NovrinMac": "mac", "NovrinEleven": "eleven"}
 
+# Novrin Glass (R38-2): one dark theme per colour style of design/glass-tokens.json, coloured as
+# its colour scheme (make-glass-schemes.py, whose helpers are reused here).
+GLASS_TOKENS = pathlib.Path(__file__).resolve().parents[4] / "design" / "glass-tokens.json"
+_spec = importlib.util.spec_from_file_location(
+    "make_glass_schemes", pathlib.Path(__file__).resolve().with_name("make-glass-schemes.py"))
+mgs = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(mgs)
+
+
+def glass_palette(style):
+    """A dark palette from one glass colour style: window b2, views and fields b3, buttons,
+    menus and tooltips the frosted glass fill over b2, #eef2ff text. The accent is g2 deepened
+    until white reads on it at 4.8:1, the scheme's selection colour, so selected rows, menu
+    highlights and toggled controls carry white text; hover is g1 and focus the highlight hi."""
+    b1, b2, b3 = (c.upper() for c in style["backdrop"])
+    g1, g2 = style["accent"][0].upper(), style["accent"][1].upper()
+    text = mgs.TEXT
+    surface = mgs.mix(b2, "#FFFFFF", mgs.GLASS_FILL)
+    accent = mgs.mcs.deepened(g2, 4.8)
+    return dict(
+        background=b2, surface=surface, view=b3, subtle=mgs.mix(b3, "#FFFFFF", 0.04),
+        foreground=text, secondary=mgs.over(mgs.SECONDARY, b2),
+        edge=mgs.mix(b2, text, 0.55), border=mgs.mix(surface, "#FFFFFF", 0.11),
+        divider=mgs.mix(b2, "#FFFFFF", 0.11), focus=style["highlight"].upper(),
+        accent=accent, accentHover=g1, accentPressed=_mix(accent, "#000000", 0.10),
+        onAccent=MENU_TEXT_SELECTED, hover=_mix(g2, b2, 0.75), pressed=_mix(g2, b2, 0.60),
+        disabledFill=mgs.mix(b2, "#FFFFFF", 0.05), disabledText=mgs.mix(text, b2, 0.45),
+        disabledEdge=mgs.mix(b2, "#FFFFFF", 0.20), track=mgs.mix(b2, "#FFFFFF", 0.10),
+        thumb=mgs.mix(b2, text, 0.45), thumbHover=mgs.mix(b2, text, 0.60),
+        thumbPressed=mgs.mix(b2, text, 0.75), glass=b1, shadow="#000000", shadowAlpha=0.38,
+        menuShadowAlpha=0.40)
+
+
+def glass_themes():
+    tokens = json.loads(GLASS_TOKENS.read_text(encoding="utf-8"))
+    return [(mgs.file_name(sid), glass_palette(style)) for sid, style in tokens["colourStyles"].items()]
+
 
 def all_themes():
     """(name, palette, is_dark, shape) for every theme this script writes, in a fixed order."""
@@ -126,6 +168,8 @@ def all_themes():
     for family, shape in SHAPED.items():
         for mode in ("Dawn", "Dusk"):
             out.append((family + mode, PALETTES[mode], mode == "Dusk", shape))
+    for name, palette in glass_themes():
+        out.append((name, palette, True, "glass"))
     return out
 SEG = 8  # length of a stretchable edge or interior piece (it is scaled to fit)
 
@@ -461,7 +505,9 @@ ROW_GAP = 2
 # a button no taller than this is drawn fully rounded), gradient (how far the bottom of a
 # button darkens, 0 = flat), soft_edge (button outline mixed towards the fill), ring (focus
 # ring width), underline (accent line under a focused field, 0 = none), transient (overlay
-# scroll bars). Menu rows are not per shape (R13): see MENU_* above.
+# scroll bars). Menu rows are not per shape (R13): see MENU_* above. Optional keys (glass):
+# row (list row radius and frame, default field), menu_opacity (default MENU_OPACITY) and
+# tooltip_opacity (default opaque).
 SHAPES = {
     "novrin": dict(button=R_BUTTON, tbutton=R_ITEM + 2, field=R_FIELD, tab=R_TAB, menu=R_MENU,
                    item=R_ITEM, group=R_GROUP, check_rx=3.5, button_frame=R_BUTTON, expansion=0,
@@ -472,6 +518,12 @@ SHAPES = {
     "eleven": dict(button=4, tbutton=4, field=4, tab=4, menu=R_MENU, item=4, group=4, check_rx=4,
                    button_frame=4, expansion=0, gradient=0, soft_edge=0.55, ring=2, underline=2,
                    transient=False),
+    # Glass: 12 px button corners kept on the 32 px Novrin button height by a 24 px frame
+    # expansion (an 8 px frame drawn with 12 px corners), 10 px rows, frosted menus and tooltips.
+    "glass": dict(button=12, tbutton=10, field=R_FIELD, tab=10, menu=R_MENU, item=R_ITEM,
+                  group=12, check_rx=4, button_frame=R_BUTTON, expansion=24, gradient=0,
+                  soft_edge=0, ring=2, underline=0, transient=False, row=10, menu_opacity=0.84,
+                  tooltip_opacity=0.84),
 }
 
 
@@ -479,7 +531,8 @@ def build_svg(p, shape="novrin"):
     sh = SHAPES[shape]
     s = Sheet()
     ring = (p["focus"], sh["ring"], 0)
-    edge = (p["edge"], 1, 0)
+    edge = (p.get("border", p["edge"]), 1, 0)
+    menu_opacity = sh.get("menu_opacity", MENU_OPACITY)
     # Push buttons: a softer outline and an optional gradient where the shape asks for them.
     bedge = (_mix(p["edge"], p["surface"], sh["soft_edge"]), 1, 0) if sh["soft_edge"] else edge
     rb = sh["button"]
@@ -505,12 +558,13 @@ def build_svg(p, shape="novrin"):
     # Text fields (also combo boxes and spin boxes). With an underline the focused field keeps
     # its outline and gains an accent line along the bottom instead of a ring.
     rf = sh["field"]
-    rounded_box(s, "lineedit-normal", rf, p["surface"], [bedge if sh["underline"] else edge])
+    field_fill = p.get("view", p["surface"])
+    rounded_box(s, "lineedit-normal", rf, field_fill, [bedge if sh["underline"] else edge])
     if sh["underline"]:
-        rounded_box(s, "lineedit-focused", rf, p["surface"], [bedge],
+        rounded_box(s, "lineedit-focused", rf, field_fill, [bedge],
                     bottom=[(p["accent"], sh["underline"])])
     else:
-        rounded_box(s, "lineedit-focused", rf, p["surface"], [ring])
+        rounded_box(s, "lineedit-focused", rf, field_fill, [ring])
     # Tabs (selected = accent), and the page frame beneath them.
     for kind in ("tab", "floating-tab"):
         rounded_box(s, f"{kind}-normal", sh["tab"], None, [])
@@ -524,7 +578,7 @@ def build_svg(p, shape="novrin"):
     frame_only(s, "common-focused", rg, [(p["divider"], 1, 0)])
     # Menus: a slightly see-through surface (blurred by KWin), 1 px edge, a soft shadow; rows
     # with a small radius. menu-normal is the frame Kvantum uses when nothing composites.
-    rounded_box(s, "menu-normal", sh["menu"], p["surface"], [edge], fill_opacity=MENU_OPACITY)
+    rounded_box(s, "menu-normal", sh["menu"], p["surface"], [edge], fill_opacity=menu_opacity)
     # Kvantum draws the row under the pointer as "toggled" (State_Selected) and one being
     # clicked as "pressed"; both get the row look, and a bare hover gets it too (R8-7).
     for state in ("pressed", "toggled", "focused"):
@@ -539,15 +593,17 @@ def build_svg(p, shape="novrin"):
                               ("pressed", MENU_TEXT_SELECTED), ("toggled", MENU_TEXT_SELECTED)):
             single(s, f"menuitem-arrow-{direction}-{state}", 9, 9,
                    lambda ox, oy, d=direction, c=colour: chevron(ox, oy, d, c))
-    menu_shadow_pieces(s, "menu-shadow", sh["menu"], MENU_SHADOW, p["surface"], MENU_OPACITY,
+    menu_shadow_pieces(s, "menu-shadow", sh["menu"], MENU_SHADOW, p["surface"], menu_opacity,
                        [edge], p["shadow"], p["menuShadowAlpha"])
-    rounded_box(s, "tooltip-normal", rf, p["surface"], [edge])
+    rounded_box(s, "tooltip-normal", rf, p["surface"], [edge],
+                fill_opacity=sh.get("tooltip_opacity", 1.0))
     # Item views (sidebar rows, lists): hover, press and selected.
     # Rows sit ROW_GAP px inside their row, so neighbouring selected rows stay apart (R8-9).
-    inset_box(s, "itemview-focused", rf, ROW_GAP, p["hover"])
+    rr = sh.get("row", rf)
+    inset_box(s, "itemview-focused", rr, ROW_GAP, p["hover"])
     # Dark themes: a selected or pressed row is the deepened accent under white text.
-    inset_box(s, "itemview-pressed", rf, ROW_GAP, selection(p)[0] if is_dark(p) else p["pressed"])
-    inset_box(s, "itemview-toggled", rf, ROW_GAP, selection(p)[0])
+    inset_box(s, "itemview-pressed", rr, ROW_GAP, selection(p)[0] if is_dark(p) else p["pressed"])
+    inset_box(s, "itemview-toggled", rr, ROW_GAP, selection(p)[0])
     # Table headers.
     rounded_box(s, "header-normal", 2, None, [])
     rounded_box(s, "header-focused", 2, p["hover"], [])
@@ -761,7 +817,7 @@ layout_margin={LAYOUT_MARGIN}
 
 [GeneralColors]
 window.color={p["background"]}
-base.color={p["surface"]}
+base.color={p.get("view", p["surface"])}
 alt.base.color={p["subtle"]}
 button.color={p["surface"]}
 light.color={p["surface"]}
@@ -953,7 +1009,7 @@ text.margin.right=6
 min_width=0
 frame.element=itemview
 interior.element=itemview
-{frame(sh["field"])}text.toggle.color={sel_text}
+{frame(sh.get("row", sh["field"]))}text.toggle.color={sel_text}
 {f"text.press.color={sel_text}{chr(10)}" if is_dark(p) else ""}
 [Splitter]
 inherits=PanelButtonCommand

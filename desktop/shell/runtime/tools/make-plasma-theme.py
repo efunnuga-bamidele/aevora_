@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the Novrin Plasma styles ("novrin", "novrin-mac", "novrin-eleven").
+"""Generate the Novrin Plasma styles ("novrin", "novrin-mac", "novrin-eleven", "novrin-glass").
 
 Usage: make-plasma-theme.py <output-dir>
 
@@ -69,6 +69,26 @@ ELEVEN_KINDS = {
     "widget":  dict(r=8, fill={"base": 0.74, "translucent": 0.90, "solid": 1.0},
                     hi=0, line=0.10, shadow=16, margin=14, shadow_alpha=0.18, sheen=0),
 }
+# novrin-glass (R38-2), for the four Novrin Glass looks: frosted glass over their deep gradient
+# wallpapers. The tint is the colour scheme's (dark) window colour, so one style serves Navy,
+# Violet, Emerald and Ember and text stays readable on any wallpaper; a white veil (frost, the
+# mean of the design's 8.5 % to 3.5 % glass fill) and the top sheen give the frosted look, a
+# white 1 px top highlight the inset edge, the light text colour at 11 % the hairline border.
+# Radii: pop-ups 20, panels 18, tooltips 10 (design/glass-tokens.json). Plasma draws translucent/
+# while KWin's blur and contrast run, so that is the clearest glass; base/ (no blur) is denser.
+GLASS_KINDS = {
+    "panel":   dict(r=18, fill={"base": 0.78, "translucent": 0.42, "solid": 1.0},
+                    hi=0.24, line=0.11, shadow=0, margin=4, sheen=0.10, frost=0.06, hi_top_only=True),
+    "dialog":  dict(r=20, fill={"base": 0.86, "translucent": 0.52, "solid": 1.0},
+                    hi=0.24, line=0.11, shadow=28, margin=16, shadow_alpha=0.26, sheen=0.10,
+                    frost=0.06, hi_top_only=True),
+    "tooltip": dict(r=10, fill={"base": 0.90, "translucent": 0.66, "solid": 1.0},
+                    hi=0.20, line=0.11, shadow=12, margin=10, shadow_alpha=0.24, sheen=0.08,
+                    frost=0.06, hi_top_only=True),
+    "widget":  dict(r=20, fill={"base": 0.74, "translucent": 0.36, "solid": 1.0},
+                    hi=0.24, line=0.11, shadow=20, margin=16, shadow_alpha=0.22, sheen=0.10,
+                    frost=0.06, hi_top_only=True),
+}
 FILES = {
     "widgets/panel-background.svg": ("panel", ["", "north-", "south-", "east-", "west-", "floating-"]),
     "dialogs/background.svg": ("dialog", [""]),
@@ -127,13 +147,15 @@ CORNERS = {"topleft": ((1, 1), 180), "topright": ((0, 1), 270),
 EDGES = {"top": "t", "bottom": "b", "left": "l", "right": "r"}
 
 
-def frame(sheet, prefix, ox, oy, r, fill_op, hi, line, gid, sheen=0.22):
+def frame(sheet, prefix, ox, oy, r, fill_op, hi, line, gid, sheen=0.22, frost=0, hi_top_only=False):
     """A rounded glass frame cut into nine pieces. Every piece is drawn only inside its
-    own cell (Qt sizes an element by everything in it and ignores clipping)."""
+    own cell (Qt sizes an element by everything in it and ignores clipping). frost lays a white
+    veil over the tinted fill; hi_top_only keeps the inner highlight to the top edge."""
     size = 3 * r
     fill = f"fill:currentColor;fill-opacity:{f(fill_op)}"
     edge = f"fill:currentColor;fill-opacity:{f(line)}"
     glow = f"fill:#ffffff;fill-opacity:{f(hi)}"
+    veil = f"fill:#ffffff;fill-opacity:{f(frost)}" if frost and fill_op < 1.0 else ""
     sheen_op = 0.0 if fill_op >= 1.0 else sheen
     sheen = f"fill:url(#{gid}-sheen)"
     defs = [f'<linearGradient id="{gid}-sheen" gradientUnits="userSpaceOnUse" x1="0" y1="{f(oy)}" '
@@ -152,14 +174,18 @@ def frame(sheet, prefix, ox, oy, r, fill_op, hi, line, gid, sheen=0.22):
             (kx, ky), a0 = CORNERS[piece]
             c = (x + kx * r, y + ky * r)
             parts.append(f'<path class="ColorScheme-Background" style="{fill}" d="{sector(c, r, a0, a0 + 90)}"/>')
+            if veil:
+                parts.append(f'<path style="{veil}" d="{sector(c, r, a0, a0 + 90)}"/>')
             if top and sheen_op:
                 parts.append(f'<path style="{sheen}" d="{sector(c, r, a0, a0 + 90)}"/>')
-            if hi:
+            if hi and (top or not hi_top_only):
                 parts.append(f'<path style="{glow}" d="{annulus(c, r - 1, r - 2, a0, a0 + 90)}"/>')
             if line:
                 parts.append(f'<path class="ColorScheme-Text" style="{edge}" d="{annulus(c, r, r - 1, a0, a0 + 90)}"/>')
         else:
             parts.append(f'<g class="ColorScheme-Background">{rect(x, y, r, r, fill)}</g>')
+            if veil:
+                parts.append(rect(x, y, r, r, veil))
             if top and sheen_op:
                 parts.append(rect(x, y, r, r, sheen))
             side = EDGES.get(piece)
@@ -168,7 +194,7 @@ def frame(sheet, prefix, ox, oy, r, fill_op, hi, line, gid, sheen=0.22):
                         "l": (x, y, 1, r), "r": (x + r - 1, y, 1, r)}[side]
                 inner = {"t": (x, y + 1, r, 1), "b": (x, y + r - 2, r, 1),
                          "l": (x + 1, y, 1, r), "r": (x + r - 2, y, 1, r)}[side]
-                if hi:
+                if hi and (side == "t" or not hi_top_only):
                     parts.append(rect(*inner, glow))
                 if line:
                     parts.append(f'<g class="ColorScheme-Text">{rect(*band, edge)}</g>')
@@ -247,7 +273,7 @@ def build_svg(rel, variant, kinds=KINDS):
     for i, prefix in enumerate(prefixes):
         fill = k.get("prefix_fill", {}).get(prefix, k["fill"])[variant]
         d, size = frame(sheet, prefix, x, y, k["r"], fill, k["hi"], k["line"],
-                        f"c{i}", k.get("sheen", 0.22))
+                        f"c{i}", k.get("sheen", 0.22), k.get("frost", 0), k.get("hi_top_only", False))
         defs += d
         y += size + 8
     # one mask set (Plasma blurs only inside the shape, so the glass keeps its corners)
@@ -501,6 +527,19 @@ enabled=true
 [AdaptiveTransparency]
 enabled=false
 """
+# Glass: strong blur and a saturation lift so the wallpaper's colour glows through the frost.
+GLASS_PLASMARC = """[ContrastEffect]
+enabled=true
+contrast=0.30
+intensity=1.0
+saturation=1.8
+
+[BlurBehindEffect]
+enabled=true
+
+[AdaptiveTransparency]
+enabled=false
+"""
 # id: (metadata, plasmarc, glass recipe). Every style ships the same set of files, so none
 # falls back to a stock theme's frames.
 STYLES = {
@@ -511,6 +550,9 @@ STYLES = {
     "novrin-eleven": (metadata("novrin-eleven", "Novrin Eleven",
                                "Novrin frosted, flat panels and pop-ups with small corners, for Dawn and Dusk"),
                       ELEVEN_PLASMARC, ELEVEN_KINDS),
+    "novrin-glass": (metadata("novrin-glass", "Novrin Glass",
+                              "Novrin frosted glass panels and pop-ups for the Novrin Glass looks"),
+                     GLASS_PLASMARC, GLASS_KINDS),
 }
 
 

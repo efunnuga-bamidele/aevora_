@@ -4,6 +4,9 @@
 #   novrin-server list --json               the same as JSON, with each unit's state (for the Cockpit page)
 #   novrin-server status [<id>]             on/off and whether its units are running
 #   novrin-server enable <id>               turn an app on (its dependencies first) and keep it on at boot
+#   novrin-server enable <id> --dry-run [--json]
+#                                           what enable would do first: the dependencies it turns on, and those
+#                                           already on; changes nothing, needs no root
 #   novrin-server disable <id>              turn it off; its data in /var/lib/novrin-server/<id> stays
 #   novrin-server secret <id>               the app's generated credentials (root)
 #   novrin-server ca                        Caddy's local root certificate and how to trust it
@@ -373,6 +376,20 @@ app_hook() {
     set -e
     [[ ${rc} -eq 0 ]] || die "${3:-hooks.d/$1.sh: hook_$2 failed}"
 }
+# dep_plan ID: what turning ID on needs first, one "pull DEP" (off) or "on DEP" per line, deepest
+# dependency first, each once; not ID itself. The deps column, followed to any depth; a loop stops.
+dep_plan() { dep_walk "$1" " $1 " | awk '!seen[$2]++'; }
+dep_walk() {  # dep_walk ID PATH: PATH is the chain of ids that led here, space-separated
+    local dep deps
+    app "$1"; deps="${A_DEPS}"
+    [[ "${deps}" != - ]] || return 0
+    for dep in ${deps//,/ }; do
+        [[ "$2" != *" ${dep} "* ]] || continue
+        dep_walk "${dep}" "$2${dep} "
+        app "${dep}"
+        if is_on; then echo "on ${dep}"; else echo "pull ${dep}"; fi
+    done
+}
 enable_app() {  # enable_app ID [dependency-of]
     local id="$1" u q
     app "${id}"
@@ -396,9 +413,14 @@ enable_app() {  # enable_app ID [dependency-of]
         return 0
     fi
     available || die "${A_NAME} is not available yet in this version of Novrin Server"
-    if [[ "${A_DEPS}" != - ]]; then
-        local dep deps="${A_DEPS}"
-        for dep in ${deps//,/ }; do echo "Turning on ${dep} (needed by ${id})"; enable_app "${dep}" "${id}"; done
+    if [[ -z "${2:-}" ]]; then  # the top-level call turns on the whole plan; a dependency's own call does not
+        local out step plan
+        out="$(dep_plan "${id}")"  # set -e stops here if the walk failed (an unknown id in deps)
+        mapfile -t plan <<< "${out}"  # not while read: the hooks keep stdin
+        for step in "${plan[@]}"; do
+            [[ "${step}" == "pull "* ]] || continue
+            echo "Turning on ${step#pull } (needed by ${id})"; enable_app "${step#pull }" "${id}"
+        done
         app "${id}"
     fi
     if [[ "${A_DEFAULT}" == on ]]; then
@@ -432,7 +454,27 @@ vpn_cmd() {  # vpn_cmd FUNCTION [ARGS...]: run a function of commands.d/vpn.sh
     source "${SHARE}/commands.d/vpn.sh"
     "$@"
 }
+cmd_enable_dry_run() {  # cmd_enable_dry_run ID [--json]: the plan of enable ID, in order; changes nothing
+    local out step plan
+    out="$(dep_plan "$1")"
+    mapfile -t plan <<< "${out}"
+    if [[ "${2:-}" == --json ]]; then
+        jq -n --arg id "$1" '[$ARGS.positional[] | select(. != "") | split(" ")] as $p
+            | {id: $id, pulls: [$p[] | select(.[0] == "pull") | .[1]], already_on: [$p[] | select(.[0] == "on") | .[1]]}' \
+            --args "${plan[@]}"
+        return 0
+    fi
+    for step in "${plan[@]}"; do
+        case "${step}" in
+            "pull "*) echo "Would turn on ${step#pull } (needed by $1)" ;;
+            "on "*) echo "Already on: ${step#on } (needed by $1)" ;;
+        esac
+    done
+}
 cmd_enable() {
+    if [[ $# -ge 2 && "$2" == --dry-run && ( $# -eq 2 || ( $# -eq 3 && "$3" == --json ) ) ]]; then
+        app "$1"; cmd_enable_dry_run "$1" "${3:-}"; return
+    fi
     [[ $# -eq 1 ]] || usage
     app "$1"; need_root
     if [[ "$1" == vpn ]]; then vpn_cmd cmd_main enable; else enable_app "$1"; fi

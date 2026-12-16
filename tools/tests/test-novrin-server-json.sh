@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Tests for novrin-server's machine output (R44), read by the Cockpit page: list --json (its shape),
 # and that the text of list and status stays the same (a small fixture catalog, so catalog changes do
-# not touch it); list works as a normal user when caddy.env is unreadable. Runs in temporary roots with
+# not touch it); list works as a normal user when caddy.env is unreadable; enable --dry-run's plan, which
+# enable itself follows (R44-3). Runs in temporary roots with
 # stubs, as a normal user. Usage: bash tools/tests/test-novrin-server-json.sh
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -114,6 +115,39 @@ else
     result "list as a normal user with caddy.env unreadable: the host name, and no errors" $?
     chmod 0600 "${F}/var/lib/novrin-server/caddy.env"
 fi
+
+# --- enable --dry-run (R44-3): the plan enable follows, and nothing changes --------------------------
+snap() { find "$1" -printf '%p %s %T@\n' | sort; }
+rm "${R}/etc/containers/systemd/novrin-postgres.container.d/50-novrin-enable.conf"
+snap "${R}" > "${WORK}/before"
+ns enable nextcloud --dry-run --json && jq -e '. == {id: "nextcloud", pulls: ["postgres"], already_on: []}' "${OUT}" >/dev/null \
+    && ns enable nextcloud --dry-run && [[ "$(cat "${OUT}")" == "Would turn on postgres (needed by nextcloud)" ]]
+result "enable nextcloud --dry-run with postgres off: it would turn postgres on" $?
+snap "${R}" | cmp -s "${WORK}/before" - && ! grep -qvE '^systemctl is-enabled ' "${CALLS}"
+result "enable --dry-run changes nothing in the root and only asks systemctl is-enabled" $?
+on_app "${R}" novrin-postgres
+ns enable nextcloud --dry-run --json && jq -e '. == {id: "nextcloud", pulls: [], already_on: ["postgres"]}' "${OUT}" >/dev/null \
+    && ns enable nextcloud --dry-run && [[ "$(cat "${OUT}")" == "Already on: postgres (needed by nextcloud)" ]]
+result "enable nextcloud --dry-run with postgres on: already_on" $?
+ns enable postgres --dry-run --json && jq -e '. == {id: "postgres", pulls: [], already_on: []}' "${OUT}" >/dev/null \
+    && ns enable postgres --dry-run && [[ ! -s "${OUT}" ]]
+result "enable postgres --dry-run (no dependencies): empty lists, no lines" $?
+# The fixture: multi needs db and cloud, cloud needs db; db is off (no drop-in), so both are pulled.
+NOVRIN_SERVER_ROOT="${F}" ns enable multi --dry-run --json && jq -e '.pulls == ["db", "cloud"] and .already_on == []' "${OUT}" >/dev/null
+result "enable --dry-run: a dependency's dependencies first, each once" $?
+L="${WORK}/loop"; cp -a "${F}" "${L}"
+printf 'loopa\tA\tcode\toff\t1 MB\t-\t-\tnovrin-loopa.service\tloopb\tA\nloopb\tB\tcode\toff\t1 MB\t-\t-\tnovrin-loopb.service\tloopa\tB\n' \
+    >> "${L}/usr/share/novrin-server/apps.tsv"
+NOVRIN_SERVER_ROOT="${L}" timeout 10 "${BIN}" enable loopa --dry-run --json > "${OUT}" 2> "${ERR}" \
+    && jq -e '. == {id: "loopa", pulls: ["loopb"], already_on: []}' "${OUT}" >/dev/null
+result "enable --dry-run: a loop in the deps stops" $?
+E="${WORK}/enable"; cp -a "${F}" "${E}"
+NOVRIN_SERVER_ROOT="${E}" ns enable multi && [[ "$(grep '^Turning on' "${OUT}")" == $'Turning on db (needed by multi)\nTurning on cloud (needed by multi)' ]] \
+    && [[ -f "${E}/etc/containers/systemd/novrin-db.container.d/50-novrin-enable.conf" \
+        && -f "${E}/etc/containers/systemd/novrin-cloud.container.d/50-novrin-enable.conf" ]]
+result "enable multi follows the plan: db, then cloud, each turned on once" $?
+ns enable nextcloud --json > /dev/null 2>&1; [[ $? -eq 2 ]]
+result "enable <id> with a stray flag shows the usage" $?
 
 echo "${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]

@@ -95,6 +95,16 @@ ns vpn add-device ../x; rc=$?
 [[ ${rc} -ne 0 && "$(cat "${ERR}")" == "invalid name" && ! -e "${W}/clients/../x.conf" ]]
 result "add-device ../x: one stderr line \"invalid name\"" $?
 
+H2="${WORK}/home2"; mkdir -p "${H2}/.local/share"; : > "${H2}/.local/share/novrin-server"  # a file where a folder goes
+cp "${W}/devices.list" "${WORK}/devices.before"; cp "${T}/etc/wireguard/wg0.conf" "${WORK}/wg0.before"
+HOME_T="${H2}" ns vpn add-device tablet; rc=$?
+[[ ${rc} -ne 0 && "$(cat "${ERR}")" == "could not write the device file" && ! -s "${OUT}" ]] \
+    && cmp -s "${WORK}/devices.before" "${W}/devices.list" && cmp -s "${WORK}/wg0.before" "${T}/etc/wireguard/wg0.conf" \
+    && [[ ! -e "${W}/peers/tablet.env" && ! -e "${W}/clients/tablet.conf" ]] && ! called '^wg syncconf'
+result "add-device when the user copy can't be written: one stderr line, devices.list, wg0.conf and peers untouched" $?
+ns vpn add-device tablet && ns vpn remove-device tablet && cmp -s "${WORK}/devices.before" "${W}/devices.list"
+result "add-device tablet again once the home is fixed: it is not \"exists\"" $?
+
 ns vpn add-device laptop && ns vpn remove-device phone && [[ "$(cat "${W}/devices.list")" == laptop ]] \
     && ! grep -q '^# phone$' "${T}/etc/wireguard/wg0.conf" && grep -q '^# laptop$' "${T}/etc/wireguard/wg0.conf" \
     && [[ ! -e "${W}/peers/phone.env" && ! -e "${W}/clients/phone.conf" ]] && called '^wg syncconf wg0 '

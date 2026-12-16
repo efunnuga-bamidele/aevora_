@@ -2,7 +2,7 @@
 165b2491a9003924bf5e23c546ae6c1a4d9b9290af18fa2d56dfc127c1b15615  desktop/shell/runtime/server/apps.tsv
 15718ba1d092a6d36e87e238bcebec63223e47a1471757bd41c8ede4c728dac9  desktop/shell/runtime/server/bin/novrin-server
 5ee81751f1c88d0114a44132389fecb8d3ebe4a77bfeb0bf2968211fea053630  desktop/shell/runtime/server/commands.d/autoupdate.sh
-4e051828174636a62c3919c04a6663708587e7521565d78448b7138063b14144  desktop/shell/runtime/server/commands.d/backup.sh
+01450e3fbb41bbec0f3038a29bc9dc42cc1fe53d4a138d078c3c8a13a9bc06c6  desktop/shell/runtime/server/commands.d/backup.sh
 045264bb589695d99e4346160888433ce5cf77ae0c8b61ff76c9c7adf7fa56bd  desktop/shell/runtime/server/commands.d/bans.sh
 b48fa55c18eade90e0ff717fa83fbbe2be9ed75bb94426960f1d15a5871f1cd9  desktop/shell/runtime/server/commands.d/connect.sh
 3a431c74a0e090039fe3ef7a8e4fb892f263e0ed08b9946bfb704c5ca4118276  desktop/shell/runtime/server/commands.d/duckdns.sh
@@ -17,7 +17,7 @@ dbc9fcb2c8cafcd1fd7ab1b96f7299499604891a5d2122ee854c41abac157cc4  desktop/shell/
 5ba79fa00718100ceb13713141df40ad0d21bad38465aa5ce58aa5efa8c389f1  desktop/shell/runtime/server/commands.d/rustdesk.sh
 caf22fc6fecef1bf022c2a431cc5e1c9a7a679d039c1e0ee3e6796d43370d0bb  desktop/shell/runtime/server/commands.d/samba-user.sh
 46e141796954c378922c1753a94097bbb165db440e1ae2cdca620af81f0cd89a  desktop/shell/runtime/server/commands.d/ssh.sh
-ed949c7c4889ec094d2a98710de58dab2b1efd7361a87717669eae9c93663862  desktop/shell/runtime/server/commands.d/vpn.sh
+872b9ab3d98b4eb150e70e97ce3ce32e1bbd47ddc1604ec9c9e34991d5b1f1b1  desktop/shell/runtime/server/commands.d/vpn.sh
 5dbec910cf66d91cf89e727c83570a2a71d5f5bc4607e719ea2b4c0b19fd0866  desktop/shell/runtime/server/docs/backends.md
 a94b2e51dbe745e285dcef862e4e41854619c97db78357a4d346251f08ad28e7  desktop/shell/runtime/server/docs/backups.md
 9f6c98502a74ca1c75105cde2b523827cff5fa5cd0af236f91fdd97c23642c44  desktop/shell/runtime/server/docs/core.md

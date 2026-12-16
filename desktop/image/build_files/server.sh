@@ -70,6 +70,24 @@ put "${SERVER}/tmpfiles/novrin-server.conf" /usr/lib/tmpfiles.d/novrin-server.co
 put "${SERVER}/README.md" /usr/share/doc/novrin-server/README.md
 # --- install: end ---------------------------------------------------------------------------------
 
+# --- PocketBase: one static binary, pinned by version and by the SHA-256 that the release's
+# checksums.txt gives for pocketbase_<version>_linux_amd64.zip. Run as novrin-pocketbase (sysusers.d).
+readonly POCKETBASE_VERSION=0.40.6
+readonly POCKETBASE_SHA256=0e1f609158ed945f809f8a02ae012aa0427129c66ebb63c1aee76f2c0309373f
+readonly POCKETBASE_ZIP="pocketbase_${POCKETBASE_VERSION}_linux_amd64.zip"
+mkdir -p /tmp/novrin-pocketbase
+curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors -o "/tmp/novrin-pocketbase/${POCKETBASE_ZIP}" \
+    "https://github.com/pocketbase/pocketbase/releases/download/v${POCKETBASE_VERSION}/${POCKETBASE_ZIP}"
+[[ "$(sha256_of "/tmp/novrin-pocketbase/${POCKETBASE_ZIP}")" == "${POCKETBASE_SHA256}" ]] \
+    || { echo "${POCKETBASE_ZIP}: the download does not match its pinned SHA-256" >&2; exit 1; }
+python3 -I -c 'import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extract("pocketbase", sys.argv[2])' \
+    "/tmp/novrin-pocketbase/${POCKETBASE_ZIP}" /tmp/novrin-pocketbase/out
+install -D -m 0755 /tmp/novrin-pocketbase/out/pocketbase /usr/libexec/novrin-server/pocketbase
+[[ "$(/usr/libexec/novrin-server/pocketbase --version)" == "pocketbase version ${POCKETBASE_VERSION}" ]] \
+    || { echo "/usr/libexec/novrin-server/pocketbase is not PocketBase ${POCKETBASE_VERSION}" >&2; exit 1; }
+rm -rf /tmp/novrin-pocketbase
+put "${SERVER}/config/pocketbase/novrin-pocketbase.sysusers" /usr/lib/sysusers.d/novrin-pocketbase.conf
+
 # --- The core runs at boot. Quadlet units (Homepage) are generated and enable themselves through
 # their own [Install] section; they are never systemctl-enabled.
 systemctl enable cockpit.socket podman.socket caddy.service

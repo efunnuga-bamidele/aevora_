@@ -1,0 +1,4 @@
+# Garage (S3 storage): S3 API; each client signs with its own access key (novrin-server garage init).
+{$NOVRIN_SERVER_NAME}:8418, {$NOVRIN_SERVER_TS_NAME:localhost}:8418 {
+	reverse_proxy 127.0.0.1:13018
+}

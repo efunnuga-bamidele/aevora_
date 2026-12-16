@@ -155,6 +155,7 @@ url_of() {  # url_of: the loaded app's address (empty when it has none)
         direct:9090) echo "https://${n}:9090/" ;;
         direct:445) echo "smb://${n}/novrin" ;;
         direct:1883) echo "mqtt://${n}:1883" ;;
+        direct:21116) echo "${n} (RustDesk ID server)" ;;
         direct:*) echo "http://${n}:${A_PORT#direct:}/" ;;
         *) echo "https://${n}:${A_PORT}/" ;;
     esac

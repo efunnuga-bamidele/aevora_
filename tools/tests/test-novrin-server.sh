@@ -229,6 +229,23 @@ result "enable postgres: started, and its start made a 32-character password in 
 ns prepare postgres && [[ "$(sed -n 's/^POSTGRES_PASSWORD=//p' "${ENV}")" == "${pw}" && "$(grep -c . "${ENV}")" -eq 1 ]]
 result "a second prepare postgres keeps the same password" $?
 
+GENV="${T}/var/lib/novrin-server/secrets/garage.env"; GTOML="${T}/var/lib/novrin-server/garage/garage.toml"
+ns prepare garage; gs1="$(cat "${GENV}" 2>/dev/null)"
+rpc="$(sed -n 's/^RPC_SECRET=//p' "${GENV}" 2>/dev/null)"
+[[ "${rpc}" =~ ^[0-9a-f]{64}$ && -n "$(sed -n 's/^ADMIN_TOKEN=//p' "${GENV}")" && -n "$(sed -n 's/^METRICS_TOKEN=//p' "${GENV}")" ]] \
+    && grep -qxF "rpc_secret = \"${rpc}\"" "${GTOML}" && ! grep -q '@[A-Z_]*@' "${GTOML}" \
+    && [[ "$(stat -c %a "${GENV}")" == 600 && "$(stat -c %a "${GTOML}")" == 600 ]]
+result "prepare garage: a 64-hex RPC secret and both tokens in secrets/garage.env, rendered into garage.toml (both 0600)" $?
+ns prepare garage && [[ "$(cat "${GENV}")" == "${gs1}" && "$(stat -c %a "${GENV}")" == 600 && "$(stat -c %a "${GTOML}")" == 600 ]]
+result "a second prepare garage keeps the same secrets, still 0600" $?
+
+ns rustdesk key; rc=$?
+[[ ${rc} -ne 0 ]] && grep -q 'no RustDesk key yet' "${ERR}"
+result "rustdesk key before the first start says there is no key yet" $?
+mkdir -p "${T}/var/lib/novrin-server/rustdesk"; echo 'FAKEPUBLICKEYforTests=' > "${T}/var/lib/novrin-server/rustdesk/id_ed25519.pub"
+ns rustdesk key && grep -qE '^Key: +FAKEPUBLICKEYforTests=$' "${OUT}" && grep -qE "^ID server: +$(uname -n | cut -d. -f1)\.local" "${OUT}"
+result "rustdesk key prints the server's public key and the ID server name" $?
+
 ns pin postgres && [[ ! -e "${D}/40-novrin-autoupdate.conf" && -f "${T}/etc/novrin-server/pinned/postgres" && -f "${D}/50-novrin-enable.conf" ]]
 result "pin postgres: the auto-update drop-in goes, the pinned marker is made, it stays on" $?
 ns enable postgres && [[ ! -e "${D}/40-novrin-autoupdate.conf" ]]

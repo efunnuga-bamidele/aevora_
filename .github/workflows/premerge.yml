@@ -216,6 +216,8 @@ jobs:
         run: bash tools/tests/test-novrin-server-vpn.sh
       - name: Novrin Server nightly backups (restic; USB mount unit never formatted, dumps, retention, restore dry run)
         run: bash tools/tests/test-novrin-server-backup.sh
+      - name: Novrin Server remote reach (public name, DuckDNS, reach-check, Headscale, exit node, auto-updates, expose)
+        run: bash tools/tests/test-novrin-server-remote.sh
 
       - name: Looks (Novrin Mac Dawn and Dusk, stock themes removed, Plasma fallbacks kept, one-time move to Dawn)
         run: bash tools/tests/test-looks.sh
@@ -285,6 +287,8 @@ jobs:
           tools/tests/test-memory-tuning.sh
           desktop/image/build_files/server.sh desktop/shell/runtime/server/bin/novrin-server tools/tests/test-novrin-server.sh
           desktop/shell/runtime/server/commands.d/*.sh tools/tests/test-novrin-server-vpn.sh tools/tests/test-novrin-server-backup.sh
+          desktop/shell/runtime/server/prepare.d/*.sh desktop/shell/runtime/server/hooks.d/*.sh
+          desktop/shell/runtime/server/config/mosquitto/entry.sh tools/tests/test-novrin-server-remote.sh tools/tests/test-echo-edition.sh
 
   smoke-build:
     name: Unprivileged smoke build (no push)

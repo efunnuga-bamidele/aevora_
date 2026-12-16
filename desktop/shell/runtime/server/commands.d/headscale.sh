@@ -9,7 +9,8 @@
 hs() { podman exec novrin-headscale headscale "$@" || die "headscale failed (is it on? novrin-server status headscale)"; }
 hs_user_id() {  # hs_user_id NAME: the user's numeric ID, for preauthkeys --user
     # One object per line: a user's "id" and "name" come before its nested created_at.
-    hs users list -o json-line | tr '{' '\n' | grep -F "\"name\":\"$1\"" \
+    # No such user: empty, not a failed pipeline (pipefail and errexit would skip the caller's message).
+    hs users list -o json-line | tr '{' '\n' | { grep -F "\"name\":\"$1\"" || true; } \
         | sed -n 's/.*"id":"\{0,1\}\([0-9][0-9]*\).*/\1/p' | head -n 1
 }
 cmd_main() {

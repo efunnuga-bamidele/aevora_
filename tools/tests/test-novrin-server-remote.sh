@@ -32,6 +32,7 @@ case "${me} $1" in
     "tailscale ip") printf '%s\n' ${STUB_TSIP-100.101.102.103} ;;
     "tailscale status") [[ -z "${STUB_TSNAME:-}" ]] || printf '{"Self": {"DNSName": "%s."}}\n' "${STUB_TSNAME}" ;;
     "getent passwd") [[ -n "${STUB_PASSWD:-}" ]] && echo "${STUB_PASSWD}" || exit 2 ;;
+    "podman exec") [[ "$*" != *" users list "* ]] || echo '{"id":"1","name":"alice","created_at":{"seconds":1}}' ;;
     "podman auto-update") echo "${STUB_AUTOUPDATE:-[]}"; exit "${STUB_AUTOUPDATE_RC:-0}" ;;
     "systemctl is-enabled")  # STUB_OFF: units that are off
         if [[ " ${STUB_OFF:-} " == *" ${*: -1} "* ]]; then echo disabled; exit 1; fi
@@ -329,6 +330,13 @@ ns connect postgres; rc=$?
 [[ ${rc} -eq 0 ]] && grep -qxF '  postgresql://postgres:<password>@127.0.0.1:5432/postgres' "${OUT}" \
     && grep -qF '(run "novrin-server expose postgres on" to reach it over the tailnet)' "${OUT}"
 result "connect postgres when not exposed: localhost form and the expose hint" $?
+
+ns headscale key alice; rc=$?
+[[ ${rc} -eq 0 ]] && called '^podman exec novrin-headscale headscale preauthkeys create --user 1 --reusable --expiration 90d$'
+result "headscale key alice: a reusable pre-auth key for user ID 1" $?
+ns headscale key bob; rc=$?
+[[ ${rc} -ne 0 ]] && grep -qF "no Headscale user 'bob'" "${ERR}" && ! called 'preauthkeys'
+result "headscale key for an unknown user says there is no such user" $?
 
 echo "novrin-server remote: ${pass} passed, ${fail} failed"
 exit $(( fail > 0 ))

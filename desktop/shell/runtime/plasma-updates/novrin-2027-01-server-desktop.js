@@ -64,6 +64,10 @@ desktops().forEach(function (d) {
 
 var novrinKnown = typeof knownWidgetTypes === "undefined" ? null : knownWidgetTypes;
 var novrinMain = desktopsForActivity(currentActivity()).filter(function (d) { return d.screen === 0; });
+if (novrinMain.length === 0) {  // as the layouts do: no desktop on screen 0 yet, so the first one
+    var novrinAll = desktopsForActivity(currentActivity());
+    if (novrinAll.length) novrinMain = [novrinAll[0]];
+}
 novrinMain.forEach(function (desk) {
     var has = NOVRIN_SERVER_WIDGETS.some(function (s) { return desk.widgets(s[0]).length > 0; });
     if (has) return;

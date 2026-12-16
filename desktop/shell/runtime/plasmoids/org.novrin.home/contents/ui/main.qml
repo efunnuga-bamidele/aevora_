@@ -52,7 +52,7 @@ PlasmoidItem {
     switchHeight: Kirigami.Units.gridUnit * 24
     Plasmoid.icon: "novrin-launcher-symbolic"
     toolTipMainText: i18n("Home")
-    toolTipSubText: i18n("Apps, workspaces and ECHO")
+    toolTipSubText: root.novrinServer ? i18n("Apps and workspaces") : i18n("Apps, workspaces and ECHO")
 
     TaskManager.VirtualDesktopInfo { id: desktops }
     // VirtualDesktopInfo.requestActivate is not Q_INVOKABLE (plasma-workspace 6.8) and the Pager's

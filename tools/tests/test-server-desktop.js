@@ -137,6 +137,17 @@ function runUpdate(d) {
     check("update run again: nothing more is added", d.desk.widgets().map((w) => w.type), ["org.kde.plasma.notes"].concat(SYSMON));
 }
 {
+    // A docked laptop: the only desktop of the activity was saved on screen 1. The layouts then use the
+    // first desktop; so does the update, or the cards would go and nothing would replace them.
+    const d = normalDesktop();
+    d.desks = [d.other];
+    d.other.widgets().forEach((w) => w.remove());
+    ["org.novrin.today", "org.novrin.weather"].forEach((t) => d.other.addWidget(t));
+    runUpdate(d);
+    check("update: with no desktop on screen 0, the first desktop gets the CPU and Memory monitors",
+          d.other.widgets().map((w) => w.type), SYSMON);
+}
+{
     const d = normalDesktop([SYSMON[1]]);
     runUpdate(d);
     check("update: a desktop that already has a monitor keeps it and gets no other",

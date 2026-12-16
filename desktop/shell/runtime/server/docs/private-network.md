@@ -59,3 +59,54 @@ Do not run a commercial VPN (NordVPN, Surfshark, Proton VPN and the like) on the
 server is on. It takes over the machine's routes and DNS, so replies to your devices leave through the
 commercial tunnel instead of your home connection and the connection fails. On the server, turn the
 commercial VPN off; on a device, use one VPN at a time.
+
+## SSH
+
+    novrin-server ssh on        # refuses until ~/.ssh/authorized_keys holds a key
+    novrin-server ssh status    # on or off, and how many keys
+    novrin-server ssh off
+
+SSH accepts keys only: no passwords, no root login, three tries, 30 seconds to log in
+(`/etc/ssh/sshd_config.d/40-novrin-server.conf`). It answers only Tailscale (100.64.0.0/10,
+fd7a:115c:a1e0::/48), the VPN (10.66.0.0/24) and this machine; a LAN address is turned away even with
+a valid key. **Threat closed:** password guessing. A key cannot be guessed, and nobody on the LAN or
+the internet gets to try.
+
+`ssh-copy-id` cannot work while SSH is off, so add the key by hand: on the phone or laptop run
+`cat ~/.ssh/id_ed25519.pub` (make one first with `ssh-keygen -t ed25519`) and paste that line into
+`~/.ssh/authorized_keys` on this machine (folder mode 700, file mode 600). Then connect with
+`ssh <you>@<this machine's Tailscale name>`, or `ssh <you>@10.66.0.1` over the VPN.
+
+## Remote desktop
+
+Turn on KDE's remote desktop (krdp) in **System Settings → Remote Desktop** and set its user and
+password there. Connect with any RDP app (Windows Remote Desktop, Remmina, the mobile RDP apps) to
+`<this machine>.<your tailnet>.ts.net` over Tailscale or `10.66.0.1` over the VPN.
+**Threat closed:** remote desktop exposed on the LAN. The Novrin Server LAN policy rejects 3389
+(TCP and UDP) from the home network before Shield's zone would open it, so only Tailscale and the
+VPN reach it.
+
+## Your databases from anywhere
+
+PostgreSQL, MariaDB, Valkey, MongoDB and Supabase's pooler listen on 127.0.0.1 only. To use one from
+your other devices:
+
+    novrin-server expose postgres on    # or mariadb, valkey, mongodb, supabase
+    novrin-server expose list
+    novrin-server connect postgres      # the connection string
+    novrin-server expose postgres off
+
+`expose` publishes the port on this machine's Tailscale address and, when the VPN is on, on
+10.66.0.1; never on a LAN address (Supabase: the pooler's 15432 session and 16543 transaction ports,
+through `/var/lib/novrin-server/supabase/docker-compose.override.yml`). Tailscale keeps a device's
+address for as long as it stays in the tailnet; if it changes, or you turn the VPN on or off, run
+`expose ... on` again. **Threat closed:** a database open to the LAN or the internet. A published
+port bypasses firewalld, so binding to the tailnet and VPN addresses is what keeps everyone else out.
+On the tailnet and the VPN the database password is all that protects it.
+
+`novrin-server connect` prints, for every app that is on (or just the one you name):
+`postgresql://`, `mysql://`, `redis://`, `mongodb://...?authSource=admin`, `mqtt://` (Mosquitto
+already answers Tailscale and the VPN on 1883), and Supabase's API URL, anon key and pooler strings.
+The host is this machine's MagicDNS name, else its Tailscale address. Passwords appear only on a
+terminal or with `--secrets`; through a pipe or into a log you get `<password>` (`--no-secrets`
+forces that).

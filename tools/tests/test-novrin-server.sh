@@ -127,7 +127,7 @@ for id in "${READY[@]}"; do
     if [[ ! -f "${f}" ]]; then bad "caddy/apps/${id}.caddyfile is missing (${id} has port ${port})"; r=1; continue; fi
     grep -qE "^\{\\\$NOVRIN_SERVER_NAME\}:${port}, \{\\\$NOVRIN_SERVER_TS_NAME:localhost\}:${port} \{$" "${f}" \
         || { bad "caddy/apps/${id}.caddyfile: does not serve port ${port} on the LAN and Tailscale names"; r=1; }
-    grep -qE "^[[:space:]]*reverse_proxy 127\.0\.0\.1:${internal}( \{)?$" "${f}" \
+    grep -qE "^[[:space:]]*reverse_proxy 127\.0\.0\.1:${internal}( 127\.0\.0\.1:[0-9]+)*( \{)?$" "${f}" \
         || { bad "caddy/apps/${id}.caddyfile: does not proxy to 127.0.0.1:${internal}"; r=1; }
 done
 for f in "${SRV}"/caddy/apps/*.caddyfile; do

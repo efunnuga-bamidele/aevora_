@@ -82,6 +82,14 @@ result "Server's tour opening line names only Desktop Layout" $?
 grep -qxF 'novrin_has_desktop_apps || ! rpm -q Sunshine > /dev/null || rpm -e Sunshine' "${BUILD}" \
     && grep -qF 'echo "Server edition: Sunshine is installed"' "${BUILD}"
 result "Server removes Aurora's Sunshine RPM and asserts it is gone" $?
+# Loops that install for both editions name only the apps Server keeps.
+grep -qxF 'for app in gemini copilot; do' "${BUILD}" \
+    && grep -qxF 'for icon in chatgpt claude gemini copilot github-copilot; do' "${BUILD}"
+result "the both-editions loops name none of the removed apps (they are in guarded loops)" $?
+# shellcheck disable=SC2016 # build.sh's own text, matched literally
+grep -qF 'novrin_has_desktop_apps || rm -f "/usr/share/icons/${theme}"/scalable/apps/org.novrin.ai.{deepseek,perplexity,vscode}.svg' "${BUILD}" \
+    && grep -qF 'echo "Server edition: icons of removed apps' "${BUILD}"
+result "Server drops the removed apps' icons from the Novrin themes and asserts none is left" $?
 cp "${RT}/kde-mimeapps.list" "${WORK}/mime"
 server_line '# Server: no VLC or Elisa, so their video and audio lines go (each type once per section); those types stay unset.' \
         /etc/xdg/kde-mimeapps.list "${WORK}/mime" \

@@ -1553,6 +1553,9 @@ for theme in Novrin NovrinDark NovrinCoast NovrinSage NovrinEmber; do
     while IFS= read -r -d '' src; do
         put "${src}" "/usr/share/icons/${theme}/${src#"${RUNTIME}/icons/${theme}/"}"
     done < <(find "${RUNTIME}/icons/${theme}" -type f -print0)
+    # Server: no icons for the apps it leaves out.
+    novrin_has_desktop_apps || rm -f "/usr/share/icons/${theme}"/scalable/apps/org.novrin.ai.{deepseek,perplexity,vscode}.svg \
+        "/usr/share/icons/${theme}"/scalable/apps/org.novrin.netflix.svg
     gtk-update-icon-cache -f "/usr/share/icons/${theme}" 2>/dev/null || true
 done
 # The AI assistants' tiles also go in hicolor, so they show under the other icon sets too.
@@ -1997,6 +2000,8 @@ else
         echo "Server edition: Sunshine is installed" >&2; exit 1
     fi
     ! grep -qF 'Install Local AI Apps' /usr/bin/novrin-welcome || { echo "Server edition: the tour names Install Local AI Apps" >&2; exit 1; }
+    ICONS_LEFT="$(find /usr/share/icons -name 'org.novrin.ai.deepseek.svg' -o -name 'org.novrin.ai.perplexity.svg' -o -name 'org.novrin.ai.vscode.svg' -o -name 'org.novrin.netflix.svg')"
+    [[ -z "${ICONS_LEFT}" ]] || { echo "Server edition: icons of removed apps: ${ICONS_LEFT}" >&2; exit 1; }
 fi  # novrin_has_desktop_apps
 # <<< novrin_has_desktop_apps
 if novrin_has_desktop_apps; then

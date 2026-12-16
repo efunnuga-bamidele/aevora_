@@ -852,7 +852,7 @@ put "${RUNTIME}/systemd/novrin-inotify.sysctl.conf" /usr/lib/sysctl.d/60-novrin-
 [[ -x /usr/bin/waydroid ]] || { echo "waydroid missing" >&2; exit 1; }
 [[ -e /usr/lib/systemd/system/waydroid-container.service ]] \
     || { echo "waydroid-container.service missing" >&2; exit 1; }
-# R38: NordVPN (R8-9) and Surfshark are gone; Novrin VPN 2.0 connects to the person's own Novrin
+# R37: NordVPN (R8-9) and Surfshark are gone; Novrin VPN 2.0 connects to the person's own Novrin
 # Server over WireGuard. Neither may come back in the image.
 # --- R20: Google Chrome, the Novrin browser (docs/NOVRIN-BROWSER.md; the user chose Chrome for
 # Google-account sync of bookmarks and passwords, which only Chrome has) --------------------------
@@ -941,7 +941,7 @@ sed "s#${SANDBOX_NOVRIN}#file:///usr/share/novrin/chromium/#g" /usr/share/novrin
 # memory back. HighEfficiencyModeEnabled is Chrome's policy for it (Chrome Enterprise policy list).
 put "${RUNTIME}/browser/chrome/policies/managed/novrin-memory.json" "${CHROME_POLICIES}/managed/novrin-memory.json"
 # --- R16: Novrin VPN (novrin-vpn, kill switch, open Wi-Fi) -------------------------------------
-# R38: Novrin VPN 2.0, a WireGuard client for the person's own Novrin Server (NetworkManager
+# R37: Novrin VPN 2.0, a WireGuard client for the person's own Novrin Server (NetworkManager
 # WireGuard profiles). A root helper loads an
 # nftables table (inet novrin_killswitch) that drops what does not leave through a tunnel, and a
 # boot unit puts it back before the network starts. A dispatcher connects the chosen VPN when an
@@ -1020,7 +1020,7 @@ done < "${APPS_LOCK}"
 # novrin-shield requires /usr/bin/notify-send (libnotify), also used by Novrin Updates below; the
 # app install may add nothing, so libnotify goes in first.
 rpm -q libnotify >/dev/null || dnf -y install --setopt=install_weak_deps=False libnotify
-# R38: Novrin VPN 2.0 shows a profile as a QR code for the phone app (qrencode, from Fedora).
+# R37: Novrin VPN 2.0 shows a profile as a QR code for the phone app (qrencode, from Fedora).
 rpm -q qrencode >/dev/null || dnf -y install --setopt=install_weak_deps=False qrencode
 # Every requirement of both RPMs must already be provided by the image (rpmlib() features and
 # scriptlet shells aside, and what the two RPMs provide themselves, such as config(NAME)), so a
@@ -2268,7 +2268,7 @@ for icon in chatgpt claude gemini deepseek copilot perplexity github-copilot vsc
     done
 done
 # Media players: preinstalled, defaults set, every type a name shared-mime-info knows.
-# R38: no third-party VPN in the image (Novrin VPN 2.0 replaces NordVPN and Surfshark).
+# R37: no third-party VPN in the image (Novrin VPN 2.0 replaces NordVPN and Surfshark).
 for gone in /usr/bin/nordvpn /usr/lib/nordvpn-gui /usr/share/flatpak/preinstall.d/novrin-surfshark.preinstall \
     /usr/lib/systemd/system/novrin-nordvpn-group.service /usr/lib/sysusers.d/novrin-nordvpn.conf \
     /usr/lib/tmpfiles.d/novrin-nordvpn.conf /var/lib/flatpak/app/com.surfshark.Surfshark; do

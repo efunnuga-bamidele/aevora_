@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests for the VPN apps (R38): NordVPN (R8-9) and Surfshark are gone from both editions; Novrin VPN
+# Tests for the VPN apps (R37): NordVPN (R8-9) and Surfshark are gone from both editions; Novrin VPN
 # 2.0, a WireGuard client for the person's own Novrin Server, is the only VPN in the image.
 # Usage: bash tools/tests/test-vpn-apps.sh
 set -uo pipefail

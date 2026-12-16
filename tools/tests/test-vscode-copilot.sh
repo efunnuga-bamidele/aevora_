@@ -52,7 +52,7 @@ builds "build.sh installs novrin-vscode" "put_exec \"\${RUNTIME}/bin/novrin-vsco
 builds "build.sh installs the VS Code entry" \
     "put \"\${RUNTIME}/applications/org.novrin.vscode.desktop\" /usr/share/applications/org.novrin.vscode.desktop"
 builds "build.sh installs the vscode bundle" "for bundle in ai engineering developer vscode; do"
-builds "build.sh installs the tile in hicolor" "for icon in chatgpt claude gemini deepseek copilot perplexity github-copilot vscode; do"
+builds "build.sh installs the tile in hicolor (Normal edition)" "for icon in deepseek perplexity vscode; do"
 builds "build.sh asserts the VS Code entry" "assert_line /usr/share/applications/org.novrin.vscode.desktop 'Exec=novrin-vscode'"
 builds "build.sh asserts the preinstall" \
     "assert_line /usr/share/flatpak/preinstall.d/novrin-vscode.preinstall '[Flatpak Preinstall com.visualstudio.code]'"

@@ -11,6 +11,7 @@ novrin-server: turn the self-hosted apps of Novrin Server on and off.
   novrin-server disable <id>              turn it off; its data in /var/lib/novrin-server/<id> stays
   novrin-server secret <id>               the app's generated credentials (root)
   novrin-server ca                        Caddy's local root certificate and how to trust it
+  novrin-server ca-trust                  (novrin-ca-trust.service) put Caddy's root in the system trust store
   novrin-server remote on|off|status      HTTPS through Tailscale (real *.ts.net certificates)
   novrin-server funnel on <id> [--yes] | off | status
                                           publish ONE app on the public internet (Tailscale Funnel)
@@ -25,7 +26,6 @@ novrin-server: turn the self-hosted apps of Novrin Server on and off.
 The catalog is /usr/share/novrin-server/apps.tsv; an app's quadlets live in
 /usr/share/containers/systemd and are switched on by a drop-in with [Install] in
 /etc/containers/systemd/<unit>.container.d/50-novrin-enable.conf. Nothing here deletes data.
-Testing: NOVRIN_SERVER_ROOT prefixes every path under /etc, /var and /usr/share.
 ```
 
 ## Commands added by features

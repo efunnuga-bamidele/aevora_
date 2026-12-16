@@ -481,10 +481,18 @@ cmd_secret() {
 }
 cmd_ca() {
     echo "${CADDY_CA}"
+    if [[ -f "${CA_ANCHOR}" ]]; then
+        echo "Download: https://$(server_name)/novrin-ca.crt"
+        echo "SHA-256 fingerprint: $(openssl x509 -noout -fingerprint -sha256 -in "${CA_ANCHOR}" | sed 's/^[^=]*=//')"
+        echo "Check that the fingerprint your device shows matches this one before you trust it."
+    else
+        echo "Caddy has not made its root yet (it does on its first start); this server trusts it once it has."
+    fi
     cat <<EOF
 
-Caddy signs the HTTPS certificates of https://$(server_name)/ itself. To stop the browser warning,
-copy that file (it is public, not a secret) to your devices and trust it:
+Caddy signs the HTTPS certificates of https://$(server_name)/ itself. This server and its browsers
+trust it already (R43). To stop the browser warning elsewhere, download it from the address above
+(it is public, not a secret), check the fingerprint, and trust it:
   Linux:   sudo cp root.crt /etc/pki/ca-trust/source/anchors/novrin-server.crt && sudo update-ca-trust
   Windows: double-click root.crt > Install Certificate > Local Machine > Trusted Root Certification Authorities
   macOS:   open root.crt in Keychain Access (System), then set it to Always Trust

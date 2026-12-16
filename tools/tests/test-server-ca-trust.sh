@@ -59,6 +59,19 @@ echo junk > "${SRC}"
 run; r=$?
 [[ ${r} -ne 0 && "$(cat "${ANCHOR}")" == "${before}" && "$(calls)" -eq 2 ]]
 result "ca-trust: a file that is not a certificate is refused" $?
+# "novrin-server ca": the download address and the anchor's SHA-256 fingerprint (R43-3).
+ca_out="$(NOVRIN_SERVER_ROOT="${TROOT}" PATH="${WORK}/bin:${PATH}" bash "${BIN}" ca 2>&1)"
+want_fp="$(openssl x509 -noout -fingerprint -sha256 -in "${ANCHOR}" | sed 's/^[^=]*=//')"
+[[ -n "${want_fp}" ]] && grep -qF "SHA-256 fingerprint: ${want_fp}" <<< "${ca_out}" && grep -qE '^Download: https://[^/]+/novrin-ca\.crt$' <<< "${ca_out}"
+result "ca: prints the download address and the anchor's SHA-256 fingerprint" $?
+# Caddyfile: /novrin-ca.crt is served from the anchor in the LAN site (behind novrin_private), never a public site.
+CF="${SRV}/caddy/Caddyfile"
+awk '/^\{\$NOVRIN_SERVER_NAME\}/ { site = 1 } site && /import novrin_private/ { priv = 1 }
+     site && priv && /handle \/novrin-ca\.crt/ { h = 1 } h && /root \* \/etc\/pki\/ca-trust\/source\/anchors$/ { r = 1 }
+     h && /rewrite \* \/novrin-server-caddy\.crt$/ { w = 1 } h && /application\/x-x509-ca-cert/ { t = 1 }
+     END { exit (r && w && t) ? 0 : 1 }' "${CF}" \
+    && ! grep -rqF 'novrin-ca.crt' "${SRV}/caddy/public" "${SRV}/caddy/apps"
+result "Caddyfile: the LAN site serves the anchor at /novrin-ca.crt as a CA certificate; no public site does" $?
 
 # --- novrin-ca-trust-user: the root in each person's NSS database (Chrome, Brave) -------------------
 USER_BIN="${SRV}/libexec/novrin-ca-trust-user"

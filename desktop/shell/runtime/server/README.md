@@ -80,11 +80,24 @@ The files are `/var/lib/novrin-server/secrets/<id>.env`, readable only by root.
 ntfy denies everyone by default. Add your own admin user (ntfy asks for the password):
 `novrin-server ntfy-user <name>`.
 
-## Trusting the HTTPS certificates (phones and PCs)
+## Trust this server (HTTPS certificates)
 
 On the LAN, Caddy signs the certificates with its own local root certificate, so a browser warns
-until the device trusts it. `novrin-server ca` prints where the certificate is and how to install
-it on Linux, Windows, macOS, Android and iPhone. The file is public: copying it is safe.
+until the device trusts it.
+
+- **This server** trusts it by itself. Once Caddy has made its root (on its first start), it is
+  added to the system's trusted certificates, and again whenever it changes (`novrin-ca-trust`).
+  Chrome and Brave read only each person's own certificate database, so the root is also added
+  there at every login and when it changes (`novrin-ca-trust-user`). Restart the browser once
+  afterwards.
+- **Phones and other PCs**: open `https://<host>.local/novrin-ca.crt` on the device (it warns once,
+  since it does not trust the server yet). `novrin-server ca` prints that address, the certificate's
+  SHA-256 fingerprint, and how to install it on Linux, Windows, macOS, Android and iPhone. Check
+  that the fingerprint the device shows matches before you trust it. The file is public: copying
+  it is safe.
+
+Trusting a root lets whoever holds its private key make certificates your device accepts for any
+site. The key never leaves this server: it stays in Caddy's own folder, readable by root only.
 
 ## Remote access through Tailscale
 

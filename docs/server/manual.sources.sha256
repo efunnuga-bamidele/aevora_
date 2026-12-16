@@ -1,4 +1,4 @@
-9160faa9f410bc9c88b3a9e1ce752c01d9ce8a43f96c2a368bbc60c02b43a1c0  desktop/shell/runtime/server/README.md
+939e57318d03dc25174479694e7b1a00bbaf5c43da1b062cdd8bb15c7f6596fb  desktop/shell/runtime/server/README.md
 165b2491a9003924bf5e23c546ae6c1a4d9b9290af18fa2d56dfc127c1b15615  desktop/shell/runtime/server/apps.tsv
 15718ba1d092a6d36e87e238bcebec63223e47a1471757bd41c8ede4c728dac9  desktop/shell/runtime/server/bin/novrin-server
 5ee81751f1c88d0114a44132389fecb8d3ebe4a77bfeb0bf2968211fea053630  desktop/shell/runtime/server/commands.d/autoupdate.sh
@@ -20,7 +20,7 @@ caf22fc6fecef1bf022c2a431cc5e1c9a7a679d039c1e0ee3e6796d43370d0bb  desktop/shell/
 872b9ab3d98b4eb150e70e97ce3ce32e1bbd47ddc1604ec9c9e34991d5b1f1b1  desktop/shell/runtime/server/commands.d/vpn.sh
 5dbec910cf66d91cf89e727c83570a2a71d5f5bc4607e719ea2b4c0b19fd0866  desktop/shell/runtime/server/docs/backends.md
 a94b2e51dbe745e285dcef862e4e41854619c97db78357a4d346251f08ad28e7  desktop/shell/runtime/server/docs/backups.md
-9f6c98502a74ca1c75105cde2b523827cff5fa5cd0af236f91fdd97c23642c44  desktop/shell/runtime/server/docs/core.md
+2a2a3950470a2a49239102a5084df13271afb71cb3f74adbc5af6dc527209fdb  desktop/shell/runtime/server/docs/core.md
 e174c26246ffc3eb9a56f520827aee07a1a94dd087a2721d44d0921660834297  desktop/shell/runtime/server/docs/files-media.md
 c059089191a6eb3f0e28ac2ed2f67e1853fcd8dd4f54f8ed32cad5c1ebb41025  desktop/shell/runtime/server/docs/forgejo.md
 aa494696d87a8c8667754a05734ab6ce17b5c3be678a55838f3aeaf741ef4625  desktop/shell/runtime/server/docs/home-and-tools.md

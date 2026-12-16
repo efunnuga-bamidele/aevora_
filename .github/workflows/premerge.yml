@@ -224,6 +224,8 @@ jobs:
         run: bash tools/tests/test-novrin-server-remote.sh
       - name: Novrin Server CA trust (Caddy's root in the system trust store, rotation, non-CA refused)
         run: bash tools/tests/test-server-ca-trust.sh
+      - name: Novrin Server Cockpit TLS (Caddy serves 9090 with the server's CA, Cockpit on loopback 9091)
+        run: bash tools/tests/test-server-cockpit-tls.sh
       - name: Novrin Server JSON output (list --json for the Cockpit page, text of list and status unchanged)
         run: bash tools/tests/test-novrin-server-json.sh
       - name: Novrin Server Manual (every app has a page, the PDF matches its sources, no secrets)
@@ -304,7 +306,7 @@ jobs:
           tools/tests/test-novrin-server-admin.sh
           desktop/shell/runtime/server/prepare.d/*.sh desktop/shell/runtime/server/hooks.d/*.sh
           desktop/shell/runtime/server/config/mosquitto/entry.sh tools/tests/test-novrin-server-remote.sh tools/tests/test-echo-edition.sh tools/tests/test-server-apps.sh
-          tools/build-server-manual.sh tools/tests/test-server-manual.sh tools/tests/test-server-ca-trust.sh tools/tests/test-novrin-server-json.sh
+          tools/build-server-manual.sh tools/tests/test-server-manual.sh tools/tests/test-server-ca-trust.sh tools/tests/test-server-cockpit-tls.sh tools/tests/test-novrin-server-json.sh
           desktop/shell/runtime/server/libexec/novrin-ca-trust-user
 
   server-manual:

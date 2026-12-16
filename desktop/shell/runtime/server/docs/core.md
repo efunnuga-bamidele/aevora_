@@ -8,7 +8,8 @@ Everything under `/var/lib/novrin-server` is in the nightly backups once they ar
 
 ## Cockpit (`cockpit`): manage the machine in a browser
 
-- Address: `https://<server>:9090/`. Cockpit answers on this port itself, not through Caddy.
+- Address: `https://<server>:9090/`. Caddy serves this port with a certificate from the server's own CA, so a
+  device that trusts the server sees no warning; Cockpit itself listens only on 127.0.0.1:9091.
 - Novrin Server Control: Cockpit's "Novrin Server" page, `https://<server>:9090/novrin-server`, has every
   app and setting with switches; open it from the menu, the dock or its Homepage tile.
 - What it does: services, logs, storage, networking and OS updates, in a browser.

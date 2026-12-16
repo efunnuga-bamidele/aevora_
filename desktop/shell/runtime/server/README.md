@@ -94,7 +94,8 @@ server in one place, with a switch for each app.
 ## Trust this server (HTTPS certificates)
 
 On the LAN, Caddy signs the certificates with its own local root certificate, so a browser warns
-until the device trusts it.
+until the device trusts it. That covers every address, Cockpit and Novrin Server Control on port 9090
+included: Caddy serves that port too and passes it to Cockpit, which listens only on the server itself.
 
 - **This server** trusts it by itself. Once Caddy has made its root (on its first start), it is
   added to the system's trusted certificates, and again whenever it changes (`novrin-ca-trust`).

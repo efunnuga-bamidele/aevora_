@@ -1761,6 +1761,8 @@ if [[ "${NOVRIN_EDITION:-personal}" != server ]]; then  # R43-1: Server's CA tru
         || { echo "Normal edition: Server's Cockpit page is installed" >&2; exit 1; }  # R44-23
     [[ ! -e /usr/share/applications/org.novrin.server-control.desktop ]] \
         || { echo "Normal edition: Server's Novrin Server Control launcher is installed" >&2; exit 1; }  # R44-31
+    [[ ! -e /usr/lib/systemd/system/cockpit.socket.d/50-novrin-server.conf ]] \
+        || { echo "Normal edition: Server's Cockpit socket drop-in is installed" >&2; exit 1; }  # R44-40
 fi
 for f in /usr/lib/os-release /etc/os-release; do
     assert_line "${f}" 'NAME="Novrin"'

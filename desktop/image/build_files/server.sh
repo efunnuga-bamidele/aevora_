@@ -81,6 +81,11 @@ done
 assert_line /usr/share/applications/org.novrin.server-control.desktop 'Exec=novrin-web-app server-control'
 assert_line /usr/share/applications/org.novrin.server-control.desktop 'Icon=org.novrin.server-control'
 put "${SERVER}/systemd/caddy-novrin-server.conf" /usr/lib/systemd/system/caddy.service.d/50-novrin-server.conf
+# R44-40: Cockpit behind Caddy on 9090 (a certificate the server's CA signed); Cockpit on loopback 9091.
+put "${SERVER}/systemd/cockpit-novrin-server.conf" /usr/lib/systemd/system/cockpit.socket.d/50-novrin-server.conf
+put "${SERVER}/cockpit/config/cockpit.conf" /etc/cockpit/cockpit.conf
+assert_line /usr/lib/systemd/system/cockpit.socket.d/50-novrin-server.conf 'ListenStream=127.0.0.1:9091'
+assert_line /etc/cockpit/cockpit.conf 'ProtocolHeader = X-Forwarded-Proto'
 server_install_tree put "${SERVER}/systemd" /usr/lib/systemd/system -maxdepth 1 \( -name '*.service' -o -name '*.timer' -o -name '*.target' -o -name '*.path' \)
 put "${SERVER}/firewalld/novrin-server-lan.xml" /usr/lib/firewalld/policies/novrin-server-lan.xml
 put "${SERVER}/firewalld/zones/novrin-vpn.xml" /usr/lib/firewalld/zones/novrin-vpn.xml

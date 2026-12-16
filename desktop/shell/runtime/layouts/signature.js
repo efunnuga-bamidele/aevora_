@@ -42,7 +42,14 @@ var novrinPins = novrinCurrentPins() || NOVRIN_LAUNCHERS;
 // The Server edition (build.sh puts NOVRIN_EDITION before this script) has no ECHO: no pin for it.
 // NOVRIN_SERVER_DROPS: the apps Server pins nowhere; build.sh's pinned-apps check reads this line.
 var NOVRIN_SERVER_DROPS = ["org.novrin.echo.desktop"];
+// NOVRIN_SERVER_PINS: the apps only Server pins, after the browser, on a new dock (R44-34); a dock the
+// person already has keeps their pins. build.sh's pinned-apps check reads this line.
+var NOVRIN_SERVER_PINS = ["applications:org.novrin.server-control.desktop"];
 var novrinServer = (typeof NOVRIN_EDITION !== "undefined" && NOVRIN_EDITION === "server");
+if (novrinServer && novrinPins === NOVRIN_LAUNCHERS) {
+    novrinPins = NOVRIN_LAUNCHERS.slice();
+    novrinPins.splice.apply(novrinPins, [novrinPins.indexOf("preferred://browser") + 1, 0].concat(NOVRIN_SERVER_PINS));
+}
 if (novrinServer) novrinPins = novrinPins.filter(function (p) { return NOVRIN_SERVER_DROPS.indexOf(p.replace(/^applications:/, "")) < 0; });
 // Downloads and Documents stacks before the trash (R21, Novrin Stack's folder format); an
 // existing Novrin Dock's own stacks, removals included, are kept.

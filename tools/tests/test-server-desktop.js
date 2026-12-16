@@ -1,6 +1,7 @@
 // The Server edition's desktop (node, no Plasma): layouts/signature.js and layouts/classic.js run
 // with and without NOVRIN_EDITION = "server" (build.sh puts it before Server's copies), and the
-// Server-only one-time plasma-updates/novrin-2027-01-server-desktop.js against a Normal desktop.
+// Server-only one-time plasma-updates/novrin-2027-01-server-desktop.js against a Normal desktop, and
+// R44-34's novrin-2027-02-server-control.js (Novrin Server Control on the Server dock).
 //  - Normal (no NOVRIN_EDITION): exactly what the layout makes without the edition code, compared
 //    with a snapshot of the base layouts when NOVRIN_SNAPSHOT_DIR names one (G3), else unchecked.
 //  - Server: no Ask ECHO, no ECHO pin, only Plasma's CPU and Memory monitors on the desktop, no
@@ -51,6 +52,13 @@ function runLayout(file, edition) {
         widgets: p.list.map((w) => ({ type: w.type, cfg: w.cfg })) })), desktop: desk.placed };
 }
 const json = (o) => JSON.stringify(o);
+const CONTROL = "applications:org.novrin.server-control.desktop";
+// A layout's NOVRIN_LAUNCHERS as Normal's layout sees it (the list itself, not what the dock got).
+function layoutLaunchers(file) {
+    const c = ctx([container({ screen: 0 })], []);
+    vm.runInNewContext(fs.readFileSync(path.join(RT, "layouts", file), "utf8"), c);
+    return JSON.parse(JSON.stringify(c.NOVRIN_LAUNCHERS));
+}
 for (const file of ["signature.js", "classic.js"]) {
     const normal = runLayout(file);
     const snapDir = process.env.NOVRIN_SNAPSHOT_DIR;
@@ -80,8 +88,18 @@ for (const file of ["signature.js", "classic.js"]) {
     const lessExtras = (panels) => json(panels.map((p) => Object.assign({}, p, { widgets: p.widgets
         .filter((w) => !PANEL_EXTRAS.includes(w.type))
         .map((w) => (w.type === "org.novrin.dock" ? { type: w.type, cfg: { General: Object.assign({}, w.cfg.General, { stacks: [] }) } } : w)) })))
-        .split(',"applications:org.novrin.echo.desktop"').join("");
-    check(`${file} Server: the panels are Normal's, less the ECHO pin and the stacks`, lessExtras(server.panels), lessExtras(normal.panels));
+        .split(',"applications:org.novrin.echo.desktop"').join("").split(',"' + CONTROL + '"').join("");
+    check(`${file} Server: the panels are Normal's, less the ECHO pin and the stacks, plus Server Control`,
+          lessExtras(server.panels), lessExtras(normal.panels));
+    // R44-34: a new Server dock pins Novrin Server Control right after the browser; Normal's is unchanged.
+    const dockType = file === "signature.js" ? "org.novrin.dock" : "org.kde.plasma.icontasks";
+    const pinsOf = (made) => made.panels.flatMap((p) => p.widgets).find((w) => w.type === dockType).cfg.General.launchers;
+    const launchers = layoutLaunchers(file);
+    check(`${file} Normal: the dock pins NOVRIN_LAUNCHERS, unchanged, and not Server Control`,
+          [pinsOf(normal), pinsOf(normal).includes(CONTROL)], [launchers, false]);
+    const want = launchers.filter((p) => p !== "applications:org.novrin.echo.desktop");
+    want.splice(want.indexOf("preferred://browser") + 1, 0, CONTROL);
+    check(`${file} Server: the dock pins Server Control right after the browser, once`, pinsOf(server), want);
 }
 // Signature on a desktop that already has a dock with ECHO pinned (novrin-layout signature in Server).
 {
@@ -152,6 +170,60 @@ function runUpdate(d) {
     runUpdate(d);
     check("update: a desktop that already has a monitor keeps it and gets no other",
           [d.desk.widgets().map((w) => w.type), d.desk.placed], [["org.kde.plasma.notes", SYSMON[1]], []]);
+}
+
+// --- The one-time update R44-34: Novrin Server Control pinned on a dock made before it ----------
+const control = fs.readFileSync(path.join(RT, "plasma-updates/novrin-2027-02-server-control.js"), "utf8");
+// installed: whether applicationExists finds the launcher (Server has it; Normal does not).
+function runControl(panelList, installed) {
+    const out = [], asked = [];
+    vm.runInNewContext(control, ctx([], panelList, { print: (s) => out.push(s),
+        applicationExists: (id) => { asked.push(id); return installed; } }));
+    return { out, asked };
+}
+function dockDesktop(type, launchers) {
+    const dock = widget(type, { General: { launchers } });
+    return { dock, panels: [container({ location: "bottom" }, [dock])] };
+}
+{
+    const d = dockDesktop("org.novrin.dock", ["preferred://filemanager", "preferred://browser", "applications:org.kde.konsole.desktop"]);
+    const r = runControl(d.panels, true);
+    check("control update: Server Control goes right after the browser in the Novrin Dock", d.dock.cfg.General.launchers,
+          ["preferred://filemanager", "preferred://browser", CONTROL, "applications:org.kde.konsole.desktop"]);
+    check("control update: asks for the launcher by its entry name and says what it did",
+          [r.asked, r.out], [["org.novrin.server-control.desktop"], ['novrin-server-control: {"added":1}']]);
+    const again = runControl(d.panels, true);
+    check("control update run again: still one Server Control, in the same place",
+          [d.dock.cfg.General.launchers, again.out], [["preferred://filemanager", "preferred://browser", CONTROL,
+          "applications:org.kde.konsole.desktop"], ['novrin-server-control: {"added":0}']]);
+}
+{
+    const d = dockDesktop("org.novrin.dock", ["preferred://filemanager", "preferred://browser"]);
+    const r = runControl(d.panels, false);
+    check("control update on Normal (no launcher installed): the dock is unchanged",
+          [d.dock.cfg.General.launchers, r.out], [["preferred://filemanager", "preferred://browser"], ['novrin-server-control: {"added":0}']]);
+}
+{
+    const d = dockDesktop("org.novrin.dock", ["applications:org.kde.konsole.desktop", "preferred://filemanager"]);
+    runControl(d.panels, true);
+    check("control update: with no browser pinned, Server Control goes at the end", d.dock.cfg.General.launchers,
+          ["applications:org.kde.konsole.desktop", "preferred://filemanager", CONTROL]);
+}
+{
+    const d = dockDesktop("org.novrin.dock", ["preferred://browser", "applications:org.novrin.server-control.desktop", "preferred://filemanager"]);
+    runControl(d.panels, true);
+    check("control update: a dock that already has it is left as it is", d.dock.cfg.General.launchers,
+          ["preferred://browser", CONTROL, "preferred://filemanager"]);
+}
+{
+    // The Classic taskbar: Plasma's task manager in a bottom panel, its pins one comma-separated string;
+    // a top panel's task manager (Developer layout) is not the dock and gets nothing.
+    const top = widget("org.kde.plasma.icontasks", { General: { launchers: "preferred://browser" } });
+    const d = dockDesktop("org.kde.plasma.icontasks", "preferred://filemanager,preferred://browser,applications:systemsettings.desktop");
+    runControl([container({ location: "top" }, [top])].concat(d.panels), true);
+    check("control update: the Classic taskbar gets it after the browser; a top panel's task manager does not",
+          [d.dock.cfg.General.launchers, top.cfg.General.launchers],
+          [["preferred://filemanager", "preferred://browser", CONTROL, "applications:systemsettings.desktop"], "preferred://browser"]);
 }
 console.log(`server-desktop: ${fail ? fail + " failed" : "all passed"}`);
 process.exit(fail ? 1 : 0);

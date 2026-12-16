@@ -216,6 +216,8 @@ jobs:
         run: bash tools/tests/test-novrin-server-vpn.sh
       - name: Novrin Server nightly backups (restic; USB mount unit never formatted, dumps, retention, restore dry run)
         run: bash tools/tests/test-novrin-server-backup.sh
+      - name: Novrin Server Manual (every app has a page, the PDF matches its sources, no secrets)
+        run: bash tools/tests/test-server-manual.sh
 
       - name: Looks (Novrin Mac Dawn and Dusk, stock themes removed, Plasma fallbacks kept, one-time move to Dawn)
         run: bash tools/tests/test-looks.sh
@@ -285,6 +287,32 @@ jobs:
           tools/tests/test-memory-tuning.sh
           desktop/image/build_files/server.sh desktop/shell/runtime/server/bin/novrin-server tools/tests/test-novrin-server.sh
           desktop/shell/runtime/server/commands.d/*.sh tools/tests/test-novrin-server-vpn.sh tools/tests/test-novrin-server-backup.sh
+          tools/build-server-manual.sh tools/tests/test-server-manual.sh
+
+  server-manual:
+    name: Novrin Server Manual (PDF)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install pandoc and WeasyPrint
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pandoc libpango-1.0-0 libpangoft2-1.0-0 fonts-dejavu-core
+          python3 -m venv "${RUNNER_TEMP}/venv"
+          "${RUNNER_TEMP}/venv/bin/pip" install weasyprint==70.0
+
+      - name: Build the manual
+        run: WEASYPRINT="${RUNNER_TEMP}/venv/bin/weasyprint" bash tools/build-server-manual.sh
+
+      - name: Upload the manual
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Novrin-Server-Manual
+          path: docs/server/Novrin-Server-Manual.pdf
 
   smoke-build:
     name: Unprivileged smoke build (no push)

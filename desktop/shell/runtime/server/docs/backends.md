@@ -1,4 +1,4 @@
-# Back ends and remote access: Garage, PocketBase, RustDesk Server
+# Back ends, databases and remote desktop: Garage, PocketBase, RustDesk Server, the databases
 
 Three apps for people who build things or help others with their computers. All three are off
 until you turn them on, and none of them is reachable from the internet: they answer on the LAN
@@ -73,3 +73,39 @@ client, so connections between your devices do not go through RustDesk's public 
   ports 1025–65535 from the local network, and `tailscale0` is a trusted interface, so the ports are
   reachable from the LAN and the tailnet only. To reach them from elsewhere, use Tailscale (or
   `novrin-server remote`), not port forwarding.
+
+## Databases: PostgreSQL, MariaDB, Valkey, MongoDB and Adminer
+
+Shared databases for the apps and for your own projects. All are off until you turn them on (an app
+that needs one turns it on first), and the four databases listen on `127.0.0.1` only: they are
+reachable from this machine, not from the LAN or the tailnet. Their generated passwords are shown
+by `sudo novrin-server secret <id>`, and their data is in `/var/lib/novrin-server/<id>`. The nightly
+backups dump PostgreSQL, MariaDB and MongoDB just before each run, and `novrin-server restore <id>`
+brings the dump back (see "Nightly backups").
+
+### PostgreSQL (`postgres`)
+
+- Address: `127.0.0.1:5432` (this machine only). Nextcloud uses it.
+- RAM: about 60 MB.
+
+### MariaDB (`mariadb`)
+
+- Address: `127.0.0.1:3306` (this machine only). MySQL-compatible.
+- RAM: about 150 MB.
+
+### Valkey (`valkey`)
+
+- Address: `127.0.0.1:6379` (this machine only). In-memory key-value store and job queue,
+  Redis-compatible. Immich and Paperless-ngx use it.
+- RAM: about 15 MB.
+
+### MongoDB (`mongodb`)
+
+- Address: `127.0.0.1:27017` (this machine only). Document database.
+- RAM: about 300 MB.
+
+### Adminer (`adminer`)
+
+- Address: `https://<server>:8401/`. Browse and edit the databases in a browser; log in with the
+  user and password from `sudo novrin-server secret <id>` of the database you open.
+- RAM: about 20 MB.

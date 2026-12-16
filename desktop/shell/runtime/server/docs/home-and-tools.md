@@ -90,3 +90,22 @@ figures are rough, for a 16 GB laptop; no app has a memory ceiling.
 - Security: the Podman socket is mounted read-only, but it still lets Dozzle see every container, its
   settings and its logs, and logs can contain secrets. SELinux separation is switched off for this
   container (the socket cannot be relabelled). Whoever has the web password can read all logs.
+
+## Home Assistant (`homeassistant`): home automation hub
+
+- Address: `http://<server>:8123/`. Home Assistant answers on this port itself, not through Caddy.
+- First run: Home Assistant's onboarding asks you to create the owner account on the first visit.
+- RAM: about 400 MB.
+- Data: `/var/lib/novrin-server/homeassistant`.
+
+## Forgejo (`forgejo`): self-hosted Git forge
+
+- Address: `https://<server>:8410/`.
+- RAM: about 150 MB.
+- Data: `/var/lib/novrin-server/forgejo`.
+
+## Netdata (`netdata`): live charts of the machine
+
+- Address: `https://<server>:8412/`. Live charts of CPU, memory, disks and network.
+- RAM: about 200 MB.
+- Data: `/var/lib/novrin-server/netdata`.

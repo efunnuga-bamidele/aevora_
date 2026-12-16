@@ -59,3 +59,11 @@ Do not run a commercial VPN (NordVPN, Surfshark, Proton VPN and the like) on the
 server is on. It takes over the machine's routes and DNS, so replies to your devices leave through the
 commercial tunnel instead of your home connection and the connection fails. On the server, turn the
 commercial VPN off; on a device, use one VPN at a time.
+
+## AdGuard Home (`adguard`): ad and tracker blocking DNS
+
+- Address: `https://<server>:8415/`. Network-wide ad and tracker blocking DNS.
+- DNS: `novrin-server dns53 on` lets it answer DNS on port 53 for Tailscale and VPN devices
+  (`--lan` for the LAN too); `novrin-server dns53 off` hands DNS back.
+- RAM: about 60 MB.
+- Data: `/var/lib/novrin-server/adguard`.

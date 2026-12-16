@@ -1,6 +1,8 @@
 # Novrin Server: Portainer CE. Off by default unless it has [Install]; see docs/home-and-tools.md (runtime/server).
 # The Podman socket gives Portainer root-equivalent control of Podman on this machine. SecurityLabelDisable
-# is needed because SELinux cannot relabel the socket. Create the admin within 5 minutes of the first start.
+# is needed because SELinux cannot relabel the socket (and so the password file needs no relabel either).
+# prepare writes the admin password to secrets/portainer-admin; Portainer creates user "admin" with it on
+# a fresh data folder (--admin-password-file), so nobody else can claim the admin on the first visit.
 [Unit]
 Description=Novrin Server: Portainer CE (container management)
 Wants=network-online.target
@@ -15,7 +17,9 @@ Network=novrin.network
 PublishPort=127.0.0.1:13014:9000
 Volume=/var/lib/novrin-server/portainer:/data:Z
 Volume=/run/podman/podman.sock:/var/run/docker.sock
+Volume=/var/lib/novrin-server/secrets/portainer-admin:/run/novrin/portainer-admin:ro
 SecurityLabelDisable=true
+Exec=--admin-password-file /run/novrin/portainer-admin
 
 [Service]
 ExecStartPre=/usr/bin/novrin-server prepare portainer

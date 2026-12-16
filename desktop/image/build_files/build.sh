@@ -269,8 +269,7 @@ put "${RUNTIME}/systemd/novrin-browser-launcher.service" /usr/lib/systemd/user/n
 systemctl --global enable novrin-browser-launcher.service
 # --- R20 Brave: a second browser, preinstalled (Dele, R20) ------------------------------------
 # Brave from Brave's own signed RPM repository, the file Brave publishes at
-# https://brave-browser-rpm-release.s3.brave.com/brave-browser.repo written out here as the NordVPN
-# one is: HTTPS, gpgcheck on, so a wrong repository or key fails the build. Nothing already in the
+# https://brave-browser-rpm-release.s3.brave.com/brave-browser.repo written out here: HTTPS, gpgcheck on, so a wrong repository or key fails the build. Nothing already in the
 # image may change, and the repository file goes again after the install: Brave updates arrive with
 # the image. Brave is an extra choice only: the default browser, the dock and the web-app launchers
 # are not touched, and the mimeapps lists must be byte-for-byte the same after the install.
@@ -438,8 +437,6 @@ put_exec "${RUNTIME}/bin/novrin-vscode" /usr/bin/novrin-vscode
 put "${RUNTIME}/applications/org.novrin.vscode.desktop" /usr/share/applications/org.novrin.vscode.desktop
 # Media players from Flathub on first start: VLC opens video, Elisa music (kde-mimeapps.list).
 put "${RUNTIME}/flatpak/novrin-media.preinstall" /usr/share/flatpak/preinstall.d/novrin-media.preinstall
-# Surfshark (R8-9): Surfshark's verified Flathub app on first start, like the media players.
-put "${RUNTIME}/flatpak/novrin-surfshark.preinstall" /usr/share/flatpak/preinstall.d/novrin-surfshark.preinstall
 # Phone link: KDE Connect (in Aurora) is "Novrin Link". Aurora's default zone already opens
 # 1025-65535, which covers KDE Connect's 1714-1764; firewalld's kdeconnect service is added so
 # the zone names it, and stays open if those wide ranges are ever closed.
@@ -746,7 +743,7 @@ for theme in NovrinMacDawn NovrinMacDusk NovrinElevenDawn NovrinElevenDusk; do
     put "${RUNTIME}/kvantum/${theme}/${theme}.kvconfig" "/usr/share/Kvantum/${theme}/${theme}.kvconfig"
     put "${RUNTIME}/kvantum/${theme}/${theme}.svg" "/usr/share/Kvantum/${theme}/${theme}.svg"
 done
-# Novrin Glass application styles (R38-2): one dark theme per glass colour style; novrin-quick
+# Novrin Glass application styles (R39-2): one dark theme per glass colour style; novrin-quick
 # writes theme=NovrinGlass<Style>. The alias loop below gives each its <Theme>Dark twin.
 GLASS_KV_THEMES=(NovrinGlassNavy NovrinGlassViolet NovrinGlassEmerald NovrinGlassEmber)
 KV_THEMES+=("${GLASS_KV_THEMES[@]}")
@@ -775,7 +772,7 @@ for theme in "${KV_THEMES[@]}"; do
     KV_ALIASES+=("${alias_name}:${target}")
 done
 KV_THEMES+=("${KV_ALIASES[@]%%:*}")
-# Plasma styles (make-plasma-theme.py): novrin-mac, novrin-eleven and novrin-glass (R38-2) beside novrin.
+# Plasma styles (make-plasma-theme.py): novrin-mac, novrin-eleven and novrin-glass (R39-2) beside novrin.
 for style in novrin-mac novrin-eleven novrin-glass; do
     while IFS= read -r -d '' src; do
         put "${src}" "/usr/share/plasma/desktoptheme/${style}/${src#"${RUNTIME}/desktoptheme/${style}/"}"
@@ -872,94 +869,16 @@ put "${RUNTIME}/systemd/novrin-inotify.sysctl.conf" /usr/lib/sysctl.d/60-novrin-
 [[ -x /usr/bin/waydroid ]] || { echo "waydroid missing" >&2; exit 1; }
 [[ -e /usr/lib/systemd/system/waydroid-container.service ]] \
     || { echo "waydroid-container.service missing" >&2; exit 1; }
-# --- R8-9: NordVPN (Dele, 6 Dec) ---------------------------------------------------------------
-# NordVPN's own Linux app (daemon, command line and GUI) from NordVPN's signed RPM repository;
-# gpgcheck makes a wrong repository or key fail the build. Installed like Waydroid: nothing
-# already in the image may change. The repository file goes again after the install: a Novrin
-# gets NordVPN updates with the image, as it gets everything else.
-cat > /etc/yum.repos.d/nordvpn.repo <<'EOF_REPO'
-[nordvpn]
-name=NordVPN
-baseurl=https://repo.nordvpn.com/yum/nordvpn/centos/x86_64
-enabled=1
-gpgcheck=1
-repo_gpgcheck=0
-gpgkey=https://repo.nordvpn.com/gpg/nordvpn_public.asc
-EOF_REPO
-rpm -qa --qf '%{NAME}\n' | sort -u > /tmp/rpms-before
-rpm -qa --qf '%{NAME}-%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\n' | sort > /tmp/nevra-before
-printf '%s\n' nordvpn nordvpn-gui | sort -u > /tmp/rpms-wanted
-NORD_EXCLUDE="$(comm -23 /tmp/rpms-before /tmp/rpms-wanted | paste -sd,)"
-# nordvpn-gui installs under /opt, which on an image system is a link to /var/opt: the install
-# gets a real /opt, the app then moves to /usr/lib/nordvpn-gui and /opt is put back as it was.
-OPT_LINK=""
-if [[ -L /opt ]]; then OPT_LINK="$(readlink /opt)"; rm /opt; mkdir /opt; fi
-dnf -y install --setopt=install_weak_deps=False --setopt=exclude="${NORD_EXCLUDE}" nordvpn nordvpn-gui
-[[ -d /opt/nordvpn-gui ]] || { echo "nordvpn-gui did not install under /opt" >&2; exit 1; }
-mv /opt/nordvpn-gui /usr/lib/nordvpn-gui
-rmdir /opt || { echo "something besides nordvpn-gui installed under /opt" >&2; ls -la /opt >&2; exit 1; }
-if [[ -n "${OPT_LINK}" ]]; then ln -s "${OPT_LINK}" /opt; else mkdir /opt; fi
-rpm -qa --qf '%{NAME}-%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\n' | sort > /tmp/nevra-after
-comm -23 /tmp/nevra-before /tmp/nevra-after > /tmp/nevra-lost
-if [[ -s /tmp/nevra-lost ]]; then
-    echo "installing NordVPN changed packages that were already in the image:" >&2
-    cat /tmp/nevra-lost >&2
-    exit 1
-fi
-rm -f /etc/yum.repos.d/nordvpn.repo
-rm -rf /tmp/rpms-* /tmp/nevra-* /run/dnf
-NORD_NEVRA="$(rpm -q --qf '%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH} (%{LICENSE})\n' nordvpn nordvpn-gui)"
-install -D -m 0644 /dev/stdin /usr/share/licenses/novrin/nordvpn.txt <<EOF_NOTE
-NordVPN's Linux app, from NordVPN's RPM repository (https://repo.nordvpn.com), unmodified:
-${NORD_NEVRA}
-EOF_NOTE
-# /var in the image reaches a computer only when Novrin is first installed, so whatever the
-# packages put there moves to /usr/share/novrin/nordvpn-var and tmpfiles makes it at boot:
-# directories always, files copied when missing (the daemon may update them itself).
-NORD_VAR=/usr/share/novrin/nordvpn-var
-# /opt/nordvpn-gui (through /var/opt on an image system) points at the app moved to /usr/lib.
-printf '%s\n' 'd /var/opt 0755 root root -' 'L+ /var/opt/nordvpn-gui - - - - /usr/lib/nordvpn-gui' > /tmp/nordvpn-tmpfiles
-while IFS= read -r path; do
-    [[ "${path}" == /var/* && -e "${path}" && ! -L "${path}" ]] || continue
-    if [[ -d "${path}" ]]; then
-        read -r mode owner group < <(stat -c '%a %U %G' "${path}")
-        printf 'd %s %s %s %s -\n' "${path}" "${mode}" "${owner}" "${group}" >> /tmp/nordvpn-tmpfiles
-    else
-        install -D -m "$(stat -c '%a' "${path}")" "${path}" "${NORD_VAR}${path}"
-        printf 'C %s - - - - %s\n' "${path}" "${NORD_VAR}${path}" >> /tmp/nordvpn-tmpfiles
-    fi
-done < <(rpm -ql nordvpn nordvpn-gui | sort -u)
-install -D -m 0644 /tmp/nordvpn-tmpfiles /usr/lib/tmpfiles.d/novrin-nordvpn.conf
-rm -f /tmp/nordvpn-tmpfiles
-# The group the daemon answers to, made at boot; administrators join it (takes effect at login).
-put "${RUNTIME}/vpn/novrin-nordvpn.sysusers.conf" /usr/lib/sysusers.d/novrin-nordvpn.conf
-put_exec "${RUNTIME}/vpn/novrin-nordvpn-group" /usr/libexec/novrin/novrin-nordvpn-group
-put "${RUNTIME}/vpn/novrin-nordvpn-group.service" /usr/lib/systemd/system/novrin-nordvpn-group.service
-systemctl enable novrin-nordvpn-group.service
-NORD_UNITS=()
-for unit in nordvpnd.socket nordvpnd.service; do
-    [[ -e "/usr/lib/systemd/system/${unit}" ]] && NORD_UNITS+=("${unit}")
-done
-(( ${#NORD_UNITS[@]} )) || { echo "NordVPN's daemon unit (nordvpnd) missing" >&2; exit 1; }
-systemctl enable "${NORD_UNITS[@]}"
-[[ -x /usr/bin/nordvpn ]] || { echo "nordvpn command missing" >&2; exit 1; }
-{ [[ -d /usr/lib/nordvpn-gui ]] && grep -qxF 'L+ /var/opt/nordvpn-gui - - - - /usr/lib/nordvpn-gui' /usr/lib/tmpfiles.d/novrin-nordvpn.conf; } \
-    || { echo "NordVPN app not linked from /opt" >&2; exit 1; }
-rpm -q nordvpn-gui >/dev/null || { echo "NordVPN GUI missing" >&2; exit 1; }
-rpm -q gpg-pubkey --qf '%{SUMMARY}\n' | grep -qi nord || { echo "NordVPN signing key not imported" >&2; exit 1; }
-[[ ! -e /etc/yum.repos.d/nordvpn.repo ]] || { echo "NordVPN repository left enabled" >&2; exit 1; }
-for unit in "${NORD_UNITS[@]}" novrin-nordvpn-group.service; do
-    systemctl is-enabled "${unit}" >/dev/null || { echo "${unit} not enabled" >&2; exit 1; }
-done
-grep -qx 'g nordvpn -' /usr/lib/sysusers.d/novrin-nordvpn.conf || { echo "nordvpn group not made at boot" >&2; exit 1; }
+# R37: NordVPN (R8-9) and Surfshark are gone; Novrin VPN 2.0 connects to the person's own Novrin
+# Server over WireGuard. Neither may come back in the image.
 # --- R20: Google Chrome, the Novrin browser (docs/NOVRIN-BROWSER.md; the user chose Chrome for
 # Google-account sync of bookmarks and passwords, which only Chrome has) --------------------------
-# Google's own signed RPM (google-chrome-stable) from Google's dnf repository, installed like
-# NordVPN: gpgcheck on, the key fetched over HTTPS by dnf, nothing already in the image may change,
+# Google's own signed RPM (google-chrome-stable) from Google's dnf repository, installed with
+# gpgcheck on, the key fetched over HTTPS by dnf, nothing already in the image may change,
 # and the repository file goes again (Chrome updates with the image). /etc/default/google-chrome is
 # written first: the package's own script adds Google's repository only when that file is missing
 # or says repo_add_once="true". Chrome installs under /opt, a link to /var/opt on an image system,
-# so it moves to /usr/lib/google like nordvpn-gui and /opt/google/chrome is linked back at boot
+# so it moves to /usr/lib/google and /opt/google/chrome is linked back at boot
 # (the app folder only, so anything else Google puts in /var/opt/google is never replaced).
 printf '%s\n' 'repo_add_once="false"' 'repo_reenable_on_distupgrade="false"' > /etc/default/google-chrome
 cat > /etc/yum.repos.d/google-chrome.repo <<'EOF_REPO'
@@ -1039,8 +958,8 @@ sed "s#${SANDBOX_NOVRIN}#file:///usr/share/novrin/chromium/#g" /usr/share/novrin
 # memory back. HighEfficiencyModeEnabled is Chrome's policy for it (Chrome Enterprise policy list).
 put "${RUNTIME}/browser/chrome/policies/managed/novrin-memory.json" "${CHROME_POLICIES}/managed/novrin-memory.json"
 # --- R16: Novrin VPN (novrin-vpn, kill switch, open Wi-Fi) -------------------------------------
-# One command for NordVPN and Surfshark (Surfshark as NetworkManager WireGuard profiles made from
-# its website's files). NordVPN keeps its own kill switch; for Surfshark a root helper loads an
+# R37: Novrin VPN 2.0, a WireGuard client for the person's own Novrin Server (NetworkManager
+# WireGuard profiles). A root helper loads an
 # nftables table (inet novrin_killswitch) that drops what does not leave through a tunnel, and a
 # boot unit puts it back before the network starts. A dispatcher connects the chosen VPN when an
 # open Wi-Fi network comes up. Changes run through pkexec (polkit action org.novrin.vpn.manage).
@@ -1118,6 +1037,8 @@ done < "${APPS_LOCK}"
 # novrin-shield requires /usr/bin/notify-send (libnotify), also used by Novrin Updates below; the
 # app install may add nothing, so libnotify goes in first.
 rpm -q libnotify >/dev/null || dnf -y install --setopt=install_weak_deps=False libnotify
+# R37: Novrin VPN 2.0 shows a profile as a QR code for the phone app (qrencode, from Fedora).
+rpm -q qrencode >/dev/null || dnf -y install --setopt=install_weak_deps=False qrencode
 # Every requirement of both RPMs must already be provided by the image (rpmlib() features and
 # scriptlet shells aside, and what the two RPMs provide themselves, such as config(NAME)), so a
 # missing one is named here rather than as an unexplained extra package. The first field is the
@@ -1546,7 +1467,7 @@ for f in metadata.json contents/ui/main.qml contents/ui/Picker.qml contents/ui/A
     put "${RUNTIME}/kwin-scripts/org.novrin.snaplayouts/${f}" "/usr/share/kwin/scripts/org.novrin.snaplayouts/${f}"
 done
 # Novrin window frames (KWin Aurorae themes, generated by tools/make-window-frames.py);
-# NovrinGlass is the Novrin Glass looks' frame (R38-2).
+# NovrinGlass is the Novrin Glass looks' frame (R39-2).
 for theme in NovrinDawn NovrinDusk NovrinGlass; do
     for f in metadata.desktop "${theme}rc" decoration.svg close.svg minimize.svg maximize.svg restore.svg; do
         put "${RUNTIME}/aurorae/${theme}/${f}" "/usr/share/aurorae/themes/${theme}/${f}"
@@ -1843,7 +1764,7 @@ for style in Navy Violet Emerald Ember; do
     [[ "$(readlink -f "${kv}Dark/NovrinGlass${style}Dark.svg")" == "${kv}/NovrinGlass${style}.svg" ]] \
         || { echo "Kvantum alias NovrinGlass${style}Dark missing" >&2; exit 1; }
 done
-# R38-2: the glass looks' Plasma style (asserted with novrin-mac above) and window frame.
+# R39-2: the glass looks' Plasma style (asserted with novrin-mac above) and window frame.
 for f in metadata.desktop NovrinGlassrc decoration.svg close.svg minimize.svg maximize.svg restore.svg; do
     test -s "/usr/share/aurorae/themes/NovrinGlass/${f}" || { echo "window frame NovrinGlass missing ${f}" >&2; exit 1; }
 done
@@ -2393,8 +2314,13 @@ for icon in chatgpt claude gemini deepseek copilot perplexity github-copilot vsc
     done
 done
 # Media players: preinstalled, defaults set, every type a name shared-mime-info knows.
-assert_line /usr/share/flatpak/preinstall.d/novrin-surfshark.preinstall '[Flatpak Preinstall com.surfshark.Surfshark]'
-[[ ! -e /var/lib/flatpak/app/com.surfshark.Surfshark ]] || { echo "Surfshark is in the image; it must come from Flathub on first start" >&2; exit 1; }
+# R37: no third-party VPN in the image (Novrin VPN 2.0 replaces NordVPN and Surfshark).
+for gone in /usr/bin/nordvpn /usr/lib/nordvpn-gui /usr/share/flatpak/preinstall.d/novrin-surfshark.preinstall \
+    /usr/lib/systemd/system/novrin-nordvpn-group.service /usr/lib/sysusers.d/novrin-nordvpn.conf \
+    /usr/lib/tmpfiles.d/novrin-nordvpn.conf /var/lib/flatpak/app/com.surfshark.Surfshark; do
+    [[ ! -e "${gone}" ]] || { echo "${gone}: NordVPN and Surfshark are no longer part of Novrin" >&2; exit 1; }
+done
+! rpm -q nordvpn nordvpn-gui >/dev/null 2>&1 || { echo "a NordVPN package is still installed" >&2; exit 1; }
 assert_line /usr/share/flatpak/preinstall.d/novrin-media.preinstall '[Flatpak Preinstall org.videolan.VLC]'
 assert_line /etc/xdg/kde-mimeapps.list 'video/mp4=org.videolan.VLC.desktop'
 assert_line /usr/share/flatpak/preinstall.d/novrin-media.preinstall '[Flatpak Preinstall org.kde.elisa]'

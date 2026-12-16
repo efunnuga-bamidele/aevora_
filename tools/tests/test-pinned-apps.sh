@@ -23,10 +23,16 @@ BUILD="${HERE}/../../desktop/image/build_files/build.sh"
 # Icons installed from elsewhere: the Novrin mark (artwork), Bazaar's own (its Flatpak).
 OTHER_ICONS=(novrin io.github.kolunmi.Bazaar)
 
-pinned="$( { grep -ho '"applications:[^"]*\.desktop"' "${RT}"/layouts/*.js | sed 's/^"applications:\(.*\)"$/\1/'
-    sed -n '/^DEFAULT_FAVOURITES = \[/,/^\]/s/^ *"\([^"]*\.desktop\)",$/\1/p' "${RT}/bin/novrin-home"; } | sort -u)"
-[[ "$(wc -l <<< "${pinned}")" -ge 5 ]]
-result "pinned apps are found in the layouts and novrin-home ($(wc -l <<< "${pinned}"))" $?
+# Each source is counted on its own: an empty result from either (a renamed list, a changed
+# quoting style) fails here instead of quietly shrinking what the checks below look at.
+from_layouts="$(grep -ho '"applications:[^"]*\.desktop"' "${RT}"/layouts/*.js | sed 's/^"applications:\(.*\)"$/\1/' | sort -u)"
+from_home="$(sed -n '/^DEFAULT_FAVOURITES = \[/,/^\]/s/^ *"\([^"]*\.desktop\)",$/\1/p' "${RT}/bin/novrin-home" | sort -u)"
+count() { if [[ -z "$1" ]]; then echo 0; else wc -l <<< "$1"; fi; }
+# The status is kept before the description is built: a $(...) in it would reset $? (which is how
+# this check used to pass whatever it found).
+[[ "$(count "${from_layouts}")" -ge 3 && "$(count "${from_home}")" -ge 3 ]]; found=$?
+result "pinned apps are found in the layouts ($(count "${from_layouts}")) and in novrin-home ($(count "${from_home}"))" "${found}"
+pinned="$(printf '%s\n%s\n' "${from_layouts}" "${from_home}" | sed '/^$/d' | sort -u)"
 
 missing=0; icons=0
 while IFS= read -r app; do

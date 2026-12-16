@@ -1,4 +1,4 @@
-// Novrin, Dec 2026: Novrin VPN (NordVPN, Surfshark, kill switch) joins every tray on
+// Novrin, Dec 2026: Novrin VPN (kill switch) joins every tray on
 // existing desktops, shown next to Shield. A tray that lists its enabled extras gets it
 // added to that list; one that does not uses the defaults, where it is enabled. Plasma runs
 // this once per user.

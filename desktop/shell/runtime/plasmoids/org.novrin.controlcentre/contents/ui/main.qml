@@ -22,7 +22,7 @@ PlasmoidItem {
     property string phone: ""
     // Animation speed (novrin-quick status): "off" at System Settings' Instant, "on" otherwise.
     property string animations: "on"
-    // Motion style (R38-3, design/glass-tokens.json motionStyles): novrin-quick status motion=.
+    // Motion style (R39-3, design/glass-tokens.json motionStyles): novrin-quick status motion=.
     property string motion: "fluid"
     // Novrin Updates (novrin-update status): auto is "on", "off" or "" (no updater).
     property string updAuto: ""

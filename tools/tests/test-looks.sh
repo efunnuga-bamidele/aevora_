@@ -71,7 +71,7 @@ result "new users start with the NovrinCursors pointer (image default, merged an
 { [[ -d "${RUNTIME}/desktoptheme/novrin-mac" && -d "${RUNTIME}/desktoptheme/novrin-eleven" ]] \
     && [[ -d "${RUNTIME}/cursors/NovrinElevenCursors" ]]; }
 result "the styles and cursors the looks name exist in the runtime sources" $?
-# R38-2: the glass looks' Plasma style and window frame are generated, committed and installed.
+# R39-2: the glass looks' Plasma style and window frame are generated, committed and installed.
 { [[ -s "${RUNTIME}/desktoptheme/novrin-glass/translucent/dialogs/background.svg" && -s "${RUNTIME}/aurorae/NovrinGlass/decoration.svg" ]] \
     && grep -A2 -x 'for style in novrin-mac novrin-eleven novrin-glass; do' "${BUILD}" \
         | grep -qF 'put "${src}" "/usr/share/plasma/desktoptheme/${style}/' \

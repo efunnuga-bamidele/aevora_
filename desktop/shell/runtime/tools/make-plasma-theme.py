@@ -69,7 +69,7 @@ ELEVEN_KINDS = {
     "widget":  dict(r=8, fill={"base": 0.74, "translucent": 0.90, "solid": 1.0},
                     hi=0, line=0.10, shadow=16, margin=14, shadow_alpha=0.18, sheen=0),
 }
-# novrin-glass (R38-2), for the four Novrin Glass looks: frosted glass over their deep gradient
+# novrin-glass (R39-2), for the four Novrin Glass looks: frosted glass over their deep gradient
 # wallpapers. The tint is the colour scheme's (dark) window colour, so one style serves Navy,
 # Violet, Emerald and Ember and text stays readable on any wallpaper; a white veil (frost, the
 # mean of the design's 8.5 % to 3.5 % glass fill) and the top sheen give the frosted look, a

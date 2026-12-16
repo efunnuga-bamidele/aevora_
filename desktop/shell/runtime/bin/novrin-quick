@@ -234,7 +234,7 @@ animations() {
     if awk -v f="${factor}" 'BEGIN { exit !(f != "" && f + 0 == 0) }'; then echo off; else echo on; fi
 }
 
-# Motion styles (design/glass-tokens.json motionStyles, R38-3). The choice is kept in
+# Motion styles (design/glass-tokens.json motionStyles, R39-3). The choice is kept in
 # ~/.config/novrinrc [Motion] Style for the Novrin apps and plasmoids to read; a missing or unknown
 # value is fluid, which is what the image's look/kwinrc already turns on for a new user.
 MOTION_STYLES="fluid calm snappy minimal"

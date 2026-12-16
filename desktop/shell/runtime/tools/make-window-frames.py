@@ -18,7 +18,7 @@ THEMES = {
                        line="#1d1d1f", line_op=0.08, glyph="#3a2a20", idle="#c9c9cf"),
     "NovrinDusk": dict(bar="#1f1f23", bar_inactive="#19191c", text="#f5f5f7", text_inactive="#8e8e95",
                        line="#ffffff", line_op=0.08, glyph="#2a1a12", idle="#4a4a52"),
-    # R38-2, the Novrin Glass looks: a dark, neutral glass tint (one frame for all four colour
+    # R39-2, the Novrin Glass looks: a dark, neutral glass tint (one frame for all four colour
     # styles) that KWin blurs through, a white 1 px inset highlight along the top, Dusk's lights.
     "NovrinGlass": dict(bar="#10121c", bar_inactive="#0d0e16", text="#eef2ff", text_inactive="#8f94a8",
                         line="#ffffff", line_op=0.11, glyph="#2a1a12", idle="#454a5c",

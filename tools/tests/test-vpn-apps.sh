@@ -1,85 +1,38 @@
 #!/usr/bin/env bash
-# Tests for the VPN apps (R8-9): Surfshark from Flathub on first start, NordVPN from its signed
-# RPM repository in the image, its group made at boot and administrators added to it.
+# Tests for the VPN apps (R37): NordVPN (R8-9) and Surfshark are gone from both editions; Novrin VPN
+# 2.0, a WireGuard client for the person's own Novrin Server, is the only VPN in the image.
+# Usage: bash tools/tests/test-vpn-apps.sh
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="${HERE}/../.."
 RT="${ROOT}/desktop/shell/runtime"
 BUILD="${ROOT}/desktop/image/build_files/build.sh"
-GROUP_SCRIPT="${RT}/vpn/novrin-nordvpn-group"
-WORK="$(mktemp -d)"; trap 'rm -rf "${WORK}"' EXIT
+INITRAMFS="${ROOT}/desktop/image/build_files/initramfs.sh"
+LOCK="${ROOT}/desktop/image/build_files/apps.lock"
 pass=0; fail=0
 result() { if [[ "$2" -eq 0 ]]; then pass=$((pass + 1)); echo "ok   $1"; else fail=$((fail + 1)); echo "FAIL $1"; fi; }
-has() { grep -qxF -- "$2" "$1"; }
-# Lines build.sh must hold exactly, ${...} and all (read literally from the quoted heredoc).
-mapfile -t LIT <<'LINES'
-put "${RUNTIME}/flatpak/novrin-surfshark.preinstall" /usr/share/flatpak/preinstall.d/novrin-surfshark.preinstall
-dnf -y install --setopt=install_weak_deps=False --setopt=exclude="${NORD_EXCLUDE}" nordvpn nordvpn-gui
-systemctl enable "${NORD_UNITS[@]}"
-put "${RUNTIME}/vpn/novrin-nordvpn.sysusers.conf" /usr/lib/sysusers.d/novrin-nordvpn.conf
-LINES
 
-# Surfshark: Surfshark's own (verified) Flathub app, preinstalled on first start.
-PRE="${RT}/flatpak/novrin-surfshark.preinstall"
-has "${PRE}" '[Flatpak Preinstall com.surfshark.Surfshark]' && has "${PRE}" 'Branch=stable' && has "${PRE}" 'IsRuntime=false'
-result "Surfshark preinstall names com.surfshark.Surfshark, stable, an app" $?
-has "${BUILD}" "${LIT[0]}" \
-    && grep -qF "assert_line /usr/share/flatpak/preinstall.d/novrin-surfshark.preinstall '[Flatpak Preinstall com.surfshark.Surfshark]'" "${BUILD}" \
-    && grep -qF '[[ ! -e /var/lib/flatpak/app/com.surfshark.Surfshark ]]' "${BUILD}"
-result "build.sh installs and asserts the Surfshark preinstall, never the app itself" $?
+# Code lines only: comments may still explain what was removed. Read through <(...), not a pipe:
+# with pipefail, grep -q stopping early fails the pipeline at random (SIGPIPE).
+code() { grep -v '^[[:space:]]*#' "$1"; }
 
-grep -qF 'mv /opt/nordvpn-gui /usr/lib/nordvpn-gui' "${BUILD}" \
-    && grep -qF "'L+ /var/opt/nordvpn-gui - - - - /usr/lib/nordvpn-gui'" "${BUILD}"
-result "the NordVPN app moves out of /opt (a link to /var/opt) and is linked back at boot" $?
+! grep -rqiE 'surfshark' "${RT}/flatpak"
+result "no Surfshark preinstall (flatpak preinstall uninstalls it from machines that have it)" $?
+[[ ! -e "${RT}/vpn" ]]
+result "the NordVPN group script, unit and sysusers file are gone" $?
+! grep -qiE 'repo\.nordvpn\.com|dnf .*nordvpn|put.*(nordvpn|surfshark)|systemctl enable .*nordvpn' <(code "${BUILD}")
+result "build.sh neither installs NordVPN nor ships the Surfshark preinstall" $?
+grep -qF '/usr/share/flatpak/preinstall.d/novrin-surfshark.preinstall' <(code "${BUILD}") \
+    && grep -qF '/usr/bin/nordvpn' <(code "${BUILD}") \
+    && grep -qF 'a NordVPN package is still installed' "${BUILD}"
+result "build.sh checks the built image has no NordVPN or Surfshark" $?
+! grep -qF 'nordvpn' <(code "${INITRAMFS}")
+result "the initramfs no longer allows NordVPN's ld.so.conf.d entry" $?
+grep -qE '^novrin-vpn 2\.[0-9]+\.[0-9]+ https://github\.com/efunnuga-bamidele/novrin-vpn/releases/download/v2\.' "${LOCK}"
+result "apps.lock pins Novrin VPN 2.x (WireGuard to the person's own server)" $?
 
-# NordVPN: signed repository, nothing already in the image changes, the repository goes again.
-has "${BUILD}" 'baseurl=https://repo.nordvpn.com/yum/nordvpn/centos/x86_64' && has "${BUILD}" 'gpgcheck=1' \
-    && has "${BUILD}" 'gpgkey=https://repo.nordvpn.com/gpg/nordvpn_public.asc'
-result "NordVPN comes from its repository with signatures checked" $?
-has "${BUILD}" "${LIT[1]}" \
-    && grep -qF 'installing NordVPN changed packages that were already in the image' "${BUILD}"
-result "NordVPN's install may not change a package already in the image" $?
-has "${BUILD}" 'rm -f /etc/yum.repos.d/nordvpn.repo' && grep -qF 'NordVPN repository left enabled' "${BUILD}"
-result "the NordVPN repository file is removed and checked gone" $?
-grep -qF '/usr/lib/tmpfiles.d/novrin-nordvpn.conf' "${BUILD}" && grep -qF 'NORD_VAR=/usr/share/novrin/nordvpn-var' "${BUILD}"
-result "NordVPN's /var files are made at boot by tmpfiles (image /var reaches only new installs)" $?
-has "${BUILD}" "${LIT[2]}" && has "${BUILD}" 'systemctl enable novrin-nordvpn-group.service' \
-    && grep -qF 'NordVPN signing key not imported' "${BUILD}" && grep -qF 'NordVPN GUI missing' "${BUILD}"
-result "build.sh enables the daemon and group service and asserts the command, GUI and key" $?
-has "${RT}/vpn/novrin-nordvpn.sysusers.conf" 'g nordvpn -' \
-    && has "${BUILD}" "${LIT[3]}"
-result "the nordvpn group is made at boot by sysusers" $?
-UNIT="${RT}/vpn/novrin-nordvpn-group.service"
-has "${UNIT}" 'ExecStart=/usr/libexec/novrin/novrin-nordvpn-group' && has "${UNIT}" 'After=systemd-sysusers.service' \
-    && has "${UNIT}" 'WantedBy=multi-user.target'
-result "the group service runs at boot after sysusers" $?
-
-# The group script, with stand-ins for getent, id and gpasswd.
-mkdir -p "${WORK}/bin"
-fake() { { echo '#!/usr/bin/env bash'; cat; } > "${WORK}/bin/$1"; chmod +x "${WORK}/bin/$1"; }
-fake getent <<'SH'
-case "$2" in
-    wheel) echo "${WHEEL_LINE}" ;;
-    nordvpn) if [[ -n "${HAS_NORD:-}" ]]; then echo "nordvpn:x:990:${NORD_MEMBERS:-}"; else exit 2; fi ;;
-esac
-SH
-fake id <<'SH'
-case ",${NORD_MEMBERS:-}," in *",$2,"*) echo "$2 wheel nordvpn" ;; *) echo "$2 wheel" ;; esac
-SH
-fake gpasswd <<'SH'
-echo "$@" >> "${CALLS}"
-SH
-run() { env -i PATH="${WORK}/bin:/usr/bin:/bin" CALLS="${WORK}/calls" "$@" bash "${GROUP_SCRIPT}"; }
-
-rm -f "${WORK}/calls"; run WHEEL_LINE="wheel:x:10:dele,sam" HAS_NORD=1 NORD_MEMBERS="sam"; rc=$?
-{ [[ ${rc} -eq 0 ]] && [[ "$(cat "${WORK}/calls")" == "-a dele nordvpn" ]]; }
-result "administrators not yet in nordvpn are added; members are left alone" $?
-rm -f "${WORK}/calls"; run WHEEL_LINE="wheel:x:10:dele" HAS_NORD=""; rc=$?
-{ [[ ${rc} -eq 0 && ! -e "${WORK}/calls" ]]; }
-result "no nordvpn group (NordVPN not installed): nothing happens" $?
-rm -f "${WORK}/calls"; run WHEEL_LINE="wheel:x:10:" HAS_NORD=1; rc=$?
-{ [[ ${rc} -eq 0 && ! -e "${WORK}/calls" ]]; }
-result "no administrators: nothing happens" $?
+grep -qxF 'rpm -q qrencode >/dev/null || dnf -y install --setopt=install_weak_deps=False qrencode' "${BUILD}"
+result "qrencode (needed by Novrin VPN 2.0) is installed before the apps' no-extras transaction" $?
 
 echo "vpn apps: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]

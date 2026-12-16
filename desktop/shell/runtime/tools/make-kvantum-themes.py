@@ -13,7 +13,7 @@ Control shapes come from SHAPES: "novrin" (the original values, used by Novrin a
 family), "mac" (NovrinMacDawn/NovrinMacDusk: pill buttons with a soft vertical gradient, 6 px
 fields with a wide focus ring, overlay scroll bars) and "eleven"
 (NovrinElevenDawn/NovrinElevenDusk: flat, 4 px corners, an accent underline on focused fields)
-and "glass" (NovrinGlassNavy/Violet/Emerald/Ember, R38-2: frosted glass on the dark backdrops of
+and "glass" (NovrinGlassNavy/Violet/Emerald/Ember, R39-2: frosted glass on the dark backdrops of
 design/glass-tokens.json, 12 px buttons, 10 px rows, translucent blurred menus and tooltips;
 normal windows stay opaque).
 Context menus are the same in every theme (R13): 10 px corners, a blurred translucent surface,
@@ -121,7 +121,7 @@ def family_palette(mode, accent):
 # Shaped styles: one Dawn and one Dusk theme each, on the Novrin (blue) palettes.
 SHAPED = {"NovrinMac": "mac", "NovrinEleven": "eleven"}
 
-# Novrin Glass (R38-2): one dark theme per colour style of design/glass-tokens.json, coloured as
+# Novrin Glass (R39-2): one dark theme per colour style of design/glass-tokens.json, coloured as
 # its colour scheme (make-glass-schemes.py, whose helpers are reused here).
 GLASS_TOKENS = pathlib.Path(__file__).resolve().parents[4] / "design" / "glass-tokens.json"
 _spec = importlib.util.spec_from_file_location(

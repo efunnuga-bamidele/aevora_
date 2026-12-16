@@ -28,7 +28,7 @@ done
 echo "ok  committed themes match the generator"
 
 # 5. build.sh's install block (from clearing /usr/share/Kvantum to the alias loop) names every
-# committed theme, so none is left out of the image (R38-2 added the four NovrinGlass themes).
+# committed theme, so none is left out of the image (R39-2 added the four NovrinGlass themes).
 BUILD="${HERE}/../../desktop/image/build_files/build.sh"
 sed -n '\|^find /usr/share/Kvantum -mindepth 1|,/^# <Theme>Dark aliases/p' "${BUILD}" > "${WORK}/install-block.sh"
 missing=""
@@ -95,7 +95,7 @@ failures = []
 id_sets = {}
 themes = sorted(d.name for d in root.iterdir() if d.is_dir() and d.name.startswith("Novrin"))
 # Novrin, four accent families and the Mac and Eleven styles, each light and dark, and the four
-# (dark) Novrin Glass colour styles (R38-2).
+# (dark) Novrin Glass colour styles (R39-2).
 WANT = {"Novrin", "NovrinDark"} | {f + v for f in ("NovrinCoast", "NovrinEmber", "NovrinSage", "NovrinGraphite")
                                    for v in ("", "Dark")} \
        | {f + v for f in ("NovrinMac", "NovrinEleven") for v in ("Dawn", "Dusk")} \
@@ -254,7 +254,7 @@ for theme in themes:
         want(item, k, v, "MenuItem")
     # Hover: an accent pill, 5 px in from the menu's sides, readable under white text.
     # The accent is link.color: dark themes' highlight.color is their deepened selection fill.
-    # The glass themes' links are the light highlight (R38-2), so theirs is highlight.color.
+    # The glass themes' links are the light highlight (R39-2), so theirs is highlight.color.
     accent = key(cfg, "highlight.color" if theme.startswith("NovrinGlass") else "link.color")
     for state in ("toggled", "focused", "pressed"):
         for piece in ("", "-topleft", "-top", "-topright", "-left", "-right", "-bottomleft", "-bottom", "-bottomright"):
@@ -339,7 +339,7 @@ print(f"ok  R13 menu, padding and progress bar values across {len(themes)} theme
 sys.exit(1 if failures else 0)
 PY
 
-# 7. R38-2: links are readable. In every dark theme, link.color is 4.5:1 or better against the
+# 7. R39-2: links are readable. In every dark theme, link.color is 4.5:1 or better against the
 # window and base colours it is drawn on (the glass themes' links were the deepened accent).
 python3 - "${RUNTIME}/kvantum" <<'PY' || status=1
 import pathlib, re, sys

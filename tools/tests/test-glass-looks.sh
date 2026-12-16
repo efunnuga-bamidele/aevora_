@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# R38-1: the Novrin Glass looks. design/glass-tokens.json is the one source for four colour styles
+# R39-1: the Novrin Glass looks. design/glass-tokens.json is the one source for four colour styles
 # and four motion styles; the committed NovrinGlass* colour schemes are exactly what
 # make-glass-schemes.py makes from it; each Global Theme org.novrin.glass-<style>.desktop names its
 # scheme, wallpaper, Plasma style, window frame, icons and cursors; build.sh installs and asserts
@@ -88,7 +88,7 @@ grep -qF 'model: root.glassLooks' "${QML}" && grep -qF 'text: i18n("Glass")' "${
     && [[ "$(grep -cF 'root.run("novrin-quick theme " + modelData.id)' "${QML}")" -eq 4 ]]
 result "Control Centre: a Glass row runs novrin-quick theme like the Theme row, and counts glass looks as dark" $?
 
-# --- motion styles (R38-3) -------------------------------------------------------------------------
+# --- motion styles (R39-3) -------------------------------------------------------------------------
 # The tokens' four motion styles are exactly the ones novrin-quick accepts, each with the tokens'
 # KWin speed, and the Control Centre offers all four as Motion pills.
 python3 - "${TOKENS}" "${QUICK}" <<'PY'

@@ -156,7 +156,7 @@ result "animations on with no motion style picked sets Fluid's speed (1), notify
 bash "${SCRIPT}" animations off 2>/dev/null; rc=$?
 { [[ ${rc} -eq 2 ]] && ! grep -q kwriteconfig6 "${LOG}"; }; result "animations off is refused (the person's choice is left alone)" $?
 
-# R38-3: motion styles. Each writes its KWin effects (user kwinrc [Plugins]), its speed
+# R39-3: motion styles. Each writes its KWin effects (user kwinrc [Plugins]), its speed
 # (kdeglobals AnimationDurationFactor, the tokens' factor) and ~/.config/novrinrc [Motion] Style,
 # then asks KWin to reconfigure.
 NRC="${WORK}/home/.config/novrinrc"
@@ -188,7 +188,7 @@ for spec in \
     grep -qx "kwriteconfig6 --file kdeglobals --group KDE --key AnimationDurationFactor --notify ${factor}" "${LOG}"
     result "animations on restores the ${style} speed (${factor}), not always 1" $?
 done
-# Live loading (R38-3): reconfigure alone leaves a running effect as it was, so each effect is
+# Live loading (R39-3): reconfigure alone leaves a running effect as it was, so each effect is
 # loaded or unloaded through KWin's Effects interface.
 live() {  # live STYLE EXPECTED...: the qdbus log after "motion STYLE" holds each expected line
     local style="$1"; shift; : > "${LOG}"; rm -f "${NRC}" "${WORK}/factor"

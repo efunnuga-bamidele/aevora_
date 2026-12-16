@@ -1855,6 +1855,7 @@ for f in /etc/xdg/dolphinrc "${PROFILE}/dolphinrc"; do
 done
 for f in /etc/xdg/kcminputrc "${PROFILE}/kcminputrc"; do
     assert_line "${f}" 'cursorTheme=NovrinCursors'
+    assert_line "${f}" 'NumLock=0'
 done
 for lnf in org.novrin.dawn.desktop org.novrin.dusk.desktop org.novrin.coast.desktop org.novrin.sage.desktop org.novrin.ember.desktop org.novrin.graphite.desktop; do
     assert_line "/usr/share/plasma/look-and-feel/${lnf}/contents/defaults" 'name=novrin'

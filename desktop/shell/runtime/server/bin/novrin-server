@@ -222,6 +222,11 @@ homepage_config() {  # write Homepage's config; services.yaml is always regenera
                 [[ "${u}" == http* ]] && echo "        href: $(yq "${u}")"
                 echo "        description: $(yq "${desc}")"
                 [[ "${d}" == on ]] || echo "        statusStyle: dot"
+                if [[ "${id}" == cockpit ]]; then  # R44-32: Cockpit's Novrin Server page, right after Cockpit
+                    echo "    - $(yq "Novrin Server Control"):"
+                    echo "        href: $(yq "https://$(server_name):9090/novrin-server")"
+                    echo "        description: $(yq "Every app and setting, with switches")"
+                fi
             done < <(awk -F'\t' -v c="${cat}" 'NR > 1 && $3 == c { print $1 }' "${CATALOG}")
         done < <(awk -F'\t' 'NR > 1 && !seen[$3]++ { print $3 }' "${CATALOG}")
     } | safe_write "${dir}/services.yaml" 0644

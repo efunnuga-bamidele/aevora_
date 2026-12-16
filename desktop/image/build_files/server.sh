@@ -72,6 +72,14 @@ server_install_tree put "${SERVER}/cockpit/novrin-server" /usr/share/cockpit/nov
 for f in manifest.json index.html; do
     [[ -f "/usr/share/cockpit/novrin-server/${f}" ]] || { echo "the Cockpit page's ${f} is not installed" >&2; exit 1; }
 done
+# R44-31: its launcher (novrin-web-app server-control) and icon, in the Novrin icon sets and hicolor.
+put "${SERVER}/applications/org.novrin.server-control.desktop" /usr/share/applications/org.novrin.server-control.desktop
+for theme in Novrin NovrinDark hicolor; do
+    put "${SERVER}/icons/org.novrin.server-control.svg" "/usr/share/icons/${theme}/scalable/apps/org.novrin.server-control.svg"
+    gtk-update-icon-cache -f "/usr/share/icons/${theme}" 2>/dev/null || true
+done
+assert_line /usr/share/applications/org.novrin.server-control.desktop 'Exec=novrin-web-app server-control'
+assert_line /usr/share/applications/org.novrin.server-control.desktop 'Icon=org.novrin.server-control'
 put "${SERVER}/systemd/caddy-novrin-server.conf" /usr/lib/systemd/system/caddy.service.d/50-novrin-server.conf
 server_install_tree put "${SERVER}/systemd" /usr/lib/systemd/system -maxdepth 1 \( -name '*.service' -o -name '*.timer' -o -name '*.target' -o -name '*.path' \)
 put "${SERVER}/firewalld/novrin-server-lan.xml" /usr/lib/firewalld/policies/novrin-server-lan.xml

@@ -11,6 +11,12 @@ var NOVRIN_LAUNCHERS = [
     "applications:org.kde.plasma-systemmonitor.desktop",
     "applications:systemsettings.desktop"
 ];
+// The Server edition (build.sh puts NOVRIN_EDITION before this script) also pins the apps
+// NOVRIN_SERVER_PINS names, after the browser (R44-34; the same line as in signature.js).
+var NOVRIN_SERVER_PINS = ["applications:org.novrin.server-control.desktop"];
+var novrinServer = (typeof NOVRIN_EDITION !== "undefined" && NOVRIN_EDITION === "server");
+var novrinPins = NOVRIN_LAUNCHERS.slice();
+if (novrinServer) novrinPins.splice.apply(novrinPins, [novrinPins.indexOf("preferred://browser") + 1, 0].concat(NOVRIN_SERVER_PINS));
 
 function novrinSet(widget, group, values) {
     widget.currentConfigGroup = group;
@@ -35,10 +41,9 @@ novrinSet(novrinBar.addWidget("org.novrin.start"), ["General"], {"icon": "novrin
 // Search: Plasma's Search widget (KRunner's results in a pop-up), right of Start.
 novrinBar.addWidget("org.kde.milou");
 novrinSet(novrinBar.addWidget("org.kde.plasma.icontasks"), ["General"],
-          {"launchers": NOVRIN_LAUNCHERS, "iconSpacing": 0, "maxStripes": 1});
+          {"launchers": novrinPins, "iconSpacing": 0, "maxStripes": 1});
 // Downloads and Documents stacks after the apps (R21; Novrin Stack, its folder setting); not in
-// the Server edition (build.sh puts NOVRIN_EDITION before this script).
-var novrinServer = (typeof NOVRIN_EDITION !== "undefined" && NOVRIN_EDITION === "server");
+// the Server edition (novrinServer, above).
 if (!novrinServer) {
     novrinSet(novrinBar.addWidget("org.novrin.stack"), ["General"], {"folder": "xdg:DOWNLOAD"});
     novrinSet(novrinBar.addWidget("org.novrin.stack"), ["General"], {"folder": "xdg:DOCUMENTS"});

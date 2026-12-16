@@ -159,6 +159,15 @@ put "${RUNTIME}/color-schemes/NovrinDusk.colors" /usr/share/color-schemes/Novrin
 for scheme in NovrinCoast NovrinSage NovrinEmber NovrinGraphite; do
     put "${RUNTIME}/color-schemes/${scheme}.colors" "/usr/share/color-schemes/${scheme}.colors"
 done
+# R38: Novrin Glass. Dark-only wallpapers (contents/images/ alone, 3840x2160) and colour schemes,
+# both generated from design/glass-tokens.json.
+for wp in NovrinGlassNavy NovrinGlassViolet NovrinGlassEmerald NovrinGlassEmber; do
+    W="/usr/share/wallpapers/${wp}"
+    put "${ART}/wallpapers/${wp}/metadata.json" "${W}/metadata.json"
+    put "${ART}/LICENSE.md" "${W}/LICENSE.md"
+    put "${ART}/wallpapers/${wp}/contents/images/3840x2160.png" "${W}/contents/images/3840x2160.png"
+    put "${RUNTIME}/color-schemes/${wp}.colors" "/usr/share/color-schemes/${wp}.colors"
+done
 
 # --- Step D/E: layouts and the layout switcher ------------------------------------
 for layout in signature classic developer; do
@@ -196,7 +205,7 @@ put "${RUNTIME}/ai/menu/novrin-ai.directory" /usr/share/desktop-directories/novr
 # Novrin Global Themes (light and dark): colours, wallpaper, Signature layout, splash.
 # The theme layout is the wallpaper prelude followed by the Signature layout (one source).
 require_file "${RUNTIME}/layouts/global-theme-prelude.js"
-for lnf in org.novrin.dawn.desktop org.novrin.dusk.desktop org.novrin.coast.desktop org.novrin.sage.desktop org.novrin.ember.desktop org.novrin.graphite.desktop org.novrin.mac.desktop org.novrin.macdusk.desktop org.novrin.eleven.desktop; do
+for lnf in org.novrin.dawn.desktop org.novrin.dusk.desktop org.novrin.coast.desktop org.novrin.sage.desktop org.novrin.ember.desktop org.novrin.graphite.desktop org.novrin.mac.desktop org.novrin.macdusk.desktop org.novrin.eleven.desktop org.novrin.glass-navy.desktop org.novrin.glass-violet.desktop org.novrin.glass-emerald.desktop org.novrin.glass-ember.desktop; do
     for f in metadata.json contents/defaults; do
         put "${RUNTIME}/look-and-feel/${lnf}/${f}" "/usr/share/plasma/look-and-feel/${lnf}/${f}"
     done
@@ -1807,6 +1816,23 @@ assert_line /usr/share/plasma/look-and-feel/org.novrin.dawn.desktop/contents/def
 for lnf in dusk ember graphite macdusk; do
     assert_line "/usr/share/plasma/look-and-feel/org.novrin.${lnf}.desktop/contents/defaults" 'widgetStyle=kvantum'
 done
+# R38: the Novrin Glass looks, their colour schemes and wallpapers (Signature layout like the others).
+for style in Navy Violet Emerald Ember; do
+    lnf="/usr/share/plasma/look-and-feel/org.novrin.glass-${style,,}.desktop"
+    test -s "${lnf}/metadata.json" || { echo "Novrin Glass ${style} Global Theme missing" >&2; exit 1; }
+    test -s "${lnf}/contents/layouts/org.kde.plasma.desktop-layout.js" || { echo "Novrin Glass ${style} layout missing" >&2; exit 1; }
+    assert_line "${lnf}/contents/defaults" 'widgetStyle=kvantum'
+    assert_line "${lnf}/contents/defaults" "ColorScheme=NovrinGlass${style}"
+    assert_line "${lnf}/contents/defaults" "Image=NovrinGlass${style}"
+    assert_line "${lnf}/contents/defaults" 'name=novrin-glass'
+    assert_line "${lnf}/contents/defaults" 'theme=__aurorae__svg__NovrinGlass'
+    test -s "/usr/share/color-schemes/NovrinGlass${style}.colors" || { echo "colour scheme NovrinGlass${style} missing" >&2; exit 1; }
+    test -s "/usr/share/wallpapers/NovrinGlass${style}/contents/images/3840x2160.png" || { echo "wallpaper NovrinGlass${style} missing" >&2; exit 1; }
+    # part 2: assert /usr/share/Kvantum/NovrinGlass${style}/NovrinGlass${style}.kvconfig here.
+done
+# part 2: assert /usr/share/plasma/desktoptheme/novrin-glass (Plasma style) and
+# /usr/share/aurorae/themes/NovrinGlass (window frame) here; the glass looks already name them,
+# so prune-looks.py stops the build until part 2 installs them.
 for pair in "${KV_ALIASES[@]}"; do   # every <Theme>Dark alias resolves to a non-empty theme
     { test -s "/usr/share/Kvantum/${pair%%:*}/${pair%%:*}.kvconfig" && test -s "/usr/share/Kvantum/${pair%%:*}/${pair%%:*}.svg" \
         && [[ "$(readlink -f "/usr/share/Kvantum/${pair%%:*}/${pair%%:*}.svg")" == "/usr/share/Kvantum/${pair#*:}/${pair#*:}.svg" ]]; } \
@@ -1875,6 +1901,9 @@ python3 /ctx/prune-looks.py /
 for lnf in org.novrin.dawn.desktop org.novrin.dusk.desktop org.novrin.coast.desktop org.novrin.sage.desktop org.novrin.ember.desktop org.novrin.graphite.desktop org.novrin.mac.desktop org.novrin.macdusk.desktop org.novrin.eleven.desktop; do
     { test -s "/usr/share/plasma/look-and-feel/${lnf}/metadata.json" && test -s "/usr/share/plasma/look-and-feel/${lnf}/contents/defaults"; } \
         || { echo "Novrin Global Theme ${lnf} missing after pruning" >&2; exit 1; }
+done
+for lnf in org.novrin.glass-navy.desktop org.novrin.glass-violet.desktop org.novrin.glass-emerald.desktop org.novrin.glass-ember.desktop; do   # R38
+    test -s "/usr/share/plasma/look-and-feel/${lnf}/contents/defaults" || { echo "Novrin Global Theme ${lnf} missing after pruning" >&2; exit 1; }
 done
 test -s /usr/share/plasma/look-and-feel/org.kde.breeze.desktop/metadata.json || { echo "Breeze fallback Global Theme removed" >&2; exit 1; }
 test -d /usr/share/plasma/desktoptheme/default || { echo "fallback Plasma style removed" >&2; exit 1; }

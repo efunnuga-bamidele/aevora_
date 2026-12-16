@@ -1,0 +1,12 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Novrin project"
+            }
+        ],
+        "Id": "NovrinGlassViolet",
+        "License": "CC-BY-4.0",
+        "Name": "Novrin Glass Violet"
+    }
+}

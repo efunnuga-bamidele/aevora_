@@ -1,0 +1,17 @@
+{
+    "KPackageStructure": "Plasma/LookAndFeel",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Novrin project"
+            }
+        ],
+        "Description": "Novrin Glass Emerald: Frosted glass on deep green with an emerald and cyan glow",
+        "Id": "org.novrin.glass-emerald.desktop",
+        "License": "GPL-2.0-or-later",
+        "Name": "Novrin Glass Emerald",
+        "Version": "0.1"
+    },
+    "X-Plasma-MainScript": "defaults",
+    "X-Plasma-RootContainmentLayout": "org.kde.plasma.desktop-layout.js"
+}

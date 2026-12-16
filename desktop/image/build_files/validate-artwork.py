@@ -78,6 +78,15 @@ MANIFEST = {
     "wallpapers/NovrinGraphite/contents/images/5120x2880.png": ("png", (5120, 2880)),
     "wallpapers/NovrinGraphite/contents/images_dark/3840x2160.png": ("png", (3840, 2160)),
     "wallpapers/NovrinGraphite/contents/images_dark/5120x2880.png": ("png", (5120, 2880)),
+    # R38: Novrin Glass (tools/make-glass-wallpapers.py); dark only, so images/ alone.
+    "wallpapers/NovrinGlassNavy/metadata.json": ("meta", None),
+    "wallpapers/NovrinGlassNavy/contents/images/3840x2160.png": ("png", (3840, 2160)),
+    "wallpapers/NovrinGlassViolet/metadata.json": ("meta", None),
+    "wallpapers/NovrinGlassViolet/contents/images/3840x2160.png": ("png", (3840, 2160)),
+    "wallpapers/NovrinGlassEmerald/metadata.json": ("meta", None),
+    "wallpapers/NovrinGlassEmerald/contents/images/3840x2160.png": ("png", (3840, 2160)),
+    "wallpapers/NovrinGlassEmber/metadata.json": ("meta", None),
+    "wallpapers/NovrinGlassEmber/contents/images/3840x2160.png": ("png", (3840, 2160)),
 }
 MAX_BYTES = 64 * 1024 * 1024
 # 041 (Codex): the PNG checks below bound the container format, not the image decoder.
@@ -126,6 +135,10 @@ PNG_SHA256 = {
     "wallpapers/NovrinGraphite/contents/images/5120x2880.png": "0d4b96379bbb7ce2ce7f0deb66e14891b61bf89efd0174a3991a804c9a719996",
     "wallpapers/NovrinGraphite/contents/images_dark/3840x2160.png": "1c84e7fafc7ec923b1c81a5d93c2687f40745d1fbf7d37a79ce5fb30fd0b779f",
     "wallpapers/NovrinGraphite/contents/images_dark/5120x2880.png": "8b71a8b93b0e4a881fa020f6c3ef055253d59686f989e64317aaf9fd600e195f",
+    "wallpapers/NovrinGlassNavy/contents/images/3840x2160.png": "ad9db823983625e04050c769844de7bcc0d038cb59e4e542e7fa1272de755cf8",
+    "wallpapers/NovrinGlassViolet/contents/images/3840x2160.png": "5d23a7325e8697faa17a24fad1c6863aa86fb28d3b1fbc11c38538af255322ec",
+    "wallpapers/NovrinGlassEmerald/contents/images/3840x2160.png": "b408e2d36e943e0741f2f6553adb2d51f486d2ccf60319f179fc263a270cdc06",
+    "wallpapers/NovrinGlassEmber/contents/images/3840x2160.png": "1d31baba08708337188eac4da3b52a2dc6ab639844be0229a7e10ba7f014c81e",
 }
 
 

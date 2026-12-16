@@ -111,7 +111,7 @@ make_root() {
     for a in NovrinDawn NovrinDusk WhiteSur WhiteSur-dark Fluent-round Fluent-round-dark Plastik-svg; do mk "${S}/aurorae/themes/${a}/decoration.svg"; done
     for k in Novrin NovrinDark NovrinMacDawn KvArc KvGnome; do mk "${S}/Kvantum/${k}/${k}.kvconfig"; done
     mk "${S}/wallpapers/Novrin/metadata.json" '{}\n'; mk "${S}/wallpapers/Novrin/contents/images/3840x2160.png"
-    for wp in NovrinCoast NovrinSage NovrinEmber NovrinGraphite; do
+    for wp in NovrinCoast NovrinSage NovrinEmber NovrinGraphite NovrinGlassNavy NovrinGlassViolet NovrinGlassEmerald NovrinGlassEmber; do
         mk "${S}/wallpapers/${wp}/metadata.json" '{}\n'; mk "${S}/wallpapers/${wp}/contents/images/3840x2160.png"
     done
     ln -s Novrin "${S}/wallpapers/Default"

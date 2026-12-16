@@ -181,6 +181,13 @@ if [[ ! -f "${README}" ]]; then bad "README.md is missing"; r=1; else
 fi
 result "README.md has one row per app with its RAM from apps.tsv" "${r}"
 
+# expose and dns53 publish on the Tailscale and VPN addresses, which may not exist yet at boot.
+SYSCTL="${SRV}/config/sysctl/60-novrin-server.conf"
+grep -qx 'net.ipv4.ip_nonlocal_bind = 1' "${SYSCTL}" && grep -qx 'net.ipv6.ip_nonlocal_bind = 1' "${SYSCTL}" \
+    && grep -qF "put \"\${SERVER}/config/sysctl/60-novrin-server.conf\" /usr/lib/sysctl.d/60-novrin-server.conf" \
+        "${SRV}/../../../image/build_files/server.sh"
+result "the Server image may bind not-yet-local addresses (Tailscale, VPN) for expose and dns53" $?
+
 # --- novrin-server in a temporary root -----------------------------------------------------------------
 STUBS="${WORK}/bin"; CALLS="${WORK}/calls.log"; OUT="${WORK}/out"; ERR="${WORK}/err"
 mkdir -p "${STUBS}"

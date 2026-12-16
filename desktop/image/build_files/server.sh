@@ -34,6 +34,7 @@ rm -rf /tmp/rpms-* /tmp/nevra-* /run/dnf
 # Docker's socket path (tmpfiles link). Not podman-docker: it requires the exact podman build (6.2.1
 # while Aurora's image has 6.2.0), and nothing already installed may change.
 put "${SERVER}/docker/novrin-docker.tmpfiles.conf" /usr/lib/tmpfiles.d/novrin-docker.conf
+put "${SERVER}/config/sysctl/60-novrin-server.conf" /usr/lib/sysctl.d/60-novrin-server.conf
 
 # --- install: runtime files (every file of each folder, so new files are picked up) ------------
 server_install_tree() {  # HOW FROM TO [FIND-ARGS...]: each file find selects in FROM, same relative path in TO

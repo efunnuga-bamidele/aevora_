@@ -2,7 +2,8 @@
 Type=Application
 Name=Novrin Server Control
 Comment=Manage this server's apps and settings
-# No StartupWMClass: Chrome's window class for the page contains this machine's host name, so no fixed value could match it.
-Exec=novrin-web-app server-control
+# R44-41: opens the page in its own window through cockpit-desktop, with no login page.
+Exec=/usr/libexec/novrin-server/novrin-server-control
 Icon=org.novrin.server-control
 Categories=System;
+StartupWMClass=chrome-127.0.0.90__cockpit_@localhost_novrin-server_index.html-Default

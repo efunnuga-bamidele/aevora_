@@ -1,0 +1,16 @@
+#!/usr/bin/bash
+# Novrin Server Control (R44-41): the menu, dock and Home launcher on the server itself. Cockpit's
+# cockpit-desktop runs a private cockpit-ws and bridge as the logged-in person, in a network namespace
+# of its own, and shows the Novrin Server page with no login page and no certificate (plain HTTP to
+# 127.0.0.90, inside that namespace only). Administrative actions ask for the person's password through
+# the system prompt (pkexec). Phones and other computers keep https://<host>.local:9090/novrin-server.
+# Without cockpit-desktop or Google Chrome it falls back to that address (novrin-web-app).
+set -euo pipefail
+ROOT="${NOVRIN_SERVER_ROOT:-}"  # a fake root, for tools/tests/test-server-control-launcher.sh only
+DESKTOP="${ROOT}/usr/libexec/cockpit-desktop"
+WINDOW="${ROOT}/usr/libexec/novrin-server/novrin-server-control-window"
+PAGE=/cockpit/@localhost/novrin-server/index.html
+if [[ -x "${DESKTOP}" && -x "${WINDOW}" ]] && command -v google-chrome-stable > /dev/null 2>&1; then
+    BROWSER="${WINDOW}" exec "${DESKTOP}" "${PAGE}"
+fi
+exec novrin-web-app server-control

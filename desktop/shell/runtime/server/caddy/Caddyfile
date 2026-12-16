@@ -31,13 +31,6 @@
 	}
 }
 
-# Cockpit (R44-40) on 9090, with a certificate from the CA above instead of Cockpit's own self-signed
-# one. Cockpit listens on 127.0.0.1:9091 only (cockpit.socket drop-in) and trusts X-Forwarded-Proto.
-{$NOVRIN_SERVER_NAME}:9090, {$NOVRIN_SERVER_TS_NAME:localhost}:9090 {
-	import novrin_private
-	reverse_proxy 127.0.0.1:9091
-}
-
 # One file per app that is on, copied there by "novrin-server enable <id>".
 import /etc/novrin-server/caddy/*.caddyfile
 

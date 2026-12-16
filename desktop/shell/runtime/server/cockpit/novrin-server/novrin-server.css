@@ -267,3 +267,6 @@ dialog[open] .dialog { animation: rise var(--nv-layout-ms) var(--nv-ease); }
     }
     .tabs button:hover, .btn:hover, .btn:active { transform: none; }
 }
+
+/* R44-41: the local window's administrative-access bar, above the tabs. */
+.admin-bar { max-width: 1180px; margin: 0 auto 18px; }

@@ -108,6 +108,13 @@
     const user = (action, target, argv) => cmd(action, target, argv, "try", null);
 
     const build = {
+        // R44-41: in the local window (no network there) a link opens in the person's own browser,
+        // as the person, never as root: xdg-open with an http(s) address only.
+        openLink: (url) => {
+            const u = safeHttpUrl(url);
+            if (!u) throw new Error(`link: "${String(url).slice(0, 80)}" is not an http(s) address`);
+            return { action: "openLink", target: u, argv: ["xdg-open", u], superuser: null, input: null };
+        },
         list: () => user("list", "", ["list", "--json"]),
         overview: () => user("overview", "", ["overview", "--json"]),
         enableDryRun: (id) => user("enableDryRun", appId(id), ["enable", id, "--dry-run", "--json"]),
@@ -255,7 +262,13 @@
         return `https://${host.includes(".") ? host : host + ".local"}/novrin-ca.crt`;
     }
 
+    // R44-41: "Novrin Server Control" on the server opens the page through cockpit-desktop, which serves
+    // it at http://127.0.0.90 in a private network namespace as the logged-in person (no login page).
+    const LOCAL_WINDOW_HOST = "127.0.0.90";
+    const isLocalWindow = (hostname) => hostname === LOCAL_WINDOW_HOST;
+
     return {
+        isLocalWindow, LOCAL_WINDOW_HOST,
         build, DESTRUCTIVE, LABELS, parseKV, parseReach, parseJSON, parse, safeHttpUrl, caLink,
         validate: { appId, name, duckSub, ip, hostname, restUrl, sftpTarget, uuid, snapshot, size, bucket, secret },
     };

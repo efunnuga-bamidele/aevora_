@@ -85,17 +85,22 @@ ntfy denies everyone by default. Add your own admin user (ntfy asks for the pass
 Novrin Server Control is the "Novrin Server" page in Cockpit: every app and setting of this
 server in one place, with a switch for each app.
 
-- Open it from the menu or the dock (Novrin Server Control), from its tile in Homepage, or at
-  `https://<host>.local:9090/novrin-server`.
-- It works on a phone too, over Tailscale or the VPN.
-- It signs in with your own login, the user name and password you use on the desktop.
+- **On the server itself**, open Novrin Server Control from the menu, the dock or Home. It opens in
+  its own window, already signed in as you, with no login page. You can look around straight away;
+  turning apps on or off and changing settings needs administrative access: press **Turn on
+  administrative access** at the top and enter your password once. Links (an app's Open button) open
+  in your usual browser.
+- **From a phone or another computer**, open `https://<host>.local:9090/novrin-server` (or its tile in
+  Homepage), over the LAN, Tailscale or the VPN. It signs in with your own login, the user name and
+  password you use on the desktop; turn on administrative access at the top of Cockpit.
 - It asks before anything destructive, and names what it is about to change.
 
 ## Trust this server (HTTPS certificates)
 
 On the LAN, Caddy signs the certificates with its own local root certificate, so a browser warns
-until the device trusts it. That covers every address, Cockpit and Novrin Server Control on port 9090
-included: Caddy serves that port too and passes it to Cockpit, which listens only on the server itself.
+until the device trusts it. That covers Cockpit and Novrin Server Control on port 9090 too: their
+certificate is signed by the same root (for the `.local` name, the Tailscale name and the VPN's
+10.66.0.1) and renewed by itself (`novrin-cockpit-cert`).
 
 - **This server** trusts it by itself. Once Caddy has made its root (on its first start), it is
   added to the system's trusted certificates, and again whenever it changes (`novrin-ca-trust`).

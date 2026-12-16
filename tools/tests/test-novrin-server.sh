@@ -398,6 +398,16 @@ ns prepare netdata; rc=$?
 [[ ${rc} -ne 0 && -z "$(ls -A "${OUTDIR}")" ]] && grep -q 'is a symlink' "${ERR}"
 result "prepare netdata: a symlink in place of the cloud.d folder stops it; nothing is written there" $?
 
+# A hook stops at its first failing command: enable refuses even when the hook's last command succeeds.
+T3="${WORK}/root-hook"; mkroot "${T3}"
+cat > "${T3}/usr/share/novrin-server/hooks.d/adminer.sh" <<'HOOK'
+# shellcheck shell=bash
+hook_pre_enable() { false; touch "${STATE}/hook-went-on"; true; }
+HOOK
+NOVRIN_SERVER_ROOT="${T3}" ns enable adminer; rc=$?
+[[ ${rc} -ne 0 && ! -e "${T3}/var/lib/novrin-server/hook-went-on" ]] && grep -q 'was not turned on' "${ERR}" \
+    && ! called '^systemctl (start|unmask|daemon-reload)'
+result "enable adminer: a hook whose middle command fails (last one succeeds) stops the enable" $?
 
 mkdir -p "${T}/etc/novrin-server/pinned"; touch "${T}/etc/novrin-server/pinned/mariadb"
 ns list; rc=$?

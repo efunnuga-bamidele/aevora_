@@ -343,17 +343,25 @@ enable_backups() {  # commands.d/backup.sh: refuses until a target is set up, th
     backup_setup_check
     bk_timers_on
 }
-app_hook() {  # app_hook ID pre_enable|post_enable|post_disable: hooks.d/ID.sh's hook_<stage>, if it has one
-    local file="${SHARE}/hooks.d/$1.sh"
+# app_hook ID pre_enable|post_enable|post_disable [MESSAGE]: hooks.d/ID.sh's hook_<stage>, if it has
+# one; it stops at its first failing command, and then novrin-server stops (with MESSAGE, if given).
+# Never call it after || or && or in an if: bash then ignores set -e inside the hook, even in a
+# subshell with its own set -e, and only the hook's last command would count.
+app_hook() {
+    local file="${SHARE}/hooks.d/$1.sh" rc=0
     [[ -f "${file}" ]] || return 0
+    set +e
     # shellcheck source=/dev/null
-    ( source "${file}"; if declare -F "hook_$2" >/dev/null; then "hook_$2"; fi )
+    ( set -e; source "${file}"; if declare -F "hook_$2" >/dev/null; then "hook_$2"; fi )
+    rc=$?
+    set -e
+    [[ ${rc} -eq 0 ]] || die "${3:-hooks.d/$1.sh: hook_$2 failed}"
 }
 enable_app() {  # enable_app ID [dependency-of]
     local id="$1" u q
     app "${id}"
     if [[ -n "${2:-}" ]] && is_on; then return 0; fi
-    app_hook "${id}" pre_enable || die "${A_NAME} was not turned on"
+    app_hook "${id}" pre_enable "${A_NAME} was not turned on"
     if ! is_container; then
         case "${id}" in
             samba) enable_samba ;;

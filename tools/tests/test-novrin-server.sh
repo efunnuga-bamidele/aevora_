@@ -140,6 +140,20 @@ while IFS= read -r hit; do bad "${hit#"${SRV}/"}"; r=1; done < <(
 grep -rqE '^[[:space:]]*reverse_proxy' "${SRV}/caddy" || { bad "no reverse_proxy found"; r=1; }
 result "the Caddyfile and the app snippets proxy only to 127.0.0.1" "${r}"
 
+r=0
+# Every LAN site (Homepage in the Caddyfile, caddy/apps/*) starts with "import novrin_private"; a site
+# is a top-level line ending in "{" that is not the global options block or a (snippet).
+for f in "${SRV}/caddy/Caddyfile" "${SRV}"/caddy/apps/*.caddyfile; do
+    while IFS= read -r hit; do bad "${f#"${SRV}/"}: ${hit}"; r=1; done < <(awk '
+        site { if ($0 ~ /^[[:space:]]*(#|$)/) next; if ($0 != "\timport novrin_private") print "site at line " site " does not start with import novrin_private"; site = 0; next }
+        /^[^[:space:]#(].*\{$/ && $0 != "{" { site = NR; n++ }
+        END { if (n == 0) print "no site found" }' "${f}")
+done
+grep -q '^(novrin_private) {$' "${SRV}/caddy/Caddyfile" || { bad "Caddyfile: no (novrin_private) snippet"; r=1; }
+while IFS= read -r hit; do bad "${hit#"${SRV}/"}: a public site must not import novrin_private"; r=1; done \
+    < <(grep -n 'novrin_private' "${SRV}"/caddy/public/*.caddyfile)
+result "every LAN site starts with import novrin_private; no public site imports it" "${r}"
+
 python3 - "${SRV}/firewalld/novrin-server-lan.xml" <<'PY'
 import sys, xml.etree.ElementTree as ET
 p = ET.parse(sys.argv[1]).getroot()
@@ -193,6 +207,17 @@ case "${me} $1" in
         echo "4: eth9    inet 0.0.0.0/0 scope global eth9"
         echo "5: wg0    inet 10.66.0.1/24 scope global wg0" ;;
     "tailscale ip") echo 100.101.102.103 ;;
+    "ip -6")  # ip -6 -o addr show scope global
+        echo "2: wlp1s0    inet6 2001:db8:1:0:abcd::1/64 scope global dynamic noprefixroute \\       valid_lft 86000sec"
+        echo "2: wlp1s0    inet6 2001:DB8:1::5/64 scope global temporary dynamic \\       valid_lft 86000sec"
+        echo "2: wlp1s0    inet6 fd12:3456::1/64 scope global noprefixroute \\       valid_lft forever"
+        echo "3: eth1    inet6 2001:0db8:00a2:0010::7/64 scope global dynamic \\       valid_lft 86000sec"
+        echo "4: tailscale0    inet6 fd7a:115c:a1e0::1/128 scope global \\       valid_lft forever"
+        echo "5: wg0    inet6 2001:db8:66::1/64 scope global \\       valid_lft forever"
+        echo "6: podman0    inet6 2001:db8:88::1/64 scope global \\       valid_lft forever"
+        echo "7: veth0@if2    inet6 2001:db8:99::1/64 scope global \\       valid_lft forever"
+        echo "8: waydroid0    inet6 2001:db8:77::1/64 scope global \\       valid_lft forever"
+        echo "9: enp2s0    inet6 2a02:8070::/64 scope global \\       valid_lft forever" ;;
 esac
 exit 0
 STUB
@@ -228,6 +253,19 @@ pw="$(sed -n 's/^POSTGRES_PASSWORD=//p' "${ENV}" 2>/dev/null)"
 result "enable postgres: started, and its start made a 32-character password in secrets/postgres.env (0600)" $?
 ns prepare postgres && [[ "$(sed -n 's/^POSTGRES_PASSWORD=//p' "${ENV}")" == "${pw}" && "$(grep -c . "${ENV}")" -eq 1 ]]
 result "a second prepare postgres keeps the same password" $?
+
+CENV="${T}/var/lib/novrin-server/caddy.env"
+ns prepare caddy && grep -qx 'NOVRIN_LAN6_PREFIXES=2001:db8:1:0::/64 2001:db8:a2:10::/64 2a02:8070:0:0::/64' "${CENV}"
+result "prepare caddy: the global IPv6 /64s of the LAN interfaces (not Tailscale, wg, podman, veth, waydroid, ULAs)" $?
+
+F2B="${T}/etc/fail2ban"
+ns enable fail2ban && called '^systemctl enable --now fail2ban.service$' \
+    && cmp -s "${SRV}/config/fail2ban/jail.d/novrin.local" "${F2B}/jail.d/novrin.local" \
+    && [[ -f "${F2B}/filter.d/novrin-caddy-auth.conf" && -f "${F2B}/filter.d/novrin-vaultwarden.conf" ]]
+result "enable fail2ban: the jails and filters are in /etc/fail2ban before it starts" $?
+ns disable fail2ban && called '^systemctl disable --now fail2ban.service$' \
+    && [[ ! -e "${F2B}/jail.d/novrin.local" && ! -e "${F2B}/filter.d/novrin-caddy-auth.conf" ]]
+result "disable fail2ban: stopped, its jail and filters gone" $?
 
 GENV="${T}/var/lib/novrin-server/secrets/garage.env"; GTOML="${T}/var/lib/novrin-server/garage/garage.toml"
 ns prepare garage; gs1="$(cat "${GENV}" 2>/dev/null)"

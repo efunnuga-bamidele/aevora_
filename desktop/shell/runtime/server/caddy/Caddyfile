@@ -1,9 +1,34 @@
-# Novrin Server: Caddy. NOVRIN_SERVER_NAME, NOVRIN_SERVER_TS_NAME and NOVRIN_WEB_HASH come from
-# /var/lib/novrin-server/caddy.env ("novrin-server prepare caddy", "novrin-server remote on").
+# Novrin Server: Caddy. NOVRIN_SERVER_NAME, NOVRIN_SERVER_TS_NAME, NOVRIN_WEB_HASH and
+# NOVRIN_LAN6_PREFIXES come from /var/lib/novrin-server/caddy.env ("novrin-server prepare caddy",
+# "novrin-server remote on").
 {
 	local_certs
 	skip_install_trust
 	default_sni {$NOVRIN_SERVER_NAME}
+	# novrin_private's abort runs before basic_auth: an outside client never gets a login prompt.
+	order abort first
+}
+
+# First line of every LAN site (Homepage below, caddy/apps/*), never of a public one (caddy/public/*).
+# With 443 forwarded for Headscale, the internet reaches Caddy too and could ask for <host>.local:
+# anyone not on the LAN, Tailscale or the VPN is cut off. private_ranges is 10/8, 172.16/12,
+# 192.168/16, 127/8, fd00::/8 and ::1; fc00::/7 holds the VPN's ULA. NOVRIN_LAN6_PREFIXES: the
+# global IPv6 /64s of the LAN interfaces, found on every Caddy start (prepare.d/caddy.sh); ::1/128
+# when there are none.
+(novrin_private) {
+	@novrin_outside not remote_ip private_ranges 100.64.0.0/10 fd7a:115c:a1e0::/48 fc00::/7 fe80::/10 {$NOVRIN_LAN6_PREFIXES:::1/128}
+	abort @novrin_outside
+}
+
+# JSON access log, read by fail2ban's novrin-caddy-auth jail (401 and 403 answers).
+(novrin_access_log) {
+	log {
+		output file /var/log/caddy/access.log {
+			roll_size 10MiB
+			roll_keep 5
+		}
+		format json
+	}
 }
 
 # One file per app that is on, copied there by "novrin-server enable <id>".
@@ -11,5 +36,6 @@ import /etc/novrin-server/caddy/*.caddyfile
 
 # Homepage (dashboard) on 443; Caddy redirects 80 to 443.
 {$NOVRIN_SERVER_NAME}, {$NOVRIN_SERVER_TS_NAME:localhost} {
+	import novrin_private
 	reverse_proxy 127.0.0.1:13000
 }

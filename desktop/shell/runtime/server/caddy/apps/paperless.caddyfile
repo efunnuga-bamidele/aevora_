@@ -1,4 +1,5 @@
 # Paperless-ngx (documents): own login (user admin, novrin-server secret paperless).
 {$NOVRIN_SERVER_NAME}:8409, {$NOVRIN_SERVER_TS_NAME:localhost}:8409 {
+	import novrin_private
 	reverse_proxy 127.0.0.1:13009
 }

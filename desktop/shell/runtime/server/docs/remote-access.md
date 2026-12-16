@@ -57,10 +57,23 @@ then here, `sudo novrin-server headscale nodes` for its ID and
 
 ### What is and is not watched
 
-There is no fail2ban jail for Headscale itself: it does not log the client's address when a
-pre-auth key is wrong, so there is nothing to match. Pre-auth and API keys are long random
-strings and expire after 90 days. Requests to Headscale's API that are refused (401) do appear,
-with the client's address, in Caddy's access log.
+Headscale itself does not log the client's address when a pre-auth key is wrong, so there is
+nothing of its own to match. Pre-auth and API keys are long random strings and expire after 90
+days. Requests to Headscale's API that are refused (401 or 403) are in Caddy's access log
+(`/var/log/caddy/access.log`), which fail2ban watches.
+
+**fail2ban** turns on by itself when you set a public name (or `sudo novrin-server enable
+fail2ban`). After 5 failed logins in 10 minutes it bans the address for an hour: SSH, the web
+login of the apps behind Caddy's password (Zigbee2MQTT, Dozzle), 401/403 answers on Headscale's
+public site, and Vaultwarden. Tailscale (100.64.0.0/10) and the VPN (10.66.0.0/24) are never
+banned; the home LAN is not exempt, so a compromised device at home is banned too.
+`sudo fail2ban-client status <jail>` lists the bans; `sudo fail2ban-client unban <address>` lifts one.
+
+**The apps stay LAN-only.** Forwarding 443 lets the internet reach Caddy, but every app site (and
+Homepage) cuts the connection for any client outside the LAN, Tailscale and the VPN, whatever name
+it asks for. Only Headscale's public site answers. A LAN browser on IPv6 is let in by your global
+IPv6 prefix, which Caddy reads at each start: after your ISP changes that prefix, run
+`sudo systemctl restart caddy`, or reboot.
 
 ## Public name and DuckDNS
 

@@ -57,6 +57,7 @@ devices. The RAM figures are rough: what the app uses when idle on a small home 
 | `garage` | Garage (S3 storage) | S3-compatible object storage; set up with `novrin-server garage init` ([docs/backends.md](docs/backends.md)) | off | `https://<host>.local:8418/` (S3 API) | ~50 MB | `novrin-server enable garage` |
 | `pocketbase` | PocketBase | Backend in one file: database, auth, file storage, realtime ([docs/backends.md](docs/backends.md)) | off | `https://<host>.local:8419/_/` | ~30–100 MB | `novrin-server enable pocketbase` |
 | `rustdesk` | RustDesk Server | Your own ID and relay server for RustDesk; key: `novrin-server rustdesk key` ([docs/backends.md](docs/backends.md)) | off | `<host>.local` in the client (ports 21115–21117, direct) | ~30 MB | `novrin-server enable rustdesk` |
+| `fail2ban` | fail2ban (ban repeated bad logins) | Bans an address for an hour after 5 failed logins in 10 minutes: SSH, the web login (Caddy), Vaultwarden. The LAN is not exempt | off | - | ~40 MB | `novrin-server enable fail2ban` (on by itself with `novrin-server public-name`) |
 | `backups` | restic + borgmatic | Scheduled, encrypted backups of /var/lib/novrin-server | off | - | ~0 idle, ~300 MB while backing up | set the repository in `/etc/borgmatic/config.yaml`, then `novrin-server enable backups` |
 
 An app that `novrin-server list` shows as `soon` is in the catalog but not yet in this version;

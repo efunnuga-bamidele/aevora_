@@ -1,4 +1,5 @@
 # ntfy (push alerts): own login (deny-all; novrin-server ntfy-user NAME).
 {$NOVRIN_SERVER_NAME}:8420, {$NOVRIN_SERVER_TS_NAME:localhost}:8420 {
+	import novrin_private
 	reverse_proxy 127.0.0.1:13020
 }

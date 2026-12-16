@@ -1,5 +1,7 @@
 # Zigbee2MQTT: the frontend has no login, so Caddy asks for the web password (user admin).
 {$NOVRIN_SERVER_NAME}:8407, {$NOVRIN_SERVER_TS_NAME:localhost}:8407 {
+	import novrin_private
+	import novrin_access_log
 	basic_auth {
 		admin {$NOVRIN_WEB_HASH}
 	}

@@ -1,0 +1,30 @@
+# Novrin Server: fail2ban's jails, copied to /etc/fail2ban/jail.d/ by "novrin-server enable fail2ban"
+# (and by "novrin-server public-name"). Bans are firewalld rich rules in the default zone
+# (novrin-home). The LAN is not ignored: a compromised device at home is banned like any other.
+[DEFAULT]
+banaction = firewallcmd-rich-rules
+bantime = 1h
+findtime = 10m
+maxretry = 5
+ignoreip = 127.0.0.1/8 ::1 100.64.0.0/10 10.66.0.0/24
+
+[sshd]
+enabled = true
+backend = systemd
+
+# 401 and 403 answers in Caddy's JSON access log: the basic_auth sites (Zigbee2MQTT, Dozzle) and
+# Headscale's public site.
+[novrin-caddy-auth]
+enabled = true
+backend = auto
+filter = novrin-caddy-auth
+logpath = /var/log/caddy/access.log
+port = 443,8400-8499
+
+# Vaultwarden's failed logins, from its container's journal (Caddy sends the client's address).
+[novrin-vaultwarden]
+enabled = true
+backend = systemd
+filter = novrin-vaultwarden
+journalmatch = CONTAINER_NAME=novrin-vaultwarden
+port = 443,8400-8499

@@ -115,6 +115,8 @@ jobs:
         run: bash tools/tests/test-storage-plasmoid.sh
       - name: Tray cap (at most six background-app icons, the rest behind the arrow)
         run: bash tools/tests/test-tray-cap.sh
+      - name: ECHO per edition (Normal has it; Server has none, and its desktop has CPU and memory only)
+        run: bash tools/tests/test-echo-edition.sh
       - name: Novrin Files (file operations, opening at a folder, build wiring)
         run: bash tools/tests/test-novrin-files.sh
 
@@ -229,6 +231,7 @@ jobs:
           node tools/tests/test-dock-reorder.js
           node tools/tests/test-signature-layout.js
           node tools/tests/test-classic-layout.js
+          node tools/tests/test-server-desktop.js
           node tools/tests/test-tray-battery.js
           node tools/tests/test-widgets.js
           bash tools/tests/test-novrin-dock.sh

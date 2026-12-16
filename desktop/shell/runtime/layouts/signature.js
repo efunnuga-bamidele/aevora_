@@ -39,6 +39,9 @@ function novrinCurrentPins() {
     return null;
 }
 var novrinPins = novrinCurrentPins() || NOVRIN_LAUNCHERS;
+// The Server edition (build.sh puts NOVRIN_EDITION before this script) has no ECHO: no pin for it.
+var novrinServer = (typeof NOVRIN_EDITION !== "undefined" && NOVRIN_EDITION === "server");
+if (novrinServer) novrinPins = novrinPins.filter(function (p) { return p.replace(/^applications:/, "") !== "org.novrin.echo.desktop"; });
 // Downloads and Documents stacks before the trash (R21, Novrin Stack's folder format); an
 // existing Novrin Dock's own stacks, removals included, are kept.
 var NOVRIN_STACKS = ["xdg:DOWNLOAD", "xdg:DOCUMENTS"];
@@ -247,4 +250,7 @@ function novrinAddDesktopWidgets(onlySet) {
     return added;
 }
 // --- end of the Novrin desktop widgets block ---
+// Server: only Plasma's CPU and Memory monitors on the desktop, in the same slots (one set: a desktop
+// with either keeps what it has).
+if (novrinServer) NOVRIN_WIDGETS = [["org.kde.plasma.systemmonitor.cpu", 230, 13], ["org.kde.plasma.systemmonitor.memory", 230, 13]];
 novrinAddDesktopWidgets();

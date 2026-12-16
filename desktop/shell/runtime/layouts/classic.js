@@ -124,4 +124,8 @@ function novrinAddDesktopWidgets(onlySet) {
     return added;
 }
 // --- end of the Novrin desktop widgets block ---
+// The Server edition (build.sh puts NOVRIN_EDITION before this script): only Plasma's CPU and Memory
+// monitors on the desktop, in the same slots (one set: a desktop with either keeps what it has).
+var novrinServer = (typeof NOVRIN_EDITION !== "undefined" && NOVRIN_EDITION === "server");
+if (novrinServer) NOVRIN_WIDGETS = [["org.kde.plasma.systemmonitor.cpu", 230, 13], ["org.kde.plasma.systemmonitor.memory", 230, 13]];
 novrinAddDesktopWidgets();

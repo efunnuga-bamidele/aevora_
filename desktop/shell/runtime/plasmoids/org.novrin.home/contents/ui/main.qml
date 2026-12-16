@@ -23,6 +23,8 @@ PlasmoidItem {
     property string query: ""
     property bool showAll: false
     property date now: new Date()
+    // The Server edition has no ECHO: build.sh sets this to true in Server's copy (no ECHO card).
+    readonly property bool novrinServer: false
 
     readonly property var favouriteApps: {
         const byId = {};
@@ -466,6 +468,7 @@ PlasmoidItem {
 
                 // ECHO: where it runs, and a few questions to start with.
                 Card {
+                    visible: !root.novrinServer
                     Layout.fillWidth: true
                     Layout.minimumHeight: implicitHeight
                     Layout.preferredHeight: implicitHeight

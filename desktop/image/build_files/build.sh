@@ -168,6 +168,7 @@ done
 # --- Step D/E: layouts and the layout switcher ------------------------------------
 for layout in signature classic developer; do
     put "${RUNTIME}/layouts/${layout}.js" "/usr/share/novrin/layouts/${layout}.js"
+    novrin_has_echo || sed -i '1i var NOVRIN_EDITION = "server";' "/usr/share/novrin/layouts/${layout}.js"  # Server: no ECHO, CPU and memory on the desktop
 done
 put_exec "${RUNTIME}/bin/novrin-layout" /usr/bin/novrin-layout
 put "${RUNTIME}/applications/org.novrin.layout.desktop" /usr/share/applications/org.novrin.layout.desktop
@@ -211,11 +212,13 @@ for lnf in org.novrin.dawn.desktop org.novrin.dusk.desktop org.novrin.coast.desk
     [[ "${lnf}" == org.novrin.eleven.desktop ]] && layout=classic.js
     cat "${RUNTIME}/layouts/global-theme-prelude.js" "${RUNTIME}/layouts/${layout}" \
         > "/usr/share/plasma/look-and-feel/${lnf}/contents/layouts/org.kde.plasma.desktop-layout.js"
+    novrin_has_echo || sed -i '1i var NOVRIN_EDITION = "server";' "/usr/share/plasma/look-and-feel/${lnf}/contents/layouts/org.kde.plasma.desktop-layout.js"  # Server: no ECHO, CPU and memory on the desktop
 done
 # Changes to the layout for desktops that already exist: Plasma runs each script once per user.
 PLASMA_UPDATES=/usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates
 test -d "${PLASMA_UPDATES}" || { echo "Plasma update scripts folder missing: ${PLASMA_UPDATES}" >&2; exit 1; }
 for script in "${RUNTIME}"/plasma-updates/*.js; do
+    novrin_has_echo && [[ "${script##*/}" == novrin-2027-01-server-desktop.js ]] && continue  # Server only: moves a Normal desktop over
     put "${script}" "${PLASMA_UPDATES}/$(basename "${script}")"
 done
 SPLASH=/usr/share/plasma/look-and-feel/org.novrin.dawn.desktop/contents/splash
@@ -1406,6 +1409,8 @@ put_exec "${RUNTIME}/bin/novrin-agent-mcp" /usr/bin/novrin-agent-mcp
 put_exec "${RUNTIME}/bin/novrin-agent" /usr/bin/novrin-agent
 # Novrin Home (top bar, Meta key) and the helper that lists apps, keeps favourites and opens ECHO.
 install_plasmoid org.novrin.home
+novrin_has_echo || [[ "$(sed -i 's/^    readonly property bool novrinServer: false$/    readonly property bool novrinServer: true/w /dev/stdout' /usr/share/plasma/plasmoids/org.novrin.home/contents/ui/main.qml | wc -l)" -eq 1 ]] \
+    || { echo "Server edition: Home's ECHO card switch (novrinServer) not found once" >&2; exit 1; }
 put_exec "${RUNTIME}/bin/novrin-home" /usr/bin/novrin-home
 # Novrin Dock (Release five, Dele 6 Dec): the Signature layout's dock, with macOS-style
 # magnification and bounce and the trash built in; `novrin-dock classic|novrin` switches between it

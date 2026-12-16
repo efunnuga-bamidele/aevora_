@@ -4,7 +4,9 @@
 # install line sits inside an `if novrin_has_echo; then` ... `fi  # novrin_has_echo` block, the
 # per-edition assertions are there, and the guarded lines are the ones the base commit installed
 # unguarded (so Normal is unchanged). The last check needs the base commit and is skipped in a
-# shallow clone. Usage: bash tools/tests/test-echo-edition.sh
+# shallow clone. The browser part: in Server, pack-echo.py --no-echo writes the one forcelist with
+# uBlock Origin Lite alone, and no novrin-echo: handler is installed or named.
+# Usage: bash tools/tests/test-echo-edition.sh
 set -uo pipefail
 # No GIT_* from a hook or the caller may point git at another repository.
 while IFS= read -r v; do unset "${v}"; done < <(compgen -e | grep '^GIT_')
@@ -40,6 +42,14 @@ install_plasmoid org.novrin.askecho
 aevora-echo-native-launcher.upd
 aevora-echo-android-cleanup.upd
 test -s /usr/share/applications/org.novrin.echo.desktop
+ECHO_ID="$(python3 /ctx/pack-echo.py "${RUNTIME}/browser/echo-extension" /usr/share/novrin/chromium)"
+${ECHO_ID}
+put "${RUNTIME}/applications/org.novrin.echo-link.desktop"
+Exec=novrin-home ask-url %u
+x-scheme-handler/novrin-echo=org.novrin.echo-link.desktop
+/usr/share/novrin/chromium/echo/update.xml
+/usr/share/novrin/chromium/echo/update-chrome.xml
+/usr/share/novrin/brave/echo/update.xml
 EOF
 awk -v markers="${WORK}/markers" -v out="${WORK}" '
     BEGIN { while ((getline m < markers) > 0) { want[++n] = m; seen[n] = 0 } }
@@ -160,6 +170,56 @@ AT="$(grep -n -m1 '^# >>> novrin_has_echo' "${BUILD}" | cut -d: -f1)"
 [[ -n "${SRC}" && -n "${AT}" && "${AT}" -gt "${SRC}" ]] || ok=1
 [[ "${ok}" -eq 0 ]]
 result "build.sh asserts ECHO is in Normal and absent from Server, after server.sh" $?
+
+# --- the browser in Server: no ECHO side panel, no novrin-echo: handler, uBlock Origin Lite kept ----
+PACK="${ROOT}/desktop/image/build_files/pack-echo.py"
+UBLOCK="ddkjiahejlhfcafbddmgiahcphecmpfh;https://clients2.google.com/service/update2/crx"
+id="$(python3 -I "${PACK}" "${RT}/browser/echo-extension" "${WORK}/normal" 2>/dev/null)" \
+    && out="$(python3 -I "${PACK}" --no-echo "${WORK}/server")" && [[ -z "${out}" ]] \
+    && python3 -I - "${WORK}" "${id}" "${UBLOCK}" <<'PY'
+import json, pathlib, sys
+work, ext, ublock = pathlib.Path(sys.argv[1]), sys.argv[2], sys.argv[3]
+normal = json.loads((work / "normal/policies/managed/novrin-echo.json").read_text(encoding="utf-8"))
+server = json.loads((work / "server/policies/managed/novrin-echo.json").read_text(encoding="utf-8"))
+files = sorted(f.relative_to(work / "server").as_posix() for f in (work / "server").rglob("*") if f.is_file())
+sys.exit(0 if normal["ExtensionInstallForcelist"] == [f"{ext};file:///app/chromium/policies/novrin/echo/update.xml", ublock]
+         and (work / "normal/echo/echo.crx").is_file() and (work / "normal/echo/update.xml").is_file()
+         and server == {"ExtensionInstallForcelist": [ublock]}
+         and files == ["policies/managed/novrin-echo.json"] else 1)
+PY
+result "pack-echo.py --no-echo writes the one forcelist with uBlock Origin Lite alone (no CRX, no manifest)" $?
+grep -qxF 'novrin_has_echo || python3 /ctx/pack-echo.py --no-echo /usr/share/novrin/chromium' "${BUILD}"
+result "build.sh writes Server's browser policies with pack-echo.py --no-echo" $?
+grep -qF "novrin_has_echo || python3 -I -c 'import json, sys; p = json.load(open(sys.argv[1], encoding=\"utf-8\")); [p.pop(k) for k in (\"ExtensionInstallForcelist\", \"AutoLaunchProtocolsFromOrigins\")]" "${BUILD}"
+result "build.sh writes Server's Brave policies without ECHO's forcelist and link handler" $?
+# kde-mimeapps.list names the handler once per section; Server's copy loses both lines, counted.
+[[ "$(grep -c -E '^x-scheme-handler/novrin-echo=' "${RT}/kde-mimeapps.list")" -eq 2 ]] \
+    && grep -qxF "novrin_has_echo || [[ \"\$(sed -i -e '/^x-scheme-handler\\/novrin-echo=/{w /dev/stdout' -e 'd}' /etc/xdg/kde-mimeapps.list | wc -l)\" -eq 2 ]] \\" "${BUILD}" \
+    && [[ "$(grep -n -F "put \"\${RUNTIME}/kde-mimeapps.list\" /etc/xdg/kde-mimeapps.list" "${BUILD}" | cut -d: -f1)" -lt \
+          "$(grep -n -F "x-scheme-handler\\/novrin-echo=/{w /dev/stdout" "${BUILD}" | cut -d: -f1)" ]]
+result "Server's kde-mimeapps.list drops both novrin-echo handler lines, after it is installed" $?
+# Nothing Server installs runs "novrin-home ask-url": its callers are the echo-link entry (Normal
+# only), the extension (not packed in Server) and compat aliases that Server removes.
+ok=0
+while IFS= read -r f; do
+    case "${f}" in
+        "${RT}/bin/novrin-home"|"${RT}/browser/echo-extension/"*|"${RT}/applications/org.novrin.echo-link.desktop") ;;
+        "${RT}/compat/applications/"*) grep -q -E "${ECHO_COMPAT}" "${f}" || { echo "    ${f#"${ROOT}/"} runs ask-url and stays in Server"; ok=1; } ;;
+        *) echo "    ${f#"${ROOT}/"} runs ask-url"; ok=1 ;;
+    esac
+done < <(grep -rl -F 'ask-url' "${RT}")
+[[ "${ok}" -eq 0 ]]
+result "novrin-home ask-url has no caller left in Server" $?
+ok=0
+for p in /usr/share/novrin/chromium/echo /usr/share/novrin/brave/echo /usr/share/applications/org.novrin.echo-link.desktop \
+         "find /usr/share/novrin -name '*.crx'" "! grep -q 'novrin-echo' /etc/xdg/kde-mimeapps.list" \
+         "! grep -rqsF 'novrin-home ask-url' /usr/share/applications /etc/xdg" "UBLOCK = \"${UBLOCK}\"" \
+         '/usr/share/novrin/chromium/policies/managed/novrin-echo.json' '/etc/opt/chrome/policies/managed/novrin-echo.json' \
+         '!= {"ExtensionInstallForcelist": [UBLOCK]}' '"novrin-echo", "chrome-extension://", "/echo/"'; do
+    grep -qF -- "${p}" <<<"${SERVER}" || { echo "    Server assertion lacks ${p}"; ok=1; }
+done
+[[ "${ok}" -eq 0 ]]
+result "build.sh asserts Server's browser has no ECHO side panel or handler and keeps uBlock Origin Lite" $?
 
 # --- Normal is unchanged: each guarded block is the base commit's lines, verbatim -------------
 if git -C "${ROOT}" cat-file -e "${BASE}^{commit}" 2>/dev/null; then

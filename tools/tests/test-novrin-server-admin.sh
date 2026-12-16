@@ -101,5 +101,31 @@ done
 ! ns bans unban 1.2.3.4 5.6.7.8 && ! called '^fail2ban-client'
 result "bans unban with two addresses: usage, nothing unbanned" $?
 
+# --- samba-user --------------------------------------------------------------------------------
+PW="s3cret pass;\$(x) \"q\""
+for bad in Alice 9bob 'a b' '../x' 'x;rm' '' "$(printf 'a%.0s' {1..33})"; do
+    ! nsin "${PW}" samba-user add "${bad}" && ! called '^smbpasswd' && [[ ! -s "${STDIN}" ]]
+    result "samba-user add refuses the name \"${bad}\"" $?
+done
+for who in sysd nobody ghost; do
+    ! nsin "${PW}" samba-user add "${who}" && ! called '^smbpasswd'
+    result "samba-user add refuses ${who} (not a login account)" $?
+done
+! nsin '' samba-user add alice && ! called '^smbpasswd' && [[ "$(cat "${ERR}")" == "novrin-server: empty password" ]]
+result "samba-user add refuses an empty password" $?
+! nsin $'\n' samba-user add alice && ! called '^smbpasswd'
+result "samba-user add refuses an empty first line" $?
+nsin "${PW}"$'\nsecond line' samba-user add alice && called '^smbpasswd -s -a alice$' \
+    && [[ "$(cat "${STDIN}")" == "${PW}"$'\n'"${PW}" ]] && ! grep -qF 's3cret' "${CALLS}"
+result "samba-user add alice: smbpasswd -s -a alice gets the first stdin line twice, never in any argv" $?
+ns samba-user list --json && "${JQ}" -e '. == {users: ["alice", "bob"]}' < "${OUT}" > /dev/null && called '^pdbedit -L$'
+result "samba-user list --json: {\"users\":[names]} from pdbedit -L" $?
+ns samba-user list && [[ "$(cat "${OUT}")" == $'alice\nbob' ]]
+result "samba-user list: one name per line" $?
+ns samba-user remove alice && called '^smbpasswd -x alice$'
+result "samba-user remove alice: smbpasswd -x alice" $?
+! ns samba-user remove 'x;rm' && ! called '^smbpasswd'
+result "samba-user remove refuses a bad name" $?
+
 echo "${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]

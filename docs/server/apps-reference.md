@@ -651,7 +651,7 @@ Security: HTTPS through Caddy on the LAN and, with `novrin-server remote on`, th
 
 Backup and restore: `/var/lib/novrin-server/forgejo` is in the nightly backups; `sudo novrin-server restore forgejo` shows what a restore brings back, and `--yes` does it.
 
-First run, backup details and security: [Forgejo (`forgejo`): self-hosted Git forge](#doc-forgejo), in the chapter "Novrin Server: smart home and tools".
+First run, backup details and security: [Forgejo: your own Git server](#doc-forgejo), in the chapter "Forgejo: your own Git server".
 
 ## Uptime Kuma {#app-uptimekuma}
 
@@ -707,7 +707,7 @@ Security: HTTPS through Caddy on the LAN and, with `novrin-server remote on`, th
 
 Backup and restore: `/var/lib/novrin-server/netdata` is in the nightly backups; `sudo novrin-server restore netdata` shows what a restore brings back, and `--yes` does it.
 
-First run, backup details and security: [Netdata (`netdata`): live charts of the machine](#doc-netdata), in the chapter "Novrin Server: smart home and tools".
+First run, backup details and security: [Netdata (`netdata`): live charts of the server](#doc-netdata), in the chapter "Novrin Server: smart home and tools".
 
 ## Dozzle (container logs) {#app-dozzle}
 
@@ -791,7 +791,7 @@ Security: HTTPS through Caddy on the LAN and, with `novrin-server remote on`, th
 
 Backup and restore: `/var/lib/novrin-server/adguard` is in the nightly backups; `sudo novrin-server restore adguard` shows what a restore brings back, and `--yes` does it.
 
-First run, backup details and security: [AdGuard Home (`adguard`): ad and tracker blocking DNS](#doc-adguard), in the chapter "Private network".
+First run, backup details and security: [AdGuard Home (`adguard`): ad and tracker blocking for your network](#doc-adguard), in the chapter "Novrin Server: smart home and tools".
 
 ## Headscale (your own Tailscale server) {#app-headscale}
 
@@ -894,7 +894,7 @@ Turn it on and off:
     novrin-server disable backups     # off; its data stays
 
 
-First run, backup details and security: [Nightly backups (restic)](#doc-backups), in the chapter "Nightly backups (restic)".
+First run, backup details and security: [Backups](#doc-backups), in the chapter "Forgejo: your own Git server".
 
 ## Supabase (Postgres, auth, storage, realtime) {#app-supabase}
 
@@ -1026,4 +1026,29 @@ Turn it on and off:
 
 
 First run, backup details and security: [fail2ban (`fail2ban`): ban repeated bad logins](#doc-fail2ban), in the chapter "Remote access".
+
+## Forgejo Runner (CI jobs) {#app-forgejorunner}
+
+Runs Forgejo Actions jobs in rootless containers.
+
+| Item | Value |
+|------|-------|
+| Id | `forgejorunner` |
+| Default | off |
+| Address | - |
+| Port | - |
+| RAM | \~100 MB idle |
+| Units | `novrin-forgejo-runner.service` |
+| Needs | [forgejo](#app-forgejo) |
+| Data | `/var/lib/novrin-server/forgejorunner` |
+
+Turn it on and off:
+
+    novrin-server enable forgejorunner      # on now and after a restart, its needs first
+    novrin-server disable forgejorunner     # off; its data stays
+
+
+Backup and restore: `/var/lib/novrin-server/forgejorunner` is in the nightly backups; `sudo novrin-server restore forgejorunner` shows what a restore brings back, and `--yes` does it.
+
+First run, backup details and security: [CI jobs: the Forgejo Runner (optional, off)](#doc-forgejorunner), in the chapter "Forgejo: your own Git server".
 

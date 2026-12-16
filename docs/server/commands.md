@@ -38,10 +38,17 @@ Each comes from a file in `/usr/share/novrin-server/commands.d`.
                                           where backups go (usb without a UUID lists the drives)
   novrin-server backup status | now       targets, last good backup, latest snapshots | back up now
   novrin-server backup run | stale-check  (systemd) the nightly backup | alert when it is 2+ days old
+  novrin-server connect [<app>] [--secrets|--no-secrets]
+                                          connection strings (postgres, mariadb, valkey, mongodb, mosquitto, supabase)
   novrin-server duckdns <subdomain> | off | status
                                           a free <subdomain>.duckdns.org public name, updated every
                                           5 minutes (asks for the DuckDNS token; root) | stop | show
   novrin-server exit-node on|off|status   offer this machine as a Tailscale/Headscale exit node
+  novrin-server expose <app> on|off | list
+                                          a database on Tailscale and the VPN (postgres, mariadb, valkey, mongodb, supabase)
+novrin-server forgejo runner-register
+                                  Forgejo Runner: register it with a token from Forgejo (read from the
+                                  terminal, never a command-line argument), then start it
 novrin-server garage init [--capacity SIZE] [BUCKET...]
                                   Garage: one-time layout (SIZE, default 100G), the access key "novrin",
                                   and each BUCKET made with read/write/owner for that key
@@ -58,6 +65,7 @@ novrin-server garage init [--capacity SIZE] [BUCKET...]
   novrin-server restore <id> [--snapshot <ID>] [--yes]
                                           what a restore of <id> brings back; --yes does it
 novrin-server rustdesk key        RustDesk: the ID server and key to type into the RustDesk clients
+  novrin-server ssh on|off|status         SSH with keys only, over Tailscale and the VPN
   novrin-server vpn status               enabled, port, endpoint and number of devices (any user)
   novrin-server vpn enable | disable     the VPN server on or off (keys and devices are kept)
   novrin-server vpn add-device <name>    a new device: its config file, and a QR code in a terminal

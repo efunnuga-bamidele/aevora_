@@ -20,7 +20,8 @@ cat > "${STUBS}/stub" <<'STUB'
 # Records every call. USB_PRESENT=1: the drive mounts. ACTIVE: the units that are running.
 me="$(basename "$0")"
 case "${me}" in
-    restic) echo "restic $* REPO=${RESTIC_REPOSITORY:-} PWFILE=${RESTIC_PASSWORD_FILE:-}" >> "${CALLS}" ;;
+    restic) echo "restic $* REPO=${RESTIC_REPOSITORY:-} PWFILE=${RESTIC_PASSWORD_FILE:-}" >> "${CALLS}"
+        echo "restic REST=${RESTIC_REST_USERNAME:-}:${RESTIC_REST_PASSWORD:-}" >> "${ENVLOG}" ;;
     podman) echo "podman $*" >> "${CALLS}"; echo "podman MYSQL_PWD=${MYSQL_PWD:-}" >> "${ENVLOG}" ;;
     *) echo "${me} $*" >> "${CALLS}" ;;
 esac
@@ -34,7 +35,7 @@ case "${me} $1" in
     "lsblk -dno") echo "${FSTYPE:-ext4}" ;;
     "lsblk -o") echo "NAME UUID FSTYPE SIZE LABEL MOUNTPOINT"; echo "sdb1 1234-ABCD exfat 1T BACKUP" ;;
     "podman exec") echo "-- dump --" ;;
-    "restic ls") echo "snapshot 1234abcd"; echo "/var/lib/novrin-server/nextcloud/data/file.txt" ;;
+    "restic ls") echo "snapshot 1234abcd"; echo "${LS_PATH:-${*: -1}}/data/file.txt" ;;  # LS_PATH: a snapshot of another folder
     "restic cat") [[ -z "${NOREPO:-}" ]] || exit 1 ;;
 esac
 exit 0
@@ -96,9 +97,21 @@ result "setup makes the password once, says to keep it, hides it off a tty, give
 [[ "$(cksum < "${T}/etc/fstab")" == "${fstab_sum}" ]] && ! grep -rqs novrin-backup "${T}/etc/fstab"
 result "fstab is untouched" $?
 
-ns backup setup rest http://100.64.0.2:8000/novrin; rc=$?
+ns backup setup rest http://100.64.0.2:8000/novrin < /dev/null; rc=$?
 [[ ${rc} -eq 0 ]] && grep -qx 'BACKUP_REST_URL=http://100.64.0.2:8000/novrin' "${BENV}" && ! called '^restic init'
 result "setup rest stores the URL and keeps an existing repository" $?
+
+ns backup setup rest https://u:S3cretInUrl@h/ < /dev/null; rc=$?
+[[ ${rc} -ne 0 ]] && grep -q 'leave the user name and password out of the URL' "${ERR}" \
+    && ! grep -rqF 'S3cretInUrl' "${CALLS}" "${BENV}" "${T}/var/lib/novrin-server/secrets" && ! called '^restic'
+result "setup rest refuses a URL with a user and password, stores nothing, runs nothing with it" $?
+
+printf 'alice\nRestS3cretPw\n' | ns backup setup rest http://100.64.0.2:8000/novrin; rc=$?
+BSEC="${T}/var/lib/novrin-server/secrets/backups.env"
+[[ ${rc} -eq 0 && "$(stat -c %a "${BSEC}")" == 600 ]] && grep -qx 'RESTIC_REST_USERNAME=alice' "${BSEC}" \
+    && grep -qx 'RESTIC_REST_PASSWORD=RestS3cretPw' "${BSEC}" && ! grep -qF 'RestS3cretPw' "${BENV}" "${CALLS}" \
+    && grep -qx 'restic REST=alice:RestS3cretPw' "${ENVLOG}"
+result "setup rest reads the login from stdin into secrets/backups.env (0600); restic gets it through the environment" $?
 
 ACTIVE="novrin-postgres.service novrin-mariadb.service" USB_PRESENT=0 ns backup run; rc=$?
 D="${T}/var/lib/novrin-server/backup-dumps"
@@ -106,6 +119,8 @@ D="${T}/var/lib/novrin-server/backup-dumps"
     && called '^restic backup --exclude-caches --exclude-file .*/config/backups/excludes .* REPO=rest:http://100.64.0.2:8000/novrin' \
     && ! called '^restic backup .*REPO=.*/var/mnt/' && [[ -s "${T}/var/lib/novrin-server/backup-last-ok" ]]
 result "run with the USB drive missing notifies and skips it, and still backs up to the rest target" $?
+grep -qx 'restic REST=alice:RestS3cretPw' "${ENVLOG}" && ! grep -qF 'RestS3cretPw' "${CALLS}"
+result "run: the rest-server login reaches restic in its environment, never argv" $?
 
 [[ -s "${D}/postgres.sql" && -s "${D}/mariadb.sql" && ! -e "${D}/mongodb.archive" && ! -e "${D}/immich-db.sql" ]] \
     && [[ "$(stat -c %a "${D}")" == 700 ]] && ! ls "${D}"/*.tmp > /dev/null 2>&1 \
@@ -133,7 +148,18 @@ aside="$(find "$(dirname "${N}")" -maxdepth 1 -name 'nextcloud.before-restore-*'
     && called '^systemctl start novrin-nextcloud.service'
 result "restore --yes stops the app, moves the old folder aside (not deleted), restores, starts it" $?
 
+mkdir -p "${N}"; echo current > "${N}/marker"  # the stubbed restore wrote nothing back
+LS_PATH="${N}.old" ns restore nextcloud --yes; rc=$?
+[[ ${rc} -ne 0 ]] && grep -q 'has nothing in .*/var/lib/novrin-server/nextcloud' "${ERR}" && [[ "$(cat "${N}/marker")" == current ]] \
+    && [[ "$(find "$(dirname "${N}")" -maxdepth 1 -name 'nextcloud.before-restore-*' | wc -l)" -eq 1 ]] \
+    && ! called '^systemctl stop' && ! called '^restic restore'
+result "restore --yes from a snapshot without the app's folder refuses and moves nothing" $?
+
+echo old-dump > "${D}/postgres.sql"
 ns restore postgres --yes; rc=$?
+olddump="$(find "${D}" -maxdepth 1 -name 'postgres.sql.before-restore-*' | head -n 1)"
+[[ ${rc} -eq 0 && -n "${olddump}" && "$(cat "${olddump}")" == old-dump ]]
+result "restore of a database app moves the current dump aside first" $?
 [[ ${rc} -eq 0 ]] && grep -q 'backup-dumps/postgres.sql' "${OUT}" && grep -q 'psql -U postgres' "${OUT}" \
     && called '^restic restore .*--include .*/backup-dumps/postgres.sql' && ! called 'psql'
 result "restore of a database app names the dump and the command, and does not load it" $?

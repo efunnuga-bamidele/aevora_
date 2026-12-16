@@ -40,7 +40,12 @@ Use one or both.
 1. Plug in the drive and list it: `sudo novrin-server backup setup usb`
 2. Use its filesystem's UUID: `sudo novrin-server backup setup usb <UUID>`
 3. And/or a tailnet target:
-   - `sudo novrin-server backup setup rest http://<machine>:8000/novrin`
+   - `sudo novrin-server backup setup rest http://<machine>:8000/novrin`. If the rest-server has a
+     login, it asks for the user name and password (leave the user name empty when it has none);
+     piped in, they are the first two lines of stdin. Never put them in the URL: a URL with
+     `user:password@` is refused, because a command line is visible to other programs and logged by
+     pkexec. They are kept in `/var/lib/novrin-server/secrets/backups.env` (0600) and given to restic
+     through its environment (`RESTIC_REST_USERNAME`, `RESTIC_REST_PASSWORD`, restic 0.17 or later).
    - `sudo novrin-server backup setup sftp <user>@<machine>:/srv/backups/novrin`. This prints the
      server's SSH key: add it to `~/.ssh/authorized_keys` of that user on the other machine, then
      run the same command again.
@@ -71,7 +76,9 @@ This stops the app, moves its current folder aside to
 `/var/lib/novrin-server/nextcloud.before-restore-<date>` (never deleted: remove it yourself once
 you are happy), restores the folder and starts the app again. For a database app (postgres,
 mariadb, mongodb, immich, supabase) it also restores the database dump and prints the command to
-load it; it does not load it for you.
+load it; it does not load it for you. The current dump in `/var/lib/novrin-server/backup-dumps/` is
+moved aside the same way first (`<dump>.before-restore-<date>`). A snapshot that has nothing in the
+app's folder is refused, and nothing is stopped or moved.
 
 ## What this protects against
 

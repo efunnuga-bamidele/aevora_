@@ -1,7 +1,8 @@
 # shellcheck shell=bash
 # novrin-server backup: nightly restic backups of the apps' data to a USB drive and/or over the
 # tailnet (rest-server or SFTP), and restore (commands.d/restore.sh). Settings are in
-# /etc/novrin-server/backup.env, the repository password in secrets/backups.env. Nothing here
+# /etc/novrin-server/backup.env, the repository password and a rest-server's login in
+# secrets/backups.env (the login reaches restic through its environment, never argv). Nothing here
 # formats, wipes or partitions a disk, and /etc/fstab is never touched (the drive is a mount unit).
 #:   novrin-server backup setup usb [<UUID>] | rest <url> | sftp <user@host:/path>
 #:                                           where backups go (usb without a UUID lists the drives)
@@ -45,7 +46,14 @@ bk_restic() {  # bk_restic TARGET ARGS...: restic on TARGET's repository
     local -a opt=()
     [[ "${t}" != sftp ]] || opt=(-o "sftp.args=-o BatchMode=yes -o StrictHostKeyChecking=accept-new")
     pw="$(bk_passfile)"
-    RESTIC_REPOSITORY="$(bk_repo "${t}")" RESTIC_PASSWORD_FILE="${pw}" restic "${opt[@]}" "$@"
+    (   # a rest-server's login: through the environment (restic 0.17+), never argv
+        if [[ "${t}" == rest && -n "$(secret_get backups RESTIC_REST_USERNAME)" ]]; then
+            export RESTIC_REST_USERNAME RESTIC_REST_PASSWORD
+            RESTIC_REST_USERNAME="$(secret_get backups RESTIC_REST_USERNAME)"
+            RESTIC_REST_PASSWORD="$(secret_get backups RESTIC_REST_PASSWORD)"
+        fi
+        RESTIC_REPOSITORY="$(bk_repo "${t}")" RESTIC_PASSWORD_FILE="${pw}" restic "${opt[@]}" "$@"
+    )
 }
 bk_reachable() {  # bk_reachable TARGET: the USB drive is mounted / the server answers
     if [[ "$1" == usb ]]; then
@@ -115,6 +123,25 @@ UNIT
     kv_put "${BK_ENV}" BACKUP_USB_UUID "${uuid}"
     bk_reachable usb || die "the drive did not mount at ${BK_MNT} (journalctl -u ${unit})"
 }
+bk_rest_login() {  # the rest-server's user and password, read from the terminal (or stdin), into secrets/
+    local user="" pass=""
+    if [[ -t 0 ]]; then
+        read -rp "rest-server user name (leave empty if it has no login): " user || true
+        if [[ -n "${user}" ]]; then read -rsp "rest-server password: " pass || true; echo >&2; fi
+    else
+        read -r user || true
+        if [[ -n "${user}" ]]; then read -r pass || true; fi
+    fi
+    if [[ -z "${user}" ]]; then
+        kv_del "${SECRETS}/backups.env" RESTIC_REST_USERNAME; kv_del "${SECRETS}/backups.env" RESTIC_REST_PASSWORD
+        return 0
+    fi
+    [[ "${user}" =~ ^[^:[:space:]]+$ ]] || die "that is not a rest-server user name (no spaces or :)"
+    [[ -n "${pass}" ]] || die "no password was given for ${user}"
+    secrets_dir
+    kv_put "${SECRETS}/backups.env" RESTIC_REST_USERNAME "${user}"
+    kv_put "${SECRETS}/backups.env" RESTIC_REST_PASSWORD "${pass}"
+}
 bk_setup_sftp() {  # bk_setup_sftp USER@HOST:/PATH: root's SSH key, to add on the other machine
     local key="${ROOT}/root/.ssh/id_ed25519"
     kv_put "${BK_ENV}" BACKUP_SFTP "$1"
@@ -132,6 +159,8 @@ bk_setup() {
         "usb 1"|"usb 2") bk_setup_usb "${2:-}"; [[ -n "${2:-}" ]] || return 0 ;;
         "rest 2")
             [[ "$2" =~ ^https?://[^[:space:]]+$ ]] || die "usage: novrin-server backup setup rest <http(s)://host:port/path> (a rest-server on your tailnet)"
+            [[ ! "$2" =~ ^https?://[^/]*@ ]] || die "leave the user name and password out of the URL: novrin-server backup setup rest <http(s)://host:port/path> asks for them. Nothing was changed."
+            bk_rest_login
             kv_put "${BK_ENV}" BACKUP_REST_URL "$2" ;;
         "sftp 2")
             [[ "$2" =~ ^[A-Za-z0-9._-]+@[A-Za-z0-9.-]+:/[^[:space:]]*$ ]] || die "usage: novrin-server backup setup sftp <user@host:/path>"
@@ -278,8 +307,13 @@ bk_db_hint() {  # bk_db_hint ID: BK_DUMP, the dump to load after restoring a dat
     BK_DUMP="${f}"
     BK_HINT="${c} < /var/lib/novrin-server/backup-dumps/${f}"
 }
+bk_lists() {  # bk_lists PATH LISTING: a line of the restic ls LISTING is PATH or is inside it
+    local l
+    while IFS= read -r l; do [[ "${l}" == "$1" || "${l}" == "$1"/* ]] && return 0; done <<< "$2"
+    return 1
+}
 bk_restore() {  # bk_restore ID [--snapshot ID] [--yes]: a dry run unless --yes
-    local id="" snap=latest yes=0 t path aside list u
+    local id="" snap=latest yes=0 t path aside list u stamp dump
     while [[ $# -gt 0 ]]; do
         case "$1" in
             --snapshot) [[ $# -ge 2 && "$2" =~ ^[0-9a-f]{8,64}$ ]] || die "usage: novrin-server restore <id> [--snapshot <ID>] [--yes]"; snap="$2"; shift 2 ;;
@@ -294,6 +328,7 @@ bk_restore() {  # bk_restore ID [--snapshot ID] [--yes]: a dry run unless --yes
     t="$(bk_pick)" || die "no backup target is reachable (is the USB drive connected? is the tailnet up?)"
     path="${STATE}/${id}"
     list="$(bk_restic "${t}" ls --recursive "${snap}" "${path}")" || { bk_release "${t}"; die "could not read snapshot ${snap} on ${t}"; }
+    bk_lists "${path}" "${list}" || { bk_release "${t}"; die "snapshot ${snap} on ${t} has nothing in ${path}: nothing was changed"; }
     echo "From snapshot ${snap} on ${t}, ${A_NAME} would be restored into ${path}:"
     sed -n '1,40p' <<< "${list}"
     echo "($(grep -c . <<< "${list}") lines)"
@@ -308,8 +343,13 @@ bk_restore() {  # bk_restore ID [--snapshot ID] [--yes]: a dry run unless --yes
     fi
     app "${id}"
     for u in $(units); do systemctl stop "${u}" || true; done
-    aside="${path}.before-restore-$(date +%Y%m%d-%H%M%S)"
+    stamp="$(date +%Y%m%d-%H%M%S)"
+    aside="${path}.before-restore-${stamp}"
     if [[ -e "${path}" ]]; then mv "${path}" "${aside}"; echo "Moved the current folder aside to ${aside}."; fi
+    dump="${BK_DUMPS}/${BK_DUMP}"
+    if [[ -n "${BK_DUMP}" && -e "${dump}" ]]; then
+        mv "${dump}" "${dump}.before-restore-${stamp}"; echo "Moved the current dump aside to ${dump}.before-restore-${stamp}."
+    fi
     bk_restic "${t}" restore "${snap}" --target / "${inc[@]}" \
         || { bk_release "${t}"; die "the restore failed; your previous data is in ${aside}. ${A_NAME} was left stopped."; }
     bk_release "${t}"

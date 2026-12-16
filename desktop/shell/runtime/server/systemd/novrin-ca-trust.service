@@ -1,0 +1,12 @@
+# Novrin Server (R43-1): copy Caddy's public root certificate into the system trust store when it is
+# new or has changed (novrin-server ca-trust; nothing while Caddy has not made one). Runs at boot and
+# from novrin-ca-trust.path. Only the public certificate is copied, never a key.
+[Unit]
+Description=Novrin Server: trust Caddy's local root certificate
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/novrin-server ca-trust
+
+[Install]
+WantedBy=multi-user.target

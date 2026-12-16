@@ -68,7 +68,7 @@ put "${SERVER}/caddy/Caddyfile" /usr/share/novrin-server/caddy/Caddyfile
 server_install_tree put "${SERVER}/caddy/apps" /usr/share/novrin-server/caddy/apps -maxdepth 1 -name '*.caddyfile'
 server_install_tree put "${SERVER}/caddy/public" /usr/share/novrin-server/caddy/public -maxdepth 1 -name '*.caddyfile'
 put "${SERVER}/systemd/caddy-novrin-server.conf" /usr/lib/systemd/system/caddy.service.d/50-novrin-server.conf
-server_install_tree put "${SERVER}/systemd" /usr/lib/systemd/system -maxdepth 1 \( -name '*.service' -o -name '*.timer' -o -name '*.target' \)
+server_install_tree put "${SERVER}/systemd" /usr/lib/systemd/system -maxdepth 1 \( -name '*.service' -o -name '*.timer' -o -name '*.target' -o -name '*.path' \)
 put "${SERVER}/firewalld/novrin-server-lan.xml" /usr/lib/firewalld/policies/novrin-server-lan.xml
 put "${SERVER}/firewalld/zones/novrin-vpn.xml" /usr/lib/firewalld/zones/novrin-vpn.xml
 put "${SERVER}/firewalld/policies/novrin-vpn-out.xml" /usr/lib/firewalld/policies/novrin-vpn-out.xml
@@ -117,8 +117,9 @@ put "${SERVER}/config/forgejorunner/novrin-runner.sysusers" /usr/lib/sysusers.d/
 # --- The core runs at boot. Quadlet units (Homepage) are generated and enable themselves through
 # their own [Install] section; they are never systemctl-enabled.
 # podman-auto-update.timer: containers follow their tag nightly at 04:00 (its drop-in above).
-systemctl enable cockpit.socket podman.socket caddy.service podman-auto-update.timer
-for unit in cockpit.socket podman.socket caddy.service tailscaled.service podman-auto-update.timer; do
+# novrin-ca-trust (R43-1): Caddy's public root into the system trust store, at boot and when it changes.
+systemctl enable cockpit.socket podman.socket caddy.service podman-auto-update.timer novrin-ca-trust.path novrin-ca-trust.service
+for unit in cockpit.socket podman.socket caddy.service tailscaled.service podman-auto-update.timer novrin-ca-trust.path novrin-ca-trust.service; do
     systemctl is-enabled "${unit}" >/dev/null || { echo "${unit} not enabled" >&2; exit 1; }
 done
 

@@ -129,8 +129,11 @@ bk_rest_login() {  # the rest-server's user and password, read from the terminal
         read -rp "rest-server user name (leave empty if it has no login): " user || true
         if [[ -n "${user}" ]]; then read -rsp "rest-server password: " pass || true; echo >&2; fi
     else
-        read -r user || true
-        if [[ -n "${user}" ]]; then read -r pass || true; fi
+        # Two lines on stdin (user, password), given within 5 s; with nothing given, a stored login
+        # is kept (so changing only the URL from a script never drops it).
+        read -r -t 5 user || true
+        if [[ -n "${user}" ]]; then read -r -t 5 pass || true; fi
+        [[ -n "${user}" ]] || return 0
     fi
     if [[ -z "${user}" ]]; then
         kv_del "${SECRETS}/backups.env" RESTIC_REST_USERNAME; kv_del "${SECRETS}/backups.env" RESTIC_REST_PASSWORD

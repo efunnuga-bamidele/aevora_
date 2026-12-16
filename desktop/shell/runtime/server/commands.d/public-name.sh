@@ -22,7 +22,9 @@ public_name_set() {  # public_name_set NAME: caddy.env, Caddy, the VPN endpoint,
         || echo "novrin-server: the weekly reach check (novrin-reach-check.timer) was not switched on" >&2
     if ! ( app fail2ban; is_on ); then  # a public name is where exposure starts
         echo "fail2ban is turning on: with a public name this machine can be reached from the internet."
-        ( enable_app fail2ban ) || echo "novrin-server: fail2ban was not turned on: sudo novrin-server enable fail2ban" >&2
+        # Not after ||: that would switch errexit off inside, hooks included, and hide a failed step.
+        set +e; ( set -e; enable_app fail2ban ); local f2b=$?; set -e
+        [[ ${f2b} -eq 0 ]] || echo "novrin-server: fail2ban was not turned on: sudo novrin-server enable fail2ban" >&2
     fi
     echo "Public name: $1. Check that it reaches this machine: novrin-server reach-check"
 }

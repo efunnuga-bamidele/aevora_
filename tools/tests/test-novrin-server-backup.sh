@@ -114,6 +114,9 @@ BSEC="${T}/var/lib/novrin-server/secrets/backups.env"
     && grep -qx 'RESTIC_REST_PASSWORD=RestS3cretPw' "${BSEC}" && ! grep -qF 'RestS3cretPw' "${BENV}" "${CALLS}" \
     && grep -qx 'restic REST=alice:RestS3cretPw' "${ENVLOG}"
 result "setup rest reads the login from stdin into secrets/backups.env (0600); restic gets it through the environment" $?
+ns backup setup rest http://100.64.0.2:8000/novrin < /dev/null; rc=$?
+[[ ${rc} -eq 0 ]] && grep -qx 'RESTIC_REST_PASSWORD=RestS3cretPw' "${BSEC}"
+result "setup rest from a script with nothing on stdin keeps the stored login" $?
 
 ACTIVE="novrin-postgres.service novrin-mariadb.service" USB_PRESENT=0 ns backup run; rc=$?
 D="${T}/var/lib/novrin-server/backup-dumps"

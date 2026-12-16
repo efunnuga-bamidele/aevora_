@@ -117,6 +117,13 @@ STUB_OFF=fail2ban.service ns public-name home.example.org; rc=$?
 [[ ${rc} -eq 0 ]] && called '^systemctl enable --now fail2ban.service$' && grep -q '^fail2ban is turning on' "${OUT}" \
     && [[ "$(grep -c fail2ban "${OUT}")" -eq 1 && -f "${R}/etc/fail2ban/jail.d/novrin.local" ]]
 result "public-name <name> with fail2ban off turns it on (its jails in /etc/fail2ban) and says so in one line" $?
+# A failed step in the middle of fail2ban's hook (its last one succeeding) is a failed enable, and says so.
+H="${R}/usr/share/novrin-server/hooks.d/fail2ban.sh"; cp "${H}" "${WORK}/f2b-hook"
+printf 'hook_pre_enable() { false; true; }\n' > "${H}"
+STUB_OFF=fail2ban.service ns public-name home.example.org; rc=$?
+cp "${WORK}/f2b-hook" "${H}"
+[[ ${rc} -eq 0 ]] && grep -q 'fail2ban was not turned on' "${ERR}" && ! called '^systemctl enable --now fail2ban'
+result "public-name: a fail2ban hook that fails half-way leaves it off and warns" $?
 
 mkdir -p "$(dirname "${RSITE}")"; : > "${RSITE}"
 ns public-name clear; rc=$?

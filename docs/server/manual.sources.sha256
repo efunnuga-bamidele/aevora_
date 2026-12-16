@@ -2,7 +2,7 @@
 165b2491a9003924bf5e23c546ae6c1a4d9b9290af18fa2d56dfc127c1b15615  desktop/shell/runtime/server/apps.tsv
 3024685fa921e305360129b79265002537bdc09a545ae18671439213d1e6dbc8  desktop/shell/runtime/server/bin/novrin-server
 4828e2e435942a031903d91f99ae9c58818ab5a8fc579e4346bf544ebbc14e68  desktop/shell/runtime/server/commands.d/autoupdate.sh
-f76aef07e31af8d15e5a0ca39d2a0a43286022b7d04b372a18fb8f0d76bb87c1  desktop/shell/runtime/server/commands.d/backup.sh
+e9e95e4e2f4b5c2192beb760ac01a6d47f6512ba2ce5d9794dee156f7b8ef215  desktop/shell/runtime/server/commands.d/backup.sh
 b48fa55c18eade90e0ff717fa83fbbe2be9ed75bb94426960f1d15a5871f1cd9  desktop/shell/runtime/server/commands.d/connect.sh
 3a431c74a0e090039fe3ef7a8e4fb892f263e0ed08b9946bfb704c5ca4118276  desktop/shell/runtime/server/commands.d/duckdns.sh
 0acba71b7576b40221548d8490e1b8210cce3e716e9488ec458203e8a2d6e391  desktop/shell/runtime/server/commands.d/exit-node.sh
@@ -10,7 +10,7 @@ e62e4d82334d7a59933186440897743cd80a85f975303228541051c32151064b  desktop/shell/
 a9016020603b63b8ab31782a356760ad3ca9e37d59a26c60b3aba2a2b5df7f23  desktop/shell/runtime/server/commands.d/forgejo.sh
 dbc9fcb2c8cafcd1fd7ab1b96f7299499604891a5d2122ee854c41abac157cc4  desktop/shell/runtime/server/commands.d/garage.sh
 89e4b53ff19a9bb9a7f23eae1f96552135075e1db767740c4d47576fe812bc6b  desktop/shell/runtime/server/commands.d/headscale.sh
-ff2d5441ca474146e0fce0f1557b4747ec71c316c2bfa33a8def49b4f90a1c52  desktop/shell/runtime/server/commands.d/public-name.sh
+7d18282060d96c500aadbd3c0bd508fb0edcfa1d3fdb82f3e65e9be7a2bd8180  desktop/shell/runtime/server/commands.d/public-name.sh
 785edd18ac62059fc3aef6976b0af4632e205ebe75b36303170500ab81f7caa2  desktop/shell/runtime/server/commands.d/reach-check.sh
 8711c70efcf0f25d117497d3ccf343afd5048235bc411f02cdff7f12c4af4595  desktop/shell/runtime/server/commands.d/restore.sh
 5ba79fa00718100ceb13713141df40ad0d21bad38465aa5ce58aa5efa8c389f1  desktop/shell/runtime/server/commands.d/rustdesk.sh

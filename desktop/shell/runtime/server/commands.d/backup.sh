@@ -176,7 +176,10 @@ bk_dumps() {  # database dumps of the apps that are running; 1 when one failed
         bk_dump immich-db.sql podman exec novrin-immich-db pg_dumpall -U postgres || rc=1
     fi
     if bk_active novrin-supabase.service; then  # the compose file names its db container supabase-db
-        bk_dump supabase.sql podman exec supabase-db pg_dumpall -U postgres || rc=1
+        # "postgres" is not a superuser in Supabase's image; supabase_admin is, with POSTGRES_PASSWORD
+        # (the image's migrate.sh sets it), passed through the environment, not argv.
+        ( export PGPASSWORD; PGPASSWORD="$(secret_get supabase POSTGRES_PASSWORD)"
+          bk_dump supabase.sql podman exec -e PGPASSWORD supabase-db pg_dumpall -U supabase_admin -h 127.0.0.1 ) || rc=1
     fi
     if bk_active novrin-mongodb.service; then  # the password: the container's own variable, through a file descriptor
         # shellcheck disable=SC2016 # expanded by bash inside the container
@@ -266,7 +269,9 @@ bk_db_hint() {  # bk_db_hint ID: BK_DUMP, the dump to load after restoring a dat
         postgres) f=postgres.sql c='sudo podman exec -i novrin-postgres psql -U postgres' ;;
         mariadb) f=mariadb.sql c="sudo podman exec -i novrin-mariadb sh -c 'MYSQL_PWD=\"\$MARIADB_ROOT_PASSWORD\" mariadb -uroot'" ;;
         immich) f=immich-db.sql c='sudo podman exec -i novrin-immich-db psql -U postgres' ;;
-        supabase) f=supabase.sql c='sudo podman exec -i supabase-db psql -U postgres' ;;
+        supabase) f=supabase.sql
+            # shellcheck disable=SC2016 # a command printed for the user to run, not run here
+            c='sudo podman exec -i -e PGPASSWORD="$(sudo sed -n s/^POSTGRES_PASSWORD=//p /var/lib/novrin-server/secrets/supabase.env)" supabase-db psql -U supabase_admin -h 127.0.0.1' ;;
         mongodb) f=mongodb.archive c="sudo podman exec -i novrin-mongodb bash -c 'mongorestore --archive --username=root --authenticationDatabase=admin --config=<(printf \"password: %s\\n\" \"\$MONGO_INITDB_ROOT_PASSWORD\")'" ;;
         *) return 0 ;;
     esac

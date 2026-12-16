@@ -218,6 +218,11 @@ cmd_prepare() {
     export APP_ID APP_DIR CONFIG_DIR
     mkdir -p "${APP_DIR}"
     secrets_dir
+    # One prepare at a time: an app's units (Immich: server, db, ml) and its dependencies start
+    # together, and each would otherwise generate the shared secrets on its own (the last writer
+    # wins, after the database has already been initialised with the first password).
+    exec 9> "${STATE}/.prepare.lock"
+    flock -w 600 9 || die "another novrin-server prepare has held the lock for 10 minutes"
     if [[ -f "${SHARE}/prepare.d/$1.sh" ]]; then
         # shellcheck source=/dev/null
         source "${SHARE}/prepare.d/$1.sh"

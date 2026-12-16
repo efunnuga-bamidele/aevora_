@@ -262,6 +262,17 @@ result "enable postgres: started, and its start made a 32-character password in 
 ns prepare postgres && [[ "$(sed -n 's/^POSTGRES_PASSWORD=//p' "${ENV}")" == "${pw}" && "$(grep -c . "${ENV}")" -eq 1 ]]
 result "a second prepare postgres keeps the same password" $?
 
+# Units that start together (Immich's three) each run prepare: they take turns, or two would make
+# different passwords for the same database.
+LOCK="${T}/var/lib/novrin-server/.prepare.lock"; ORDER="${WORK}/prepare-order"; : > "${ORDER}"
+# shellcheck disable=SC2016 # $1 is expanded by the inner sh
+flock "${LOCK}" sh -c 'sleep 2; echo other >> "$1"' sh "${ORDER}" & lockpid=$!
+sleep 0.5
+ns prepare postgres; rc=$?; echo this >> "${ORDER}"
+wait "${lockpid}"
+[[ ${rc} -eq 0 && "$(tr '\n' ' ' < "${ORDER}")" == "other this " ]]
+result "prepare waits for another prepare to finish (one at a time)" $?
+
 CENV="${T}/var/lib/novrin-server/caddy.env"
 ns prepare caddy && grep -qx 'NOVRIN_LAN6_PREFIXES=2001:db8:1:0::/64 2001:db8:a2:10::/64 2a02:8070:0:0::/64' "${CENV}"
 result "prepare caddy: the global IPv6 /64s of the LAN interfaces (not Tailscale, wg, podman, veth, waydroid, ULAs)" $?

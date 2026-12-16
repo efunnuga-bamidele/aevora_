@@ -53,6 +53,12 @@ jobs:
           REGISTRY_USER: ${{ github.actor }}
         run: printf '%s' "${REGISTRY_TOKEN}" | skopeo login ghcr.io --username "${REGISTRY_USER}" --password-stdin
 
+      - name: The tag is new (a saved tag is never moved)
+        run: |
+          if skopeo inspect --raw "docker://${REPO}:${TAG}" > /dev/null 2>&1; then
+              echo "${REPO}:${TAG} already exists; pick a new tag" >&2; exit 1
+          fi
+
       - name: Copy the digest to the tag
         run: skopeo copy --all --preserve-digests "docker://${REPO}@${DIGEST}" "docker://${REPO}:${TAG}"
 

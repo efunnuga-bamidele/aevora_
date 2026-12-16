@@ -297,10 +297,11 @@ cmd_notify() {  # never fails: alerts are best effort
     is_on || return 0
     token="$(secret_get ntfy NTFY_TOKEN 2>/dev/null || true)"
     [[ -n "${token}" ]] || return 0
-    # The token goes in through a file descriptor, never on the command line.
+    # The token goes in through a file descriptor, never on the command line; the message on stdin
+    # (as an argument, one that starts with @ would make curl send that file).
     curl -fsS -m 10 -o /dev/null -H "Title: $1" -H "Priority: ${3:-default}" \
-        -H @<(printf 'Authorization: Bearer %s\n' "${token}") --data-binary "$2" \
-        http://127.0.0.1:13020/novrin-alerts 2>/dev/null || true
+        -H @<(printf 'Authorization: Bearer %s\n' "${token}") --data-binary @- \
+        http://127.0.0.1:13020/novrin-alerts 2>/dev/null < <(printf '%s' "$2") || true
 }
 cmd_ntfy_user() {
     [[ $# -eq 1 && "$1" =~ ^[A-Za-z0-9_.-]+$ && "$1" != novrin-system ]] || die "usage: novrin-server ntfy-user <name> (letters, digits, . _ -)"

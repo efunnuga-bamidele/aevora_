@@ -196,6 +196,8 @@ cat > "${STUBS}/stub" <<'STUB'
 # Records every call; answers the few that novrin-server reads.
 me="$(basename "$0")"
 echo "${me} $*" >> "${CALLS}"
+# What curl reads from stdin (--data-binary @-) goes to calls.log.stdin.
+if [[ "${me}" == curl && " $* " == *" @- "* ]]; then cat > "${CALLS}.stdin"; fi
 case "${me} $1" in
     "systemctl is-enabled")
         u="${*: -1}"
@@ -373,6 +375,11 @@ STUB_MASKED=novrin-ntfy.service ns notify x y; rc=$?
 result "notify x y with ntfy off exits 0 and calls nothing (not curl)" $?
 ns notify x y && called '^curl .*http://127\.0\.0\.1:13020/novrin-alerts' && ! grep -q tk_ "${CALLS}"
 result "notify x y with ntfy on posts to novrin-alerts, the token never on a command line" $?
+rm -f "${CALLS}.stdin"; echo 'not-for-ntfy' > "${T}/etc/hostname"
+ns notify x "@${T}/etc/hostname" && cmp -s <(printf '%s' "@${T}/etc/hostname") "${CALLS}.stdin" \
+    && ! grep -q not-for-ntfy "${CALLS}" "${CALLS}.stdin"
+result "notify x @<file>: curl gets the message as text on stdin, never the file it names" $?
+
 # prepare runs as root in folders that a container or service user owns: a symlink planted there
 # (at a file it writes, or at the old temp name) is replaced, never written through or chmodded.
 OUTSIDE="${WORK}/outside"; printf 'precious\n' > "${OUTSIDE}"; chmod 0644 "${OUTSIDE}"

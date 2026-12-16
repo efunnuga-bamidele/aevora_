@@ -8,7 +8,12 @@
 # Testing: ANCHOR and NSSDB override the anchor file and the database.
 set -euo pipefail
 ANCHOR="${ANCHOR:-/etc/pki/ca-trust/source/anchors/novrin-server-caddy.crt}"
-NSSDB="${NSSDB:-sql:${HOME}/.pki/nssdb}"
+# The database Chrome uses: ~/.pki/nssdb when it exists, else ~/.local/share/pki/nssdb (the default
+# since Chromium 146, docs/linux/cert_management.md). Creating ~/.pki/nssdb would move Chrome off an
+# existing new-location database, so it is never created.
+if [[ -z "${NSSDB:-}" ]]; then
+    if [[ -f "${HOME}/.pki/nssdb/cert9.db" ]]; then NSSDB="sql:${HOME}/.pki/nssdb"; else NSSDB="sql:${XDG_DATA_HOME:-${HOME}/.local/share}/pki/nssdb"; fi
+fi
 NICK="Novrin Server (Caddy local CA)"
 
 [[ -f "${ANCHOR}" ]] || exit 0

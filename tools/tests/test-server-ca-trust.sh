@@ -136,6 +136,15 @@ grep -qx 'PathChanged=/etc/pki/ca-trust/source/anchors/novrin-server-caddy.crt' 
     && grep -qx 'ExecStart=/usr/libexec/novrin-server/novrin-ca-trust-user' "${US}" \
     && grep -qx 'WantedBy=default.target' "${UP}" && grep -qx 'WantedBy=default.target' "${US}" \
     && ! grep -qE '^(MemoryHigh|MemoryMax)=' "${UP}" "${US}" && [[ -x "${USER_BIN}" ]]
+# Which database: ~/.pki/nssdb only when it already exists, else the Chromium 146+ location.
+H="${WORK}/home"; mkdir -p "${H}"
+dbrun() { : > "${CU}/log"; rm -f "${CU}/cert"; env -u NSSDB -u XDG_DATA_HOME HOME="${H}" ANCHOR="${UANCHOR}" FAKE_CERTUTIL_STATE="${CU}" FAKE_CERTUTIL_DB="$1" FAKE_CERTUTIL_NICK="${NICK}" \
+    PATH="${WORK}/cubin:${PATH}" bash "${USER_BIN}" > "${WORK}/uout" 2>&1; }
+dbrun "sql:${H}/.local/share/pki/nssdb" && [[ ! -e "${H}/.pki" && -f "${H}/.local/share/pki/nssdb/cert9.db" ]]
+result "user script: with no database it makes the Chromium 146+ one (~/.local/share/pki/nssdb), never ~/.pki/nssdb" $?
+rm -rf "${H:?}"/.local; mkdir -p "${H}/.pki/nssdb"; : > "${H}/.pki/nssdb/cert9.db"
+dbrun "sql:${H}/.pki/nssdb" && [[ ! -e "${H}/.local/share/pki" ]]
+result "user script: an existing ~/.pki/nssdb (the one Chrome then uses) gets the root" $?
 result "user units: the path unit watches the anchor and starts the oneshot at login (no memory ceiling)" $?
 
 # shellcheck disable=SC2016  # the quoted strings are server.sh/build.sh source text to find, not expansions

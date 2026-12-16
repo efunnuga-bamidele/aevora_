@@ -32,7 +32,7 @@ case "${me} $1" in
         printf 'Status for the jail: %s\n|- Filter\n`- Actions\n   |- Currently banned:\t0\n   `- Banned IP list:\t%s\n' "$2" "${ips}" ;;
     "fail2ban-client unban") echo 1 ;;
     "pdbedit -L") printf 'alice:1001:Alice\nbob:1002:\n' ;;
-    "smbpasswd -s"|"smbpasswd -x") cat >> "${STDIN}" ;;
+    "smbpasswd -s") cat >> "${STDIN}" ;;
     "getent passwd")
         case "$2" in
             1000|tester) echo "tester:x:1000:1000::${HOME_T}:/bin/bash" ;;
@@ -71,8 +71,9 @@ mkroot() {  # the files build_files/server.sh installs that these commands use
     cp "${SRV}/apps.tsv" "$1/usr/share/novrin-server/apps.tsv"
     cp -r "${SRV}/commands.d" "${SRV}/config" "$1/usr/share/novrin-server/"
     cp -r "${SRV}/quadlets"/. "$1/usr/share/containers/systemd/"
+    printf '[Container]\nImage=docker.io/adguard/adguardhome:latest\n' > "$1/usr/share/containers/systemd/novrin-adguard.container"
 }
-ns() { : > "${CALLS}"; : > "${STDIN}"; "${BIN}" "$@" > "${OUT}" 2> "${ERR}"; }
+ns() { : > "${CALLS}"; : > "${STDIN}"; "${BIN}" "$@" < /dev/null > "${OUT}" 2> "${ERR}"; }
 nsin() { local in="$1"; shift; : > "${CALLS}"; : > "${STDIN}"; printf '%s' "${in}" | "${BIN}" "$@" > "${OUT}" 2> "${ERR}"; }
 called() { grep -qE "$1" "${CALLS}"; }
 T="${WORK}/root"; mkroot "${T}"; export NOVRIN_SERVER_ROOT="${T}"
@@ -126,6 +127,26 @@ ns samba-user remove alice && called '^smbpasswd -x alice$'
 result "samba-user remove alice: smbpasswd -x alice" $?
 ! ns samba-user remove 'x;rm' && ! called '^smbpasswd'
 result "samba-user remove refuses a bad name" $?
+
+# --- vpn add-device --json ---------------------------------------------------------------------
+W="${T}/var/lib/novrin-server/wireguard"; COPIES="${HOME_T}/.local/share/novrin-server/wireguard"
+mkdir -p "${T}/var/lib/novrin-server"; printf 'NOVRIN_PUBLIC_NAME=home.example.net\n' > "${T}/var/lib/novrin-server/caddy.env"
+ns enable vpn
+result "enable vpn (for add-device)" $?
+ns vpn add-device phone --json; rc=$?; cp "${CALLS}" "${WORK}/calls.json"  # before this test's own jq
+[[ ${rc} -eq 0 ]] && jq -e --arg conf "${COPIES}/phone.conf" --arg svg "$(cat "${SVG}")" \
+    '(keys == ["conf", "name", "qr_svg"]) and .name == "phone" and .conf == $conf and .qr_svg == $svg' \
+    < "${OUT}" > /dev/null && [[ "$(wc -l < "${OUT}")" -eq 1 ]] \
+    && called '^qrencode -t SVG -o -$' && grep -qx 'Endpoint = home.example.net:51820' "${W}/clients/phone.conf" \
+    && grep -qxF phone "${W}/devices.list"
+result "vpn add-device phone --json: one line {\"name\",\"conf\",\"qr_svg\"}, the SVG of the client conf" $?
+grep -q '^jq ' "${WORK}/calls.json" && ! grep -qF 'secret-qr' "${WORK}/calls.json" "${ERR}" && ! grep -rqF 'secret-qr' "${T}" "${HOME_T}"
+result "vpn add-device --json: the SVG is in no argv, not on stderr and in no file" $?
+ns vpn add-device laptop && [[ "$(cat "${OUT}")" == "conf=${COPIES}/laptop.conf" && ! -s "${ERR}" ]] && ! called '^qrencode' \
+    && ! called '^jq'
+result "vpn add-device laptop (no --json): stdout is only conf=<user copy>, no QR off a terminal, no jq" $?
+! ns vpn add-device tablet --yaml && ! grep -qxF tablet "${W}/devices.list"
+result "vpn add-device tablet --yaml: usage, nothing added" $?
 
 echo "${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]

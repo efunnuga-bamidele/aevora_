@@ -78,7 +78,7 @@ MANIFEST = {
     "wallpapers/NovrinGraphite/contents/images/5120x2880.png": ("png", (5120, 2880)),
     "wallpapers/NovrinGraphite/contents/images_dark/3840x2160.png": ("png", (3840, 2160)),
     "wallpapers/NovrinGraphite/contents/images_dark/5120x2880.png": ("png", (5120, 2880)),
-    # R38: Novrin Glass (tools/make-glass-wallpapers.py); dark only, so images/ alone.
+    # R39: Novrin Glass (tools/make-glass-wallpapers.py); dark only, so images/ alone.
     "wallpapers/NovrinGlassNavy/metadata.json": ("meta", None),
     "wallpapers/NovrinGlassNavy/contents/images/3840x2160.png": ("png", (3840, 2160)),
     "wallpapers/NovrinGlassViolet/metadata.json": ("meta", None),

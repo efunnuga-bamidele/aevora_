@@ -113,7 +113,7 @@ grep -qx 'theme=macdusk' <<< "${out}"; result "status reports a Mac look as itse
 bash "${SCRIPT}" theme mac 2>/dev/null; rc=$?
 if [[ ${rc} -eq 2 ]]; then ok=0; else ok=1; fi; result "theme mac is not a picker choice (refused)" "${ok}"
 
-# R38: the Novrin Glass looks are the Control Centre's second row of dots: status reports each one,
+# R39: the Novrin Glass looks are the Control Centre's second row of dots: status reports each one,
 # theme applies it, and sync-style names its own Kvantum theme NovrinGlass<Style> in full.
 for pair in glass-navy:NovrinGlassNavy glass-violet:NovrinGlassViolet glass-emerald:NovrinGlassEmerald glass-ember:NovrinGlassEmber; do
     look="${pair%%:*}"; kv="${pair#*:}"

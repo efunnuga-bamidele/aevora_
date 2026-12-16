@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Make the Novrin Glass wallpapers from design/glass-tokens.json (R38). Original Novrin artwork.
+"""Make the Novrin Glass wallpapers from design/glass-tokens.json (R39). Original Novrin artwork.
 
 Each colour style gets a still wallpaper: the deep backdrop gradient (165deg, b1 at 0 %, b2 at 48 %,
 b3 at 100 %), a soft glow of glowLeft at the top left (55 %), a glow of glowRight at the bottom

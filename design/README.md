@@ -11,7 +11,7 @@ desktop/  mobile/  tablet/  applications/  prototypes/  accessibility/  concepts
 - `concepts/` holds illustrative boards; they are not specifications.
 - Every colour pair used for text must meet WCAG 2.2 AA; controls and focus rings 3 : 1.
 
-## glass-tokens.json — Novrin Glass (R38)
+## glass-tokens.json — Novrin Glass (R39)
 
 The single source for the Novrin Glass look, shared by the OS and the Novrin apps.
 

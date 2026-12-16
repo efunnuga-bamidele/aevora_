@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the Novrin Glass KDE colour schemes from design/glass-tokens.json (R38).
+"""Generate the Novrin Glass KDE colour schemes from design/glass-tokens.json (R39).
 
 Usage: make-glass-schemes.py <glass-tokens.json> <output-dir>
 Writes NovrinGlassNavy.colors, NovrinGlassViolet.colors, NovrinGlassEmerald.colors and

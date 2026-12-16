@@ -164,7 +164,7 @@ put "${RUNTIME}/color-schemes/NovrinDusk.colors" /usr/share/color-schemes/Novrin
 for scheme in NovrinCoast NovrinSage NovrinEmber NovrinGraphite; do
     put "${RUNTIME}/color-schemes/${scheme}.colors" "/usr/share/color-schemes/${scheme}.colors"
 done
-# R38: Novrin Glass. Dark-only wallpapers (contents/images/ alone, 3840x2160) and colour schemes,
+# R39: Novrin Glass. Dark-only wallpapers (contents/images/ alone, 3840x2160) and colour schemes,
 # both generated from design/glass-tokens.json.
 for wp in NovrinGlassNavy NovrinGlassViolet NovrinGlassEmerald NovrinGlassEmber; do
     W="/usr/share/wallpapers/${wp}"
@@ -1787,7 +1787,7 @@ assert_line /usr/share/plasma/look-and-feel/org.novrin.dawn.desktop/contents/def
 for lnf in dusk ember graphite macdusk; do
     assert_line "/usr/share/plasma/look-and-feel/org.novrin.${lnf}.desktop/contents/defaults" 'widgetStyle=kvantum'
 done
-# R38: the Novrin Glass looks, their colour schemes and wallpapers (Signature layout like the others).
+# R39: the Novrin Glass looks, their colour schemes and wallpapers (Signature layout like the others).
 for style in Navy Violet Emerald Ember; do
     lnf="/usr/share/plasma/look-and-feel/org.novrin.glass-${style,,}.desktop"
     test -s "${lnf}/metadata.json" || { echo "Novrin Glass ${style} Global Theme missing" >&2; exit 1; }
@@ -1926,7 +1926,7 @@ for lnf in org.novrin.dawn.desktop org.novrin.dusk.desktop org.novrin.coast.desk
     { test -s "/usr/share/plasma/look-and-feel/${lnf}/metadata.json" && test -s "/usr/share/plasma/look-and-feel/${lnf}/contents/defaults"; } \
         || { echo "Novrin Global Theme ${lnf} missing after pruning" >&2; exit 1; }
 done
-for lnf in org.novrin.glass-navy.desktop org.novrin.glass-violet.desktop org.novrin.glass-emerald.desktop org.novrin.glass-ember.desktop; do   # R38
+for lnf in org.novrin.glass-navy.desktop org.novrin.glass-violet.desktop org.novrin.glass-emerald.desktop org.novrin.glass-ember.desktop; do   # R39
     test -s "/usr/share/plasma/look-and-feel/${lnf}/contents/defaults" || { echo "Novrin Global Theme ${lnf} missing after pruning" >&2; exit 1; }
 done
 test -s /usr/share/plasma/look-and-feel/org.kde.breeze.desktop/metadata.json || { echo "Breeze fallback Global Theme removed" >&2; exit 1; }

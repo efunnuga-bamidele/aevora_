@@ -24,7 +24,7 @@ T="timeout 1"
 QDBUS="$(command -v qdbus-qt6 || command -v qdbus6 || command -v qdbus || echo qdbus-qt6)"
 
 THEMES="dawn dusk coast sage ember graphite"
-# Novrin Glass (R38): the Control Centre's second row of dots ("Glass"), so theme takes them too.
+# Novrin Glass (R39): the Control Centre's second row of dots ("Glass"), so theme takes them too.
 # All four are dark; each has its own Kvantum theme, NovrinGlass<Style>.
 GLASS_LOOKS="glass-navy glass-violet glass-emerald glass-ember"
 # Looks the Control Centre does not offer as dots but which are still Novrin's: they keep their

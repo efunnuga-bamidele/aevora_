@@ -48,7 +48,7 @@ PlasmoidItem {
         { id: "ember", name: i18n("Ember"), surface: "#130E11", accent: "#F2A65A" },
         { id: "graphite", name: i18n("Graphite"), surface: "#111214", accent: "#D1D5DB" }
     ]
-    // The four Novrin Glass looks (design/glass-tokens.json, R38), all dark: the second row of
+    // The four Novrin Glass looks (design/glass-tokens.json, R39), all dark: the second row of
     // dots, each filled with its style's 135deg accent gradient (accent g1, g2, g3).
     readonly property var glassLooks: [
         { id: "glass-navy", name: i18n("Navy"), label: i18n("Glass Navy"), accent: ["#4a6cf0", "#3554d1", "#14a89a"] },

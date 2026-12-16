@@ -72,6 +72,7 @@ result "new users start with the NovrinCursors pointer (image default, merged an
     && [[ -d "${RUNTIME}/cursors/NovrinElevenCursors" ]]; }
 result "the styles and cursors the looks name exist in the runtime sources" $?
 # R39-2: the glass looks' Plasma style and window frame are generated, committed and installed.
+# shellcheck disable=SC2016  # the quoted string is build.sh source text to find, not an expansion
 { [[ -s "${RUNTIME}/desktoptheme/novrin-glass/translucent/dialogs/background.svg" && -s "${RUNTIME}/aurorae/NovrinGlass/decoration.svg" ]] \
     && grep -A2 -x 'for style in novrin-mac novrin-eleven novrin-glass; do' "${BUILD}" \
         | grep -qF 'put "${src}" "/usr/share/plasma/desktoptheme/${style}/' \

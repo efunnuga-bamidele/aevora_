@@ -106,6 +106,12 @@ firewall-offline-cmd --get-policies | tr ' ' '\n' | grep -qx novrin-server-lan \
     || { echo "novrin-server-lan must take traffic from novrin-home only" >&2; exit 1; }
 [[ "$(firewall-offline-cmd --policy=novrin-server-lan --list-egress-zones)" == HOST ]] \
     || { echo "novrin-server-lan must lead to the host only" >&2; exit 1; }
+# The VPN (novrin-server vpn): wg0 in its own zone, its traffic masqueraded out (never to the host).
+[[ "$(firewall-offline-cmd --zone=novrin-vpn --list-interfaces)" == wg0 ]] \
+    || { echo "firewalld zone novrin-vpn must hold wg0" >&2; exit 1; }
+[[ "$(firewall-offline-cmd --policy=novrin-vpn-out --list-ingress-zones)" == novrin-vpn \
+    && "$(firewall-offline-cmd --policy=novrin-vpn-out --list-egress-zones)" == ANY ]] \
+    || { echo "novrin-vpn-out must lead from novrin-vpn to ANY" >&2; exit 1; }
 # build.sh checked novrin-public before these packages' scriptlets ran: checked again after them.
 [[ "$(firewall-offline-cmd --zone=novrin-public --get-target)" == DROP \
     && "$(firewall-offline-cmd --zone=novrin-public --list-services)" == dhcpv6-client \

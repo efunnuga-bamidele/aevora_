@@ -2,8 +2,9 @@
 # Tests for novrin-server's machine output (R44), read by the Cockpit page: list --json (its shape),
 # and that the text of list and status stays the same (a small fixture catalog, so catalog changes do
 # not touch it); list works as a normal user when caddy.env is unreadable; enable --dry-run's plan, which
-# enable itself follows (R44-3). Runs in temporary roots with
-# stubs, as a normal user. Usage: bash tools/tests/test-novrin-server-json.sh
+# enable itself follows (R44-3); overview --json (R44-4): its shape, its values, a failing part, no
+# secret, and that the text of ssh status, backup stale-check and autoupdate status stays the same.
+# Runs in temporary roots with stubs, as a normal user. Usage: bash tools/tests/test-novrin-server-json.sh
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 SRV="$(cd "${HERE}/../../desktop/shell/runtime/server" && pwd)"
@@ -148,6 +149,88 @@ NOVRIN_SERVER_ROOT="${E}" ns enable multi && [[ "$(grep '^Turning on' "${OUT}")"
 result "enable multi follows the plan: db, then cloud, each turned on once" $?
 ns enable nextcloud --json > /dev/null 2>&1; [[ $? -eq 2 ]]
 result "enable <id> with a stray flag shows the usage" $?
+
+# --- overview --json (R44-4) ------------------------------------------------------------------------
+OV_KEYS='["server_name","remote","public_name","ssh","exit_node","vpn","backup","autoupdate","ca"]'
+O1="${WORK}/ov-fresh"; mkroot "${O1}"; : > "${UNITS}"
+NOVRIN_SERVER_ROOT="${O1}" ns overview --json && jq -e --argjson keys "${OV_KEYS}" '(keys_unsorted == $keys)
+        and (.server_name | type == "string" and length > 0)
+        and .remote == {on: false, url: null} and .public_name == null
+        and .ssh == {on: false} and .exit_node == {on: false}
+        and .vpn == {enabled: false, port: 51820, endpoint: null, devices: 0}
+        and .backup == {targets: [], last_ok: null, stale: false}
+        and (.autoupdate | type == "object" and (keys | sort) == ["auto_update", "next_run", "pinned"] and all(.[]; type == "string"))
+        and .ca == {present: false, fingerprint: null, url: null}' "${OUT}" >/dev/null
+result "overview --json, nothing set up: exit 0, every key, off/null, no VPN devices" $?
+
+O2="${WORK}/ov-setup"; mkroot "${O2}"; V="${O2}/var/lib/novrin-server"; OV_SECRET="planted-web-password-$$-Zq9"
+mkdir -p "${V}/wireguard" "${O2}/etc/novrin-server/pinned" "${O2}/etc/pki/ca-trust/source/anchors"
+printf 'NOVRIN_SERVER_NAME=box.local\nNOVRIN_SERVER_TS_NAME=box.tail1.ts.net\nNOVRIN_PUBLIC_NAME=home.example.org\nWEB_PASSWORD=%s\n' \
+    "${OV_SECRET}" > "${V}/caddy.env"
+printf 'BACKUP_USB_UUID=1234-ABCD\n' > "${O2}/etc/novrin-server/backup.env"; chmod 0600 "${V}/caddy.env" "${O2}/etc/novrin-server/backup.env"
+echo home.example.org > "${V}/wireguard/endpoint"; printf 'phone\nlaptop\n' > "${V}/wireguard/devices.list"
+OV_LAST=$(( $(date +%s) - 3600 )); echo "${OV_LAST}" > "${V}/backup-last-ok"
+: > "${O2}/etc/novrin-server/pinned/nextcloud"
+ANCHOR="${O2}/etc/pki/ca-trust/source/anchors/novrin-server-caddy.crt"
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -keyout "${WORK}/ca.key" -out "${ANCHOR}" \
+    -subj /CN=overview-test -days 2 >/dev/null 2>&1
+OV_FP="$(openssl x509 -noout -fingerprint -sha256 -in "${ANCHOR}" | sed 's/^[^=]*=//')"
+TSB="${WORK}/ts-bin"; mkdir -p "${TSB}"  # tailscale whose prefs advertise the exit node
+printf '#!/usr/bin/env bash\n[[ "$*" == "debug prefs" ]] && echo %q\n' '{"AdvertiseRoutes": ["0.0.0.0/0", "::/0"]}' > "${TSB}/tailscale"
+chmod +x "${TSB}/tailscale"
+printf '%s\n' sshd.service wg-quick@wg0.service > "${UNITS}"
+ovs() { NOVRIN_SERVER_ROOT="$1" PATH="${TSB}:${PATH}" ns overview --json; }
+ovs "${O2}" && OV_FP="${OV_FP}" OV_LAST="${OV_LAST}" jq -e --argjson keys "${OV_KEYS}" '(keys_unsorted == $keys)
+        and .server_name == "box.local" and .remote == {on: true, url: "https://box.tail1.ts.net/"}
+        and .public_name == "home.example.org" and .ssh == {on: true} and .exit_node == {on: true}
+        and .vpn == {enabled: true, port: 51820, endpoint: "home.example.org", devices: 2}
+        and .backup == {targets: ["usb"], last_ok: (env.OV_LAST | tonumber), stale: false}
+        and .autoupdate.pinned == "nextcloud"
+        and .ca == {present: true, fingerprint: env.OV_FP, url: "https://box.local/novrin-ca.crt"}
+        and (env.OV_FP | test("^([0-9A-F]{2}:){31}[0-9A-F]{2}$"))' "${OUT}" >/dev/null
+result "overview --json, set up: remote, public name, SSH, exit node, VPN, backup, CA fingerprint" $?
+NOVRIN_SERVER_ROOT="${O2}" "${BIN}" autoupdate status > "${WORK}/au.txt" 2>/dev/null \
+    && jq -r '.autoupdate | to_entries[] | "\(.key)=\(.value)"' "${OUT}" | cmp -s "${WORK}/au.txt" -
+result "overview --json: autoupdate holds the same pairs as autoupdate status" $?
+! grep -qF -- "${OV_SECRET}" "${OUT}" && ! grep -qF -- "${OV_SECRET}" "${ERR}"
+result "overview --json: the web password in caddy.env never appears" $?
+
+if [[ ${EUID} -eq 0 ]]; then
+    echo "skip overview with caddy.env and backup.env unreadable: running as root"
+else
+    chmod 000 "${V}/caddy.env" "${O2}/etc/novrin-server/backup.env"
+    ovs "${O2}" && [[ ! -s "${ERR}" ]] && OV_LAST="${OV_LAST}" HOST_T="$(uname -n | cut -d. -f1).local" jq -e '
+            .remote == null and .public_name == "home.example.org" and .server_name == env.HOST_T
+            and .backup == {targets: null, last_ok: (env.OV_LAST | tonumber), stale: false}
+            and .vpn.devices == 2 and .ca.present == true' "${OUT}" >/dev/null
+    result "overview --json as a normal user, 0600 files unreadable: null, not off; the VPN's public name" $?
+    chmod 0600 "${V}/caddy.env" "${O2}/etc/novrin-server/backup.env"
+fi
+
+O3="${WORK}/ov-fail"; cp -a "${O2}" "${O3}"
+echo 'bk_is_stale() { exit 1; }' >> "${O3}/usr/share/novrin-server/commands.d/backup.sh"
+echo "ov_ssh() { echo '{}' '{}'; }" >> "${O3}/usr/share/novrin-server/commands.d/ssh.sh"
+ovs "${O3}" && jq -e --argjson keys "${OV_KEYS}" '(keys_unsorted == $keys) and .backup == null and .ssh == null
+        and .exit_node == {on: true} and .vpn.devices == 2 and .ca.present == true and .remote.on == true
+        and (.autoupdate | type == "object")' "${OUT}" >/dev/null
+result "overview --json: a part that fails, or prints two values, is null; the rest still appear" $?
+
+# The text of ssh status, backup stale-check and autoupdate status, as the R44-3 novrin-server printed it.
+H="${WORK}/home"; mkdir -p "${H}/.ssh"; printf '# mine\nssh-ed25519 AAAA one\n\nssh-ed25519 BBBB two\n' > "${H}/.ssh/authorized_keys"
+want_ssh() { if [[ ${EUID} -eq 0 ]]; then echo "ssh=$1"; else printf 'ssh=%s\nkeys=%s\n' "$1" "$2"; fi; }
+NOVRIN_SERVER_ROOT="${O2}" HOME="${H}" ns ssh status && want_ssh on 2 | cmp -s - "${OUT}" \
+    && : > "${UNITS}" && NOVRIN_SERVER_ROOT="${O1}" HOME="${WORK}" ns ssh status && want_ssh off 0 | cmp -s - "${OUT}"
+result "ssh status: the text is unchanged (on with two keys, off with none)" $?
+st() { NOVRIN_SERVER_ROOT="$1" TZ=UTC ns backup stale-check; }
+st "${O2}" && [[ ! -s "${OUT}" ]] \
+    && echo 1000000000 > "${V}/backup-last-ok" && st "${O2}" \
+    && [[ "$(cat "${OUT}")" == "The last good backup is older than 2 days (2001-09-09 01:46)." ]] \
+    && rm "${V}/backup-last-ok" && st "${O2}" && [[ "$(cat "${OUT}")" == "The last good backup is older than 2 days (never)." ]] \
+    && st "${O1}" && [[ ! -s "${OUT}" ]]
+result "backup stale-check: the text is unchanged (fresh, old, never, not set up)" $?
+A="${WORK}/autoupdate"; cp -a "${F}" "${A}"; cp -r "${SRV}/commands.d" "${A}/usr/share/novrin-server/"
+NOVRIN_SERVER_ROOT="${A}" ns autoupdate status && printf '%s\n' next_run= auto_update=home pinned=db | cmp -s - "${OUT}"
+result "autoupdate status: the text is unchanged (fixture catalog)" $?
 
 echo "${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]

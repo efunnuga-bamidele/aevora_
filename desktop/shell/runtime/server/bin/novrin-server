@@ -9,6 +9,8 @@
 #                                           already on; changes nothing, needs no root
 #   novrin-server disable <id>              turn it off; its data in /var/lib/novrin-server/<id> stays
 #   novrin-server secret <id>               the app's generated credentials (root)
+#   novrin-server overview --json           the server at a glance (remote, public name, SSH, exit node, VPN,
+#                                           backups, updates, HTTPS root) as JSON; needs no root, no secrets
 #   novrin-server ca                        Caddy's local root certificate and how to trust it
 #   novrin-server ca-trust                  (novrin-ca-trust.service) put Caddy's root in the system trust store
 #   novrin-server remote on|off|status      HTTPS through Tailscale (real *.ts.net certificates)
@@ -545,11 +547,14 @@ cmd_secret() {
     if [[ "$1" == caddy ]]; then echo "Web login for apps without their own (Netdata, Dozzle): user admin"; fi
     cat "${SECRETS}/$1.env"
 }
+ca_fingerprint() {  # the SHA-256 fingerprint of the trusted copy of Caddy's root (AA:BB:...)
+    openssl x509 -noout -fingerprint -sha256 -in "${CA_ANCHOR}" | sed 's/^[^=]*=//'
+}
 cmd_ca() {
     echo "${CADDY_CA}"
     if [[ -f "${CA_ANCHOR}" ]]; then
         echo "Download: https://$(server_name)/novrin-ca.crt"
-        echo "SHA-256 fingerprint: $(openssl x509 -noout -fingerprint -sha256 -in "${CA_ANCHOR}" | sed 's/^[^=]*=//')"
+        echo "SHA-256 fingerprint: $(ca_fingerprint)"
         echo "Check that the fingerprint your device shows matches this one before you trust it."
     else
         echo "Caddy has not made its root yet (it does on its first start); this server trusts it once it has."
@@ -711,7 +716,71 @@ cmd_device() {
     echo "${A_NAME} gets $2 (from its next start)."
 }
 
+# --- overview --json (R44-4): the server at a glance, for the Cockpit page -----------------------
+# Needs no root and reads no secret. Each part runs in its own subshell (every commands.d plugin
+# defines cmd_main) and is null when it fails or does not print exactly one JSON value. What this
+# user cannot read (caddy.env and backup.env are 0600) is null, never "off".
+unreadable() { [[ -e "$1" && ! -r "$1" ]]; }
+ov_part() {  # ov_part PLUGIN FUNCTION: FUNCTION's JSON, with commands.d/PLUGIN.sh sourced ("" for none)
+    local out
+    # shellcheck source=/dev/null
+    out="$( ( if [[ -n "$1" ]]; then source "${SHARE}/commands.d/$1.sh" || exit 1; fi; "$2" ) 2>/dev/null )" || out=""
+    if [[ "$(jq -s length <<< "${out}" 2>/dev/null)" == 1 ]] && jq -e . <<< "${out}" >/dev/null 2>&1; then
+        printf '%s\n' "${out}"
+    else
+        echo null
+    fi
+}
+ov_flag() { if "$@"; then echo true; else echo false; fi; }  # ov_flag COMMAND...: true or false
+ov_remote() {  # Tailscale HTTPS (novrin-server remote)
+    unreadable "${STATE}/caddy.env" && { echo null; return 0; }
+    jq -n --arg n "$(env_get caddy NOVRIN_SERVER_TS_NAME)" \
+        'if $n == "" then {on: false, url: null} else {on: true, url: "https://\($n)/"} end'
+}
+ov_public_name() {  # the public name; when caddy.env is unreadable, the VPN's world-readable copy of it
+    if unreadable "${STATE}/caddy.env"; then head -n 1 "${STATE}/wireguard/endpoint" 2>/dev/null || true
+    else env_get caddy NOVRIN_PUBLIC_NAME; fi
+}
+ov_ssh() { jq -n --argjson on "$(ov_flag ssh_on)" '{on: $on}'; }
+ov_exit_node() { jq -n --argjson on "$(ov_flag exit_advertised)" '{on: $on}'; }
+ov_vpn() {
+    local n=0 e="" port=null
+    if [[ -f "${VPN_DIR}/devices.list" ]]; then n="$(grep -c . "${VPN_DIR}/devices.list" || true)"; fi
+    if [[ -s "${VPN_DIR}/endpoint" ]]; then e="$(head -n 1 "${VPN_DIR}/endpoint")"; fi
+    if [[ "${VPN_PORT}" =~ ^[0-9]+$ ]]; then port="${VPN_PORT}"; fi
+    jq -n --argjson enabled "$(ov_flag vpn_on)" --argjson port "${port}" --arg e "${e}" --argjson devices "${n}" \
+        '{enabled: $enabled, port: $port, endpoint: (if $e == "" then null else $e end), devices: $devices}'
+}
+ov_backup() {  # targets null when backup.env is unreadable; stale too, unless a backup has run
+    local targets=null last stale=null
+    unreadable "${BK_ENV}" || targets="$(bk_targets | jq -Rn '[inputs]')"
+    last="$(bk_last_ok)"
+    if [[ "${targets}" == "[]" ]]; then stale=false
+    elif [[ "${targets}" != null || "${last}" -ne 0 ]]; then stale="$(ov_flag bk_is_stale)"; fi
+    jq -n --argjson targets "${targets}" --argjson last "${last}" --argjson stale "${stale}" \
+        '{targets: $targets, last_ok: (if $last == 0 then null else $last end), stale: $stale}'
+}
+ov_autoupdate() {  # the key=value lines of "autoupdate status", as strings
+    update_state
+    jq -n --arg next_run "${UPDATE_NEXT_RUN}" --arg auto_update "${UPDATE_AUTO}" --arg pinned "${UPDATE_PINNED}" '$ARGS.named'
+}
+ov_ca() {
+    [[ -f "${CA_ANCHOR}" ]] || { jq -n '{present: false, fingerprint: null, url: null}'; return; }
+    jq -n --arg fp "$(ca_fingerprint 2>/dev/null || true)" --arg url "https://$(server_name)/novrin-ca.crt" \
+        '{present: true, fingerprint: (if $fp == "" then null else $fp end), url: $url}'
+}
+cmd_overview() {
+    jq -n --arg server_name "$(server_name)" --arg public_name "$(ov_public_name)" \
+        --argjson remote "$(ov_part "" ov_remote)" --argjson ssh "$(ov_part ssh ov_ssh)" \
+        --argjson exit_node "$(ov_part exit-node ov_exit_node)" --argjson vpn "$(ov_part vpn ov_vpn)" \
+        --argjson backup "$(ov_part backup ov_backup)" --argjson autoupdate "$(ov_part autoupdate ov_autoupdate)" \
+        --argjson ca "$(ov_part "" ov_ca)" \
+        '{server_name: $server_name, remote: $remote, public_name: (if $public_name == "" then null else $public_name end),
+          ssh: $ssh, exit_node: $exit_node, vpn: $vpn, backup: $backup, autoupdate: $autoupdate, ca: $ca}'
+}
+
 case "${1:-}" in
+    overview) shift; [[ "$*" == --json ]] || usage; cmd_overview ;;
     list) shift; [[ $# -eq 0 || "$*" == --json ]] || usage; cmd_list "$@" ;;
     status) shift; [[ $# -le 1 ]] || usage; cmd_status "$@" ;;
     enable) shift; cmd_enable "$@" ;;

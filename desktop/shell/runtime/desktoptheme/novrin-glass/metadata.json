@@ -1,0 +1,15 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Novrin project"
+            }
+        ],
+        "Description": "Novrin frosted glass panels and pop-ups for the Novrin Glass looks",
+        "Id": "novrin-glass",
+        "License": "GPL-2.0-or-later",
+        "Name": "Novrin Glass",
+        "Version": "0.1"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

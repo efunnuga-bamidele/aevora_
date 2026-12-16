@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests for Novrin Server (R37): the catalog, the quadlets and the rules they keep, the Caddy and
+# Tests for Novrin Server (R38): the catalog, the quadlets and the rules they keep, the Caddy and
 # firewalld files, the README's app list, and novrin-server itself in a temporary root with stubs
 # for everything that would touch the machine (systemctl, podman, firewall-cmd, caddy, tailscale,
 # chcon, ip, curl, pkexec). Every check reads apps.tsv, so apps added later are covered as they land.

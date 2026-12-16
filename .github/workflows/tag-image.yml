@@ -1,4 +1,4 @@
-# Save a published Novrin image under a lasting name (R37-2), for example novrin:normal-2026-12-15.
+# Save a published Novrin image under a lasting name (R38-2), for example novrin:normal-2026-12-15.
 # Copies the exact digest with every platform (--all --preserve-digests, nothing rebuilt), then
 # fails unless the new tag points at that same digest. Run by hand only; see docs/EDITIONS.md.
 name: Tag an image

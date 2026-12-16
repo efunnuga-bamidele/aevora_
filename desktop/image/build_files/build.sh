@@ -7,7 +7,7 @@ RUNTIME=/ctx/shell/runtime
 PROFILE=/usr/share/kde-settings/kde-profile/default/xdg
 
 # --- Novrin system files and edition -----------------------------------------
-case "${NOVRIN_EDITION:-personal}" in  # R37-1: Normal is "personal"; "server" adds server.sh
+case "${NOVRIN_EDITION:-personal}" in  # R38-1: Normal is "personal"; "server" adds server.sh
     personal|server) ;;
     *) echo "unknown NOVRIN_EDITION '${NOVRIN_EDITION}': personal or server" >&2; exit 1 ;;
 esac
@@ -1752,7 +1752,7 @@ done
 assert_line() {  # file, exact line
     grep -qxF -- "$2" "$1" || { echo "expected '$2' in $1" >&2; exit 1; }
 }
-# R37-1: Novrin Server, the desktop plus the self-hosting stack (after Shield's zones, before the checks).
+# R38-1: Novrin Server, the desktop plus the self-hosting stack (after Shield's zones, before the checks).
 # shellcheck source=/dev/null # server.sh is linted on its own (premerge Shell lint lists it)
 [[ "${NOVRIN_EDITION:-personal}" != server ]] || source /ctx/server.sh
 for f in /usr/lib/os-release /etc/os-release; do

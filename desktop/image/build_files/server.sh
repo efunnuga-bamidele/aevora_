@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Novrin Server (R37-1): the everyday desktop plus a self-hosting stack. Sourced by build.sh only
+# Novrin Server (R38-1): the everyday desktop plus a self-hosting stack. Sourced by build.sh only
 # when NOVRIN_EDITION=server, after the Shield RPM (its novrin-home zone is the policy's ingress) and
 # after assert_line is defined; runs under build.sh's set -ouex pipefail and uses its put helpers.
 # The runtime files come from desktop/shell/runtime/server (its README lists the apps).

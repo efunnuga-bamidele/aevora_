@@ -51,7 +51,7 @@ jobs:
           podman push "${IMAGE}:latest"
           podman logout ghcr.io
 
-  # Novrin Server (R37-1): the same desktop plus the self-hosting stack, built on its own runner
+  # Novrin Server (R38-1): the same desktop plus the self-hosting stack, built on its own runner
   # in parallel. The workflow-level concurrency group still lets only one publish run at a time.
   publish-server:
     name: Build and publish Novrin Server

@@ -1,6 +1,7 @@
 #!/usr/bin/bash
 # novrin-server: turn the self-hosted apps of Novrin Server on and off.
 #   novrin-server list                      every app: id, name, on/off, rough RAM, address
+#   novrin-server list --json               the same as JSON, with each unit's state (for the Cockpit page)
 #   novrin-server status [<id>]             on/off and whether its units are running
 #   novrin-server enable <id>               turn an app on (its dependencies first) and keep it on at boot
 #   novrin-server disable <id>              turn it off; its data in /var/lib/novrin-server/<id> stays
@@ -54,12 +55,12 @@ need_root() {  # re-run through pkexec when not root (not in a test root)
 
 # --- catalog ---------------------------------------------------------------------------------
 # Columns: id name category default ram port internal units deps description ("-" = none).
-A_ID="" A_NAME="" A_DEFAULT="" A_RAM="" A_PORT="" A_INTERNAL="" A_UNITS="" A_DEPS="" A_DESC=""
+A_ID="" A_NAME="" A_CAT="" A_DEFAULT="" A_RAM="" A_PORT="" A_INTERNAL="" A_UNITS="" A_DEPS="" A_DESC=""
 app() {  # app ID: load its row into A_*; fails for an unknown id
     local line
     line="$(awk -F'\t' -v id="$1" 'NR > 1 && $1 == id' "${CATALOG}")"
     [[ -n "${line}" ]] || die "unknown app '$1' (see: novrin-server list)"
-    IFS=$'\t' read -r A_ID A_NAME _ A_DEFAULT A_RAM A_PORT A_INTERNAL A_UNITS A_DEPS A_DESC <<< "${line}"
+    IFS=$'\t' read -r A_ID A_NAME A_CAT A_DEFAULT A_RAM A_PORT A_INTERNAL A_UNITS A_DEPS A_DESC <<< "${line}"
 }
 app_ids() { awk -F'\t' 'NR > 1 { print $1 }' "${CATALOG}"; }
 units() { tr ',' '\n' <<< "${A_UNITS}"; }
@@ -82,10 +83,14 @@ is_on() {  # the loaded app is switched on
         systemctl is-enabled --quiet "${u}" 2>/dev/null
     fi
 }
+app_state() {  # the loaded app: on, off, or soon (a container app whose quadlets are not installed yet)
+    if is_on; then echo on; elif is_container && ! available; then echo soon; else echo off; fi
+}
+unit_active() { systemctl is-active "$1" 2>/dev/null || true; }  # active, inactive, failed, ...
 
 # --- per-machine values and secrets (used by prepare.d hooks) ---------------------------------
-kv_get() {  # kv_get FILE KEY
-    [[ -f "$1" ]] || return 0
+kv_get() {  # kv_get FILE KEY; an unreadable file (caddy.env is 0600) reads as empty, for a normal user
+    [[ -f "$1" && -r "$1" ]] || return 0
     sed -n "s/^$2=//p" "$1" | tail -n 1
 }
 kv_put() {  # kv_put FILE KEY VALUE: set or replace KEY (file mode 0600)
@@ -275,6 +280,13 @@ is_auto() {  # the first unit follows its tag: an /etc drop-in with content, els
     f="${ETC_QUADLETS}/$(quadlet_of "${u}").d/${AUTOUPDATE_CONF}"
     if [[ -e "${f}" ]]; then [[ -s "${f}" ]]; else shipped_autoupdate "${u}"; fi
 }
+app_image() {  # the loaded app's image: pinned by the owner, following its tag (auto), on the shipped digest, or -
+    if is_container && available; then
+        if [[ -f "${ETC}/pinned/${A_ID}" ]]; then echo pinned; elif is_auto; then echo auto; else echo shipped; fi
+    else
+        echo -
+    fi
+}
 cmd_pin() {  # cmd_pin pin|unpin ID
     [[ $# -eq 2 ]] || usage
     app "$2"
@@ -450,18 +462,29 @@ cmd_disable() {
 
 # --- list / status / secret / ca --------------------------------------------------------------------
 cmd_list() {
-    local id onoff img
+    if [[ "${1:-}" == --json ]]; then list_json; return; fi
+    local id
     printf '%-14s %-38s %-4s %-7s %-34s %s\n' ID NAME ON IMAGE RAM ADDRESS
     for id in $(app_ids); do
         app "${id}"
-        if is_on; then onoff=on; else onoff=off; fi
-        if is_container && [[ "${onoff}" == off ]] && ! available; then onoff=soon; fi
-        img=-
-        if is_container && available; then  # pinned by the owner, following its tag, or on the shipped digest
-            if [[ -f "${ETC}/pinned/${id}" ]]; then img=pinned; elif is_auto; then img=auto; else img=shipped; fi
-        fi
-        printf '%-14s %-38s %-4s %-7s %-34s %s\n' "${id}" "${A_NAME}" "${onoff}" "${img}" "${A_RAM}" "$(where_of)"
+        printf '%-14s %-38s %-4s %-7s %-34s %s\n' "${id}" "${A_NAME}" "$(app_state)" "$(app_image)" "${A_RAM}" "$(where_of)"
     done
+}
+list_json() {  # {"apps":[...]}: one object per catalog row; address is null when the app has none to open
+    local id state img addr u active
+    for id in $(app_ids); do
+        app "${id}"
+        state="$(app_state)"; img="$(app_image)"; addr="$(url_of)"; active=""
+        for u in $(units); do active+="$(unit_active "${u}"),"; done
+        jq -n --arg id "${id}" --arg name "${A_NAME}" --arg cat "${A_CAT}" --arg def "${A_DEFAULT}" --arg state "${state}" \
+            --arg img "${img}" --arg ram "${A_RAM}" --arg addr "${addr}" --arg deps "${A_DEPS}" --arg desc "${A_DESC}" \
+            --arg units "${A_UNITS}" --arg active "${active%,}" '
+            ($units | split(",")) as $u | ($active | split(",")) as $a
+            | {id: $id, name: $name, category: $cat, default: $def, on: ($state == "on"), soon: ($state == "soon"),
+               image: (if $img == "-" then null else $img end), ram: $ram, address: (if $addr == "" then null else $addr end),
+               deps: (if $deps == "-" then [] else $deps | split(",") end), description: $desc,
+               units: [range(0; $u | length) as $i | {name: $u[$i], active: ($a[$i] // "")}]}'
+    done | jq -s '{apps: .}'
 }
 cmd_status() {
     local id u ids
@@ -469,7 +492,7 @@ cmd_status() {
     for id in ${ids}; do
         app "${id}"
         if is_on; then echo "${id}: on  $(where_of)"; elif [[ $# -eq 1 ]]; then echo "${id}: off (turn on: novrin-server enable ${id})"; else continue; fi
-        for u in $(units); do echo "    ${u}: $(systemctl is-active "${u}" 2>/dev/null || true)"; done
+        for u in $(units); do echo "    ${u}: $(unit_active "${u}")"; done
     done
 }
 cmd_secret() {
@@ -647,7 +670,7 @@ cmd_device() {
 }
 
 case "${1:-}" in
-    list) [[ $# -eq 1 ]] || usage; cmd_list ;;
+    list) shift; [[ $# -eq 0 || "$*" == --json ]] || usage; cmd_list "$@" ;;
     status) shift; [[ $# -le 1 ]] || usage; cmd_status "$@" ;;
     enable) shift; cmd_enable "$@" ;;
     disable) shift; cmd_disable "$@" ;;

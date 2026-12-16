@@ -1,0 +1,22 @@
+# Novrin Server: RustDesk Server, the relay (hbbr, 21117/tcp). Off by default unless it has [Install];
+# see docs/backends.md (runtime/server). novrin-rustdesk.service (hbbs) starts after it.
+# Host network: clients on the LAN and the tailnet connect directly (firewalld INPUT applies).
+[Unit]
+Description=Novrin Server: RustDesk relay (hbbr)
+Wants=network-online.target
+After=network-online.target
+OnFailure=novrin-server-alert@%n.service
+
+[Container]
+ContainerName=novrin-rustdesk-relay
+Image=docker.io/rustdesk/rustdesk-server:latest@sha256:8ecdab65deb7c84652a626380e31d11a8f1fbafd97916d57f95c20628f943c00
+Network=host
+# Shared with hbbs (lowercase z): the key pair id_ed25519 / id_ed25519.pub lives here.
+Volume=/var/lib/novrin-server/rustdesk:/root:z
+# -k _: only clients that have the server's public key may use the relay.
+Exec=hbbr -k _
+
+[Service]
+ExecStartPre=/usr/bin/novrin-server prepare rustdesk
+Restart=on-failure
+TimeoutStartSec=900

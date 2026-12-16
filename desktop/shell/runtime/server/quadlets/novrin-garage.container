@@ -1,0 +1,21 @@
+# Novrin Server: Garage (S3 storage). Off by default unless it has [Install]; see docs/backends.md
+# (runtime/server). Host network, every port on 127.0.0.1: S3 API 13018 (Caddy serves it on 8418),
+# admin API 13017, RPC 13016. The config is rendered by "novrin-server prepare garage" (0600, with
+# the RPC secret and the admin/metrics tokens from secrets/garage.env). Set up: novrin-server garage init.
+[Unit]
+Description=Novrin Server: Garage (S3 storage)
+Wants=network-online.target
+After=network-online.target
+OnFailure=novrin-server-alert@%n.service
+
+[Container]
+ContainerName=novrin-garage
+Image=docker.io/dxflrs/garage:v2.6.0@sha256:4b5a318fc9fe2fbec5d3af590eeafe05d83492e6411266fa0b9e215c20264013
+Network=host
+Volume=/var/lib/novrin-server/garage:/var/lib/garage:Z
+Environment=GARAGE_CONFIG_FILE=/var/lib/garage/garage.toml
+
+[Service]
+ExecStartPre=/usr/bin/novrin-server prepare garage
+Restart=on-failure
+TimeoutStartSec=900

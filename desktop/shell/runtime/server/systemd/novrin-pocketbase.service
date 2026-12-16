@@ -1,0 +1,25 @@
+# Novrin Server: PocketBase, one binary (/usr/libexec/novrin-server/pocketbase, pinned in
+# build_files/server.sh) run as novrin-pocketbase. Off until "novrin-server enable pocketbase"
+# (systemctl enable --now). Caddy serves it on 8419; see docs/backends.md (runtime/server).
+[Unit]
+Description=Novrin Server: PocketBase
+Wants=network-online.target
+After=network-online.target
+OnFailure=novrin-server-alert@%n.service
+
+[Service]
+Type=simple
+User=novrin-pocketbase
+Group=novrin-pocketbase
+# "+": as root, to make the data folder the service user's.
+ExecStartPre=+/usr/bin/novrin-server prepare pocketbase
+ExecStart=/usr/libexec/novrin-server/pocketbase serve --http=127.0.0.1:13019 --dir=/var/lib/novrin-server/pocketbase/pb_data
+Restart=on-failure
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/novrin-server/pocketbase
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

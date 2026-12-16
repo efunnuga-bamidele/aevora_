@@ -30,3 +30,6 @@ portainer	Portainer CE	docker	off	~60 MB	8414	13014	novrin-portainer.service	-	M
 adguard	AdGuard Home	network	off	~60 MB	8415	13015	novrin-adguard.service	-	Network-wide ad and tracker blocking DNS
 backups	restic + borgmatic	backups	off	~0 idle, ~300 MB while backing up	-	-	borgmatic.timer	-	Scheduled, encrypted backups of /var/lib/novrin-server
 supabase	Supabase (Postgres, auth, storage, realtime)	backend	off	~2–4 GB	8430	13030	novrin-supabase.service	-	Backend for your apps: database, auth, file storage, realtime, Studio
+garage	Garage (S3 storage)	backend	off	~50 MB	8418	13018	novrin-garage.service	-	S3-compatible object storage for your apps and backups
+pocketbase	PocketBase	backend	off	~30–100 MB	8419	13019	novrin-pocketbase.service	-	Backend in one file: database, auth, file storage, realtime, admin UI
+rustdesk	RustDesk Server	remote	off	~30 MB	direct:21116	-	novrin-rustdesk.service,novrin-rustdesk-relay.service	-	Your own ID and relay server for RustDesk remote desktop

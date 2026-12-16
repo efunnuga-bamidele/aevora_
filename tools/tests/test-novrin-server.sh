@@ -373,6 +373,31 @@ STUB_MASKED=novrin-ntfy.service ns notify x y; rc=$?
 result "notify x y with ntfy off exits 0 and calls nothing (not curl)" $?
 ns notify x y && called '^curl .*http://127\.0\.0\.1:13020/novrin-alerts' && ! grep -q tk_ "${CALLS}"
 result "notify x y with ntfy on posts to novrin-alerts, the token never on a command line" $?
+# prepare runs as root in folders that a container or service user owns: a symlink planted there
+# (at a file it writes, or at the old temp name) is replaced, never written through or chmodded.
+OUTSIDE="${WORK}/outside"; printf 'precious\n' > "${OUTSIDE}"; chmod 0644 "${OUTSIDE}"
+outside_intact() { [[ "$(cat "${OUTSIDE}")" == precious && "$(stat -c %a "${OUTSIDE}")" == 644 ]]; }
+VD="${T}/var/lib/novrin-server/valkey/data"; mkdir -p "${VD}"
+ln -sfn "${OUTSIDE}" "${VD}/valkey.conf"; ln -sfn "${OUTSIDE}" "${VD}/valkey.conf.new"
+ns prepare valkey; rc=$?
+vpw="$(sed -n 's/^VALKEY_PASSWORD=//p' "${T}/var/lib/novrin-server/secrets/valkey.env")"
+[[ ${rc} -eq 0 && -n "${vpw}" && -f "${VD}/valkey.conf" && ! -L "${VD}/valkey.conf" && "$(stat -c %a "${VD}/valkey.conf")" == 600 ]] \
+    && grep -qx "requirepass ${vpw}" "${VD}/valkey.conf" && outside_intact
+result "prepare valkey: symlinks at valkey.conf and valkey.conf.new are not followed; the conf is a 0600 file" $?
+MC="${T}/var/lib/novrin-server/mosquitto/config"; mkdir -p "${MC}"
+for f in passwd.plain mosquitto.conf entry.sh; do ln -sfn "${OUTSIDE}" "${MC}/${f}"; done
+ns prepare mosquitto; rc=$?
+mpw="$(sed -n 's/^MQTT_PASSWORD=//p' "${T}/var/lib/novrin-server/secrets/mosquitto.env")"
+[[ ${rc} -eq 0 && -n "${mpw}" && -f "${MC}/passwd.plain" && ! -L "${MC}/passwd.plain" && "$(stat -c %a "${MC}/passwd.plain")" == 600 ]] \
+    && [[ "$(cat "${MC}/passwd.plain")" == "novrin:${mpw}" && ! -L "${MC}/mosquitto.conf" ]] \
+    && cmp -s "${SRV}/config/mosquitto/mosquitto.conf" "${MC}/mosquitto.conf" && outside_intact
+result "prepare mosquitto: symlinks at passwd.plain and the config files are not followed" $?
+ND="${T}/var/lib/novrin-server/netdata/config"; OUTDIR="${WORK}/outside-dir"; mkdir -p "${ND}" "${OUTDIR}"
+ln -sfn "${OUTDIR}" "${ND}/cloud.d"
+ns prepare netdata; rc=$?
+[[ ${rc} -ne 0 && -z "$(ls -A "${OUTDIR}")" ]] && grep -q 'is a symlink' "${ERR}"
+result "prepare netdata: a symlink in place of the cloud.d folder stops it; nothing is written there" $?
+
 
 mkdir -p "${T}/etc/novrin-server/pinned"; touch "${T}/etc/novrin-server/pinned/mariadb"
 ns list; rc=$?

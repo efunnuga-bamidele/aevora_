@@ -61,3 +61,56 @@ There is no fail2ban jail for Headscale itself: it does not log the client's add
 pre-auth key is wrong, so there is nothing to match. Pre-auth and API keys are long random
 strings and expire after 90 days. Requests to Headscale's API that are refused (401) do appear,
 with the client's address, in Caddy's access log.
+
+## Public name and DuckDNS
+
+Headscale, the VPN and any public Caddy site need a name that points at your network's public
+address.
+
+- **Your own domain**: point an A record at your public address, then
+  `sudo novrin-server public-name home.example.org`. `novrin-server public-name show` prints it.
+- **No domain (free)**: make an account at duckdns.org, add a subdomain, then
+  `sudo novrin-server duckdns <subdomain>`. It asks for the DuckDNS token (shown at the top of
+  duckdns.org); the token is not shown as you type and is never put on a command line. It is kept
+  only in `/var/lib/novrin-server/secrets/duckdns.curl` (root only). The name becomes
+  `<subdomain>.duckdns.org`, and `novrin-duckdns.timer` tells DuckDNS your current address every 5
+  minutes. `novrin-server duckdns status` shows whether the timer is on and the last successful
+  update; a refused update sends an alert through ntfy.
+- `sudo novrin-server duckdns off` stops the updates and deletes the token file. The public name
+  stays until `sudo novrin-server public-name clear`, which refuses while Headscale is on (its
+  public site needs the name).
+
+## Reach check
+
+`novrin-server reach-check` reports whether the internet can reach this machine:
+
+- `router_wan`: the address the router says it has (UPnP; `unknown` when UPnP is off).
+- `public_ip`: the address Tailscale's STUN servers see.
+- `cgnat`: `yes` when the router's address is private (100.64.0.0/10, 10/8, 172.16/12,
+  192.168/16) or differs from the public one. CGNAT (carrier-grade NAT) means your provider shares
+  one public address between many customers: no port forward can reach this machine, so Headscale
+  and the VPN cannot be reached from outside. Free ways round it: Tailscale's free plan (the stock
+  Tailscale app, logged in to Tailscale, needs no open ports), or ask your provider for a public
+  IPv4 address.
+- `dns`: whether the public name resolves to the public address (`ok`, `mismatch`, `unset`).
+- `forward.443/tcp`, `forward.3478/udp`, `forward.51820/udp`: `upnp-mapped` when the router lists
+  a UPnP mapping, else `unknown`. When there is no CGNAT, forward these three ports on the router
+  to this machine's LAN address. They cannot be tested from inside your network: check from a phone
+  on mobile data with Wi-Fi off.
+
+Setting a public name switches on a weekly check (`novrin-reach-check.timer`) that alerts through
+ntfy when the network is behind CGNAT or the name does not point at your address.
+
+## Exit node
+
+`sudo novrin-server exit-node on` lets your devices send their internet traffic through this
+machine (off by default). It switches on IP forwarding (`/etc/sysctl.d/60-novrin-exit-node.conf`)
+and advertises the exit node; then approve it, in Tailscale's admin console (the machine's menu >
+Edit route settings > Use as exit node) or, with Headscale, with
+`sudo novrin-server headscale approve-exit <node-id>`. `sudo novrin-server exit-node off` stops
+advertising; forwarding stays on until the next boot, as the containers need it.
+`novrin-server exit-node status` shows the advertised state.
+
+**A commercial VPN on the server** (Proton, Mullvad and the like) conflicts with all of this: it
+takes over the routes and DNS that the tailnet and the exit node rely on. Run such a VPN on the
+devices instead, or use this machine as their exit node.

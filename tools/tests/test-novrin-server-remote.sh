@@ -19,6 +19,8 @@ cat > "${STUBS}/stub" <<'STUB'
 # answer from STUB_* variables (unset: as if UPnP were off and Tailscale had no answer).
 me="$(basename "$0")"
 echo "${me} $*" >> "${CALLS}"
+# A message that curl reads from stdin (--data-binary @-) is recorded as well.
+if [[ "${me}" == curl && " $* " == *" @- "* ]]; then { printf 'stdin of curl: '; cat; echo; } >> "${CALLS}"; fi
 case "${me} $1" in
     "curl "*) echo "${STUB_CURL:-OK}" ;;
     "upnpc -s") [[ -z "${STUB_WAN:-}" ]] || echo "ExternalIPAddress = ${STUB_WAN}" ;;

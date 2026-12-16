@@ -5,11 +5,14 @@ RUNNER=novrin-runner
 SUBIDS=1879048192:65536  # far above useradd's ranges (524288 + 65536 per user)
 hook_pre_enable() {
     enable_app forgejo forgejorunner
-    local f
+    local f uid
     for f in /etc/subuid /etc/subgid; do
         grep -q "^${RUNNER}:" "${ROOT}${f}" 2>/dev/null || echo "${RUNNER}:${SUBIDS}" >> "${ROOT}${f}"
     done
     loginctl enable-linger "${RUNNER}"
+    # Lingering starts the user manager in the background; start waits until it is up.
+    uid="$(id -u "${RUNNER}")"
+    systemctl start "user@${uid}.service"
     systemctl --user -M "${RUNNER}@" enable --now podman.socket
 }
 hook_post_enable() {

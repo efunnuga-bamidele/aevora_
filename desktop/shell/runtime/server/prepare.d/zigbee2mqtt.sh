@@ -2,8 +2,8 @@
 # Zigbee2MQTT: configuration.yaml is written once (afterwards Zigbee2MQTT and you own it); secret.yaml
 # follows the Mosquitto password. The adapter is yours: without serial.port the start fails.
 secret_put mosquitto MQTT_PASSWORD
-(umask 077; printf 'password: %s\n' "$(secret_get mosquitto MQTT_PASSWORD)" > "${APP_DIR}/secret.yaml")
-chmod 0600 "${APP_DIR}/secret.yaml"
+# APP_DIR is read-write in a container that runs as root: safe_write follows no symlink in it.
+printf 'password: %s\n' "$(secret_get mosquitto MQTT_PASSWORD)" | safe_write "${APP_DIR}/secret.yaml" 0600
 [[ -f "${APP_DIR}/configuration.yaml" ]] || render_template "${CONFIG_DIR}/configuration.yaml" "${APP_DIR}/configuration.yaml" 0644
 # serial.port only inside the serial: block (frontend has a port: too).
 if ! awk '

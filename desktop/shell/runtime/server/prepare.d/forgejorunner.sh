@@ -9,9 +9,10 @@ env_put forgejorunner DOCKER_SOCKET "${rt}/podman/podman.sock"
 chmod 0644 "${STATE}/forgejorunner.env"
 mkdir -p "${APP_DIR}/data"
 ca="${APP_DIR}/caddy-root.crt"
-if [[ -f "${ROOT}${CADDY_CA}" ]]; then cp -f "${ROOT}${CADDY_CA}" "${ca}"; chmod 0644 "${ca}"; fi
+# APP_DIR belongs to novrin-runner: every write in it goes through safe_write (no symlink is followed).
+if [[ -f "${ROOT}${CADDY_CA}" ]]; then safe_write "${ca}" 0644 < "${ROOT}${CADDY_CA}"; fi
 name="$(server_name)"
-cat > "${APP_DIR}/data/config.yml" <<YML
+safe_write "${APP_DIR}/data/config.yml" 0644 <<YML
 # Written by "novrin-server prepare forgejorunner" on every start.
 log:
   level: info
@@ -31,5 +32,5 @@ container:
     - ${ca}
   docker_host: "-"
 YML
-chown -R novrin-runner:novrin-runner "${APP_DIR}"
+chown -R --no-dereference novrin-runner:novrin-runner "${APP_DIR}"
 chmod 0750 "${APP_DIR}"

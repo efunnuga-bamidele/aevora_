@@ -217,6 +217,8 @@ cat > "${STUBS}/stub" <<'STUB'
 # Records every call; answers the few that novrin-server reads.
 me="$(basename "$0")"
 echo "${me} $*" >> "${CALLS}"
+# What curl reads from stdin (--data-binary @-) goes to calls.log.stdin.
+if [[ "${me}" == curl && " $* " == *" @- "* ]]; then cat > "${CALLS}.stdin"; fi
 case "${me} $1" in
     "systemctl is-enabled")
         u="${*: -1}"
@@ -403,6 +405,46 @@ STUB_MASKED=novrin-ntfy.service ns notify x y; rc=$?
 result "notify x y with ntfy off exits 0 and calls nothing (not curl)" $?
 ns notify x y && called '^curl .*http://127\.0\.0\.1:13020/novrin-alerts' && ! grep -q tk_ "${CALLS}"
 result "notify x y with ntfy on posts to novrin-alerts, the token never on a command line" $?
+rm -f "${CALLS}.stdin"; echo 'not-for-ntfy' > "${T}/etc/hostname"
+ns notify x "@${T}/etc/hostname" && cmp -s <(printf '%s' "@${T}/etc/hostname") "${CALLS}.stdin" \
+    && ! grep -q not-for-ntfy "${CALLS}" "${CALLS}.stdin"
+result "notify x @<file>: curl gets the message as text on stdin, never the file it names" $?
+
+# prepare runs as root in folders that a container or service user owns: a symlink planted there
+# (at a file it writes, or at the old temp name) is replaced, never written through or chmodded.
+OUTSIDE="${WORK}/outside"; printf 'precious\n' > "${OUTSIDE}"; chmod 0644 "${OUTSIDE}"
+outside_intact() { [[ "$(cat "${OUTSIDE}")" == precious && "$(stat -c %a "${OUTSIDE}")" == 644 ]]; }
+VD="${T}/var/lib/novrin-server/valkey/data"; mkdir -p "${VD}"
+ln -sfn "${OUTSIDE}" "${VD}/valkey.conf"; ln -sfn "${OUTSIDE}" "${VD}/valkey.conf.new"
+ns prepare valkey; rc=$?
+vpw="$(sed -n 's/^VALKEY_PASSWORD=//p' "${T}/var/lib/novrin-server/secrets/valkey.env")"
+[[ ${rc} -eq 0 && -n "${vpw}" && -f "${VD}/valkey.conf" && ! -L "${VD}/valkey.conf" && "$(stat -c %a "${VD}/valkey.conf")" == 600 ]] \
+    && grep -qx "requirepass ${vpw}" "${VD}/valkey.conf" && outside_intact
+result "prepare valkey: symlinks at valkey.conf and valkey.conf.new are not followed; the conf is a 0600 file" $?
+MC="${T}/var/lib/novrin-server/mosquitto/config"; mkdir -p "${MC}"
+for f in passwd.plain mosquitto.conf entry.sh; do ln -sfn "${OUTSIDE}" "${MC}/${f}"; done
+ns prepare mosquitto; rc=$?
+mpw="$(sed -n 's/^MQTT_PASSWORD=//p' "${T}/var/lib/novrin-server/secrets/mosquitto.env")"
+[[ ${rc} -eq 0 && -n "${mpw}" && -f "${MC}/passwd.plain" && ! -L "${MC}/passwd.plain" && "$(stat -c %a "${MC}/passwd.plain")" == 600 ]] \
+    && [[ "$(cat "${MC}/passwd.plain")" == "novrin:${mpw}" && ! -L "${MC}/mosquitto.conf" ]] \
+    && cmp -s "${SRV}/config/mosquitto/mosquitto.conf" "${MC}/mosquitto.conf" && outside_intact
+result "prepare mosquitto: symlinks at passwd.plain and the config files are not followed" $?
+ND="${T}/var/lib/novrin-server/netdata/config"; OUTDIR="${WORK}/outside-dir"; mkdir -p "${ND}" "${OUTDIR}"
+ln -sfn "${OUTDIR}" "${ND}/cloud.d"
+ns prepare netdata; rc=$?
+[[ ${rc} -ne 0 && -z "$(ls -A "${OUTDIR}")" ]] && grep -q 'is a symlink' "${ERR}"
+result "prepare netdata: a symlink in place of the cloud.d folder stops it; nothing is written there" $?
+
+# A hook stops at its first failing command: enable refuses even when the hook's last command succeeds.
+T3="${WORK}/root-hook"; mkroot "${T3}"
+cat > "${T3}/usr/share/novrin-server/hooks.d/adminer.sh" <<'HOOK'
+# shellcheck shell=bash
+hook_pre_enable() { false; touch "${STATE}/hook-went-on"; true; }
+HOOK
+NOVRIN_SERVER_ROOT="${T3}" ns enable adminer; rc=$?
+[[ ${rc} -ne 0 && ! -e "${T3}/var/lib/novrin-server/hook-went-on" ]] && grep -q 'was not turned on' "${ERR}" \
+    && ! called '^systemctl (start|unmask|daemon-reload)'
+result "enable adminer: a hook whose middle command fails (last one succeeds) stops the enable" $?
 
 mkdir -p "${T}/etc/novrin-server/pinned"; touch "${T}/etc/novrin-server/pinned/mariadb"
 ns list; rc=$?

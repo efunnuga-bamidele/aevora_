@@ -476,5 +476,13 @@ else
     echo "skip quadlet dry run: needs ${QL} and podman 5 or newer (found: ${major:-no podman})"
 fi
 
+# R41: Caddy's and fail2ban's /var/lib folders are made at boot (an installed Novrin keeps its own
+# /var), and server.sh fails the build if a Server package's /var folder has no tmpfiles rule.
+TMPF="${SRV}/tmpfiles/novrin-server.conf"
+grep -qxF 'd /var/lib/caddy 0750 caddy caddy -' "${TMPF}" && grep -qxF 'd /var/lib/fail2ban 0755 root root -' "${TMPF}"
+result "Caddy's and fail2ban's /var/lib folders are made at boot" $?
+grep -qF 'which no tmpfiles rule makes at boot' "${SRV}/../../../image/build_files/server.sh"
+result "server.sh checks every Server package's /var folder has a tmpfiles rule" $?
+
 echo "novrin-server: ${pass} passed, ${fail} failed"
 exit $(( fail > 0 ))

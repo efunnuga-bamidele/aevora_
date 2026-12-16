@@ -25,6 +25,13 @@ case "${me} $1" in
     "upnpc -l") echo "${STUB_UPNP_LIST:-}" ;;
     "tailscale netcheck") [[ -z "${STUB_GLOBALV4:-}" ]] || printf '{\n\t"GlobalV4": "%s:41641"\n}\n' "${STUB_GLOBALV4}" ;;
     "getent ahostsv4") [[ -n "${STUB_DNS:-}" ]] && echo "${STUB_DNS}      STREAM $2" || exit 2 ;;
+    "ip -4")
+        echo "1: lo    inet 127.0.0.1/8 scope host lo"
+        echo "2: wlp1s0    inet 192.168.50.20/24 brd 192.168.50.255 scope global dynamic wlp1s0" ;;
+    # shellcheck disable=SC2086 # STUB_TSIP: one or more addresses, space-separated
+    "tailscale ip") printf '%s\n' ${STUB_TSIP-100.101.102.103} ;;
+    "tailscale status") [[ -z "${STUB_TSNAME:-}" ]] || printf '{"Self": {"DNSName": "%s."}}\n' "${STUB_TSNAME}" ;;
+    "getent passwd") [[ -n "${STUB_PASSWD:-}" ]] && echo "${STUB_PASSWD}" || exit 2 ;;
     "podman auto-update") echo "${STUB_AUTOUPDATE:-[]}"; exit "${STUB_AUTOUPDATE_RC:-0}" ;;
     "systemctl is-enabled")  # STUB_OFF: units that are off
         if [[ " ${STUB_OFF:-} " == *" ${*: -1} "* ]]; then echo disabled; exit 1; fi
@@ -39,7 +46,7 @@ esac
 exit 0
 STUB
 chmod +x "${STUBS}/stub"
-for s in systemctl podman firewall-cmd caddy curl upnpc tailscale getent sysctl; do ln -s stub "${STUBS}/${s}"; done
+for s in systemctl podman firewall-cmd caddy curl upnpc tailscale getent sysctl ip; do ln -s stub "${STUBS}/${s}"; done
 export PATH="${STUBS}:${PATH}" CALLS NS_BIN="${BIN}"
 
 mkroot() {  # mkroot DIR: the files build_files/server.sh installs, at the same paths under DIR
@@ -230,6 +237,98 @@ tok="Rt0kenSecret$RANDOM$RANDOM"
     && grep -q '^systemctl restart novrin-forgejo-runner.service' "${CALLS}"
 result "forgejo runner-register: token on the runner's stdin, never in any argv; then the runner restarts" $?
 rm -f "${STUBS}/runuser" "${STUBS}/id" "${STUBS}/chown"
+
+# --- ssh, krdp, expose, connect --------------------------------------------------------------------
+X="${WORK}/access"; mkroot "${X}"; export NOVRIN_SERVER_ROOT="${X}"
+export STUB_PASSWD='alice:x:1000:1000:Alice:/var/home/alice:/bin/bash'
+AK="${X}/var/home/alice/.ssh/authorized_keys"
+PKEXEC_UID=1000 ns ssh on; rc=$?
+[[ ${rc} -ne 0 ]] && grep -q '/var/home/alice/.ssh/authorized_keys' "${ERR}" && grep -q 'public key' "${ERR}" \
+    && ! called '^systemctl (enable|start)'
+result "ssh on without authorized_keys refuses, says how to add a key, leaves sshd off" $?
+mkdir -p "$(dirname "${AK}")"; printf '# my phone\n\nssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFakeKeyForTests phone\n' > "${AK}"
+PKEXEC_UID=1000 ns ssh on; rc=$?
+[[ ${rc} -eq 0 ]] && called '^systemctl enable --now sshd.service$'
+result "ssh on with a key in authorized_keys enables and starts sshd" $?
+PKEXEC_UID=1000 ns ssh status; rc=$?
+[[ ${rc} -eq 0 ]] && grep -qx 'ssh=on' "${OUT}" && grep -qx 'keys=1' "${OUT}"
+result "ssh status: on, one key (comments and blank lines not counted)" $?
+
+SSHD="${SRV}/config/ssh/40-novrin-server.conf"
+for kv in 'PasswordAuthentication no' 'KbdInteractiveAuthentication no' 'PermitRootLogin no' \
+    'AuthenticationMethods publickey' 'MaxAuthTries 3' 'LoginGraceTime 30'; do
+    grep -qx "${kv}" "${SSHD}" || echo "missing: ${kv}"
+done > "${WORK}/sshd-missing"
+first_match="$(grep -n '^Match' "${SSHD}" | head -n 1 | cut -d: -f1)"
+[[ ! -s "${WORK}/sshd-missing" ]] \
+    && [[ "$(grep -nE '^(PasswordAuthentication|AuthenticationMethods)' "${SSHD}" | tail -n 1 | cut -d: -f1)" -lt "${first_match}" ]] \
+    && grep -qxE 'Match Address \*,!100\.64\.0\.0/10,!fd7a:115c:a1e0::/48,!10\.66\.0\.0/24,!127\.0\.0\.1,!::1' "${SSHD}" \
+    && grep -qxE '[[:space:]]+DenyUsers \*' "${SSHD}" && [[ "$(grep -v '^[[:space:]]*\(#\|$\)' "${SSHD}" | tail -n 1)" == 'Match all' ]] \
+    && grep -qF "put \"\${SERVER}/config/ssh/40-novrin-server.conf\" /etc/ssh/sshd_config.d/40-novrin-server.conf" \
+        "${HERE}/../../desktop/image/build_files/server.sh"
+result "sshd drop-in: keys only before any Match, everyone but Tailscale/VPN/localhost denied, ends with Match all; installed to /etc" $?
+
+python3 -I - "${SRV}/firewalld/novrin-server-lan.xml" <<'PY'
+import sys, xml.etree.ElementTree as ET
+rules = ET.parse(sys.argv[1]).getroot().findall("rule")
+got = {r.find("port").get("protocol") for r in rules
+       if r.find("port") is not None and r.find("port").get("port") == "3389" and r.find("reject") is not None}
+sys.exit(0 if got == {"tcp", "udp"} else 1)
+PY
+result "LAN policy rejects 3389/tcp and 3389/udp (krdp: Tailscale and the VPN only)" $?
+
+PG="${X}/etc/containers/systemd/novrin-postgres.container.d/60-expose.conf"
+publish_other() { grep '^PublishPort=' "$1" | grep -vxE "$2"; }  # PublishPort lines not matching $2
+STUB_OFF=wg-quick@wg0.service ns expose postgres on; rc=$?
+[[ ${rc} -eq 0 ]] && grep -qx 'PublishPort=100.101.102.103:5432:5432' "${PG}" \
+    && ! publish_other "${PG}" 'PublishPort=100\.101\.102\.103:5432:5432' \
+    && called '^systemctl try-restart novrin-postgres.service$' && grep -q 'novrin-server connect postgres' "${OUT}" \
+    && grep -q 'password is all that protects' "${OUT}"
+result "expose postgres on (VPN off): published on the Tailscale address only; restart; warning names connect" $?
+ns expose postgres on; rc=$?
+[[ ${rc} -eq 0 ]] && grep -qx 'PublishPort=100.101.102.103:5432:5432' "${PG}" && grep -qx 'PublishPort=10.66.0.1:5432:5432' "${PG}" \
+    && ! publish_other "${PG}" 'PublishPort=(100\.101\.102\.103|10\.66\.0\.1):5432:5432'
+result "expose postgres on (VPN on): the Tailscale address and 10.66.0.1, nothing else" $?
+STUB_TSIP='100.101.102.103 192.168.50.20 0.0.0.0' ns expose postgres on; rc=$?
+[[ ${rc} -eq 0 ]] && ! grep -qE '192\.168\.50\.20|0\.0\.0\.0' "${PG}" && grep -qx 'PublishPort=100.101.102.103:5432:5432' "${PG}"
+result "expose postgres on never publishes the LAN address (192.168.50.20) or a wildcard, whatever Tailscale answers" $?
+STUB_TSIP='' STUB_OFF=wg-quick@wg0.service ns expose mariadb on; rc=$?
+[[ ${rc} -ne 0 && ! -e "${X}/etc/containers/systemd/novrin-mariadb.container.d/60-expose.conf" ]] && grep -q 'nothing changed' "${ERR}"
+result "expose mariadb on with no Tailscale or VPN address refuses and writes nothing" $?
+
+SBO="${X}/var/lib/novrin-server/supabase/docker-compose.override.yml"
+STUB_OFF=wg-quick@wg0.service ns expose supabase on; rc=$?
+[[ ${rc} -eq 0 ]] && grep -qx '  supavisor:' "${SBO}" && grep -qxF '      - "100.101.102.103:15432:5432"' "${SBO}" \
+    && grep -qxF '      - "100.101.102.103:16543:6543"' "${SBO}" && [[ "$(grep -c '^      - ' "${SBO}")" -eq 2 ]] \
+    && called '^systemctl try-restart novrin-supabase.service$'
+result "expose supabase on: compose override adds supavisor's pooler ports on the Tailscale address only" $?
+ns expose list; rc=$?
+[[ ${rc} -eq 0 ]] && grep -qE '^postgres +tailnet\+vpn +100\.101\.102\.103:5432 10\.66\.0\.1:5432$' "${OUT}" \
+    && grep -qE '^mariadb +local-only$' "${OUT}" && grep -qE '^supabase +tailnet\+vpn +100\.101\.102\.103:15432 100\.101\.102\.103:16543$' "${OUT}"
+result "expose list shows each app's addresses or local-only" $?
+
+mkdir -p "${X}/var/lib/novrin-server/secrets"; printf 'POSTGRES_PASSWORD=pgS3cretForTests\n' > "${X}/var/lib/novrin-server/secrets/postgres.env"
+STUB_TSNAME=server.tail1234.ts.net ns connect postgres; rc=$?
+[[ ${rc} -eq 0 ]] && grep -qxF '  postgresql://postgres:<password>@server.tail1234.ts.net:5432/postgres' "${OUT}" \
+    && ! grep -q 'pgS3cretForTests' "${OUT}" "${ERR}"
+result "connect postgres to a pipe: tailnet name, <password> placeholder, no secret" $?
+STUB_TSNAME=server.tail1234.ts.net NOVRIN_SERVER_FORCE_TTY=1 ns connect postgres; rc=$?
+[[ ${rc} -eq 0 ]] && grep -qxF '  postgresql://postgres:pgS3cretForTests@server.tail1234.ts.net:5432/postgres' "${OUT}"
+result "connect postgres on a terminal prints the real password" $?
+ns connect postgres --secrets; rc=$?
+[[ ${rc} -eq 0 ]] && grep -qxF '  postgresql://postgres:pgS3cretForTests@100.101.102.103:5432/postgres' "${OUT}"
+result "connect postgres --secrets: real password; Tailscale address when there is no MagicDNS name" $?
+NOVRIN_SERVER_FORCE_TTY=1 ns connect postgres --no-secrets; rc=$?
+[[ ${rc} -eq 0 ]] && grep -q '<password>' "${OUT}" && ! grep -q 'pgS3cretForTests' "${OUT}"
+result "connect --no-secrets wins over a terminal" $?
+
+ns expose postgres off; rc=$?
+[[ ${rc} -eq 0 && ! -e "${PG}" ]] && called '^systemctl try-restart novrin-postgres.service$'
+result "expose postgres off removes the drop-in and restarts" $?
+ns connect postgres; rc=$?
+[[ ${rc} -eq 0 ]] && grep -qxF '  postgresql://postgres:<password>@127.0.0.1:5432/postgres' "${OUT}" \
+    && grep -qF '(run "novrin-server expose postgres on" to reach it over the tailnet)' "${OUT}"
+result "connect postgres when not exposed: localhost form and the expose hint" $?
 
 echo "novrin-server remote: ${pass} passed, ${fail} failed"
 exit $(( fail > 0 ))

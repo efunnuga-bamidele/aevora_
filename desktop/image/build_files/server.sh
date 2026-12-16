@@ -75,6 +75,9 @@ put "${SERVER}/systemd/podman-auto-update.timer.d/50-novrin.conf" /usr/lib/syste
 put "${SERVER}/systemd/podman-auto-update.service.d/50-novrin.conf" /usr/lib/systemd/system/podman-auto-update.service.d/50-novrin.conf
 put "${SERVER}/systemd/wg-quick@wg0.service.d/50-novrin-alert.conf" /usr/lib/systemd/system/wg-quick@wg0.service.d/50-novrin-alert.conf
 put "${SERVER}/tmpfiles/novrin-server.conf" /usr/lib/tmpfiles.d/novrin-server.conf
+# SSH: keys only, Tailscale/VPN/localhost only ("novrin-server ssh on" starts sshd). Fedora reads only
+# /etc/ssh/sshd_config.d; 40- sorts before 50-redhat.conf and sshd keeps the first value it reads.
+put "${SERVER}/config/ssh/40-novrin-server.conf" /etc/ssh/sshd_config.d/40-novrin-server.conf
 put "${SERVER}/README.md" /usr/share/doc/novrin-server/README.md
 # --- install: end ---------------------------------------------------------------------------------
 

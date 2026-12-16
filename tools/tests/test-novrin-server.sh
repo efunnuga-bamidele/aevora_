@@ -223,7 +223,7 @@ esac
 exit 0
 STUB
 chmod +x "${STUBS}/stub"
-for s in systemctl podman firewall-cmd caddy tailscale chcon ip curl pkexec; do ln -s stub "${STUBS}/${s}"; done
+for s in systemctl podman firewall-cmd caddy tailscale chcon ip curl pkexec chown; do ln -s stub "${STUBS}/${s}"; done
 export PATH="${STUBS}:${PATH}" CALLS NS_BIN="${BIN}"
 
 mkroot() {  # mkroot DIR: the files build_files/server.sh installs, at the same paths under DIR
@@ -276,6 +276,16 @@ grep -qx 'banaction = novrin-firewalld' "${SRV}/config/fail2ban/jail.d/novrin.lo
     && ns enable fail2ban && [[ -f "${F2B}/action.d/novrin-firewalld.conf" ]] && ns disable fail2ban \
     && [[ ! -e "${F2B}/action.d/novrin-firewalld.conf" ]]
 result "fail2ban bans in the zone and in the novrin-server-lan policy; enable and disable carry the action" $?
+
+FSEC="${T}/var/lib/novrin-server/secrets/forgejo.env"; FENV="${T}/var/lib/novrin-server/forgejo.env"
+ns prepare forgejo; fs1="$(cat "${FSEC}" 2>/dev/null)"
+[[ "$(sed -n 's/^FORGEJO__security__SECRET_KEY=//p' "${FSEC}" 2>/dev/null)" =~ ^[A-Za-z0-9]{64}$ \
+    && "$(sed -n 's/^FORGEJO__security__INTERNAL_TOKEN=//p' "${FSEC}")" =~ ^[A-Za-z0-9]{64}$ \
+    && "$(stat -c %a "${FSEC}")" == 600 ]] && called '^chown 1000:1000 .*/var/lib/novrin-server/forgejo$' \
+    && grep -qx 'FORGEJO__server__ROOT_URL=https://.*:8410/' "${FENV}" && ! grep -qi 'secret\|token' "${FENV}"
+result "prepare forgejo: SECRET_KEY and INTERNAL_TOKEN in secrets/forgejo.env (0600), settings apart, data owned by 1000" $?
+ns prepare forgejo && [[ "$(cat "${FSEC}")" == "${fs1}" && "$(stat -c %a "${FSEC}")" == 600 && "$(grep -c . "${FSEC}")" -eq 2 ]]
+result "a second prepare forgejo keeps the same secrets (0600)" $?
 
 GENV="${T}/var/lib/novrin-server/secrets/garage.env"; GTOML="${T}/var/lib/novrin-server/garage/garage.toml"
 ns prepare garage; gs1="$(cat "${GENV}" 2>/dev/null)"

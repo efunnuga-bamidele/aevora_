@@ -1,0 +1,30 @@
+# Novrin Server: Forgejo Runner, rootless. Quadlets cannot run as a non-root user (User= is not
+# supported, podman-systemd.unit(5)), so this is a plain unit: podman run as novrin-runner, whose
+# own Podman socket (lingering user, podman.socket) runs the CI jobs. Off until
+# "novrin-server enable forgejorunner"; idle until "novrin-server forgejo runner-register".
+# See docs/forgejo.md (runtime/server): a job runs code from your repositories as this user.
+[Unit]
+Description=Novrin Server: Forgejo Runner (CI jobs)
+Wants=network-online.target
+After=network-online.target novrin-forgejo.service
+OnFailure=novrin-server-alert@%n.service
+ConditionPathExists=/var/lib/novrin-server/forgejorunner/data/.runner
+
+[Service]
+Type=simple
+User=novrin-runner
+Group=novrin-runner
+# "+": as root: the data folder, config.yml, the runtime paths (XDG_RUNTIME_DIR, DOCKER_SOCKET).
+ExecStartPre=+/usr/bin/novrin-server prepare forgejorunner
+EnvironmentFile=/var/lib/novrin-server/forgejorunner.env
+# Host network for the runner itself only (it reaches Forgejo on 127.0.0.1:13010); jobs get their
+# own network. Container root is novrin-runner on the host, which owns the socket.
+ExecStart=/usr/bin/podman run --rm --replace --name novrin-forgejo-runner --network host --user 0:0 \
+    -v ${DOCKER_SOCKET}:/var/run/docker.sock -e DOCKER_HOST=unix:///var/run/docker.sock \
+    -v /var/lib/novrin-server/forgejorunner/data:/data:Z \
+    code.forgejo.org/forgejo/runner:13@sha256:99467ac759767c1e47088d766dc452d70a64cd737b077e9a374cf97927c2f015 forgejo-runner daemon --config /data/config.yml
+ExecStop=/usr/bin/podman stop --ignore -t 30 novrin-forgejo-runner
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

@@ -210,5 +210,26 @@ grep -qE '^systemctl enable .*podman-auto-update\.timer' "${SH}" \
     && grep -qE 'for unit in .*podman-auto-update\.timer' "${SH}"
 result "server.sh enables podman-auto-update.timer, checks it, and installs both drop-ins" $?
 
+
+# --- forgejo runner-register: the token goes to the runner on stdin, never on a command line ------------
+F="${WORK}/forgejo"; mkroot "${F}"; export NOVRIN_SERVER_ROOT="${F}"
+cp "${SRV}/systemd/novrin-forgejo-runner.service" "${F}/usr/lib/systemd/system/"
+cat > "${STUBS}/runuser" <<'RU'
+#!/usr/bin/env bash
+echo "runuser $*" >> "${CALLS}"; cat > "${CALLS%/*}/runuser.stdin"
+RU
+cat > "${STUBS}/id" <<'ID'
+#!/usr/bin/env bash
+echo 990
+ID
+chmod +x "${STUBS}/runuser" "${STUBS}/id"; ln -sf stub "${STUBS}/chown"
+tok="Rt0kenSecret$RANDOM$RANDOM"
+: > "${CALLS}"; printf '%s\n' "${tok}" | "${BIN}" forgejo runner-register > "${OUT}" 2> "${ERR}"; rc=$?
+[[ ${rc} -eq 0 ]] && grep -qxF "${tok}" "${WORK}/runuser.stdin" && ! grep -qF "${tok}" "${CALLS}" \
+    && grep -qE '^runuser -u novrin-runner -- env XDG_RUNTIME_DIR=/run/user/990 podman run .* code.forgejo.org/forgejo/runner:13@sha256:[0-9a-f]{64} forgejo-runner register --config /data/config.yml$' "${CALLS}" \
+    && grep -q '^systemctl restart novrin-forgejo-runner.service' "${CALLS}"
+result "forgejo runner-register: token on the runner's stdin, never in any argv; then the runner restarts" $?
+rm -f "${STUBS}/runuser" "${STUBS}/id" "${STUBS}/chown"
+
 echo "novrin-server remote: ${pass} passed, ${fail} failed"
 exit $(( fail > 0 ))

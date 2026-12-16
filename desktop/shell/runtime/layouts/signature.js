@@ -40,8 +40,10 @@ function novrinCurrentPins() {
 }
 var novrinPins = novrinCurrentPins() || NOVRIN_LAUNCHERS;
 // The Server edition (build.sh puts NOVRIN_EDITION before this script) has no ECHO: no pin for it.
+// NOVRIN_SERVER_DROPS: the apps Server pins nowhere; build.sh's pinned-apps check reads this line.
+var NOVRIN_SERVER_DROPS = ["org.novrin.echo.desktop"];
 var novrinServer = (typeof NOVRIN_EDITION !== "undefined" && NOVRIN_EDITION === "server");
-if (novrinServer) novrinPins = novrinPins.filter(function (p) { return p.replace(/^applications:/, "") !== "org.novrin.echo.desktop"; });
+if (novrinServer) novrinPins = novrinPins.filter(function (p) { return NOVRIN_SERVER_DROPS.indexOf(p.replace(/^applications:/, "")) < 0; });
 // Downloads and Documents stacks before the trash (R21, Novrin Stack's folder format); an
 // existing Novrin Dock's own stacks, removals included, are kept.
 var NOVRIN_STACKS = ["xdg:DOWNLOAD", "xdg:DOCUMENTS"];
@@ -59,6 +61,8 @@ function novrinCurrentStacks() {
     }
     return null;
 }
+// Server: no Downloads and Documents stacks on a new dock (a dock's own stacks are kept).
+if (novrinServer) NOVRIN_STACKS = [];
 var novrinStacks = novrinCurrentStacks() || NOVRIN_STACKS;
 // Likewise the top bar clock's own settings (R7-4, Dele 6 Dec: his 12-hour clock went back to
 // the default): every Appearance key of the clock in the existing top panel, laid over Novrin's

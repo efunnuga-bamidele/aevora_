@@ -48,5 +48,12 @@ done <<< "${pinned}"
 result "every pinned app is shipped, a preinstalled Flatpak or from the base image" "${missing}"
 result "every pinned entry the repository ships names an icon that is shipped" "${icons}"
 
+# The Server edition's drops (NOVRIN_SERVER_DROPS, read as build.sh reads it) are apps the layouts pin.
+drops="$(sed -n 's/^var NOVRIN_SERVER_DROPS = \[\(.*\)\];$/\1/p' "${RT}/layouts/signature.js" | tr -d '" ' | tr , ' ')"
+stale=0
+for app in ${drops}; do grep -qxF "${app}" <<< "${pinned}" || { echo "     ${app}: in NOVRIN_SERVER_DROPS, pinned by no layout"; stale=1; }; done
+[[ -n "${drops}" && "${stale}" -eq 0 ]]; status=$?
+result "NOVRIN_SERVER_DROPS names apps the layouts pin ($(wc -w <<< "${drops}"))" "${status}"
+
 echo "pinned apps: ${pass} passed, ${fail} failed"
 exit $(( fail > 0 ))

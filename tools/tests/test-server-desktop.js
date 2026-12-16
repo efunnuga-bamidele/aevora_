@@ -3,8 +3,9 @@
 // Server-only one-time plasma-updates/novrin-2027-01-server-desktop.js against a Normal desktop.
 //  - Normal (no NOVRIN_EDITION): exactly what the layout makes without the edition code, compared
 //    with a snapshot of the base layouts when NOVRIN_SNAPSHOT_DIR names one (G3), else unchecked.
-//  - Server: no Ask ECHO, no ECHO pin, only Plasma's CPU and Memory monitors on the desktop, and
-//    the tray still marked with the six-icon cap.
+//  - Server: no Ask ECHO, no ECHO pin, only Plasma's CPU and Memory monitors on the desktop, no
+//    Novrin Stack, Weather or Storage applet in the panels (nor stacks in the dock), the launcher,
+//    tray and clock still there, and the tray still marked with the six-icon cap.
 // Usage: node tools/tests/test-server-desktop.js
 "use strict";
 const fs = require("fs"), path = require("path"), vm = require("vm");
@@ -33,6 +34,7 @@ function container(extra, types) {
 const SYSMON = ["org.kde.plasma.systemmonitor.cpu", "org.kde.plasma.systemmonitor.memory"];
 const KNOWN = ["org.novrin.today", "org.novrin.sysmon", "org.novrin.askecho", "org.novrin.weather",
                "org.novrin.power-widget"].concat(SYSMON);
+const PANEL_EXTRAS = ["org.novrin.stack", "org.novrin.weather", "org.novrin.storage"];
 const GEOMETRY = [{ x: 0, y: 0, width: 1920, height: 1080 }];
 function ctx(desks, made, extra) {
     return Object.assign({ currentActivity: () => "work", desktopsForActivity: () => desks, desktops: () => desks,
@@ -66,9 +68,20 @@ for (const file of ["signature.js", "classic.js"]) {
           [[SYSMON[0], 1920 - 340 - 24, 24, 340, 230], [SYSMON[1], 1920 - 340 - 24, 24 + 230 + 12, 340, 230]]);
     const tray = server.panels.flatMap((p) => p.widgets).find((w) => w.type === "org.kde.plasma.systemtray");
     check(`${file} Server: the tray is still marked with the six-icon cap`, tray && tray.cfg.General.novrinAppIconLimit, 6);
-    check(`${file} Server: the panels are Normal's, less the ECHO pin`,
-          json(server.panels).split(',"applications:org.novrin.echo.desktop"').join(""),
-          json(normal.panels).split(',"applications:org.novrin.echo.desktop"').join(""));
+    const types = server.panels.flatMap((p) => p.widgets.map((w) => w.type));
+    check(`${file} Server: no Novrin Stack, Weather or Storage applet in the panels`,
+          types.filter((t) => PANEL_EXTRAS.includes(t)), []);
+    check(`${file} Server: no stacks in the dock`, server.panels.flatMap((p) => p.widgets)
+          .filter((w) => w.type === "org.novrin.dock").map((w) => w.cfg.General.stacks), file === "signature.js" ? [[]] : []);
+    check(`${file} Server: the launcher, the tray and the clock are still in the panels`,
+          [types.some((t) => t === "org.novrin.home" || t === "org.novrin.start"),
+           types.includes("org.kde.plasma.systemtray"), types.includes("org.kde.plasma.digitalclock")], [true, true, true]);
+    // Normal's panels less the ECHO pin, the stack applets and the dock's stacks.
+    const lessExtras = (panels) => json(panels.map((p) => Object.assign({}, p, { widgets: p.widgets
+        .filter((w) => !PANEL_EXTRAS.includes(w.type))
+        .map((w) => (w.type === "org.novrin.dock" ? { type: w.type, cfg: { General: Object.assign({}, w.cfg.General, { stacks: [] }) } } : w)) })))
+        .split(',"applications:org.novrin.echo.desktop"').join("");
+    check(`${file} Server: the panels are Normal's, less the ECHO pin and the stacks`, lessExtras(server.panels), lessExtras(normal.panels));
 }
 // Signature on a desktop that already has a dock with ECHO pinned (novrin-layout signature in Server).
 {
@@ -89,11 +102,12 @@ function normalDesktop(extraDesk) {
     const tasks = widget("org.kde.plasma.icontasks", { General: { launchers: "applications:org.novrin.echo.desktop" } });
     const tray = widget("org.kde.plasma.systemtray", { General: { novrinAppIconLimit: 6 } });
     const top = container({ location: "top" }, ["org.novrin.home", tray, "org.novrin.askecho"]);
-    const bottom = container({ location: "bottom" }, [dock, start, tasks]);
+    const bottom = container({ location: "bottom" }, [dock, start, tasks, "org.novrin.stack", "org.novrin.weather",
+        "org.kde.plasma.digitalclock"]);
     const desk = container({ screen: 0 }, ["org.novrin.today", "org.novrin.sysmon", "org.novrin.askecho",
         "org.novrin.weather", "org.novrin.power-widget", "org.kde.plasma.notes"].concat(extraDesk || []));
     const other = container({ screen: 1 }, ["org.novrin.weather"]);
-    return { panels: [top, bottom], desks: [desk, other], desk, other, dock, start, tasks, tray, top };
+    return { panels: [top, bottom], desks: [desk, other], desk, other, dock, start, tasks, tray, top, bottom };
 }
 function runUpdate(d) {
     const out = [];
@@ -105,8 +119,11 @@ function runUpdate(d) {
     const out = runUpdate(d);
     const types = (c) => c.widgets().map((w) => w.type);
     check("update: Ask ECHO leaves the top bar; Home and the tray stay", types(d.top), ["org.novrin.home", "org.kde.plasma.systemtray"]);
-    check("update: ECHO leaves the dock's pins; its stacks stay", [d.dock.cfg.General.launchers, d.dock.cfg.General.stacks],
-          [["preferred://browser"], ["xdg:DOWNLOAD"]]);
+    check("update: ECHO leaves the dock's pins; its stacks go", [d.dock.cfg.General.launchers, d.dock.cfg.General.stacks],
+          [["preferred://browser"], []]);
+    check("update: the Stack and Weather applets leave the panels; the launcher, dock, tray and clock stay",
+          [types(d.top), types(d.bottom)], [["org.novrin.home", "org.kde.plasma.systemtray"],
+          ["org.novrin.dock", "org.novrin.start", "org.kde.plasma.icontasks", "org.kde.plasma.digitalclock"]]);
     check("update: ECHO leaves a task manager's pins and Start's favourites",
           [d.tasks.cfg.General.launchers, d.start.cfg.General.favorites], [[], ["org.kde.dolphin.desktop"]]);
     check("update: the tray keeps its six-icon cap", d.tray.cfg.General.novrinAppIconLimit, 6);
@@ -115,7 +132,7 @@ function runUpdate(d) {
     check("update: the monitors sit at the right, where the cards were", d.desk.placed,
           [[SYSMON[0], 1920 - 340 - 24, 24, 340, 230], [SYSMON[1], 1920 - 340 - 24, 24 + 230 + 12, 340, 230]]);
     check("update: another screen's cards go too, with nothing added there", [types(d.other), d.other.placed], [[], []]);
-    check("update: says what it did", out, ['novrin-server-desktop: {"askecho":2,"pins":3,"cards":5,"added":2}']);
+    check("update: says what it did", out, ['novrin-server-desktop: {"askecho":2,"pins":3,"cards":5,"added":2,"panel":3}']);
     runUpdate(d);
     check("update run again: nothing more is added", d.desk.widgets().map((w) => w.type), ["org.kde.plasma.notes"].concat(SYSMON));
 }

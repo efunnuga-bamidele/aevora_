@@ -36,9 +36,13 @@ novrinSet(novrinBar.addWidget("org.novrin.start"), ["General"], {"icon": "novrin
 novrinBar.addWidget("org.kde.milou");
 novrinSet(novrinBar.addWidget("org.kde.plasma.icontasks"), ["General"],
           {"launchers": NOVRIN_LAUNCHERS, "iconSpacing": 0, "maxStripes": 1});
-// Downloads and Documents stacks after the apps (R21; Novrin Stack, its folder setting).
-novrinSet(novrinBar.addWidget("org.novrin.stack"), ["General"], {"folder": "xdg:DOWNLOAD"});
-novrinSet(novrinBar.addWidget("org.novrin.stack"), ["General"], {"folder": "xdg:DOCUMENTS"});
+// Downloads and Documents stacks after the apps (R21; Novrin Stack, its folder setting); not in
+// the Server edition (build.sh puts NOVRIN_EDITION before this script).
+var novrinServer = (typeof NOVRIN_EDITION !== "undefined" && NOVRIN_EDITION === "server");
+if (!novrinServer) {
+    novrinSet(novrinBar.addWidget("org.novrin.stack"), ["General"], {"folder": "xdg:DOWNLOAD"});
+    novrinSet(novrinBar.addWidget("org.novrin.stack"), ["General"], {"folder": "xdg:DOCUMENTS"});
+}
 novrinBar.addWidget("org.kde.plasma.panelspacer");
 // The battery is always shown in the tray, with its charge as a number (Dele, 7 Dec).
 (function (tray) {
@@ -126,6 +130,5 @@ function novrinAddDesktopWidgets(onlySet) {
 // --- end of the Novrin desktop widgets block ---
 // The Server edition (build.sh puts NOVRIN_EDITION before this script): only Plasma's CPU and Memory
 // monitors on the desktop, in the same slots (one set: a desktop with either keeps what it has).
-var novrinServer = (typeof NOVRIN_EDITION !== "undefined" && NOVRIN_EDITION === "server");
 if (novrinServer) NOVRIN_WIDGETS = [["org.kde.plasma.systemmonitor.cpu", 230, 13], ["org.kde.plasma.systemmonitor.memory", 230, 13]];
 novrinAddDesktopWidgets();

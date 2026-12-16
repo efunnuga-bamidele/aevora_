@@ -1412,6 +1412,9 @@ install_plasmoid org.novrin.home
 novrin_has_echo || [[ "$(sed -i 's/^    readonly property bool novrinServer: false$/    readonly property bool novrinServer: true/w /dev/stdout' /usr/share/plasma/plasmoids/org.novrin.home/contents/ui/main.qml | wc -l)" -eq 1 ]] \
     || { echo "Server edition: Home's ECHO card switch (novrinServer) not found once" >&2; exit 1; }
 put_exec "${RUNTIME}/bin/novrin-home" /usr/bin/novrin-home
+# Server: ECHO leaves Home's default favourites (its one line in DEFAULT_FAVOURITES).
+novrin_has_echo || [[ "$(sed -i -e '/^DEFAULT_FAVOURITES = \[$/,/^\]$/{/^    "org\.novrin\.echo\.desktop",$/{w /dev/stdout' -e 'd;};}' /usr/bin/novrin-home | wc -l)" -eq 1 ]] \
+    || { echo "Server edition: ECHO not found once in novrin-home's DEFAULT_FAVOURITES" >&2; exit 1; }
 # Novrin Dock (Release five, Dele 6 Dec): the Signature layout's dock, with macOS-style
 # magnification and bounce and the trash built in; `novrin-dock classic|novrin` switches between it
 # and Plasma's own dock (the one-time update in plasma-updates/ moves existing docks over).
@@ -1424,6 +1427,9 @@ install_plasmoid org.novrin.stack
 install_plasmoid org.novrin.dockstrut
 # Novrin Start: the Eleven taskbar's Start menu (pinned apps, All apps, search, power), in place of Kickoff.
 install_plasmoid org.novrin.start
+# Server: ECHO leaves Novrin Start's default favorites (a comma-separated list, ECHO in the middle).
+novrin_has_echo || [[ "$(sed -i '/^    <entry name="favorites" type="StringList">$/,/^    <\/entry>$/s/,org\.novrin\.echo\.desktop,/,/w /dev/stdout' /usr/share/plasma/plasmoids/org.novrin.start/contents/config/main.xml | wc -l)" -eq 1 ]] \
+    || { echo "Server edition: ECHO not found once in Novrin Start's default favorites" >&2; exit 1; }
 # Novrin desktop widgets (Release thirteen): Today, System (ksystemstats sensors) and Ask ECHO
 # (novrin-home ask). The Signature and Classic layouts and plasma-updates/aevora-2026-12-widgets.js
 # place them on the main desktop.
@@ -2355,12 +2361,19 @@ rm -rf "${CHATGPT_GNUPG}"
     || { echo "OpenAI's signing key in the image (${CHATGPT_KEY_FPRS:-none}) isn't the one novrin-chatgpt-desktop pins (${CHATGPT_FPR:-none})" >&2; exit 1; }
 # Every app pinned by a layout (dock, task bar) or by Home's default favourites is installed:
 # a missing entry shows as a placeholder icon. (tools/tests/test-pinned-apps.sh checks the
-# same against the repository.)
-PINNED_APPS="$( { grep -ho '"applications:[^"]*\.desktop"' "${RUNTIME}"/layouts/*.js | sed 's/^"applications:\(.*\)"$/\1/'
+# same against the repository.) In Server the layouts drop the apps NOVRIN_SERVER_DROPS names (its
+# one line in the installed Signature layout); only the layouts' pins skip them, as novrin-home is
+# the installed copy Server has already taken them out of.
+SERVER_DROPS=""
+if ! novrin_has_echo; then
+    SERVER_DROPS="$(sed -n 's/^var NOVRIN_SERVER_DROPS = \[\(.*\)\];$/\1/p' /usr/share/novrin/layouts/signature.js | tr -d '" ' | tr , ' ')"
+    [[ -n "${SERVER_DROPS}" ]] || { echo "Server edition: NOVRIN_SERVER_DROPS not found in the installed Signature layout" >&2; exit 1; }
+fi
+PINNED_APPS="$( { grep -ho '"applications:[^"]*\.desktop"' "${RUNTIME}"/layouts/*.js | sed 's/^"applications:\(.*\)"$/\1/' \
+        | awk -v drops="${SERVER_DROPS}" 'BEGIN { n = split(drops, d, " "); for (i = 1; i <= n; i++) skip[d[i]] = 1 } !($0 in skip)'
     sed -n '/^DEFAULT_FAVOURITES = \[/,/^\]/s/^ *"\([^"]*\.desktop\)",$/\1/p' /usr/bin/novrin-home; } | sort -u)"
 [[ -n "${PINNED_APPS}" ]] || { echo "no pinned apps found in the layouts and novrin-home" >&2; exit 1; }
 while IFS= read -r app; do
-    novrin_has_echo || [[ "${app}" != org.novrin.echo.desktop ]] || continue
     test -s "/usr/share/applications/${app}" \
         || grep -qxF "[Flatpak Preinstall ${app%.desktop}]" /usr/share/flatpak/preinstall.d/*.preinstall \
         || { echo "pinned app ${app} isn't installed" >&2; exit 1; }

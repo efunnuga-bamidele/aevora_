@@ -148,11 +148,9 @@
     }
     async function turnOn(a, list) {
         const dry = C.parse.dryRun(await act(B.enableDryRun(a.id)));
-        if (dry.pulls.length) {
-            const ok = await ask({ title: `Turn on ${a.name}`, target: `This also turns on: ${dry.pulls.map((id) => appName(id, list)).join(", ")}`,
-                okLabel: "Turn them on" });
-            if (!ok) return;
-        }
+        const also = dry.pulls.length ? `This also turns on: ${dry.pulls.map((id) => appName(id, list)).join(", ")}` : "";
+        const ok = await ask({ title: `Turn on ${a.name}?`, target: also, okLabel: dry.pulls.length ? "Turn them on" : "Turn on" });
+        if (!ok) return;
         await act(B.enable(a.id));
     }
     async function turnOff(a) {
@@ -292,13 +290,13 @@
                 const dev = C.parse.vpnDevice(await act(B.vpnAddDevice(add.elements.name.value.trim())));
                 blobUrls.forEach((u) => URL.revokeObjectURL(u));
                 const qr = URL.createObjectURL(new Blob([dev.qr_svg], { type: "image/svg+xml" }));
-                const conf = URL.createObjectURL(new Blob([dev.conf], { type: "text/plain" }));
+                const conf = URL.createObjectURL(new Blob([dev.conf_text], { type: "text/plain" }));
                 blobUrls = [qr, conf];
                 $("#vpn-qr-img").src = qr;
                 const link = $("#vpn-conf-link");
                 link.href = conf;
                 link.download = `${dev.name}.conf`;
-                $("#vpn-conf").textContent = dev.conf;
+                $("#vpn-conf").textContent = dev.conf_text;
                 $("#vpn-qr").hidden = false;
                 add.elements.name.value = "";
                 await loadVpn();

@@ -136,11 +136,15 @@ ns enable vpn
 result "enable vpn (for add-device)" $?
 ns vpn add-device phone --json; rc=$?; cp "${CALLS}" "${WORK}/calls.json"  # before this test's own jq
 [[ ${rc} -eq 0 ]] && jq -e --arg conf "${COPIES}/phone.conf" --arg svg "$(cat "${SVG}")" \
-    '(keys == ["conf", "name", "qr_svg"]) and .name == "phone" and .conf == $conf and .qr_svg == $svg' \
+    --rawfile ct "${W}/clients/phone.conf" \
+    '(keys == ["conf", "conf_text", "name", "qr_svg"]) and .name == "phone" and .conf == $conf and .qr_svg == $svg and .conf_text == $ct and ($ct | startswith("[Interface]"))' \
     < "${OUT}" > /dev/null && [[ "$(wc -l < "${OUT}")" -eq 1 ]] \
     && called '^qrencode -t SVG -o -$' && grep -qx 'Endpoint = home.example.net:51820' "${W}/clients/phone.conf" \
     && grep -qxF phone "${W}/devices.list"
-result "vpn add-device phone --json: one line {\"name\",\"conf\",\"qr_svg\"}, the SVG of the client conf" $?
+result "vpn add-device phone --json: one line {\"name\",\"conf\",\"conf_text\",\"qr_svg\"}, conf_text is the client conf, the SVG of it" $?
+PRIV="$(sed -n 's/^PrivateKey = //p' "${W}/clients/phone.conf")"
+[[ -n "${PRIV}" ]] && ! grep -qF "${PRIV}" "${WORK}/calls.json" "${ERR}"
+result "vpn add-device --json: conf_text (the private key) is in no stub's argv log and not on stderr" $?
 grep -q '^jq ' "${WORK}/calls.json" && ! grep -qF 'secret-qr' "${WORK}/calls.json" "${ERR}" && ! grep -rqF 'secret-qr' "${T}" "${HOME_T}"
 result "vpn add-device --json: the SVG is in no argv, not on stderr and in no file" $?
 ns vpn add-device laptop && [[ "$(cat "${OUT}")" == "conf=${COPIES}/laptop.conf" && ! -s "${ERR}" ]] && ! called '^qrencode' \

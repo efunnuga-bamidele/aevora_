@@ -199,9 +199,9 @@ vpn_add() {  # vpn_add NAME [--json]
     echo "${name}" >> "${VPN_DIR}/devices.list"
     vpn_render
     vpn_sync
-    if [[ "${json}" == --json ]]; then  # the SVG holds the device's key: only ever on stdout, through a pipe
+    if [[ "${json}" == --json ]]; then  # the SVG and conf_text hold the device's key: only ever on stdout, through a pipe or a file
         svg="$(qrencode -t SVG -o - < "${client}")" || vpn_fail "could not make the QR code; the device file is ${out}"
-        printf '%s' "${svg}" | jq -Rsc --arg name "${name}" --arg conf "${out}" '{name: $name, conf: $conf, qr_svg: .}'
+        printf '%s' "${svg}" | jq -Rsc --arg name "${name}" --arg conf "${out}" --rawfile conf_text "${client}" '{name: $name, conf: $conf, conf_text: $conf_text, qr_svg: .}'
         return
     fi
     echo "conf=${out}"

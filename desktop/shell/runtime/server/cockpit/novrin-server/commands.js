@@ -27,6 +27,8 @@
     // ^[a-z0-9-]+$, but never a leading "-" (it would read as an option).
     const appId = match(/^[a-z0-9][a-z0-9-]*$/, 64, "app id");
     const name = match(/^[a-z_][a-z0-9_-]{0,31}$/, 32, "name");
+    // The VPN's own rule (vpn_name_ok in vpn.sh): wider than a Samba user name.
+    const vpnName = match(/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,31}$/, 32, "device name");
     const duckSub = match(/^[a-z0-9][a-z0-9-]*$/, 63, "DuckDNS name");
     const uuid = match(/^[0-9A-Fa-f][0-9A-Fa-f-]{3,35}$/, 36, "disk UUID");
     const snapshot = match(/^(latest|[0-9a-f]{8,64})$/, 64, "snapshot");
@@ -53,12 +55,7 @@
     function ipv6(v) {
         if (v.length > 45 || !/^[0-9A-Fa-f:.]+$/.test(v)) return false;
         let groups = 8, s = v;
-        const tail = s.lastIndexOf(":");
-        if (s.includes(".")) {  // an IPv4 tail, as in ::ffff:192.0.2.1
-            if (!ipv4(s.slice(tail + 1))) return false;
-            s = s.slice(0, tail + 1) + "0";
-            groups = 7;
-        }
+        if (s.includes(".")) return false;  // no IPv4 tail (::ffff:192.0.2.1): the CLI (bans.sh) refuses it too
         const halves = s.split("::");
         if (halves.length > 2) return false;
         const count = (h) => (h === "" ? [] : h.split(":"));
@@ -121,9 +118,9 @@
         sambaList: () => root("sambaList", "", ["samba-user", "list", "--json"]),
         sambaAdd: (u, password) => root("sambaAdd", name(u), ["samba-user", "add", u], secret(password, "password") + "\n"),
         sambaRemove: (u) => root("sambaRemove", name(u), ["samba-user", "remove", u]),
-        vpnAddDevice: (d) => root("vpnAddDevice", name(d), ["vpn", "add-device", d, "--json"]),
-        vpnRemoveDevice: (d) => root("vpnRemoveDevice", name(d), ["vpn", "remove-device", d]),
-        vpnStatus: () => root("vpnStatus", "", ["vpn", "status"]),
+        vpnAddDevice: (d) => root("vpnAddDevice", vpnName(d), ["vpn", "add-device", d, "--json"]),
+        vpnRemoveDevice: (d) => root("vpnRemoveDevice", vpnName(d), ["vpn", "remove-device", d]),
+        vpnStatus: () => user("vpnStatus", "", ["vpn", "status"]),
         vpnList: () => root("vpnList", "", ["vpn", "list", "--json"]),
         backupNow: () => root("backupNow", "", ["backup", "now"]),
         backupStatus: () => root("backupStatus", "", ["backup", "status"]),
@@ -147,10 +144,10 @@
         exposeList: () => root("exposeList", "", ["expose", "list"]),
         sshOn: () => root("sshOn", "this server", ["ssh", "on"]),
         sshOff: () => root("sshOff", "this server", ["ssh", "off"]),
-        sshStatus: () => root("sshStatus", "", ["ssh", "status"]),
+        sshStatus: () => user("sshStatus", "", ["ssh", "status"]),
         exitNodeOn: () => root("exitNodeOn", "this server", ["exit-node", "on"]),
         exitNodeOff: () => root("exitNodeOff", "this server", ["exit-node", "off"]),
-        exitNodeStatus: () => root("exitNodeStatus", "", ["exit-node", "status"]),
+        exitNodeStatus: () => user("exitNodeStatus", "", ["exit-node", "status"]),
         headscaleUserAdd: (u) => root("headscaleUserAdd", name(u), ["headscale", "user", "add", u]),
         headscaleKey: (u) => root("headscaleKey", name(u), ["headscale", "key", u]),
         headscaleApikey: () => root("headscaleApikey", "", ["headscale", "apikey"]),
@@ -160,16 +157,17 @@
             return root("garageInit", b.join(" "), ["garage", "init", ...(capacity ? ["--capacity", size(capacity)] : []), ...b]);
         },
         reachCheck: () => root("reachCheck", "", ["reach-check"]),
-        autoupdateStatus: () => root("autoupdateStatus", "", ["autoupdate", "status"]),
+        autoupdateStatus: () => user("autoupdateStatus", "", ["autoupdate", "status"]),
         autoupdateNow: () => root("autoupdateNow", "this server", ["autoupdate", "now"]),
         pin: (id) => root("pin", appId(id), ["pin", id]),
         unpin: (id) => root("unpin", appId(id), ["unpin", id]),
-        ca: () => root("ca", "", ["ca"]),
+        ca: () => user("ca", "", ["ca"]),
     };
 
     // Actions that change or remove something the person may want back: one confirm dialog first.
     const DESTRUCTIVE = new Set(["disable", "restore", "vpnRemoveDevice", "sambaRemove", "unban", "sshOff",
-        "publicNameClear", "duckdnsOff", "exitNodeOff", "autoupdateNow"]);
+        "publicNameClear", "duckdnsOff", "exitNodeOff", "autoupdateNow",
+        "publicName", "expose", "duckdns", "backupSetupUsb", "backupSetupRest", "backupSetupSftp"]);
     // What the confirm dialog calls each of them.
     const LABELS = {
         disable: "Turn off app",
@@ -182,6 +180,12 @@
         duckdnsOff: "Turn off DuckDNS",
         exitNodeOff: "Turn off exit node",
         autoupdateNow: "Update all apps now",
+        publicName: "Change public name (replaces the current one)",
+        expose: "Put app on the internet",
+        duckdns: "Set DuckDNS (replaces the stored token)",
+        backupSetupUsb: "Set backup to a USB drive (replaces the backup target)",
+        backupSetupRest: "Set backup to a rest-server (replaces the backup target)",
+        backupSetupSftp: "Set backup to an SFTP server (replaces the backup target)",
     };
 
     // --- parsers ------------------------------------------------------------------------------
@@ -229,8 +233,8 @@
         sambaUsers: (t) => needArray(parseJSON(t, "novrin-server samba-user list"), "users", "novrin-server samba-user list"),
         vpnDevice: (t) => {
             const v = parseJSON(t, "novrin-server vpn add-device");
-            if (typeof v.conf !== "string" || typeof v.qr_svg !== "string")
-                throw new Error("novrin-server vpn add-device: no conf or qr_svg in the output");
+            if (typeof v.conf !== "string" || typeof v.conf_text !== "string" || typeof v.qr_svg !== "string")
+                throw new Error("novrin-server vpn add-device: no conf, conf_text or qr_svg in the output");
             return v;
         },
         vpnDevices: (t) => needArray(parseJSON(t, "novrin-server vpn list"), "devices", "novrin-server vpn list"),

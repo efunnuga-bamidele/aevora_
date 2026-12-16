@@ -131,8 +131,8 @@ bk_rest_login() {  # the rest-server's user and password, read from the terminal
     else
         # Two lines on stdin (user, password), given within 5 s; with nothing given, a stored login
         # is kept (so changing only the URL from a script never drops it).
-        read -r -t 5 user || true
-        if [[ -n "${user}" ]]; then read -r -t 5 pass || true; fi
+        IFS= read -r -t 5 user || true
+        if [[ -n "${user}" ]]; then IFS= read -r -t 5 pass || true; fi
         [[ -n "${user}" ]] || return 0
     fi
     if [[ -z "${user}" ]]; then

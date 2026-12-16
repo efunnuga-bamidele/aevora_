@@ -33,7 +33,7 @@ const cases = [
     ["samba remove", B.sambaRemove("ada"), [[N, "samba-user", "remove", "ada"], R, null]],
     ["vpn add-device", B.vpnAddDevice("phone"), [[N, "vpn", "add-device", "phone", "--json"], R, null]],
     ["vpn remove-device", B.vpnRemoveDevice("phone"), [[N, "vpn", "remove-device", "phone"], R, null]],
-    ["vpn status", B.vpnStatus(), [[N, "vpn", "status"], R, null]],
+    ["vpn status", B.vpnStatus(), [[N, "vpn", "status"], T, null]],
     ["vpn list", B.vpnList(), [[N, "vpn", "list", "--json"], R, null]],
     ["backup now", B.backupNow(), [[N, "backup", "now"], R, null]],
     ["backup status", B.backupStatus(), [[N, "backup", "status"], R, null]],
@@ -57,10 +57,10 @@ const cases = [
     ["expose list", B.exposeList(), [[N, "expose", "list"], R, null]],
     ["ssh on", B.sshOn(), [[N, "ssh", "on"], R, null]],
     ["ssh off", B.sshOff(), [[N, "ssh", "off"], R, null]],
-    ["ssh status", B.sshStatus(), [[N, "ssh", "status"], R, null]],
+    ["ssh status", B.sshStatus(), [[N, "ssh", "status"], T, null]],
     ["exit-node on", B.exitNodeOn(), [[N, "exit-node", "on"], R, null]],
     ["exit-node off", B.exitNodeOff(), [[N, "exit-node", "off"], R, null]],
-    ["exit-node status", B.exitNodeStatus(), [[N, "exit-node", "status"], R, null]],
+    ["exit-node status", B.exitNodeStatus(), [[N, "exit-node", "status"], T, null]],
     ["headscale user add", B.headscaleUserAdd("family"), [[N, "headscale", "user", "add", "family"], R, null]],
     ["headscale key", B.headscaleKey("family"), [[N, "headscale", "key", "family"], R, null]],
     ["headscale apikey", B.headscaleApikey(), [[N, "headscale", "apikey"], R, null]],
@@ -68,11 +68,11 @@ const cases = [
     ["garage init", B.garageInit(), [[N, "garage", "init"], R, null]],
     ["garage init capacity buckets", B.garageInit("500G", ["photos", "backups"]), [[N, "garage", "init", "--capacity", "500G", "photos", "backups"], R, null]],
     ["reach-check", B.reachCheck(), [[N, "reach-check"], R, null]],
-    ["autoupdate status", B.autoupdateStatus(), [[N, "autoupdate", "status"], R, null]],
+    ["autoupdate status", B.autoupdateStatus(), [[N, "autoupdate", "status"], T, null]],
     ["autoupdate now", B.autoupdateNow(), [[N, "autoupdate", "now"], R, null]],
     ["pin", B.pin("immich"), [[N, "pin", "immich"], R, null]],
     ["unpin", B.unpin("immich"), [[N, "unpin", "immich"], R, null]],
-    ["ca", B.ca(), [[N, "ca"], R, null]],
+    ["ca", B.ca(), [[N, "ca"], T, null]],
 ];
 for (const [name, got, want] of cases) check(`builds ${name}`, shape(got), want);
 const built = new Set(cases.map(([, c]) => c.action));
@@ -100,15 +100,17 @@ refuses("app id (disable)", B.disable, "immich");
 refuses("app id (expose)", (v) => B.expose(v, "on"), "jellyfin");
 refuses("app id (pin)", B.pin, "immich");
 refuses("app id (restore)", B.restore, "immich");
-refuses("device name", B.vpnAddDevice, "phone", ["Phone", "1phone", "-phone", "a".repeat(33)]);
-refuses("device name (remove)", B.vpnRemoveDevice, "laptop_2");
+refuses("device name", B.vpnAddDevice, "phone", ["-phone", "a b", "a;b", "a".repeat(33)]);
+refuses("device name (remove)", B.vpnRemoveDevice, "laptop_2", ["-x", "a b", "a;b"]);
+check("VPN device names follow vpn_name_ok (capitals, digits first, dots)",
+    ["Phone", "pixel.8", "1phone", "_x"].filter((v) => throws(() => B.vpnRemoveDevice(v)) || throws(() => B.vpnAddDevice(v))), []);
 refuses("samba user", (v) => B.sambaAdd(v, "pw"), "ada", ["Ada", "a".repeat(33)]);
 refuses("samba user (remove)", B.sambaRemove, "ada");
 refuses("headscale user", B.headscaleUserAdd, "family");
 refuses("headscale key user", B.headscaleKey, "family");
 refuses("unban address", B.unban, "192.0.2.1",
-    ["256.1.1.1", "1.2.3", "1.2.3.4.5", "01.2.3.4", "1.2.3.4/24", "2001:db8:::1", "1:2:3:4:5:6:7:8:9", "gggg::1", "::ffff:1.2.3.999"]);
-check("unban accepts IPv6 forms", ["::1", "::", "fe80::1", "2001:db8:0:0:0:0:0:1", "::ffff:192.0.2.1", "2001:DB8::A"].filter((v) => throws(() => B.unban(v))), []);
+    ["256.1.1.1", "1.2.3", "1.2.3.4.5", "01.2.3.4", "1.2.3.4/24", "2001:db8:::1", "1:2:3:4:5:6:7:8:9", "gggg::1", "::ffff:1.2.3.999", "::ffff:192.0.2.1", "64:ff9b::192.0.2.1"]);
+check("unban accepts IPv6 forms", ["::1", "::", "fe80::1", "2001:db8:0:0:0:0:0:1", "2001:DB8::A"].filter((v) => throws(() => B.unban(v))), []);
 refuses("DuckDNS name", (v) => B.duckdns(v, "abc-123"), "myhome", ["MyHome", "-x", "my.home", "a".repeat(64)]);
 refuses("public name", B.publicName, "home.example.com",
     ["localhost", "-x.example.com", "x-.example.com", "a..b.com", ".example.com", "example.com.", "ex_ample.com", `${"a".repeat(64)}.com`, `${"a.".repeat(127)}com`]);
@@ -139,7 +141,8 @@ check("only the secret-taking commands have stdin", cases.filter(([, c]) => c.in
     ["backupSetupRest", "duckdns", "sambaAdd"]);
 
 // --- destructive actions ------------------------------------------------------------------------
-const WANT_DESTRUCTIVE = ["disable", "restore", "vpnRemoveDevice", "sambaRemove", "unban", "sshOff", "publicNameClear", "duckdnsOff", "exitNodeOff", "autoupdateNow"];
+const WANT_DESTRUCTIVE = ["disable", "restore", "vpnRemoveDevice", "sambaRemove", "unban", "sshOff", "publicNameClear", "duckdnsOff", "exitNodeOff", "autoupdateNow",
+    "publicName", "expose", "duckdns", "backupSetupUsb", "backupSetupRest", "backupSetupSftp"];
 check("DESTRUCTIVE holds every destructive action", WANT_DESTRUCTIVE.filter((a) => !C.DESTRUCTIVE.has(a)), []);
 check("DESTRUCTIVE holds nothing else", [...C.DESTRUCTIVE].filter((a) => !WANT_DESTRUCTIVE.includes(a)), []);
 check("the restore dry run is not destructive, the --yes one is", [C.DESTRUCTIVE.has(B.restoreDryRun("immich").action), C.DESTRUCTIVE.has(B.restore("immich").action)], [false, true]);
@@ -161,8 +164,9 @@ check("parse.list refuses JSON without apps", throws(() => C.parse.list('{"x":1}
 check("parse.dryRun", C.parse.dryRun('{"id":"immich","pulls":["postgres"],"already_on":["caddy"]}').pulls, ["postgres"]);
 check("parse.bans", C.parse.bans('{"jails":[{"name":"sshd","banned":["203.0.113.7"]}]}').jails[0].banned, ["203.0.113.7"]);
 check("parse.sambaUsers", C.parse.sambaUsers('{"users":["ada"]}').users, ["ada"]);
-check("parse.vpnDevice needs conf and qr_svg", [throws(() => C.parse.vpnDevice('{"name":"p"}')),
-    C.parse.vpnDevice('{"name":"p","conf":"[Interface]","qr_svg":"<svg/>"}').name], [true, "p"]);
+check("parse.vpnDevice needs conf, conf_text and qr_svg", [throws(() => C.parse.vpnDevice('{"name":"p"}')),
+    throws(() => C.parse.vpnDevice('{"name":"p","conf":"/home/u/p.conf","qr_svg":"<svg/>"}')),
+    C.parse.vpnDevice('{"name":"p","conf":"/home/u/p.conf","conf_text":"[Interface]","qr_svg":"<svg/>"}').name], [true, true, "p"]);
 check("parse.vpnDevices", [C.parse.vpnDevices('{"devices":[{"name":"phone","ipv4":"10.66.0.2","ipv6":"fd00:1:2:66::2"}]}').devices[0].name,
     throws(() => C.parse.vpnDevices('{"names":[]}')), throws(() => C.parse.vpnDevices("phone 10.66.0.2"))], ["phone", true, true]);
 check("parseJSON refuses a bare value", throws(() => C.parseJSON("3", "x")), true);
@@ -195,6 +199,8 @@ check("no innerHTML/outerHTML/insertAdjacentHTML/document.write in the JS",
 check("no innerHTML = assignment with a variable", [js, cj].some((t) => /innerHTML\s*\+?=\s*[A-Za-z_$`]/.test(t)), false);
 check("the page spawns in one place, and runs commands only through act()",
     [(js.match(/cockpit\.spawn\(/g) || []).length, (js.match(/\brun\(/g) || []).length], [1, 2]);
+check("the VPN download and shown text use conf_text, not the path", [/new Blob\(\[dev\.conf_text\]/.test(js), /textContent = dev\.conf_text/.test(js), /new Blob\(\[dev\.conf\]/.test(js)], [true, true, false]);
+check("turnOn always confirms", /async function turnOn[\s\S]*?const ok = await ask\(\{ title: `Turn on \$\{a\.name\}\?`[\s\S]*?if \(!ok\) return;[\s\S]*?B\.enable\(a\.id\)/.test(js), true);
 check("act() confirms DESTRUCTIVE actions", /async function act\(cmd\) \{\s*if \(C\.DESTRUCTIVE\.has\(cmd\.action\)\)/.test(js), true);
 check("the VPN QR is an image from a Blob URL", /new Blob\(\[dev\.qr_svg\]/.test(js) && /URL\.createObjectURL/.test(js), true);
 check("the VPN panel lists vpn list's devices, each with a Remove that goes through act()",

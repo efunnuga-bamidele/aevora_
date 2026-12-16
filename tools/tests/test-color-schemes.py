@@ -61,7 +61,7 @@ def load(path):
 
 
 files = sorted(ROOT.glob("*.colors"))
-check(len(files) == 6, f"six Novrin colour schemes found ({len(files)})")
+check(len(files) == 10, f"ten Novrin colour schemes (six themes, four Novrin Glass styles) found ({len(files)})")
 for path in files:
     name = path.stem
     cp = load(path)

@@ -71,6 +71,13 @@ result "new users start with the NovrinCursors pointer (image default, merged an
 { [[ -d "${RUNTIME}/desktoptheme/novrin-mac" && -d "${RUNTIME}/desktoptheme/novrin-eleven" ]] \
     && [[ -d "${RUNTIME}/cursors/NovrinElevenCursors" ]]; }
 result "the styles and cursors the looks name exist in the runtime sources" $?
+# R39-2: the glass looks' Plasma style and window frame are generated, committed and installed.
+# shellcheck disable=SC2016  # the quoted string is build.sh source text to find, not an expansion
+{ [[ -s "${RUNTIME}/desktoptheme/novrin-glass/translucent/dialogs/background.svg" && -s "${RUNTIME}/aurorae/NovrinGlass/decoration.svg" ]] \
+    && grep -A2 -x 'for style in novrin-mac novrin-eleven novrin-glass; do' "${BUILD}" \
+        | grep -qF 'put "${src}" "/usr/share/plasma/desktoptheme/${style}/' \
+    && grep -qx 'for theme in NovrinDawn NovrinDusk NovrinGlass; do' "${BUILD}"; }
+result "build.sh installs the glass looks' Plasma style novrin-glass and window frame NovrinGlass" $?
 # prune-looks.py runs after the R5-styles block, and knows cursor themes live in /usr/share/icons.
 [[ "$(grep -n 'R5-styles: Novrin' "${BUILD}" | head -1 | cut -d: -f1)" -lt "$(grep -n '^python3 /ctx/prune-looks.py' "${BUILD}" | cut -d: -f1)" ]]
 result "build.sh installs the R5 styles before prune-looks runs" $?
@@ -94,7 +101,7 @@ make_root() {
     mk "${S}/plasma/look-and-feel/org.kde.breeze.desktop/contents/defaults" \
         '[kdeglobals][KDE]\nwidgetStyle=Breeze\n\n[kdeglobals][General]\nColorScheme=BreezeLight\n\n[kdeglobals][Icons]\nTheme=breeze\n\n[plasmarc][Theme]\nname=default\n\n[Wallpaper]\nImage=Next\n\n[kcminputrc][Mouse]\ncursorTheme=breeze_cursors\n\n[kwinrc][org.kde.kdecoration2]\nlibrary=org.kde.breeze\ntheme=Breeze\n\n[ksplashrc][KSplash]\nTheme=org.kde.breeze.desktop\n'
     mk "${S}/plasma/look-and-feel/org.kde.breezedark.desktop/contents/defaults" '[kdeglobals][General]\nColorScheme=BreezeDark\n'
-    for t in novrin novrin-mac novrin-eleven default breeze-dark breeze-light oxygen; do mk "${S}/plasma/desktoptheme/${t}/metadata.json" '{}\n'; done
+    for t in novrin novrin-mac novrin-eleven novrin-glass default breeze-dark breeze-light oxygen; do mk "${S}/plasma/desktoptheme/${t}/metadata.json" '{}\n'; done
     for c in "${RUNTIME}"/color-schemes/*.colors; do mk "${S}/color-schemes/${c##*/}"; done
     for c in BreezeLight BreezeDark BreezeClassic Fedora; do mk "${S}/color-schemes/${c}.colors"; done
     icon hicolor; icon default breeze_cursors; icon breeze hicolor; icon breeze-dark breeze,hicolor
@@ -108,10 +115,10 @@ make_root() {
     icon WhiteSur hicolor,breeze; icon WhiteSur-dark WhiteSur,hicolor; icon Fluent hicolor; icon Colloid Fedora-legacy,hicolor
     icon Papirus breeze,hicolor
     mk "${S}/icons/.Fluent-base/22/panel/battery-060.svg"; ln -s ../.Fluent-base/22 "${S}/icons/Fluent/22"  # Fluent's shared base
-    for a in NovrinDawn NovrinDusk WhiteSur WhiteSur-dark Fluent-round Fluent-round-dark Plastik-svg; do mk "${S}/aurorae/themes/${a}/decoration.svg"; done
+    for a in NovrinDawn NovrinDusk NovrinGlass WhiteSur WhiteSur-dark Fluent-round Fluent-round-dark Plastik-svg; do mk "${S}/aurorae/themes/${a}/decoration.svg"; done
     for k in Novrin NovrinDark NovrinMacDawn KvArc KvGnome; do mk "${S}/Kvantum/${k}/${k}.kvconfig"; done
     mk "${S}/wallpapers/Novrin/metadata.json" '{}\n'; mk "${S}/wallpapers/Novrin/contents/images/3840x2160.png"
-    for wp in NovrinCoast NovrinSage NovrinEmber NovrinGraphite; do
+    for wp in NovrinCoast NovrinSage NovrinEmber NovrinGraphite NovrinGlassNavy NovrinGlassViolet NovrinGlassEmerald NovrinGlassEmber; do
         mk "${S}/wallpapers/${wp}/metadata.json" '{}\n'; mk "${S}/wallpapers/${wp}/contents/images/3840x2160.png"
     done
     ln -s Novrin "${S}/wallpapers/Default"

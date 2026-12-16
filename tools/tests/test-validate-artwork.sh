@@ -43,6 +43,11 @@ for t, name in (("Coast", "Novrin Coast"), ("Sage", "Novrin Sage"), ("Ember", "N
     files[f"wallpapers/Novrin{t}/metadata.json"] = (
         '{"KPlugin": {"Authors": [{"Name": "Novrin project"}], "Id": "Novrin%s", '
         '"License": "CC-BY-4.0", "Name": "%s"}}' % (t, name)).encode()
+for t in ("Navy", "Violet", "Emerald", "Ember"):  # R39: Novrin Glass, images/ only
+    files[f"wallpapers/NovrinGlass{t}/metadata.json"] = (
+        '{"KPlugin": {"Authors": [{"Name": "Novrin project"}], "Id": "NovrinGlass%s", '
+        '"License": "CC-BY-4.0", "Name": "Novrin Glass %s"}}' % (t, t)).encode()
+    files[f"wallpapers/NovrinGlass{t}/contents/images/3840x2160.png"] = png(3840, 2160)
 for wp in ("Novrin", "NovrinCoast", "NovrinSage", "NovrinEmber", "NovrinGraphite"):
     for d in ("images", "images_dark"):
         for w, h in ((3840, 2160), (5120, 2880)):

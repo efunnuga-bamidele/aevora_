@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks the Novrin Plasma styles (novrin, novrin-mac, novrin-eleven): committed output equals
+# Checks the Novrin Plasma styles (novrin, novrin-mac, novrin-eleven, novrin-glass): committed output equals
 # the generator's, every SVG is well-formed with the nine frame pieces Plasma needs, every style
 # ships the same files, and the workspace widget is complete.
 # Usage: bash tools/tests/test-plasma-theme.sh
@@ -9,7 +9,7 @@ RUNTIME="${HERE}/../../desktop/shell/runtime"
 WORK="$(mktemp -d)"
 trap 'rm -rf "${WORK}"' EXIT
 python3 "${RUNTIME}/tools/make-plasma-theme.py" "${WORK}" >/dev/null || { echo "FAIL generator"; exit 1; }
-STYLES=(novrin novrin-mac novrin-eleven)
+STYLES=(novrin novrin-mac novrin-eleven novrin-glass)
 for style in "${STYLES[@]}"; do
     if ! diff -r "${WORK}/${style}" "${RUNTIME}/desktoptheme/${style}" >/dev/null; then
         echo "FAIL committed ${style} differs from make-plasma-theme.py output"; exit 1
@@ -39,7 +39,7 @@ import xml.etree.ElementTree as ET
 rt = pathlib.Path(sys.argv[1])
 fails = []
 pieces = ["topleft", "top", "topright", "left", "center", "right", "bottomleft", "bottom", "bottomright"]
-STYLES = ["novrin", "novrin-mac", "novrin-eleven"]
+STYLES = ["novrin", "novrin-mac", "novrin-eleven", "novrin-glass"]
 svgs = [svg for style in STYLES for svg in sorted((rt / "desktoptheme" / style).rglob("*.svg"))]
 # Every style ships the same files, so none falls back to a stock theme's frames; ids match.
 want = sorted(str(p.relative_to(rt / "desktoptheme/novrin")) for p in (rt / "desktoptheme/novrin").rglob("*"))

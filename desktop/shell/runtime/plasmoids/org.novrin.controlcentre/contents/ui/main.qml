@@ -22,6 +22,8 @@ PlasmoidItem {
     property string phone: ""
     // Animation speed (novrin-quick status): "off" at System Settings' Instant, "on" otherwise.
     property string animations: "on"
+    // Motion style (R39-3, design/glass-tokens.json motionStyles): novrin-quick status motion=.
+    property string motion: "fluid"
     // Novrin Updates (novrin-update status): auto is "on", "off" or "" (no updater).
     property string updAuto: ""
     property string updState: "idle"
@@ -46,14 +48,30 @@ PlasmoidItem {
         { id: "ember", name: i18n("Ember"), surface: "#130E11", accent: "#F2A65A" },
         { id: "graphite", name: i18n("Graphite"), surface: "#111214", accent: "#D1D5DB" }
     ]
+    // The four Novrin Glass looks (design/glass-tokens.json, R39), all dark: the second row of
+    // dots, each filled with its style's 135deg accent gradient (accent g1, g2, g3).
+    readonly property var glassLooks: [
+        { id: "glass-navy", name: i18n("Navy"), label: i18n("Glass Navy"), accent: ["#4a6cf0", "#3554d1", "#14a89a"] },
+        { id: "glass-violet", name: i18n("Violet"), label: i18n("Glass Violet"), accent: ["#8b5cf6", "#a21caf", "#ec4899"] },
+        { id: "glass-emerald", name: i18n("Emerald"), label: i18n("Glass Emerald"), accent: ["#34d399", "#059669", "#0891b2"] },
+        { id: "glass-ember", name: i18n("Ember"), label: i18n("Glass Ember"), accent: ["#fb923c", "#ea580c", "#e11d48"] }
+    ]
     // Tile colours when on (macOS Tahoe's Control Centre): Apple's system colours, with their
     // dark-appearance values on dark surfaces (Dusk, Ember, Graphite).
+    // The four motion styles, offered as pills under the Glass dots (novrin-quick motion <id>).
+    readonly property var motionStyles: [
+        { id: "fluid", name: i18n("Fluid") },
+        { id: "calm", name: i18n("Calm") },
+        { id: "snappy", name: i18n("Snappy") },
+        { id: "minimal", name: i18n("Minimal") }
+    ]
     readonly property bool darkSurface: Kirigami.Theme.backgroundColor.hslLightness < 0.5
     readonly property var tileColours: darkSurface
         ? { blue: "#0A84FF", green: "#30D158", orange: "#FF9F0A", redOrange: "#FF453A" }
         : { blue: "#007AFF", green: "#34C759", orange: "#FF9500", redOrange: "#FF3B30" }
     function themeLabel(id) {
         for (let i = 0; i < themes.length; i++) if (themes[i].id === id) return themes[i].name;
+        for (let i = 0; i < glassLooks.length; i++) if (glassLooks[i].id === id) return glassLooks[i].label;
         // Looks chosen in System Settings, not in the six-dot picker (Release five).
         if (id === "mac") return i18n("Mac Dawn");
         if (id === "macdusk") return i18n("Mac Dusk");
@@ -155,6 +173,7 @@ PlasmoidItem {
             else if (key === "brightness") brightness = value === "" ? -1 : parseInt(value);
             else if (key === "phone") phone = value;
             else if (key === "animations") animations = value;
+            else if (key === "motion") motion = value;
         }
     }
 
@@ -247,6 +266,7 @@ PlasmoidItem {
                 Layout.fillWidth: true
                 Layout.columnSpan: root.bluetooth === "" ? 2 : 1
                 readonly property bool dark: root.theme === "dusk" || root.theme === "ember" || root.theme === "graphite" || root.theme === "macdusk"
+                    || root.theme.startsWith("glass-")
                 iconName: dark ? "weather-clear-night-symbolic" : "weather-clear-symbolic"
                 title: dark ? i18n("Dark") : i18n("Light")
                 onColor: root.tileColours.orange
@@ -324,6 +344,117 @@ PlasmoidItem {
                                     anchors.fill: parent
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: root.run("novrin-quick theme " + modelData.id)
+                                }
+                            }
+                        }
+                    }
+                    // Glass: one dot per Novrin Glass look, its accent gradient at 135deg (a vertical
+                    // gradient turned -45deg: top left to bottom right), same ring and command as above.
+                    Text {
+                        text: i18n("Glass")
+                        color: Kirigami.Theme.textColor
+                        font.weight: Font.DemiBold
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 0
+                        Repeater {
+                            model: root.glassLooks
+                            delegate: Item {
+                                required property var modelData
+                                Layout.fillWidth: true
+                                implicitHeight: Kirigami.Units.gridUnit * 3.2
+                                Rectangle {
+                                    id: glassDot
+                                    readonly property bool current: root.theme === modelData.id
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    width: Kirigami.Units.gridUnit * 2; height: width; radius: width / 2
+                                    rotation: -45
+                                    gradient: Gradient {
+                                        GradientStop { position: 0.0; color: modelData.accent[0] }
+                                        GradientStop { position: 0.5; color: modelData.accent[1] }
+                                        GradientStop { position: 1.0; color: modelData.accent[2] }
+                                    }
+                                    border.width: current ? 3 : (glassFocus.activeFocus ? 2 : 1)
+                                    border.color: current || glassFocus.activeFocus ? Kirigami.Theme.highlightColor
+                                                                                    : Qt.alpha(Kirigami.Theme.textColor, 0.25)
+                                }
+                                Text {
+                                    anchors.top: glassDot.bottom
+                                    anchors.topMargin: 2
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    text: modelData.name
+                                    color: Kirigami.Theme.textColor
+                                    font.pointSize: Kirigami.Theme.smallFont.pointSize
+                                }
+                                FocusScope {
+                                    id: glassFocus
+                                    anchors.fill: parent
+                                    activeFocusOnTab: true
+                                    Accessible.role: Accessible.RadioButton
+                                    Accessible.name: modelData.label
+                                    Accessible.checked: root.theme === modelData.id
+                                    Keys.onPressed: event => {
+                                        if (event.key === Qt.Key_Space || event.key === Qt.Key_Return) {
+                                            root.run("novrin-quick theme " + modelData.id); event.accepted = true;
+                                        }
+                                    }
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.run("novrin-quick theme " + modelData.id)
+                                }
+                            }
+                        }
+                    }
+                    // Motion: one pill per motion style; the picked one is filled with the accent.
+                    Text {
+                        text: i18n("Motion")
+                        color: Kirigami.Theme.textColor
+                        font.weight: Font.DemiBold
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.bottomMargin: Kirigami.Units.smallSpacing
+                        spacing: Kirigami.Units.smallSpacing
+                        Repeater {
+                            model: root.motionStyles
+                            delegate: Rectangle {
+                                id: pill
+                                required property var modelData
+                                readonly property bool current: root.motion === modelData.id
+                                Layout.fillWidth: true
+                                implicitHeight: Kirigami.Units.gridUnit * 1.6
+                                radius: height / 2
+                                color: current ? Kirigami.Theme.highlightColor : Qt.alpha(Kirigami.Theme.textColor, 0.08)
+                                border.width: motionFocus.activeFocus ? 2 : 1
+                                border.color: current || motionFocus.activeFocus ? Kirigami.Theme.highlightColor
+                                                                                 : Qt.alpha(Kirigami.Theme.textColor, 0.25)
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: pill.modelData.name
+                                    color: pill.current ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.textColor
+                                    font.pointSize: Kirigami.Theme.smallFont.pointSize
+                                    font.weight: pill.current ? Font.DemiBold : Font.Normal
+                                }
+                                FocusScope {
+                                    id: motionFocus
+                                    anchors.fill: parent
+                                    activeFocusOnTab: true
+                                    Accessible.role: Accessible.RadioButton
+                                    Accessible.name: i18n("Motion: %1", pill.modelData.name)
+                                    Accessible.checked: pill.current
+                                    Keys.onPressed: event => {
+                                        if (event.key === Qt.Key_Space || event.key === Qt.Key_Return) {
+                                            root.run("novrin-quick motion " + pill.modelData.id); event.accepted = true;
+                                        }
+                                    }
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.run("novrin-quick motion " + pill.modelData.id)
                                 }
                             }
                         }

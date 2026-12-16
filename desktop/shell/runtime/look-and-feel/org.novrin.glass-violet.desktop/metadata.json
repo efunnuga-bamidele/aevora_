@@ -1,0 +1,17 @@
+{
+    "KPackageStructure": "Plasma/LookAndFeel",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Novrin project"
+            }
+        ],
+        "Description": "Novrin Glass Violet: Frosted glass on deep violet with a purple and pink glow",
+        "Id": "org.novrin.glass-violet.desktop",
+        "License": "GPL-2.0-or-later",
+        "Name": "Novrin Glass Violet",
+        "Version": "0.1"
+    },
+    "X-Plasma-MainScript": "defaults",
+    "X-Plasma-RootContainmentLayout": "org.kde.plasma.desktop-layout.js"
+}

@@ -146,6 +146,16 @@ vpn_user() {  # the desktop user who asked (pkexec or sudo): their passwd line
     getent passwd "${uid}" || true
 }
 
+vpn_user_copy() {  # vpn_user_copy USER DIR FILE SRC: SRC to FILE in DIR as USER (0600, folders 0700), quietly
+    (
+        umask 077
+        runuser -u "$1" -- mkdir -p "$2" \
+            && runuser -u "$1" -- chmod 0700 "$(dirname "$2")" "$2" \
+            && runuser -u "$1" -- tee "$3" < "$4" > /dev/null \
+            && runuser -u "$1" -- chmod 0600 "$3"
+    ) 2> /dev/null
+}
+
 vpn_add() {
     local name="$1" n f used e ula priv pub psk client pw user home dir out
     vpn_name_ok "${name}" || vpn_fail "invalid name"
@@ -175,23 +185,20 @@ vpn_add() {
         "DNS = 10.66.0.1, ${ula}1" "" "[Peer]" "PublicKey = $(cat "${VPN_DIR}/keys/server.pub")" \
         "PresharedKey = ${psk}" "Endpoint = ${e}:${VPN_PORT}" "AllowedIPs = 0.0.0.0/0, ::/0" \
         "PersistentKeepalive = 25" > "${client}")
-    echo "${name}" >> "${VPN_DIR}/devices.list"
-    vpn_render
-    vpn_sync
     out="${client}"
     pw="$(vpn_user)"
-    if [[ -n "${pw}" ]]; then  # a copy the user owns, written as that user
+    if [[ -n "${pw}" ]]; then  # a copy the user owns, written as that user, before the peer goes live
         user="${pw%%:*}"; home="$(cut -d: -f6 <<< "${pw}")"
         dir="${home}/.local/share/novrin-server/wireguard"
         out="${dir}/${name}.conf"
-        (
-            umask 077
-            runuser -u "${user}" -- mkdir -p "${dir}"
-            runuser -u "${user}" -- chmod 0700 "$(dirname "${dir}")" "${dir}"
-            runuser -u "${user}" -- tee "${out}" < "${client}" > /dev/null
-            runuser -u "${user}" -- chmod 0600 "${out}"
-        )
+        if ! vpn_user_copy "${user}" "${dir}" "${out}" "${client}"; then
+            rm -f "${VPN_DIR}/peers/${name}.env" "${client}"  # nothing of the device is left behind
+            vpn_fail "could not write the device file"
+        fi
     fi
+    echo "${name}" >> "${VPN_DIR}/devices.list"
+    vpn_render
+    vpn_sync
     echo "conf=${out}"
     if [ -t 2 ]; then qrencode -t ansiutf8 < "${client}" >&2; fi
 }

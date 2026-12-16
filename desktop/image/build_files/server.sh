@@ -8,7 +8,7 @@ SERVER="${RUNTIME}/server"
 # --- Fedora packages, installed so that nothing already in the image changes ---------------------
 # Their new dependencies may come in; an upgrade or removal of anything already installed fails.
 SERVER_RPMS=(cockpit cockpit-podman cockpit-storaged cockpit-networkmanager cockpit-files docker-cli docker-compose caddy borgmatic
-    fail2ban-server fail2ban-firewalld qrencode)
+    fail2ban-server fail2ban-firewalld qrencode nss-tools)
 for p in restic samba podman tailscale netavark wireguard-tools miniupnpc; do
     rpm -q "${p}" >/dev/null || { echo "${p} is not in the image: Novrin Server expects it from the desktop" >&2; exit 1; }
 done
@@ -121,6 +121,18 @@ put "${SERVER}/config/forgejorunner/novrin-runner.sysusers" /usr/lib/sysusers.d/
 systemctl enable cockpit.socket podman.socket caddy.service podman-auto-update.timer novrin-ca-trust.path novrin-ca-trust.service
 for unit in cockpit.socket podman.socket caddy.service tailscaled.service podman-auto-update.timer novrin-ca-trust.path novrin-ca-trust.service; do
     systemctl is-enabled "${unit}" >/dev/null || { echo "${unit} not enabled" >&2; exit 1; }
+done
+# novrin-ca-trust-user (R43-2): each person's NSS database (Chrome, Brave) trusts that anchor too, at
+# login and when it changes. User units, in their own folder so the system-unit install above skips them.
+put_exec "${SERVER}/libexec/novrin-ca-trust-user" /usr/libexec/novrin-server/novrin-ca-trust-user
+for unit in novrin-ca-trust-user.service novrin-ca-trust-user.path; do
+    put "${SERVER}/systemd/user/${unit}" "/usr/lib/systemd/user/${unit}"
+done
+systemctl --global enable novrin-ca-trust-user.path novrin-ca-trust-user.service
+test -x /usr/libexec/novrin-server/novrin-ca-trust-user \
+    || { echo "novrin-ca-trust-user not installed" >&2; exit 1; }
+for unit in novrin-ca-trust-user.path novrin-ca-trust-user.service; do
+    test -L "/etc/systemd/user/default.target.wants/${unit}" || { echo "${unit} not enabled for every user" >&2; exit 1; }
 done
 
 # --- Firewall: Shield's zones are not touched; the LAN policy only adds from novrin-home to the host.

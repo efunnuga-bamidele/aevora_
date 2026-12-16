@@ -298,6 +298,7 @@ jobs:
           desktop/shell/runtime/server/prepare.d/*.sh desktop/shell/runtime/server/hooks.d/*.sh
           desktop/shell/runtime/server/config/mosquitto/entry.sh tools/tests/test-novrin-server-remote.sh tools/tests/test-echo-edition.sh tools/tests/test-server-apps.sh
           tools/build-server-manual.sh tools/tests/test-server-manual.sh tools/tests/test-server-ca-trust.sh
+          desktop/shell/runtime/server/libexec/novrin-ca-trust-user
 
   server-manual:
     name: Novrin Server Manual (PDF)

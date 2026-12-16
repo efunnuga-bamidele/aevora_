@@ -60,6 +60,62 @@ run; r=$?
 [[ ${r} -ne 0 && "$(cat "${ANCHOR}")" == "${before}" && "$(calls)" -eq 2 ]]
 result "ca-trust: a file that is not a certificate is refused" $?
 
+# --- novrin-ca-trust-user: the root in each person's NSS database (Chrome, Brave) -------------------
+USER_BIN="${SRV}/libexec/novrin-ca-trust-user"
+NICK="Novrin Server (Caddy local CA)"
+UANCHOR="${WORK}/user-anchor.crt"; DB="${WORK}/nssdb"; CU="${WORK}/certutil"
+mkdir -p "${WORK}/cubin" "${CU}"
+# A fake certutil: -N makes cert9.db, -A keeps the certificate, -L -n prints it, -D deletes it; each
+# call is logged as its first argument, with -n's nickname and -d's database checked on the way.
+cat > "${WORK}/cubin/certutil" <<'STUB'
+#!/usr/bin/bash
+set -u
+CU="${FAKE_CERTUTIL_STATE:?}"; op="$1"; shift
+echo "${op}" >> "${CU}/log"
+db=""; nick=""; in=""; trust=""
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        -d) db="$2"; shift 2 ;; -n) nick="$2"; shift 2 ;; -i) in="$2"; shift 2 ;; -t) trust="$2"; shift 2 ;;
+        *) shift ;;
+    esac
+done
+[[ "${db}" == "${FAKE_CERTUTIL_DB:?}" ]] || { echo "certutil: wrong database ${db}" >&2; exit 1; }
+[[ "${op}" == -N || "${nick}" == "${FAKE_CERTUTIL_NICK:?}" ]] || { echo "certutil: wrong nickname" >&2; exit 1; }
+case "${op}" in
+    -N) mkdir -p "${db#sql:}"; : > "${db#sql:}/cert9.db" ;;
+    -A) [[ "${trust}" == "C,," ]] || exit 1; cp "${in}" "${CU}/cert" ;;
+    -L) [[ -f "${CU}/cert" ]] || exit 255; cat "${CU}/cert" ;;
+    -D) [[ -f "${CU}/cert" ]] || exit 255; rm -f "${CU}/cert" ;;
+    *) exit 1 ;;
+esac
+STUB
+chmod +x "${WORK}/cubin/certutil"
+urun() {
+    : > "${CU}/log"
+    ANCHOR="${UANCHOR}" NSSDB="sql:${DB}" FAKE_CERTUTIL_STATE="${CU}" FAKE_CERTUTIL_DB="sql:${DB}" FAKE_CERTUTIL_NICK="${NICK}" \
+        PATH="${WORK}/cubin:${PATH}" bash "${USER_BIN}" > "${WORK}/uout" 2>&1
+}
+ops() { paste -sd' ' "${CU}/log"; }
+fp() { openssl x509 -noout -fingerprint -sha256 -in "$1"; }
+
+urun; r=$?
+[[ ${r} -eq 0 && ! -s "${CU}/log" && ! -e "${DB}" ]]
+result "ca-trust-user: no anchor yet, certutil is not called" $?
+
+cp "${WORK}/ca1.crt" "${UANCHOR}"
+urun; r=$?
+[[ ${r} -eq 0 && "$(ops)" == "-N -L -A" && -f "${DB}/cert9.db" && "$(fp "${CU}/cert")" == "$(fp "${WORK}/ca1.crt")" ]]
+result "ca-trust-user: no database yet, it is made (-N) and the root added (-A, C,,)" $?
+
+urun; r=$?
+[[ ${r} -eq 0 && "$(ops)" == "-L" ]]
+result "ca-trust-user: the same fingerprint is already there, nothing is added or deleted" $?
+
+cp "${WORK}/ca2.crt" "${UANCHOR}"
+urun; r=$?
+[[ ${r} -eq 0 && "$(ops)" == "-L -D -A" && "$(fp "${CU}/cert")" == "$(fp "${WORK}/ca2.crt")" ]]
+result "ca-trust-user: a rotated root, the old one is deleted (-D) and the new one added (-A)" $?
+
 # --- units and image wiring ---------------------------------------------------------------------
 P="${SRV}/systemd/novrin-ca-trust.path"; S="${SRV}/systemd/novrin-ca-trust.service"
 grep -qx "PathChanged=${CADDY_CA}" "${P}" 2>/dev/null && grep -qx 'Unit=novrin-ca-trust.service' "${P}" \
@@ -73,6 +129,25 @@ grep -q "systemctl enable .*novrin-ca-trust.path novrin-ca-trust.service" "${SER
     && grep -q -- "-o -name '\*.path'" "${SERVER_SH}" \
     && grep -q 'for unit in novrin-ca-trust.path novrin-ca-trust.service; do' "${BUILD}"
 result "image: server.sh installs, enables and asserts the units; build.sh asserts they are absent in Normal" $?
+
+UP="${SRV}/systemd/user/novrin-ca-trust-user.path"; US="${SRV}/systemd/user/novrin-ca-trust-user.service"
+grep -qx 'PathChanged=/etc/pki/ca-trust/source/anchors/novrin-server-caddy.crt' "${UP}" 2>/dev/null \
+    && grep -qx 'Unit=novrin-ca-trust-user.service' "${UP}" && grep -qx 'Type=oneshot' "${US}" 2>/dev/null \
+    && grep -qx 'ExecStart=/usr/libexec/novrin-server/novrin-ca-trust-user' "${US}" \
+    && grep -qx 'WantedBy=default.target' "${UP}" && grep -qx 'WantedBy=default.target' "${US}" \
+    && ! grep -qE '^(MemoryHigh|MemoryMax)=' "${UP}" "${US}" && [[ -x "${USER_BIN}" ]]
+result "user units: the path unit watches the anchor and starts the oneshot at login (no memory ceiling)" $?
+
+# shellcheck disable=SC2016  # the quoted strings are server.sh/build.sh source text to find, not expansions
+grep -qw nss-tools <<<"$(sed -n '/^SERVER_RPMS=(/,/)/p' "${SERVER_SH}")" \
+    && grep -q 'put_exec "${SERVER}/libexec/novrin-ca-trust-user" /usr/libexec/novrin-server/novrin-ca-trust-user' "${SERVER_SH}" \
+    && grep -q 'put "${SERVER}/systemd/user/${unit}" "/usr/lib/systemd/user/${unit}"' "${SERVER_SH}" \
+    && grep -qx 'systemctl --global enable novrin-ca-trust-user.path novrin-ca-trust-user.service' "${SERVER_SH}" \
+    && grep -q 'test -x /usr/libexec/novrin-server/novrin-ca-trust-user' "${SERVER_SH}" \
+    && grep -q 'test -L "/etc/systemd/user/default.target.wants/${unit}"' "${SERVER_SH}" \
+    && grep -q 'for unit in novrin-ca-trust-user.path novrin-ca-trust-user.service; do  # R43-2' "${BUILD}" \
+    && grep -q '! -e /usr/libexec/novrin-server/novrin-ca-trust-user' "${BUILD}"
+result "image: server.sh lists nss-tools, installs the helper and enables both user units for everyone; Normal asserts their absence" $?
 
 echo "${pass} passed, ${fail} failed"
 [[ "${fail}" -eq 0 ]]

@@ -158,8 +158,8 @@ for l in "assert_line /usr/share/applications/org.novrin.ai.deepseek.desktop 'Ex
          'test -s /usr/share/flatpak/preinstall.d/novrin-bottles.preinstall' \
          '[[ -x /usr/bin/waydroid ]] || { echo "waydroid missing" >&2; exit 1; }' \
          "[[ \"\$(systemctl is-enabled waydroid-container.service)\" == enabled ]] \\"; do
-    awk -v l="${l}" '/^if novrin_has_desktop_apps; then$/ { d++ } /^fi  # novrin_has_desktop_apps$/ { d-- }
-        $0 == l { found = 1; if (d == 0) bad = 1 } END { exit (found && !bad) ? 0 : 1 }' "${BUILD}" \
+    L="${l}" awk '/^if novrin_has_desktop_apps; then$/ { d++ } /^fi  # novrin_has_desktop_apps$/ { d-- }
+        $0 == ENVIRON["L"] { found = 1; if (d == 0) bad = 1 } END { exit (found && !bad) ? 0 : 1 }' "${BUILD}" \
         || { echo "    not guarded (or missing): ${l}"; ok=1; }
 done
 grep -qxF "for icon in chatgpt claude gemini copilot github-copilot \$(novrin_has_desktop_apps && echo deepseek perplexity vscode); do" "${BUILD}" || ok=1

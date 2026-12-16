@@ -34,6 +34,7 @@ const cases = [
     ["vpn add-device", B.vpnAddDevice("phone"), [[N, "vpn", "add-device", "phone", "--json"], R, null]],
     ["vpn remove-device", B.vpnRemoveDevice("phone"), [[N, "vpn", "remove-device", "phone"], R, null]],
     ["vpn status", B.vpnStatus(), [[N, "vpn", "status"], R, null]],
+    ["vpn list", B.vpnList(), [[N, "vpn", "list", "--json"], R, null]],
     ["backup now", B.backupNow(), [[N, "backup", "now"], R, null]],
     ["backup status", B.backupStatus(), [[N, "backup", "status"], R, null]],
     ["backup setup usb", B.backupSetupUsb(), [[N, "backup", "setup", "usb"], R, null]],
@@ -162,6 +163,8 @@ check("parse.bans", C.parse.bans('{"jails":[{"name":"sshd","banned":["203.0.113.
 check("parse.sambaUsers", C.parse.sambaUsers('{"users":["ada"]}').users, ["ada"]);
 check("parse.vpnDevice needs conf and qr_svg", [throws(() => C.parse.vpnDevice('{"name":"p"}')),
     C.parse.vpnDevice('{"name":"p","conf":"[Interface]","qr_svg":"<svg/>"}').name], [true, "p"]);
+check("parse.vpnDevices", [C.parse.vpnDevices('{"devices":[{"name":"phone","ipv4":"10.66.0.2","ipv6":"fd00:1:2:66::2"}]}').devices[0].name,
+    throws(() => C.parse.vpnDevices('{"names":[]}')), throws(() => C.parse.vpnDevices("phone 10.66.0.2"))], ["phone", true, true]);
 check("parseJSON refuses a bare value", throws(() => C.parseJSON("3", "x")), true);
 check("safeHttpUrl", ["https://h.local:8420/", "javascript:alert(1)", "data:text/html,x", "http://h/\"onx", null, "HTTP://h/"].map(C.safeHttpUrl),
     ["https://h.local:8420/", null, null, null, null, "HTTP://h/"]);
@@ -194,6 +197,9 @@ check("the page spawns in one place, and runs commands only through act()",
     [(js.match(/cockpit\.spawn\(/g) || []).length, (js.match(/\brun\(/g) || []).length], [1, 2]);
 check("act() confirms DESTRUCTIVE actions", /async function act\(cmd\) \{\s*if \(C\.DESTRUCTIVE\.has\(cmd\.action\)\)/.test(js), true);
 check("the VPN QR is an image from a Blob URL", /new Blob\(\[dev\.qr_svg\]/.test(js) && /URL\.createObjectURL/.test(js), true);
+check("the VPN panel lists vpn list's devices, each with a Remove that goes through act()",
+    [html.includes('id="vpn-devices"'), /C\.parse\.vpnDevices\(await act\(B\.vpnList\(\)\)\)/.test(js),
+        /\$\("#vpn-devices"\)/.test(js), /act\(B\.vpnRemoveDevice\(d\.name\)\)/.test(js)], [true, true, true, true]);
 check("commands.js uses no DOM or cockpit", /\b(document|window|cockpit)\./.test(cj.replace(/^\s*\/\/.*$/gm, "")), false);
 const css = read("novrin-server.css");
 check("CSS: one column under 640px", /@media \(max-width: 640px\)[\s\S]*grid-template-columns: 1fr/.test(css), true);

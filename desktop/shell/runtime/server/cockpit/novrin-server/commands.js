@@ -124,6 +124,7 @@
         vpnAddDevice: (d) => root("vpnAddDevice", name(d), ["vpn", "add-device", d, "--json"]),
         vpnRemoveDevice: (d) => root("vpnRemoveDevice", name(d), ["vpn", "remove-device", d]),
         vpnStatus: () => root("vpnStatus", "", ["vpn", "status"]),
+        vpnList: () => root("vpnList", "", ["vpn", "list", "--json"]),
         backupNow: () => root("backupNow", "", ["backup", "now"]),
         backupStatus: () => root("backupStatus", "", ["backup", "status"]),
         backupSetupUsb: (diskUuid) => (diskUuid
@@ -232,6 +233,7 @@
                 throw new Error("novrin-server vpn add-device: no conf or qr_svg in the output");
             return v;
         },
+        vpnDevices: (t) => needArray(parseJSON(t, "novrin-server vpn list"), "devices", "novrin-server vpn list"),
     };
 
     // An app's address as a link target: http(s) only (never javascript: or data:), else null.

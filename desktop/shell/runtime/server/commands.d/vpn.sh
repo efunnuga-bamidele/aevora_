@@ -5,7 +5,7 @@
 #:   novrin-server vpn enable | disable     the VPN server on or off (keys and devices are kept)
 #:   novrin-server vpn add-device <name> [--json]  a new device: its config file, and a QR code (--json: as SVG)
 #:   novrin-server vpn remove-device <name> revoke a device
-#:   novrin-server vpn list                 the devices and their addresses
+#:   novrin-server vpn list [--json]        the devices and their addresses (--json: {"devices":[{name, ipv4, ipv6}]})
 
 VPN_DIR="${STATE}/wireguard"
 VPN_CONF="${ROOT}/etc/wireguard/wg0.conf"
@@ -221,15 +221,27 @@ vpn_remove() {
     echo "${name} is removed: it can no longer connect."
 }
 
-vpn_list() {
-    local name f ula
+vpn_rows() {  # each device's name, IPv4 and IPv6 address, tab-separated; never a key
+    local name f ula n
     ula="$(vpn_ula)"
     [[ -f "${VPN_DIR}/devices.list" ]] || return 0
     while IFS= read -r name; do
         f="${VPN_DIR}/peers/${name}.env"
         [[ -f "${f}" ]] || continue
-        printf '%-32s 10.66.0.%-4s %s%s\n' "${name}" "$(kv_get "${f}" N)" "${ula}" "$(kv_get "${f}" N)"
+        n="$(kv_get "${f}" N)"
+        printf '%s\t10.66.0.%s\t%s%s\n' "${name}" "${n}" "${ula}" "${n}"
     done < "${VPN_DIR}/devices.list"
+}
+
+vpn_list() {  # vpn_list [--json]
+    local name v4 v6
+    if [[ "${1:-}" == --json ]]; then
+        vpn_rows | jq -Rnc '{devices: [inputs | split("\t") | {name: .[0], ipv4: .[1], ipv6: .[2]}]}'
+        return
+    fi
+    while IFS=$'\t' read -r name v4 v6; do
+        printf '%-32s %-12s %s\n' "${name}" "${v4}" "${v6}"
+    done < <(vpn_rows)
 }
 
 cmd_main() {
@@ -239,7 +251,7 @@ cmd_main() {
         disable) [[ $# -eq 1 ]] || usage; need_root; vpn_disable ;;
         add-device) [[ $# -eq 2 || ($# -eq 3 && "$3" == --json) ]] || usage; vpn_add "$2" "${3:-}" ;;
         remove-device) [[ $# -eq 2 ]] || usage; vpn_remove "$2" ;;
-        list) [[ $# -eq 1 ]] || usage; need_root; vpn_list ;;
+        list) [[ $# -eq 1 || ($# -eq 2 && "$2" == --json) ]] || usage; need_root; vpn_list "${2:-}" ;;
         *) usage ;;
     esac
 }

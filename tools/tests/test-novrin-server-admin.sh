@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Tests for the Novrin Server admin commands a Cockpit page calls: "novrin-server bans" (fail2ban
 # bans per jail, unban), "novrin-server samba-user" (Samba passwords, the password only ever on
-# stdin) and "novrin-server vpn add-device <name> --json" (the config path and its QR code as SVG).
+# stdin), "novrin-server vpn add-device <name> --json" (the config path and its QR code as SVG) and
+# "novrin-server vpn list --json" (each device's name and addresses, never a key).
 # Runs in a temporary root with stubs that log their argv (and smbpasswd's stdin). Needs jq.
 # Usage: bash tools/tests/test-novrin-server-admin.sh
 set -uo pipefail
@@ -147,6 +148,23 @@ ns vpn add-device laptop && [[ "$(cat "${OUT}")" == "conf=${COPIES}/laptop.conf"
 result "vpn add-device laptop (no --json): stdout is only conf=<user copy>, no QR off a terminal, no jq" $?
 ! ns vpn add-device tablet --yaml && ! grep -qxF tablet "${W}/devices.list"
 result "vpn add-device tablet --yaml: usage, nothing added" $?
+
+# --- vpn list --json ---------------------------------------------------------------------------
+ULA="$(sed -n 's/^ULA_PREFIX=//p' "${W}/server.env")"
+ns vpn list --json && jq -e --arg u "${ULA}" '
+    (keys == ["devices"]) and (.devices | all(keys == ["ipv4", "ipv6", "name"]))
+    and .devices == [{name: "phone", ipv4: "10.66.0.2", ipv6: ($u + "2")}, {name: "laptop", ipv4: "10.66.0.3", ipv6: ($u + "3")}]' \
+    < "${OUT}" > /dev/null && [[ -n "${ULA}" && "$(wc -l < "${OUT}")" -eq 1 ]]
+result "vpn list --json: one line {\"devices\":[{\"name\",\"ipv4\",\"ipv6\"}]} in devices.list order" $?
+! grep -qE 'priv-|pub-|psk-|PrivateKey|PresharedKey' "${OUT}" "${ERR}" && ! grep -qF "$(cat "${W}/keys/server.key")" "${OUT}"
+result "vpn list --json: no private, public, preshared or server key" $?
+ns vpn list && [[ "$(cat "${OUT}")" == "$(printf '%-32s 10.66.0.%-4s %s%s\n' phone 2 "${ULA}" 2 laptop 3 "${ULA}" 3)" ]] && ! called '^jq'
+result "vpn list (no --json): the same \"name 10.66.0.N ULA N\" columns as before, no jq" $?
+ns vpn add-device spare && ns vpn remove-device spare && ns vpn list --json \
+    && jq -e '[.devices[].name] == ["phone", "laptop"]' < "${OUT}" > /dev/null
+result "vpn list --json: a removed device is gone" $?
+! ns vpn list --yaml && ! ns vpn list --json extra
+result "vpn list --yaml / --json extra: usage" $?
 
 echo "${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]

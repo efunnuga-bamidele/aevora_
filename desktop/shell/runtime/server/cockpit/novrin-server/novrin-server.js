@@ -268,7 +268,20 @@
     async function loadVpn() {
         const panel = $("#p-vpn");
         const out = await busy(null, panel, () => act(B.vpnStatus()));
-        if (out != null) kvList($("#vpn-status"), C.parseKV(out));
+        if (out == null) return;
+        kvList($("#vpn-status"), C.parseKV(out));
+        const v = await busy(null, panel, async () => C.parse.vpnDevices(await act(B.vpnList())));
+        if (!v) return;
+        const ul = clear($("#vpn-devices"));
+        if (!v.devices.length) ul.append(el("li", { class: "row sub", text: "No devices yet." }));
+        for (const d of v.devices) {
+            const b = el("button", { type: "button", class: "btn danger", text: "Remove" });
+            b.addEventListener("click", () => busy(b, panel, async () => {
+                if (await act(B.vpnRemoveDevice(d.name)) != null) await loadVpn();
+            }));
+            const addrs = el("code", { text: [d.ipv4, d.ipv6].filter((a) => typeof a === "string").join(" ") });
+            ul.append(el("li", { class: "row" }, el("span", null, el("strong", { text: d.name }), " ", addrs), b));
+        }
     }
     let blobUrls = [];
     function wireVpn() {

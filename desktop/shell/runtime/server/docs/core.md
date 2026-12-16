@@ -21,7 +21,7 @@ Everything under `/var/lib/novrin-server` is in the nightly backups once they ar
 - What it does: puts every web app behind HTTPS on the LAN and, with `novrin-server remote on`, on
   the Tailscale name. The apps themselves listen on `127.0.0.1` only.
 - Certificates: on the LAN, Caddy signs them with its own local root certificate. This server
-  trusts it by itself (system store, and each person's Chrome/Brave database at login; restart the
+  trusts it by itself (system store, and each person's Chromium-browser database at login; restart the
   browser once). Other devices download it from `https://<host>.local/novrin-ca.crt`;
   `novrin-server ca` prints that address, its SHA-256 fingerprint to check on the device, and how
   to trust it on each kind of device.

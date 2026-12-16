@@ -87,7 +87,7 @@ until the device trusts it.
 
 - **This server** trusts it by itself. Once Caddy has made its root (on its first start), it is
   added to the system's trusted certificates, and again whenever it changes (`novrin-ca-trust`).
-  Chrome and Brave read only each person's own certificate database, so the root is also added
+  Chromium-based browsers read only each person's own certificate database, so the root is also added
   there at every login and when it changes (`novrin-ca-trust-user`). Restart the browser once
   afterwards.
 - **Phones and other PCs**: open `https://<host>.local/novrin-ca.crt` on the device (it warns once,

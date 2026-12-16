@@ -1,9 +1,9 @@
 # Novrin Server (R43-2): put Caddy's local root, from the system anchors, into this person's NSS
-# database, which Chrome and Brave read. At login and from novrin-ca-trust-user.path. User unit,
+# database, which Chromium-based browsers read. At login and from novrin-ca-trust-user.path. User unit,
 # enabled for everyone by server.sh.
 [Unit]
 ConditionUser=!@system
-Description=Novrin Server: trust Caddy's local root certificate in Chrome and Brave
+Description=Novrin Server: trust Caddy's local root certificate in Chromium-based browsers
 Documentation=file:///usr/libexec/novrin-server/novrin-ca-trust-user
 
 [Service]

@@ -1,6 +1,6 @@
 #!/usr/bin/bash
 # novrin-ca-trust-user (R43-2): put Caddy's local root, as novrin-server ca-trust left it in the system
-# anchors, into this person's NSS database too. Chrome and Brave on Linux take locally added roots from
+# anchors, into this person's NSS database too. Chromium-based browsers on Linux take locally added roots from
 # the NSS Shared DB only (system anchors reach them through the NSS roots module, whose trust they
 # skip), so https://<host>.local stayed "Not secure" there. Runs at login and when the anchor changes
 # (novrin-ca-trust-user.service/.path, user units). Nothing while there is no anchor; nothing when the

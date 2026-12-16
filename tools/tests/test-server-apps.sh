@@ -98,19 +98,26 @@ server_line '# Server: no VLC or Elisa, so their video and audio lines go (each 
     && [[ "$(diff "${RT}/kde-mimeapps.list" "${WORK}/mime" | grep -c '^<')" -eq 50 ]] \
     && [[ "$(diff "${RT}/kde-mimeapps.list" "${WORK}/mime" | grep -c '^>')" -eq 0 ]]
 result "Server's kde-mimeapps.list loses its 24 VLC and 26 Elisa lines and nothing else" $?
+cp "${RT}/kde-mimeapps.list" "${WORK}/mime-win"
+server_line '# Server: no Bottles, so no Windows-program handler: its five .exe/.msi lines go from each section.' \
+        /etc/xdg/kde-mimeapps.list "${WORK}/mime-win" \
+    && ! grep -q 'windows-app' "${WORK}/mime-win" \
+    && [[ "$(diff "${RT}/kde-mimeapps.list" "${WORK}/mime-win" | grep -c '^<')" -eq 10 ]] \
+    && [[ "$(diff "${RT}/kde-mimeapps.list" "${WORK}/mime-win" | grep -c '^>')" -eq 0 ]]
+result "Server's kde-mimeapps.list loses its ten Windows-program lines and nothing else" $?
 printf '[Desktop Entry]\nName=Emoji Selector\nNoDisplay=false\n\n[Desktop Action x]\nName=X\n' > "${WORK}/emojier"
 server_line '# Server: the Emoji Selector (plasma-desktop, kept) is hidden from the menu.' \
         /usr/share/applications/org.kde.plasma.emojier.desktop "${WORK}/emojier" \
     && [[ "$(sed -n 2p "${WORK}/emojier")" == NoDisplay=true && "$(grep -c '^NoDisplay=' "${WORK}/emojier")" -eq 1 ]]
 result "Server hides the Emoji Selector with NoDisplay=true (package kept)" $?
 
-# --- the old names (compat) of these apps go in Server: exactly these eight -------------------------
+# --- the old names (compat) of these apps go in Server: exactly these ten -------------------------
 COMPAT="$(grep -o -E "grep -l -E '\^\(exec novrin-vscode [^']*'" "${BUILD}" | head -1 | sed "s/^grep -l -E '//; s/'\$//")"
 got="$(cd "${RT}/compat" && grep -l -E "${COMPAT}" bin/* applications/*.desktop 2>/dev/null | sort | tr '\n' ' ')"
 pre="applications/org.$(printf '%s' a e v o r a)"
-want="${pre}.ai.deepseek.desktop ${pre}.ai.install-local.desktop ${pre}.ai.perplexity.desktop ${pre}.bundle.developer.desktop ${pre}.bundle.engineering.desktop ${pre}.netflix.desktop ${pre}.vscode.desktop bin/$(printf '%s' a e v o r a)-vscode "
+want="${pre}.ai.deepseek.desktop ${pre}.ai.install-local.desktop ${pre}.ai.perplexity.desktop ${pre}.bundle.developer.desktop ${pre}.bundle.engineering.desktop ${pre}.netflix.desktop ${pre}.vscode.desktop ${pre}.windows-app.desktop bin/$(printf '%s' a e v o r a)-run-exe bin/$(printf '%s' a e v o r a)-vscode "
 [[ -n "${COMPAT}" && "${got}" == "${want}" ]]
-result "build.sh drops exactly the eight old names of these apps in Server" $?
+result "build.sh drops exactly the ten old names of these apps in Server" $?
 [[ "${got}" == "${want}" ]] || echo "    got: ${got}"
 
 # --- per-edition assertions, after server.sh ---------------------------------------------------------

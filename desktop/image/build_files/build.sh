@@ -408,9 +408,14 @@ fi  # novrin_has_desktop_apps
 put "${RUNTIME}/flatpak/novrin-office.preinstall" /usr/share/flatpak/preinstall.d/novrin-office.preinstall
 # Dates, numbers and currency follow British conventions unless the user chooses otherwise.
 printf '[Formats]\nLANG=en_GB.UTF-8\n' > "${PROFILE}/plasma-localerc"
+if novrin_has_desktop_apps; then
 put_exec "${RUNTIME}/bin/novrin-run-exe" /usr/bin/novrin-run-exe
 put "${RUNTIME}/applications/org.novrin.windows-app.desktop" /usr/share/applications/org.novrin.windows-app.desktop
+fi  # novrin_has_desktop_apps
 put "${RUNTIME}/kde-mimeapps.list" /etc/xdg/kde-mimeapps.list
+# Server: no Bottles, so no Windows-program handler: its five .exe/.msi lines go from each section.
+novrin_has_desktop_apps || [[ "$(sed -i -e '/^[^=]*=org\.novrin\.windows-app\.desktop;\?$/{w /dev/stdout' -e 'd}' /etc/xdg/kde-mimeapps.list | wc -l)" -eq 10 ]] \
+    || { echo "Server edition: kde-mimeapps.list's ten Windows-program lines not found" >&2; exit 1; }
 # Server: no ECHO, so no novrin-echo: handler (one line in Default Applications, one in Added Associations).
 novrin_has_echo || [[ "$(sed -i -e '/^x-scheme-handler\/novrin-echo=/{w /dev/stdout' -e 'd}' /etc/xdg/kde-mimeapps.list | wc -l)" -eq 2 ]] \
     || { echo "Server edition: kde-mimeapps.list's two novrin-echo lines not found" >&2; exit 1; }
@@ -1669,7 +1674,7 @@ for alias in "${RUNTIME}"/compat/applications/*.desktop; do put "${alias}" "/usr
 novrin_has_echo || while IFS= read -r f; do rm -f -- "/usr/bin/${f##*/}" "/usr/share/applications/${f##*/}"; done \
     < <(grep -l -E '^(exec novrin-echo-|Icon=org\.novrin\.echo$)' "${RUNTIME}"/compat/bin/* "${RUNTIME}"/compat/applications/*.desktop)  # novrin_has_echo: Server drops the old names of ECHO
 novrin_has_desktop_apps || while IFS= read -r f; do rm -f -- "/usr/bin/${f##*/}" "/usr/share/applications/${f##*/}"; done \
-    < <(grep -l -E '^(exec novrin-vscode |Exec=novrin-vscode$|Exec=novrin-web-app (deepseek|perplexity|netflix)$|Exec=novrin-bundle --choose (ai|developer|engineering)$)' "${RUNTIME}"/compat/bin/* "${RUNTIME}"/compat/applications/*.desktop)  # Server drops the old names of the apps it leaves out
+    < <(grep -l -E '^(exec novrin-vscode |exec novrin-run-exe |Exec=novrin-vscode$|Exec=novrin-run-exe %f$|Exec=novrin-web-app (deepseek|perplexity|netflix)$|Exec=novrin-bundle --choose (ai|developer|engineering)$)' "${RUNTIME}"/compat/bin/* "${RUNTIME}"/compat/applications/*.desktop)  # Server drops the old names of the apps it leaves out
 systemctl --global enable novrin-user-updates.service
 test -x /usr/libexec/kf6/kconf_update || { echo "kconf_update missing: Novrin's user updates cannot run" >&2; exit 1; }
 test -L /etc/systemd/user/plasma-workspace.target.wants/novrin-user-updates.service \
@@ -1991,7 +1996,7 @@ else
     ! grep -rlsE '^Exec=novrin-bundle|^Exec=novrin-web-app (deepseek|perplexity|netflix)$' /usr/share/applications /etc/xdg/autostart \
         || { echo "Server edition: an entry above still offers a removed app" >&2; exit 1; }
     for f in "${RUNTIME}"/compat/bin/* "${RUNTIME}"/compat/applications/*.desktop; do  # their old names (compat)
-        grep -q -E '^(exec novrin-vscode |Exec=novrin-vscode$|Exec=novrin-web-app (deepseek|perplexity|netflix)$|Exec=novrin-bundle --choose (ai|developer|engineering)$)' "${f}" || continue
+        grep -q -E '^(exec novrin-vscode |exec novrin-run-exe |Exec=novrin-vscode$|Exec=novrin-run-exe %f$|Exec=novrin-web-app (deepseek|perplexity|netflix)$|Exec=novrin-bundle --choose (ai|developer|engineering)$)' "${f}" || continue
         [[ ! -e "/usr/bin/${f##*/}" && ! -e "/usr/share/applications/${f##*/}" ]] || { echo "Server edition: old name ${f##*/} is installed" >&2; exit 1; }
     done
     assert_line /usr/share/applications/org.kde.plasma.emojier.desktop 'NoDisplay=true'
@@ -2194,8 +2199,8 @@ for theme in Novrin NovrinDark; do
         test -s "/usr/share/icons/${theme}/${f}" || { echo "icon theme ${theme} incomplete: ${f}" >&2; exit 1; }
     done
 done
-test -x /usr/bin/novrin-run-exe
 if novrin_has_desktop_apps; then
+test -x /usr/bin/novrin-run-exe
 test -s /usr/share/flatpak/preinstall.d/novrin-bottles.preinstall
 fi  # novrin_has_desktop_apps
 # The Novrin browser is Chrome, the default for web pages, its policies valid. R21: the Chromium
@@ -2435,7 +2440,9 @@ assert_line "${PROFILE}/plasma-localerc" 'LANG=en_GB.UTF-8'
 # Captured first: "locale -a | grep -q" can fail under pipefail when grep exits early.
 LOCALES="$(locale -a)"
 grep -qix 'en_GB.utf8' <<<"${LOCALES}" || { echo "en_GB locale missing from the image" >&2; exit 1; }
-assert_line /etc/xdg/kde-mimeapps.list 'application/x-ms-dos-executable=org.novrin.windows-app.desktop'
+novrin_has_desktop_apps && assert_line /etc/xdg/kde-mimeapps.list 'application/x-ms-dos-executable=org.novrin.windows-app.desktop'
+novrin_has_desktop_apps || { [[ ! -e /usr/bin/novrin-run-exe && ! -e /usr/share/applications/org.novrin.windows-app.desktop ]] \
+    && ! grep -q 'windows-app' /etc/xdg/kde-mimeapps.list; } || { echo "Server edition: the Windows-program handler is installed" >&2; exit 1; }
 for scheme in NovrinDawn NovrinDusk NovrinCoast NovrinSage NovrinEmber NovrinGraphite; do
     test -s "/usr/share/color-schemes/${scheme}.colors" || { echo "colour scheme ${scheme} missing" >&2; exit 1; }
 done

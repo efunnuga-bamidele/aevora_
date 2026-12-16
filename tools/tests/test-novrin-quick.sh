@@ -88,7 +88,8 @@ bash "${SCRIPT}" sync-style
 rm -f "${WORK}/widgetstyle"
 
 # R22: GTK 3 apps get Breeze on light looks and Breeze-Dark on dark ones (gtk-theme-name was empty).
-for pair in dawn:Breeze coast:Breeze sage:Breeze mac:Breeze eleven:Breeze dusk:Breeze-Dark ember:Breeze-Dark graphite:Breeze-Dark macdusk:Breeze-Dark; do
+for pair in dawn:Breeze coast:Breeze sage:Breeze mac:Breeze eleven:Breeze dusk:Breeze-Dark ember:Breeze-Dark graphite:Breeze-Dark macdusk:Breeze-Dark \
+    glass-navy:Breeze-Dark glass-violet:Breeze-Dark glass-emerald:Breeze-Dark glass-ember:Breeze-Dark; do
     : > "${LOG}"; printf 'org.novrin.%s.desktop' "${pair%%:*}" > "${WORK}/lnf"
     bash "${SCRIPT}" sync-style
     grep -qx "kwriteconfig6 --file ${WORK}/home/.config/gtk-3.0/settings.ini --group Settings --key gtk-theme-name ${pair#*:}" "${LOG}"
@@ -107,6 +108,22 @@ out="$(bash "${SCRIPT}" status)"
 grep -qx 'theme=macdusk' <<< "${out}"; result "status reports a Mac look as itself, not dawn" $?
 bash "${SCRIPT}" theme mac 2>/dev/null; rc=$?
 if [[ ${rc} -eq 2 ]]; then ok=0; else ok=1; fi; result "theme mac is not a picker choice (refused)" "${ok}"
+
+# R38: the Novrin Glass looks are the Control Centre's second row of dots: status reports each one,
+# theme applies it, and sync-style names its own Kvantum theme NovrinGlass<Style> in full.
+for pair in glass-navy:NovrinGlassNavy glass-violet:NovrinGlassViolet glass-emerald:NovrinGlassEmerald glass-ember:NovrinGlassEmber; do
+    look="${pair%%:*}"; kv="${pair#*:}"
+    printf 'org.novrin.%s.desktop' "${look}" > "${WORK}/lnf"
+    out="$(bash "${SCRIPT}" status)"
+    grep -qx "theme=${look}" <<< "${out}"; result "status reports the ${look} look as itself, not dawn" $?
+    : > "${LOG}"; printf 'org.novrin.dawn.desktop' > "${WORK}/lnf"
+    bash "${SCRIPT}" theme "${look}" 2>/dev/null
+    bash "${SCRIPT}" sync-style
+    { grep -q "^plasma-apply-lookandfeel -a org.novrin.${look}.desktop$" "${LOG}" \
+        && grep -q -- "--group General --key theme ${kv}$" "${LOG}"; }
+    result "theme ${look} applies its Global Theme and Kvantum ${kv}" $?
+done
+rm -f "${WORK}/kvtheme"
 
 : > "${LOG}"
 bash "${SCRIPT}" theme graphite

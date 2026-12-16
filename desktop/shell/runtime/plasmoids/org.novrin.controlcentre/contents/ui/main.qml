@@ -46,6 +46,14 @@ PlasmoidItem {
         { id: "ember", name: i18n("Ember"), surface: "#130E11", accent: "#F2A65A" },
         { id: "graphite", name: i18n("Graphite"), surface: "#111214", accent: "#D1D5DB" }
     ]
+    // The four Novrin Glass looks (design/glass-tokens.json, R38), all dark: the second row of
+    // dots, each filled with its style's 135deg accent gradient (accent g1, g2, g3).
+    readonly property var glassLooks: [
+        { id: "glass-navy", name: i18n("Navy"), label: i18n("Glass Navy"), accent: ["#4a6cf0", "#3554d1", "#14a89a"] },
+        { id: "glass-violet", name: i18n("Violet"), label: i18n("Glass Violet"), accent: ["#8b5cf6", "#a21caf", "#ec4899"] },
+        { id: "glass-emerald", name: i18n("Emerald"), label: i18n("Glass Emerald"), accent: ["#34d399", "#059669", "#0891b2"] },
+        { id: "glass-ember", name: i18n("Ember"), label: i18n("Glass Ember"), accent: ["#fb923c", "#ea580c", "#e11d48"] }
+    ]
     // Tile colours when on (macOS Tahoe's Control Centre): Apple's system colours, with their
     // dark-appearance values on dark surfaces (Dusk, Ember, Graphite).
     readonly property bool darkSurface: Kirigami.Theme.backgroundColor.hslLightness < 0.5
@@ -54,6 +62,7 @@ PlasmoidItem {
         : { blue: "#007AFF", green: "#34C759", orange: "#FF9500", redOrange: "#FF3B30" }
     function themeLabel(id) {
         for (let i = 0; i < themes.length; i++) if (themes[i].id === id) return themes[i].name;
+        for (let i = 0; i < glassLooks.length; i++) if (glassLooks[i].id === id) return glassLooks[i].label;
         // Looks chosen in System Settings, not in the six-dot picker (Release five).
         if (id === "mac") return i18n("Mac Dawn");
         if (id === "macdusk") return i18n("Mac Dusk");
@@ -247,6 +256,7 @@ PlasmoidItem {
                 Layout.fillWidth: true
                 Layout.columnSpan: root.bluetooth === "" ? 2 : 1
                 readonly property bool dark: root.theme === "dusk" || root.theme === "ember" || root.theme === "graphite" || root.theme === "macdusk"
+                    || root.theme.startsWith("glass-")
                 iconName: dark ? "weather-clear-night-symbolic" : "weather-clear-symbolic"
                 title: dark ? i18n("Dark") : i18n("Light")
                 onColor: root.tileColours.orange
@@ -313,6 +323,66 @@ PlasmoidItem {
                                     activeFocusOnTab: true
                                     Accessible.role: Accessible.RadioButton
                                     Accessible.name: modelData.name
+                                    Accessible.checked: root.theme === modelData.id
+                                    Keys.onPressed: event => {
+                                        if (event.key === Qt.Key_Space || event.key === Qt.Key_Return) {
+                                            root.run("novrin-quick theme " + modelData.id); event.accepted = true;
+                                        }
+                                    }
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.run("novrin-quick theme " + modelData.id)
+                                }
+                            }
+                        }
+                    }
+                    // Glass: one dot per Novrin Glass look, its accent gradient at 135deg (a vertical
+                    // gradient turned -45deg: top left to bottom right), same ring and command as above.
+                    Text {
+                        text: i18n("Glass")
+                        color: Kirigami.Theme.textColor
+                        font.weight: Font.DemiBold
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 0
+                        Repeater {
+                            model: root.glassLooks
+                            delegate: Item {
+                                required property var modelData
+                                Layout.fillWidth: true
+                                implicitHeight: Kirigami.Units.gridUnit * 3.2
+                                Rectangle {
+                                    id: glassDot
+                                    readonly property bool current: root.theme === modelData.id
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    width: Kirigami.Units.gridUnit * 2; height: width; radius: width / 2
+                                    rotation: -45
+                                    gradient: Gradient {
+                                        GradientStop { position: 0.0; color: modelData.accent[0] }
+                                        GradientStop { position: 0.5; color: modelData.accent[1] }
+                                        GradientStop { position: 1.0; color: modelData.accent[2] }
+                                    }
+                                    border.width: current ? 3 : (glassFocus.activeFocus ? 2 : 1)
+                                    border.color: current || glassFocus.activeFocus ? Kirigami.Theme.highlightColor
+                                                                                    : Qt.alpha(Kirigami.Theme.textColor, 0.25)
+                                }
+                                Text {
+                                    anchors.top: glassDot.bottom
+                                    anchors.topMargin: 2
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    text: modelData.name
+                                    color: Kirigami.Theme.textColor
+                                    font.pointSize: Kirigami.Theme.smallFont.pointSize
+                                }
+                                FocusScope {
+                                    id: glassFocus
+                                    anchors.fill: parent
+                                    activeFocusOnTab: true
+                                    Accessible.role: Accessible.RadioButton
+                                    Accessible.name: modelData.label
                                     Accessible.checked: root.theme === modelData.id
                                     Keys.onPressed: event => {
                                         if (event.key === Qt.Key_Space || event.key === Qt.Key_Return) {

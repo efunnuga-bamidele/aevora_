@@ -61,7 +61,7 @@ awk -v markers="${WORK}/markers" -v out="${WORK}" '
     {
         hit = 0
         for (i = 1; i <= n; i++) if (index($0, want[i])) { seen[i]++; hit = 1 }
-        if ($0 ~ /^(put|put_exec) .*(\/echo\/|novrin-echo|aevora-echo)/) hit = 1
+        if ($0 ~ /^(put|put_exec) .*(\/echo\/|novrin-echo|kconf_update\/[^ ]*-echo-)/) hit = 1
         if (hit && depth == 0) print "line " NR " unguarded: " $0 > (out "/bad")
     }
     END {

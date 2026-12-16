@@ -1842,7 +1842,7 @@ else
     # The browser: no ECHO side panel (no CRX, no update manifest), no novrin-echo: handler, nothing
     # calling "novrin-home ask-url", and the one forcelist naming uBlock Origin Lite alone (pack-echo.py --no-echo).
     for p in /usr/share/novrin/chromium/echo /usr/share/novrin/brave/echo \
-             /usr/share/applications/org.novrin.echo-link.desktop /usr/share/applications/org.aevora.echo-link.desktop; do
+             /usr/share/applications/org.novrin.echo-link.desktop /usr/share/applications/org.*.echo-link.desktop; do  # old name too
         [[ ! -e "${p}" && ! -L "${p}" ]] || { echo "Server edition: ECHO's ${p} is installed" >&2; exit 1; }
     done
     ECHO_LEFT="$(find /usr/share/novrin -name '*.crx')"

@@ -147,10 +147,63 @@ rm -f "${WORK}/factor"
 : > "${LOG}"
 bash "${SCRIPT}" animations on
 grep -qx "kwriteconfig6 --file kdeglobals --group KDE --key AnimationDurationFactor --notify 1" "${LOG}"
-result "animations on sets the speed back to normal, notifying KWin and Plasma" $?
+result "animations on with no motion style picked sets Fluid's speed (1), notifying KWin and Plasma" $?
 : > "${LOG}"
 bash "${SCRIPT}" animations off 2>/dev/null; rc=$?
 { [[ ${rc} -eq 2 ]] && ! grep -q kwriteconfig6 "${LOG}"; }; result "animations off is refused (the person's choice is left alone)" $?
+
+# R38-3: motion styles. Each writes its KWin effects (user kwinrc [Plugins]), its speed
+# (kdeglobals AnimationDurationFactor, the tokens' factor) and ~/.config/novrinrc [Motion] Style,
+# then asks KWin to reconfigure.
+NRC="${WORK}/home/.config/novrinrc"
+motion_set() {  # motion_set STYLE: novrinrc holds STYLE, as kwriteconfig6 would leave it
+    mkdir -p "${WORK}/home/.config"; printf '[Motion]\nStyle=%s\n' "$1" > "${NRC}"
+}
+for spec in \
+    "fluid:1:scale=true fade=false magiclamp=true squash=false slide=true fadedesktop=false slidingpopups=true fadingpopups=true" \
+    "calm:1.4:scale=true fade=false magiclamp=true squash=false slide=true fadedesktop=false slidingpopups=true fadingpopups=true" \
+    "snappy:0.6:scale=true fade=false magiclamp=false squash=true slide=true fadedesktop=false slidingpopups=true fadingpopups=true" \
+    "minimal:0.5:scale=false fade=true magiclamp=false squash=false slide=false fadedesktop=true slidingpopups=false fadingpopups=true"; do
+    style="${spec%%:*}"; rest="${spec#*:}"; factor="${rest%%:*}"; effects="${rest#*:}"
+    : > "${LOG}"; rm -f "${NRC}" "${WORK}/factor"
+    bash "${SCRIPT}" motion "${style}"; rc=$?
+    ok=0
+    for e in ${effects}; do
+        grep -qx "kwriteconfig6 --file kwinrc --group Plugins --key ${e%%=*}Enabled ${e#*=}" "${LOG}" || { ok=1; echo "  missing ${e}" >&2; }
+    done
+    { [[ ${rc} -eq 0 && ${ok} -eq 0 ]] \
+        && grep -qx "kwriteconfig6 --file kdeglobals --group KDE --key AnimationDurationFactor --notify ${factor}" "${LOG}" \
+        && grep -qx "kwriteconfig6 --file ${NRC} --group Motion --key Style ${style}" "${LOG}" \
+        && grep -qx "qdbus-qt6 org.kde.KWin /KWin reconfigure" "${LOG}"; }
+    result "motion ${style}: KWin effects, speed ${factor}, novrinrc Style=${style}, KWin reconfigured" $?
+    motion_set "${style}"
+    out="$(bash "${SCRIPT}" status)"
+    grep -qx "motion=${style}" <<< "${out}"; result "status reports motion=${style} from novrinrc" $?
+    : > "${LOG}"; printf '0' > "${WORK}/factor"
+    bash "${SCRIPT}" animations on
+    grep -qx "kwriteconfig6 --file kdeglobals --group KDE --key AnimationDurationFactor --notify ${factor}" "${LOG}"
+    result "animations on restores the ${style} speed (${factor}), not always 1" $?
+done
+: > "${LOG}"; printf '0' > "${WORK}/factor"; rm -f "${NRC}"
+bash "${SCRIPT}" motion calm
+{ ! grep -q "AnimationDurationFactor" <<< "$(grep '^kwriteconfig6' "${LOG}")" \
+    && grep -qx "kwriteconfig6 --file ${NRC} --group Motion --key Style calm" "${LOG}"; }
+result "motion with animations off (Instant) keeps them off and still records the style" $?
+out="$(bash "${SCRIPT}" status)"
+{ grep -qx 'animations=off' <<< "${out}"; }; result "status keeps animations=off at Instant whatever the motion style" $?
+rm -f "${WORK}/factor" "${NRC}"
+out="$(bash "${SCRIPT}" status)"
+grep -qx 'motion=fluid' <<< "${out}"; result "no novrinrc (a new user) reads as motion=fluid" $?
+motion_set bouncy
+out="$(bash "${SCRIPT}" status)"
+grep -qx 'motion=fluid' <<< "${out}"; result "an unknown novrinrc Style reads as motion=fluid" $?
+rm -f "${NRC}"
+for bad in bouncy "" "fluid; rm -rf x"; do
+    : > "${LOG}"
+    bash "${SCRIPT}" motion "${bad}" 2>/dev/null; rc=$?
+    { [[ ${rc} -eq 2 ]] && ! grep -q -e kwriteconfig6 -e reconfigure "${LOG}"; }
+    result "motion '${bad}' is refused and nothing changes" $?
+done
 
 bash "${SCRIPT}" volume 101 2>/dev/null; rc=$?
 if [[ ${rc} -eq 2 ]]; then ok=0; else ok=1; fi; result "volume above 100 is refused" "${ok}"

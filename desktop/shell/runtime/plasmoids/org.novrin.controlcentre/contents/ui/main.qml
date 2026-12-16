@@ -22,6 +22,8 @@ PlasmoidItem {
     property string phone: ""
     // Animation speed (novrin-quick status): "off" at System Settings' Instant, "on" otherwise.
     property string animations: "on"
+    // Motion style (R38-3, design/glass-tokens.json motionStyles): novrin-quick status motion=.
+    property string motion: "fluid"
     // Novrin Updates (novrin-update status): auto is "on", "off" or "" (no updater).
     property string updAuto: ""
     property string updState: "idle"
@@ -56,6 +58,13 @@ PlasmoidItem {
     ]
     // Tile colours when on (macOS Tahoe's Control Centre): Apple's system colours, with their
     // dark-appearance values on dark surfaces (Dusk, Ember, Graphite).
+    // The four motion styles, offered as pills under the Glass dots (novrin-quick motion <id>).
+    readonly property var motionStyles: [
+        { id: "fluid", name: i18n("Fluid") },
+        { id: "calm", name: i18n("Calm") },
+        { id: "snappy", name: i18n("Snappy") },
+        { id: "minimal", name: i18n("Minimal") }
+    ]
     readonly property bool darkSurface: Kirigami.Theme.backgroundColor.hslLightness < 0.5
     readonly property var tileColours: darkSurface
         ? { blue: "#0A84FF", green: "#30D158", orange: "#FF9F0A", redOrange: "#FF453A" }
@@ -164,6 +173,7 @@ PlasmoidItem {
             else if (key === "brightness") brightness = value === "" ? -1 : parseInt(value);
             else if (key === "phone") phone = value;
             else if (key === "animations") animations = value;
+            else if (key === "motion") motion = value;
         }
     }
 
@@ -394,6 +404,57 @@ PlasmoidItem {
                                     anchors.fill: parent
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: root.run("novrin-quick theme " + modelData.id)
+                                }
+                            }
+                        }
+                    }
+                    // Motion: one pill per motion style; the picked one is filled with the accent.
+                    Text {
+                        text: i18n("Motion")
+                        color: Kirigami.Theme.textColor
+                        font.weight: Font.DemiBold
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.bottomMargin: Kirigami.Units.smallSpacing
+                        spacing: Kirigami.Units.smallSpacing
+                        Repeater {
+                            model: root.motionStyles
+                            delegate: Rectangle {
+                                id: pill
+                                required property var modelData
+                                readonly property bool current: root.motion === modelData.id
+                                Layout.fillWidth: true
+                                implicitHeight: Kirigami.Units.gridUnit * 1.6
+                                radius: height / 2
+                                color: current ? Kirigami.Theme.highlightColor : Qt.alpha(Kirigami.Theme.textColor, 0.08)
+                                border.width: motionFocus.activeFocus ? 2 : 1
+                                border.color: current || motionFocus.activeFocus ? Kirigami.Theme.highlightColor
+                                                                                 : Qt.alpha(Kirigami.Theme.textColor, 0.25)
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: pill.modelData.name
+                                    color: pill.current ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.textColor
+                                    font.pointSize: Kirigami.Theme.smallFont.pointSize
+                                    font.weight: pill.current ? Font.DemiBold : Font.Normal
+                                }
+                                FocusScope {
+                                    id: motionFocus
+                                    anchors.fill: parent
+                                    activeFocusOnTab: true
+                                    Accessible.role: Accessible.RadioButton
+                                    Accessible.name: i18n("Motion: %1", pill.modelData.name)
+                                    Accessible.checked: pill.current
+                                    Keys.onPressed: event => {
+                                        if (event.key === Qt.Key_Space || event.key === Qt.Key_Return) {
+                                            root.run("novrin-quick motion " + pill.modelData.id); event.accepted = true;
+                                        }
+                                    }
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.run("novrin-quick motion " + pill.modelData.id)
                                 }
                             }
                         }

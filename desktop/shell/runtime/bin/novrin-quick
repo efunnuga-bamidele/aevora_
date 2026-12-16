@@ -10,7 +10,8 @@
 #   novrin-quick brightness <0-100>
 #   novrin-quick phone               open Novrin Link (KDE Connect) to pair or reach a phone
 #   novrin-quick dock novrin|classic the Novrin Dock or Plasma's own dock (novrin-dock)
-#   novrin-quick animations on       animation speed back to normal (status: animations=off at Instant)
+#   novrin-quick animations on       animation speed back to the motion style's (status: animations=off at Instant)
+#   novrin-quick motion <style>      fluid calm snappy minimal: KWin effects and speed (status: motion=)
 #   novrin-quick desktop <id>        switch to the virtual desktop with that KWin id (workspace pills)
 # Anything a machine does not have (no Wi-Fi, no Bluetooth, no backlight) is reported empty,
 # and the Control Centre hides or dims that control.
@@ -227,6 +228,62 @@ animations() {
     if awk -v f="${factor}" 'BEGIN { exit !(f != "" && f + 0 == 0) }'; then echo off; else echo on; fi
 }
 
+# Motion styles (design/glass-tokens.json motionStyles, R38-3). The choice is kept in
+# ~/.config/novrinrc [Motion] Style for the Novrin apps and plasmoids to read; a missing or unknown
+# value is fluid, which is what the image's look/kwinrc already turns on for a new user.
+MOTION_STYLES="fluid calm snappy minimal"
+NOVRINRC="${XDG_CONFIG_HOME:-${HOME}/.config}/novrinrc"
+
+# Plasma's animation speed (kdeglobals AnimationDurationFactor) for each style: the tokens'
+# kwinAnimationDurationFactor. KWin's effects and every Kirigami/QML duration follow it.
+motion_factor() {
+    case "$1" in
+        calm) echo 1.4 ;;
+        snappy) echo 0.6 ;;
+        minimal) echo 0.5 ;;
+        *) echo 1 ;;
+    esac
+}
+
+# KWin effects ([Plugins] <id>Enabled, ids as in kwin src/plugins) for each style. Fluid is the
+# image default; Calm keeps those effects and slows them through the factor alone; Snappy
+# minimises with Squash, the quicker one; Minimal only fades (windows, desktops, menus).
+motion_effects() {
+    case "$1" in
+        snappy) echo scaleEnabled=true fadeEnabled=false magiclampEnabled=false squashEnabled=true slideEnabled=true \
+            fadedesktopEnabled=false slidingpopupsEnabled=true fadingpopupsEnabled=true ;;
+        minimal) echo scaleEnabled=false fadeEnabled=true magiclampEnabled=false squashEnabled=false slideEnabled=false \
+            fadedesktopEnabled=true slidingpopupsEnabled=false fadingpopupsEnabled=true ;;
+        *) echo scaleEnabled=true fadeEnabled=false magiclampEnabled=true squashEnabled=false slideEnabled=true \
+            fadedesktopEnabled=false slidingpopupsEnabled=true fadingpopupsEnabled=true ;;
+    esac
+}
+
+current_motion() {  # the picked style; a plain file read, so status never waits on it
+    local style
+    style="$(awk -F= '/^\[/ { g = ($0 == "[Motion]") } g && $1 == "Style" { v = $2 } END { print v }' \
+        "${NOVRINRC}" 2>/dev/null)"
+    case " ${MOTION_STYLES} " in
+        *" ${style} "*) echo "${style}" ;;
+        *) echo fluid ;;
+    esac
+}
+
+set_motion() {
+    local style="$1" kv
+    for kv in $(motion_effects "${style}"); do
+        kwriteconfig6 --file kwinrc --group Plugins --key "${kv%%=*}" "${kv#*=}"
+    done
+    kwriteconfig6 --file "${NOVRINRC}" --group Motion --key Style "${style}"
+    # Animations off (Instant) is the person's own setting and stays off; "animations on" later
+    # brings back this style's speed.
+    if [[ "$(animations)" == on ]]; then
+        kwriteconfig6 --file kdeglobals --group KDE --key AnimationDurationFactor --notify "$(motion_factor "${style}")"
+    fi
+    # KWin reads [Plugins] again on reconfigure (System Settings > Desktop Effects does the same).
+    ${T} "${QDBUS}" org.kde.KWin /KWin reconfigure >/dev/null 2>&1 || true
+}
+
 has_bluetooth() {
     compgen -G '/sys/class/bluetooth/hci*' >/dev/null
 }
@@ -251,6 +308,7 @@ status() {
     IFS= read -r anims <&"${anim}" || anims=on
     printf 'animations=%s\n' "${anims}"
     exec {anim}<&-
+    printf 'motion=%s\n' "$(current_motion)"
     # The Phone tile shows only where KDE Connect is installed, and turns green while a paired
     # phone is in reach (kdeconnect-cli prints one id per such device).
     if command -v kdeconnect-app >/dev/null; then
@@ -313,7 +371,14 @@ case "${1:-}" in
     animations)
         [[ "${2:-}" == on ]] || exit 2
         # --notify: KWin and Plasma pick the new speed up at once, as from System Settings.
-        kwriteconfig6 --file kdeglobals --group KDE --key AnimationDurationFactor --notify 1 ;;
+        # The speed is the picked motion style's (1 for Fluid, the default).
+        kwriteconfig6 --file kdeglobals --group KDE --key AnimationDurationFactor --notify "$(motion_factor "$(current_motion)")" ;;
+    motion)
+        case " ${MOTION_STYLES} " in
+            *" ${2:-} "*) ;;
+            *) echo "expected one of: ${MOTION_STYLES}" >&2; exit 2 ;;
+        esac
+        set_motion "$2" ;;
     desktop)
         # Workspace pills and Home's cards (R8-2): QML cannot call VirtualDesktopInfo.requestActivate
         # (not Q_INVOKABLE in plasma-workspace 6.8) and the Pager's QML module lives inside its applet
@@ -323,6 +388,6 @@ case "${1:-}" in
         ${T} gdbus call --session --dest org.kde.KWin --object-path /VirtualDesktopManager \
             --method org.freedesktop.DBus.Properties.Set org.kde.KWin.VirtualDesktopManager current "<'$2'>" >/dev/null ;;
     *)
-        sed -n '2,14s/^# \{0,1\}//p' "$0" >&2
+        sed -n '2,15s/^# \{0,1\}//p' "$0" >&2
         exit 2 ;;
 esac

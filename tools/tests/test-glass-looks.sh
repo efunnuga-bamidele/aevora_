@@ -88,5 +88,31 @@ grep -qF 'model: root.glassLooks' "${QML}" && grep -qF 'text: i18n("Glass")' "${
     && [[ "$(grep -cF 'root.run("novrin-quick theme " + modelData.id)' "${QML}")" -eq 4 ]]
 result "Control Centre: a Glass row runs novrin-quick theme like the Theme row, and counts glass looks as dark" $?
 
+# --- motion styles (R38-3) -------------------------------------------------------------------------
+# The tokens' four motion styles are exactly the ones novrin-quick accepts, each with the tokens'
+# KWin speed, and the Control Centre offers all four as Motion pills.
+python3 - "${TOKENS}" "${QUICK}" <<'PY'
+import json, re, sys
+t = json.load(open(sys.argv[1]))["motionStyles"]
+quick = open(sys.argv[2]).read()
+m = re.search(r'^MOTION_STYLES="([a-z ]+)"$', quick, re.M)
+assert m and sorted(m.group(1).split()) == sorted(t), (m and m.group(1), sorted(t))
+body = re.search(r"^motion_factor\(\) \{\n(.*?)^\}", quick, re.M | re.S).group(1)
+for name, style in t.items():
+    factor = f'{style["kwinAnimationDurationFactor"]:g}'
+    label = r"\*" if name == "fluid" else name   # Fluid, the default, is the fall-through
+    line = re.search(rf"^\s+{label}\) echo ([\d.]+) ;;$", body, re.M)
+    assert line and line.group(1) == factor, (name, line and line.group(1), factor)
+PY
+result "novrin-quick motion takes exactly the tokens' four motion styles, each at the tokens' KWin speed" $?
+for pair in fluid:Fluid calm:Calm snappy:Snappy minimal:Minimal; do
+    grep -qF "{ id: \"${pair%%:*}\", name: i18n(\"${pair#*:}\") }" "${QML}"
+    result "Control Centre names motion style ${pair%%:*} \"${pair#*:}\"" $?
+done
+{ grep -qF 'model: root.motionStyles' "${QML}" && grep -qF 'text: i18n("Motion")' "${QML}" \
+    && grep -qF 'else if (key === "motion") motion = value;' "${QML}" \
+    && [[ "$(grep -cF 'root.run("novrin-quick motion " + pill.modelData.id)' "${QML}")" -eq 2 ]]; }
+result "Control Centre: a Motion row of pills runs novrin-quick motion and reads motion= from status" $?
+
 echo "glass looks: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]

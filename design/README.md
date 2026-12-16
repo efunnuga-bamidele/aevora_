@@ -22,6 +22,13 @@ The single source for the Novrin Glass look, shared by the OS and the Novrin app
   KWin's AnimationDurationFactor.
 - `text`, `glass` (frosted fill and border), `radius` (window, popup/card, button, row).
 
+Motion styles reach the desktop through `novrin-quick motion <style>` (the Control Centre's Motion
+pills, R38-3): it sets Plasma's animation speed (kdeglobals `AnimationDurationFactor`, the style's
+`kwinAnimationDurationFactor`) and the KWin effects, and records the choice in
+`~/.config/novrinrc` `[Motion] Style` (missing means fluid). Novrin apps and plasmoids read that key
+plus the platform animation factor; the plasmoids' `Kirigami.Units` durations already follow the
+factor. Minimal means fades only, and so do a factor of 0 (Instant) and reduced motion.
+
 Generated from it: `desktop/shell/runtime/color-schemes/NovrinGlass*.colors`
 (`desktop/shell/runtime/tools/make-glass-schemes.py`) and the `NovrinGlass*` wallpapers
 (`tools/make-glass-wallpapers.py`). Change a colour here, rerun both, and commit the output.

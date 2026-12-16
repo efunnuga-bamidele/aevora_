@@ -244,6 +244,7 @@ PLASMA_UPDATES=/usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates
 test -d "${PLASMA_UPDATES}" || { echo "Plasma update scripts folder missing: ${PLASMA_UPDATES}" >&2; exit 1; }
 for script in "${RUNTIME}"/plasma-updates/*.js; do
     novrin_has_echo && [[ "${script##*/}" == novrin-2027-01-server-desktop.js ]] && continue  # Server only: moves a Normal desktop over
+    novrin_has_echo && [[ "${script##*/}" == novrin-2027-02-server-control.js ]] && continue  # Server only: pins Novrin Server Control (R44-34)
     put "${script}" "${PLASMA_UPDATES}/$(basename "${script}")"
 done
 SPLASH=/usr/share/plasma/look-and-feel/org.novrin.dawn.desktop/contents/splash
@@ -1756,6 +1757,10 @@ if [[ "${NOVRIN_EDITION:-personal}" != server ]]; then  # R43-1: Server's CA tru
     done
     [[ ! -e /usr/libexec/novrin-server/novrin-ca-trust-user ]] \
         || { echo "Normal edition: Server's novrin-ca-trust-user is installed" >&2; exit 1; }
+    [[ ! -e /usr/share/cockpit/novrin-server ]] \
+        || { echo "Normal edition: Server's Cockpit page is installed" >&2; exit 1; }  # R44-23
+    [[ ! -e /usr/share/applications/org.novrin.server-control.desktop ]] \
+        || { echo "Normal edition: Server's Novrin Server Control launcher is installed" >&2; exit 1; }  # R44-31
 fi
 for f in /usr/lib/os-release /etc/os-release; do
     assert_line "${f}" 'NAME="Novrin"'
@@ -2540,6 +2545,8 @@ PINNED_APPS="$( { grep -ho '"applications:[^"]*\.desktop"' "${RUNTIME}"/layouts/
     sed -n '/^DEFAULT_FAVOURITES = \[/,/^\]/s/^ *"\([^"]*\.desktop\)",$/\1/p' /usr/bin/novrin-home; } | sort -u)"
 [[ -n "${PINNED_APPS}" ]] || { echo "no pinned apps found in the layouts and novrin-home" >&2; exit 1; }
 while IFS= read -r app; do
+    # R44-31: Home's favourites name Server's launcher in both editions; Normal has none and skips it.
+    [[ "${app}" == org.novrin.server-control.desktop && "${NOVRIN_EDITION:-personal}" != server ]] && continue
     test -s "/usr/share/applications/${app}" \
         || grep -qxF "[Flatpak Preinstall ${app%.desktop}]" /usr/share/flatpak/preinstall.d/*.preinstall \
         || { echo "pinned app ${app} isn't installed" >&2; exit 1; }

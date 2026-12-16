@@ -117,6 +117,11 @@ result "setup rest reads the login from stdin into secrets/backups.env (0600); r
 ns backup setup rest http://100.64.0.2:8000/novrin < /dev/null; rc=$?
 [[ ${rc} -eq 0 ]] && grep -qx 'RESTIC_REST_PASSWORD=RestS3cretPw' "${BSEC}"
 result "setup rest from a script with nothing on stdin keeps the stored login" $?
+printf 'bob\nPw with edge \n' | ns backup setup rest http://100.64.0.2:8000/novrin; rc=$?
+[[ ${rc} -eq 0 ]] && grep -qx 'RESTIC_REST_USERNAME=bob' "${BSEC}" && grep -qx 'RESTIC_REST_PASSWORD=Pw with edge ' "${BSEC}"
+result "setup rest keeps the spaces around a password (leading and trailing)" $?
+printf 'alice\nRestS3cretPw\n' | ns backup setup rest http://100.64.0.2:8000/novrin
+result "setup rest login restored for the next tests" $?
 
 ACTIVE="novrin-postgres.service novrin-mariadb.service" USB_PRESENT=0 ns backup run; rc=$?
 D="${T}/var/lib/novrin-server/backup-dumps"

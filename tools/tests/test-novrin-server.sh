@@ -476,6 +476,17 @@ else
     echo "skip quadlet dry run: needs ${QL} and podman 5 or newer (found: ${major:-no podman})"
 fi
 
+# R44-32: Homepage's services.yaml has a Novrin Server Control tile right after Cockpit's.
+T5="${WORK}/root-homepage"; mkroot "${T5}"
+mkdir -p "${T5}/var/lib/novrin-server"; echo 'NOVRIN_SERVER_NAME=atlas.local' > "${T5}/var/lib/novrin-server/caddy.env"
+NOVRIN_SERVER_ROOT="${T5}" ns disable adminer
+SVC="${T5}/var/lib/novrin-server/homepage/config/services.yaml"
+grep -A3 -xF '    - "Cockpit (web admin)":' "${SVC}" 2>/dev/null | grep -qxF '        href: "https://atlas.local:9090/"' \
+    && grep -A6 -xF '    - "Cockpit (web admin)":' "${SVC}" | sed -n '4,6p' | cmp -s - <(printf '%s\n' '    - "Novrin Server Control":' \
+        '        href: "https://atlas.local:9090/novrin-server"' '        description: "Every app and setting, with switches"') \
+    && [[ "$(grep -cxF '    - "Novrin Server Control":' "${SVC}")" -eq 1 ]]
+result "Homepage: a Novrin Server Control tile (https://<server name>:9090/novrin-server) right after Cockpit's" $?
+
 # R41: Caddy's and fail2ban's /var/lib folders are made at boot (an installed Novrin keeps its own
 # /var), and server.sh fails the build if a Server package's /var folder has no tmpfiles rule.
 TMPF="${SRV}/tmpfiles/novrin-server.conf"

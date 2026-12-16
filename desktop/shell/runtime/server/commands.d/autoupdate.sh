@@ -37,16 +37,22 @@ update_run() {
     if [[ -n "${rolled}${failed}" ]]; then return 1; fi
     return "${rc}"
 }
-update_status() {
-    local id on="" pin=""
-    echo "next_run=$(systemctl list-timers "${UPDATE_TIMER}" --no-legend 2>/dev/null | awk 'NF { print $1, $2, $3 }' | head -n 1)"
+update_state() {  # UPDATE_NEXT_RUN, the next run; UPDATE_AUTO and UPDATE_PINNED, the apps that follow their tag / are pinned
+    local id
+    UPDATE_NEXT_RUN="$(systemctl list-timers "${UPDATE_TIMER}" --no-legend 2>/dev/null | awk 'NF { print $1, $2, $3 }' | head -n 1 || true)"
+    UPDATE_AUTO="" UPDATE_PINNED=""
     for id in $(app_ids); do
         app "${id}"
-        if [[ -f "${ETC}/pinned/${id}" ]]; then pin+="${id} "
-        elif is_container && available && is_on && is_auto; then on+="${id} "; fi
+        if [[ -f "${ETC}/pinned/${id}" ]]; then UPDATE_PINNED+="${id} "
+        elif is_container && available && is_on && is_auto; then UPDATE_AUTO+="${id} "; fi
     done
-    echo "auto_update=${on% }"
-    echo "pinned=${pin% }"
+    UPDATE_AUTO="${UPDATE_AUTO% }" UPDATE_PINNED="${UPDATE_PINNED% }"
+}
+update_status() {
+    update_state
+    echo "next_run=${UPDATE_NEXT_RUN}"
+    echo "auto_update=${UPDATE_AUTO}"
+    echo "pinned=${UPDATE_PINNED}"
 }
 cmd_main() {
     [[ $# -eq 1 ]] || usage

@@ -1,10 +1,16 @@
 #!/usr/bin/bash
 # novrin-server: turn the self-hosted apps of Novrin Server on and off.
 #   novrin-server list                      every app: id, name, on/off, rough RAM, address
+#   novrin-server list --json               the same as JSON, with each unit's state (for the Cockpit page)
 #   novrin-server status [<id>]             on/off and whether its units are running
 #   novrin-server enable <id>               turn an app on (its dependencies first) and keep it on at boot
+#   novrin-server enable <id> --dry-run [--json]
+#                                           what enable would do first: the dependencies it turns on, and those
+#                                           already on; changes nothing, needs no root
 #   novrin-server disable <id>              turn it off; its data in /var/lib/novrin-server/<id> stays
 #   novrin-server secret <id>               the app's generated credentials (root)
+#   novrin-server overview --json           the server at a glance (remote, public name, SSH, exit node, VPN,
+#                                           backups, updates, HTTPS root) as JSON; needs no root, no secrets
 #   novrin-server ca                        Caddy's local root certificate and how to trust it
 #   novrin-server ca-trust                  (novrin-ca-trust.service) put Caddy's root in the system trust store
 #   novrin-server remote on|off|status      HTTPS through Tailscale (real *.ts.net certificates)
@@ -54,12 +60,12 @@ need_root() {  # re-run through pkexec when not root (not in a test root)
 
 # --- catalog ---------------------------------------------------------------------------------
 # Columns: id name category default ram port internal units deps description ("-" = none).
-A_ID="" A_NAME="" A_DEFAULT="" A_RAM="" A_PORT="" A_INTERNAL="" A_UNITS="" A_DEPS="" A_DESC=""
+A_ID="" A_NAME="" A_CAT="" A_DEFAULT="" A_RAM="" A_PORT="" A_INTERNAL="" A_UNITS="" A_DEPS="" A_DESC=""
 app() {  # app ID: load its row into A_*; fails for an unknown id
     local line
     line="$(awk -F'\t' -v id="$1" 'NR > 1 && $1 == id' "${CATALOG}")"
     [[ -n "${line}" ]] || die "unknown app '$1' (see: novrin-server list)"
-    IFS=$'\t' read -r A_ID A_NAME _ A_DEFAULT A_RAM A_PORT A_INTERNAL A_UNITS A_DEPS A_DESC <<< "${line}"
+    IFS=$'\t' read -r A_ID A_NAME A_CAT A_DEFAULT A_RAM A_PORT A_INTERNAL A_UNITS A_DEPS A_DESC <<< "${line}"
 }
 app_ids() { awk -F'\t' 'NR > 1 { print $1 }' "${CATALOG}"; }
 units() { tr ',' '\n' <<< "${A_UNITS}"; }
@@ -82,10 +88,14 @@ is_on() {  # the loaded app is switched on
         systemctl is-enabled --quiet "${u}" 2>/dev/null
     fi
 }
+app_state() {  # the loaded app: on, off, or soon (a container app whose quadlets are not installed yet)
+    if is_on; then echo on; elif is_container && ! available; then echo soon; else echo off; fi
+}
+unit_active() { systemctl is-active "$1" 2>/dev/null || true; }  # active, inactive, failed, ...
 
 # --- per-machine values and secrets (used by prepare.d hooks) ---------------------------------
-kv_get() {  # kv_get FILE KEY
-    [[ -f "$1" ]] || return 0
+kv_get() {  # kv_get FILE KEY; an unreadable file (caddy.env is 0600) reads as empty, for a normal user
+    [[ -f "$1" && -r "$1" ]] || return 0
     sed -n "s/^$2=//p" "$1" | tail -n 1
 }
 kv_put() {  # kv_put FILE KEY VALUE: set or replace KEY (file mode 0600)
@@ -212,6 +222,11 @@ homepage_config() {  # write Homepage's config; services.yaml is always regenera
                 [[ "${u}" == http* ]] && echo "        href: $(yq "${u}")"
                 echo "        description: $(yq "${desc}")"
                 [[ "${d}" == on ]] || echo "        statusStyle: dot"
+                if [[ "${id}" == cockpit ]]; then  # R44-32: Cockpit's Novrin Server page, right after Cockpit
+                    echo "    - $(yq "Novrin Server Control"):"
+                    echo "        href: $(yq "https://$(server_name):9090/novrin-server")"
+                    echo "        description: $(yq "Every app and setting, with switches")"
+                fi
             done < <(awk -F'\t' -v c="${cat}" 'NR > 1 && $3 == c { print $1 }' "${CATALOG}")
         done < <(awk -F'\t' 'NR > 1 && !seen[$3]++ { print $3 }' "${CATALOG}")
     } | safe_write "${dir}/services.yaml" 0644
@@ -274,6 +289,13 @@ is_auto() {  # the first unit follows its tag: an /etc drop-in with content, els
     u="$(units | head -n 1)"
     f="${ETC_QUADLETS}/$(quadlet_of "${u}").d/${AUTOUPDATE_CONF}"
     if [[ -e "${f}" ]]; then [[ -s "${f}" ]]; else shipped_autoupdate "${u}"; fi
+}
+app_image() {  # the loaded app's image: pinned by the owner, following its tag (auto), on the shipped digest, or -
+    if is_container && available; then
+        if [[ -f "${ETC}/pinned/${A_ID}" ]]; then echo pinned; elif is_auto; then echo auto; else echo shipped; fi
+    else
+        echo -
+    fi
 }
 cmd_pin() {  # cmd_pin pin|unpin ID
     [[ $# -eq 2 ]] || usage
@@ -361,6 +383,20 @@ app_hook() {
     set -e
     [[ ${rc} -eq 0 ]] || die "${3:-hooks.d/$1.sh: hook_$2 failed}"
 }
+# dep_plan ID: what turning ID on needs first, one "pull DEP" (off) or "on DEP" per line, deepest
+# dependency first, each once; not ID itself. The deps column, followed to any depth; a loop stops.
+dep_plan() { dep_walk "$1" " $1 " | awk '!seen[$2]++'; }
+dep_walk() {  # dep_walk ID PATH: PATH is the chain of ids that led here, space-separated
+    local dep deps
+    app "$1"; deps="${A_DEPS}"
+    [[ "${deps}" != - ]] || return 0
+    for dep in ${deps//,/ }; do
+        [[ "$2" != *" ${dep} "* ]] || continue
+        dep_walk "${dep}" "$2${dep} "
+        app "${dep}"
+        if is_on; then echo "on ${dep}"; else echo "pull ${dep}"; fi
+    done
+}
 enable_app() {  # enable_app ID [dependency-of]
     local id="$1" u q
     app "${id}"
@@ -384,9 +420,14 @@ enable_app() {  # enable_app ID [dependency-of]
         return 0
     fi
     available || die "${A_NAME} is not available yet in this version of Novrin Server"
-    if [[ "${A_DEPS}" != - ]]; then
-        local dep deps="${A_DEPS}"
-        for dep in ${deps//,/ }; do echo "Turning on ${dep} (needed by ${id})"; enable_app "${dep}" "${id}"; done
+    if [[ -z "${2:-}" ]]; then  # the top-level call turns on the whole plan; a dependency's own call does not
+        local out step plan
+        out="$(dep_plan "${id}")"  # set -e stops here if the walk failed (an unknown id in deps)
+        mapfile -t plan <<< "${out}"  # not while read: the hooks keep stdin
+        for step in "${plan[@]}"; do
+            [[ "${step}" == "pull "* ]] || continue
+            echo "Turning on ${step#pull } (needed by ${id})"; enable_app "${step#pull }" "${id}"
+        done
         app "${id}"
     fi
     if [[ "${A_DEFAULT}" == on ]]; then
@@ -420,7 +461,27 @@ vpn_cmd() {  # vpn_cmd FUNCTION [ARGS...]: run a function of commands.d/vpn.sh
     source "${SHARE}/commands.d/vpn.sh"
     "$@"
 }
+cmd_enable_dry_run() {  # cmd_enable_dry_run ID [--json]: the plan of enable ID, in order; changes nothing
+    local out step plan
+    out="$(dep_plan "$1")"
+    mapfile -t plan <<< "${out}"
+    if [[ "${2:-}" == --json ]]; then
+        jq -n --arg id "$1" '[$ARGS.positional[] | select(. != "") | split(" ")] as $p
+            | {id: $id, pulls: [$p[] | select(.[0] == "pull") | .[1]], already_on: [$p[] | select(.[0] == "on") | .[1]]}' \
+            --args "${plan[@]}"
+        return 0
+    fi
+    for step in "${plan[@]}"; do
+        case "${step}" in
+            "pull "*) echo "Would turn on ${step#pull } (needed by $1)" ;;
+            "on "*) echo "Already on: ${step#on } (needed by $1)" ;;
+        esac
+    done
+}
 cmd_enable() {
+    if [[ $# -ge 2 && "$2" == --dry-run && ( $# -eq 2 || ( $# -eq 3 && "$3" == --json ) ) ]]; then
+        app "$1"; cmd_enable_dry_run "$1" "${3:-}"; return
+    fi
     [[ $# -eq 1 ]] || usage
     app "$1"; need_root
     if [[ "$1" == vpn ]]; then vpn_cmd cmd_main enable; else enable_app "$1"; fi
@@ -450,18 +511,29 @@ cmd_disable() {
 
 # --- list / status / secret / ca --------------------------------------------------------------------
 cmd_list() {
-    local id onoff img
+    if [[ "${1:-}" == --json ]]; then list_json; return; fi
+    local id
     printf '%-14s %-38s %-4s %-7s %-34s %s\n' ID NAME ON IMAGE RAM ADDRESS
     for id in $(app_ids); do
         app "${id}"
-        if is_on; then onoff=on; else onoff=off; fi
-        if is_container && [[ "${onoff}" == off ]] && ! available; then onoff=soon; fi
-        img=-
-        if is_container && available; then  # pinned by the owner, following its tag, or on the shipped digest
-            if [[ -f "${ETC}/pinned/${id}" ]]; then img=pinned; elif is_auto; then img=auto; else img=shipped; fi
-        fi
-        printf '%-14s %-38s %-4s %-7s %-34s %s\n' "${id}" "${A_NAME}" "${onoff}" "${img}" "${A_RAM}" "$(where_of)"
+        printf '%-14s %-38s %-4s %-7s %-34s %s\n' "${id}" "${A_NAME}" "$(app_state)" "$(app_image)" "${A_RAM}" "$(where_of)"
     done
+}
+list_json() {  # {"apps":[...]}: one object per catalog row; address is null when the app has none to open
+    local id state img addr u active
+    for id in $(app_ids); do
+        app "${id}"
+        state="$(app_state)"; img="$(app_image)"; addr="$(url_of)"; active=""
+        for u in $(units); do active+="$(unit_active "${u}"),"; done
+        jq -n --arg id "${id}" --arg name "${A_NAME}" --arg cat "${A_CAT}" --arg def "${A_DEFAULT}" --arg state "${state}" \
+            --arg img "${img}" --arg ram "${A_RAM}" --arg addr "${addr}" --arg deps "${A_DEPS}" --arg desc "${A_DESC}" \
+            --arg units "${A_UNITS}" --arg active "${active%,}" '
+            ($units | split(",")) as $u | ($active | split(",")) as $a
+            | {id: $id, name: $name, category: $cat, default: $def, on: ($state == "on"), soon: ($state == "soon"),
+               image: (if $img == "-" then null else $img end), ram: $ram, address: (if $addr == "" then null else $addr end),
+               deps: (if $deps == "-" then [] else $deps | split(",") end), description: $desc,
+               units: [range(0; $u | length) as $i | {name: $u[$i], active: ($a[$i] // "")}]}'
+    done | jq -s '{apps: .}'
 }
 cmd_status() {
     local id u ids
@@ -469,7 +541,7 @@ cmd_status() {
     for id in ${ids}; do
         app "${id}"
         if is_on; then echo "${id}: on  $(where_of)"; elif [[ $# -eq 1 ]]; then echo "${id}: off (turn on: novrin-server enable ${id})"; else continue; fi
-        for u in $(units); do echo "    ${u}: $(systemctl is-active "${u}" 2>/dev/null || true)"; done
+        for u in $(units); do echo "    ${u}: $(unit_active "${u}")"; done
     done
 }
 cmd_secret() {
@@ -480,11 +552,14 @@ cmd_secret() {
     if [[ "$1" == caddy ]]; then echo "Web login for apps without their own (Netdata, Dozzle): user admin"; fi
     cat "${SECRETS}/$1.env"
 }
+ca_fingerprint() {  # the SHA-256 fingerprint of the trusted copy of Caddy's root (AA:BB:...)
+    openssl x509 -noout -fingerprint -sha256 -in "${CA_ANCHOR}" | sed 's/^[^=]*=//'
+}
 cmd_ca() {
     echo "${CADDY_CA}"
     if [[ -f "${CA_ANCHOR}" ]]; then
         echo "Download: https://$(server_name)/novrin-ca.crt"
-        echo "SHA-256 fingerprint: $(openssl x509 -noout -fingerprint -sha256 -in "${CA_ANCHOR}" | sed 's/^[^=]*=//')"
+        echo "SHA-256 fingerprint: $(ca_fingerprint)"
         echo "Check that the fingerprint your device shows matches this one before you trust it."
     else
         echo "Caddy has not made its root yet (it does on its first start); this server trusts it once it has."
@@ -646,8 +721,72 @@ cmd_device() {
     echo "${A_NAME} gets $2 (from its next start)."
 }
 
+# --- overview --json (R44-4): the server at a glance, for the Cockpit page -----------------------
+# Needs no root and reads no secret. Each part runs in its own subshell (every commands.d plugin
+# defines cmd_main) and is null when it fails or does not print exactly one JSON value. What this
+# user cannot read (caddy.env and backup.env are 0600) is null, never "off".
+unreadable() { [[ -e "$1" && ! -r "$1" ]]; }
+ov_part() {  # ov_part PLUGIN FUNCTION: FUNCTION's JSON, with commands.d/PLUGIN.sh sourced ("" for none)
+    local out
+    # shellcheck source=/dev/null
+    out="$( ( if [[ -n "$1" ]]; then source "${SHARE}/commands.d/$1.sh" || exit 1; fi; "$2" ) 2>/dev/null )" || out=""
+    if [[ "$(jq -s length <<< "${out}" 2>/dev/null)" == 1 ]] && jq -e . <<< "${out}" >/dev/null 2>&1; then
+        printf '%s\n' "${out}"
+    else
+        echo null
+    fi
+}
+ov_flag() { if "$@"; then echo true; else echo false; fi; }  # ov_flag COMMAND...: true or false
+ov_remote() {  # Tailscale HTTPS (novrin-server remote)
+    unreadable "${STATE}/caddy.env" && { echo null; return 0; }
+    jq -n --arg n "$(env_get caddy NOVRIN_SERVER_TS_NAME)" \
+        'if $n == "" then {on: false, url: null} else {on: true, url: "https://\($n)/"} end'
+}
+ov_public_name() {  # the public name; when caddy.env is unreadable, the VPN's world-readable copy of it
+    if unreadable "${STATE}/caddy.env"; then head -n 1 "${STATE}/wireguard/endpoint" 2>/dev/null || true
+    else env_get caddy NOVRIN_PUBLIC_NAME; fi
+}
+ov_ssh() { jq -n --argjson on "$(ov_flag ssh_on)" '{on: $on}'; }
+ov_exit_node() { jq -n --argjson on "$(ov_flag exit_advertised)" '{on: $on}'; }
+ov_vpn() {
+    local n=0 e="" port=null
+    if [[ -f "${VPN_DIR}/devices.list" ]]; then n="$(grep -c . "${VPN_DIR}/devices.list" || true)"; fi
+    if [[ -s "${VPN_DIR}/endpoint" ]]; then e="$(head -n 1 "${VPN_DIR}/endpoint")"; fi
+    if [[ "${VPN_PORT}" =~ ^[0-9]+$ ]]; then port="${VPN_PORT}"; fi
+    jq -n --argjson enabled "$(ov_flag vpn_on)" --argjson port "${port}" --arg e "${e}" --argjson devices "${n}" \
+        '{enabled: $enabled, port: $port, endpoint: (if $e == "" then null else $e end), devices: $devices}'
+}
+ov_backup() {  # targets null when backup.env is unreadable; stale too, unless a backup has run
+    local targets=null last stale=null
+    unreadable "${BK_ENV}" || targets="$(bk_targets | jq -Rn '[inputs]')"
+    last="$(bk_last_ok)"
+    if [[ "${targets}" == "[]" ]]; then stale=false
+    elif [[ "${targets}" != null || "${last}" -ne 0 ]]; then stale="$(ov_flag bk_is_stale)"; fi
+    jq -n --argjson targets "${targets}" --argjson last "${last}" --argjson stale "${stale}" \
+        '{targets: $targets, last_ok: (if $last == 0 then null else $last end), stale: $stale}'
+}
+ov_autoupdate() {  # the key=value lines of "autoupdate status", as strings
+    update_state
+    jq -n --arg next_run "${UPDATE_NEXT_RUN}" --arg auto_update "${UPDATE_AUTO}" --arg pinned "${UPDATE_PINNED}" '$ARGS.named'
+}
+ov_ca() {
+    [[ -f "${CA_ANCHOR}" ]] || { jq -n '{present: false, fingerprint: null, url: null}'; return; }
+    jq -n --arg fp "$(ca_fingerprint 2>/dev/null || true)" --arg url "https://$(server_name)/novrin-ca.crt" \
+        '{present: true, fingerprint: (if $fp == "" then null else $fp end), url: $url}'
+}
+cmd_overview() {
+    jq -n --arg server_name "$(server_name)" --arg public_name "$(ov_public_name)" \
+        --argjson remote "$(ov_part "" ov_remote)" --argjson ssh "$(ov_part ssh ov_ssh)" \
+        --argjson exit_node "$(ov_part exit-node ov_exit_node)" --argjson vpn "$(ov_part vpn ov_vpn)" \
+        --argjson backup "$(ov_part backup ov_backup)" --argjson autoupdate "$(ov_part autoupdate ov_autoupdate)" \
+        --argjson ca "$(ov_part "" ov_ca)" \
+        '{server_name: $server_name, remote: $remote, public_name: (if $public_name == "" then null else $public_name end),
+          ssh: $ssh, exit_node: $exit_node, vpn: $vpn, backup: $backup, autoupdate: $autoupdate, ca: $ca}'
+}
+
 case "${1:-}" in
-    list) [[ $# -eq 1 ]] || usage; cmd_list ;;
+    overview) shift; [[ "$*" == --json ]] || usage; cmd_overview ;;
+    list) shift; [[ $# -eq 0 || "$*" == --json ]] || usage; cmd_list "$@" ;;
     status) shift; [[ $# -le 1 ]] || usage; cmd_status "$@" ;;
     enable) shift; cmd_enable "$@" ;;
     disable) shift; cmd_disable "$@" ;;

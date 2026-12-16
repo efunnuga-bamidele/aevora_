@@ -79,6 +79,24 @@ result "novrin-web-app falls back to novrin-open-web when Chrome is missing" "${
 ! grep -q -- '--class' "${WEBAPP}" && [[ "${class}" -eq 0 ]]
 result "novrin-web-app never passes --class" $?
 
+# R44-31: server-control opens Cockpit's Novrin Server page at <short hostname>.local, novrin-server's
+# LAN name when caddy.env (0600, unreadable here) sets none.
+fake uname <<'BODY'
+[[ "$*" == -n ]] && echo "${FAKE_NODE}"
+BODY
+web_app FAKE_NODE=atlas.home.arpa -- server-control && has "${CALLS}" "google-chrome-stable --app=https://atlas.local:9090/novrin-server"
+result "R44-31: novrin-web-app server-control opens https://<short hostname>.local:9090/novrin-server in Chrome" $?
+cp "${WORK}/bin/uname" "${WORK}/nochrome/"
+BIN="${WORK}/nochrome" SYSPATH="" web_app FAKE_NODE=atlas -- server-control \
+    && has "${CALLS}" "novrin-open-web https://atlas.local:9090/novrin-server"
+result "R44-31: novrin-web-app server-control falls back to novrin-open-web" $?
+odd=0
+for node in "" "-x" "a;b" "a b"; do
+    web_app FAKE_NODE="${node}" -- server-control && odd=1
+    grep -qE '^(google-chrome-stable|novrin-open-web)' "${CALLS}" && odd=1
+done
+result "R44-31: novrin-web-app server-control opens nothing for an empty or odd host name" "${odd}"
+
 entries=0
 for pair in "gemini gemini.google.com_" "deepseek chat.deepseek.com_" "copilot copilot.microsoft.com_" "perplexity www.perplexity.ai_"; do
     read -r name app_id <<< "${pair}"
@@ -98,8 +116,8 @@ has "${NFX}" 'Name=Netflix' && has "${NFX}" 'Comment=Watch Netflix' && has "${NF
     && has "${NFX}" 'StartupWMClass=chrome-www.netflix.com__-Default' && has "${NFX}" 'Icon=org.novrin.netflix' \
     && has "${NFX}" 'Categories=AudioVideo;Video;' && ! grep -q 'X-Novrin-AI' "${NFX}"
 result "R21: Netflix entry: novrin-web-app netflix, Chrome's window class, Novrin tile, Media not AI" $?
-has "${WEBAPP}" 'usage() { echo "usage: novrin-web-app gemini|deepseek|copilot|perplexity|netflix" >&2; exit 2; }'
-result "R21: novrin-web-app's usage line names netflix" $?
+has "${WEBAPP}" 'usage() { echo "usage: novrin-web-app gemini|deepseek|copilot|perplexity|netflix|server-control" >&2; exit 2; }'
+result "R21, R44-31: novrin-web-app's usage line names netflix and server-control" $?
 [[ -s "${RT}/icons/Novrin/scalable/apps/org.novrin.netflix.svg" && -s "${RT}/icons/NovrinDark/scalable/apps/org.novrin.netflix.svg" ]] \
     && grep -qF '"apps/org.novrin.netflix.svg": lambda: tile("red", APP_GLYPHS["play"]),' "${RT}/tools/make-icons.py" \
     && ! grep -qE '<text|font-family' "${RT}/icons/Novrin/scalable/apps/org.novrin.netflix.svg"

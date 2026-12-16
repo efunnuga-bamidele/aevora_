@@ -1,0 +1,14 @@
+{
+    "version": 0,
+    "menu": {
+        "index": {
+            "label": "Novrin Server",
+            "order": 5,
+            "path": "index.html",
+            "keywords": [
+                { "matches": ["novrin", "apps", "backup", "restore", "vpn", "samba", "duckdns", "headscale", "certificate"] }
+            ]
+        }
+    },
+    "content-security-policy": "img-src 'self' data: blob:"
+}

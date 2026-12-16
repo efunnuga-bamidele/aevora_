@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<!-- Novrin Server in Cockpit (R44-21): https://<host>:9090/novrin-server. Each panel loads when first opened. -->
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Novrin Server</title>
+    <link rel="stylesheet" href="novrin-server.css">
+</head>
+<body>
+<div class="backdrop" aria-hidden="true"></div>
+<header class="top">
+    <div>
+        <h1>Novrin Server</h1>
+        <p class="sub" id="server-name">This server's apps and settings</p>
+    </div>
+</header>
+
+<nav class="tabs" id="tabs" aria-label="Sections">
+    <button type="button" data-panel="apps" aria-current="page">Apps</button>
+    <button type="button" data-panel="overview">Overview</button>
+    <button type="button" data-panel="backups">Backups</button>
+    <button type="button" data-panel="vpn">VPN devices</button>
+    <button type="button" data-panel="names">Public name &amp; DuckDNS</button>
+    <button type="button" data-panel="expose">Expose</button>
+    <button type="button" data-panel="security">Security</button>
+    <button type="button" data-panel="samba">Samba users</button>
+    <button type="button" data-panel="headscale">Headscale</button>
+    <button type="button" data-panel="garage">Garage</button>
+    <button type="button" data-panel="exitnode">Exit node</button>
+    <button type="button" data-panel="reach">Reach check</button>
+    <button type="button" data-panel="updates">Updates</button>
+    <button type="button" data-panel="trust">Trust this server</button>
+</nav>
+
+<main>
+    <section class="panel" id="p-apps" data-panel="apps">
+        <div class="card">
+            <div class="card-head"><h2>Apps</h2><button type="button" class="btn ghost" data-refresh="apps">Refresh</button></div>
+            <p class="err" role="alert" hidden></p>
+            <ul class="rows" id="apps-list" aria-live="polite"></ul>
+        </div>
+    </section>
+
+    <section class="panel" id="p-overview" data-panel="overview" hidden>
+        <div class="card">
+            <div class="card-head"><h2>Overview</h2><button type="button" class="btn ghost" data-refresh="overview">Refresh</button></div>
+            <p class="err" role="alert" hidden></p>
+            <dl class="kv" id="overview-kv"></dl>
+        </div>
+    </section>
+
+    <section class="panel" id="p-backups" data-panel="backups" hidden>
+        <div class="card">
+            <div class="card-head"><h2>Backups</h2><button type="button" class="btn ghost" data-refresh="backups">Refresh</button></div>
+            <p class="err" role="alert" hidden></p>
+            <pre class="out" id="backup-status"></pre>
+            <button type="button" class="btn" id="backup-now">Back up now</button>
+        </div>
+        <form class="card" id="backup-setup">
+            <h2>Where backups go</h2>
+            <label>Kind
+                <select name="kind">
+                    <option value="usb">USB disk</option>
+                    <option value="rest">REST server</option>
+                    <option value="sftp">SFTP</option>
+                </select>
+            </label>
+            <label data-kind="usb">Disk UUID (empty: the disk plugged in)<input name="uuid" autocomplete="off"></label>
+            <label data-kind="rest" hidden>Address<input name="url" placeholder="nas.local:8000/novrin" autocomplete="off"></label>
+            <label data-kind="rest" hidden>User<input name="user" autocomplete="username"></label>
+            <label data-kind="rest" hidden>Password<input name="password" type="password" autocomplete="new-password"></label>
+            <label data-kind="sftp" hidden>Target<input name="target" placeholder="user@host:/path" autocomplete="off"></label>
+            <p class="err" role="alert" hidden></p>
+            <button type="submit" class="btn">Set up</button>
+            <pre class="out" hidden></pre>
+        </form>
+        <form class="card" id="restore">
+            <h2>Restore an app</h2>
+            <label>App<select name="app" class="app-select"></select></label>
+            <label>Snapshot (empty: the latest)<input name="snapshot" autocomplete="off"></label>
+            <p class="err" role="alert" hidden></p>
+            <div class="actions">
+                <button type="submit" class="btn ghost">Check what it restores</button>
+                <button type="button" class="btn danger" id="restore-go" disabled>Restore</button>
+            </div>
+            <pre class="out" hidden></pre>
+        </form>
+    </section>
+
+    <section class="panel" id="p-vpn" data-panel="vpn" hidden>
+        <div class="card">
+            <div class="card-head"><h2>VPN devices</h2><button type="button" class="btn ghost" data-refresh="vpn">Refresh</button></div>
+            <p class="err" role="alert" hidden></p>
+            <dl class="kv" id="vpn-status"></dl>
+            <ul class="rows" id="vpn-devices"></ul>
+        </div>
+        <form class="card" id="vpn-add">
+            <h2>Add a device</h2>
+            <label>Name<input name="name" placeholder="phone" autocomplete="off"></label>
+            <p class="err" role="alert" hidden></p>
+            <button type="submit" class="btn">Add</button>
+            <div class="qr" id="vpn-qr" hidden>
+                <img id="vpn-qr-img" alt="QR code for the WireGuard app">
+                <a class="btn ghost" id="vpn-conf-link" download>Download the .conf file</a>
+                <pre class="out" id="vpn-conf"></pre>
+            </div>
+        </form>
+        <form class="card" id="vpn-remove">
+            <h2>Remove a device</h2>
+            <label>Name<input name="name" autocomplete="off"></label>
+            <p class="err" role="alert" hidden></p>
+            <button type="submit" class="btn danger">Remove</button>
+            <pre class="out" hidden></pre>
+        </form>
+    </section>
+
+    <section class="panel" id="p-names" data-panel="names" hidden>
+        <form class="card" id="public-name">
+            <div class="card-head"><h2>Public name</h2><button type="button" class="btn ghost" data-refresh="names">Refresh</button></div>
+            <pre class="out" id="public-name-show"></pre>
+            <label>Name<input name="name" placeholder="home.example.com" autocomplete="off"></label>
+            <p class="err" role="alert" hidden></p>
+            <div class="actions">
+                <button type="submit" class="btn">Set</button>
+                <button type="button" class="btn danger" id="public-name-clear">Clear</button>
+            </div>
+        </form>
+        <form class="card" id="duckdns">
+            <h2>DuckDNS</h2>
+            <pre class="out" id="duckdns-status"></pre>
+            <label>Subdomain<input name="sub" placeholder="myhome" autocomplete="off"></label>
+            <label>Token<input name="token" type="password" autocomplete="off"></label>
+            <p class="err" role="alert" hidden></p>
+            <div class="actions">
+                <button type="submit" class="btn">Turn on</button>
+                <button type="button" class="btn danger" id="duckdns-off">Turn off</button>
+            </div>
+        </form>
+    </section>
+
+    <section class="panel" id="p-expose" data-panel="expose" hidden>
+        <form class="card" id="expose">
+            <div class="card-head"><h2>Expose</h2><button type="button" class="btn ghost" data-refresh="expose">Refresh</button></div>
+            <p class="sub">Exposed apps answer on the public name, not only on the LAN and Tailscale.</p>
+            <pre class="out" id="expose-list"></pre>
+            <label>App<select name="app" class="app-select"></select></label>
+            <p class="err" role="alert" hidden></p>
+            <div class="actions">
+                <button type="submit" class="btn" value="on">Expose</button>
+                <button type="submit" class="btn ghost" value="off">Stop exposing</button>
+            </div>
+        </form>
+    </section>
+
+    <section class="panel" id="p-security" data-panel="security" hidden>
+        <div class="card">
+            <div class="card-head"><h2>Banned addresses</h2><button type="button" class="btn ghost" data-refresh="security">Refresh</button></div>
+            <p class="err" role="alert" hidden></p>
+            <div id="bans"></div>
+        </div>
+        <div class="card" id="ssh">
+            <h2>SSH</h2>
+            <pre class="out" id="ssh-status"></pre>
+            <p class="err" role="alert" hidden></p>
+            <div class="actions">
+                <button type="button" class="btn" id="ssh-on">Turn on</button>
+                <button type="button" class="btn danger" id="ssh-off">Turn off</button>
+            </div>
+        </div>
+    </section>
+
+    <section class="panel" id="p-samba" data-panel="samba" hidden>
+        <div class="card">
+            <div class="card-head"><h2>Samba users</h2><button type="button" class="btn ghost" data-refresh="samba">Refresh</button></div>
+            <p class="err" role="alert" hidden></p>
+            <ul class="rows" id="samba-users"></ul>
+        </div>
+        <form class="card" id="samba-add">
+            <h2>Add a user</h2>
+            <label>User<input name="user" autocomplete="off"></label>
+            <label>Password<input name="password" type="password" autocomplete="new-password"></label>
+            <p class="err" role="alert" hidden></p>
+            <button type="submit" class="btn">Add</button>
+        </form>
+    </section>
+
+    <section class="panel" id="p-headscale" data-panel="headscale" hidden>
+        <div class="card">
+            <div class="card-head"><h2>Headscale nodes</h2><button type="button" class="btn ghost" data-refresh="headscale">Refresh</button></div>
+            <p class="err" role="alert" hidden></p>
+            <pre class="out" id="headscale-nodes"></pre>
+        </div>
+        <form class="card" id="headscale-user">
+            <h2>Users and keys</h2>
+            <label>User<input name="user" autocomplete="off"></label>
+            <p class="err" role="alert" hidden></p>
+            <div class="actions">
+                <button type="submit" class="btn" value="add">Add user</button>
+                <button type="submit" class="btn ghost" value="key">Make a key</button>
+                <button type="button" class="btn ghost" id="headscale-apikey">Make an API key</button>
+            </div>
+            <pre class="out" hidden></pre>
+        </form>
+    </section>
+
+    <section class="panel" id="p-garage" data-panel="garage" hidden>
+        <form class="card" id="garage">
+            <h2>Garage (S3 storage)</h2>
+            <label>Capacity (empty: the default)<input name="capacity" placeholder="500G" autocomplete="off"></label>
+            <label>Buckets, separated by spaces<input name="buckets" placeholder="photos backups" autocomplete="off"></label>
+            <p class="err" role="alert" hidden></p>
+            <button type="submit" class="btn">Set up</button>
+            <pre class="out" hidden></pre>
+        </form>
+    </section>
+
+    <section class="panel" id="p-exitnode" data-panel="exitnode" hidden>
+        <div class="card">
+            <div class="card-head"><h2>Exit node</h2><button type="button" class="btn ghost" data-refresh="exitnode">Refresh</button></div>
+            <p class="sub">Your devices can send all their traffic out through this server's connection.</p>
+            <pre class="out" id="exitnode-status"></pre>
+            <p class="err" role="alert" hidden></p>
+            <div class="actions">
+                <button type="button" class="btn" id="exitnode-on">Turn on</button>
+                <button type="button" class="btn danger" id="exitnode-off">Turn off</button>
+            </div>
+        </div>
+    </section>
+
+    <section class="panel" id="p-reach" data-panel="reach" hidden>
+        <div class="card">
+            <div class="card-head"><h2>Reach check</h2><button type="button" class="btn" data-refresh="reach">Check again</button></div>
+            <p class="err" role="alert" hidden></p>
+            <dl class="kv" id="reach-checks"></dl>
+            <p class="prose" id="reach-prose"></p>
+        </div>
+    </section>
+
+    <section class="panel" id="p-updates" data-panel="updates" hidden>
+        <div class="card">
+            <div class="card-head"><h2>Automatic updates</h2><button type="button" class="btn ghost" data-refresh="updates">Refresh</button></div>
+            <p class="err" role="alert" hidden></p>
+            <pre class="out" id="autoupdate-status"></pre>
+            <button type="button" class="btn" id="autoupdate-now">Update all apps now</button>
+        </div>
+        <div class="card">
+            <h2>Pinned apps</h2>
+            <p class="sub">A pinned app stays on the image it shipped with; others follow their tag nightly.</p>
+            <ul class="rows" id="pins"></ul>
+        </div>
+    </section>
+
+    <section class="panel" id="p-trust" data-panel="trust" hidden>
+        <div class="card">
+            <div class="card-head"><h2>Trust this server</h2><button type="button" class="btn ghost" data-refresh="trust">Refresh</button></div>
+            <p class="err" role="alert" hidden></p>
+            <p>On the LAN, this server's HTTPS certificates come from its own root certificate. Install that root on each
+                device once and browsers stop warning.</p>
+            <dl class="kv">
+                <dt>SHA-256 fingerprint</dt><dd><code id="ca-fingerprint">-</code></dd>
+            </dl>
+            <a class="btn" id="ca-link" target="_blank" rel="noopener noreferrer" hidden>Download novrin-ca.crt</a>
+            <p class="sub">The download warns once, since the device does not trust the server yet. Before you trust the
+                root, check that the fingerprint the device shows matches the one above. The file is public: copying it is safe.</p>
+        </div>
+        <div class="card">
+            <h2>On each device</h2>
+            <dl class="steps">
+                <dt>Android</dt>
+                <dd>Download the file, then Settings, Security, More security settings, Encryption &amp; credentials,
+                    Install a certificate, CA certificate, and pick novrin-ca.crt.</dd>
+                <dt>iPhone and iPad</dt>
+                <dd>Open the link in Safari and allow the profile. Settings, General, VPN &amp; Device Management:
+                    install it. Then Settings, General, About, Certificate Trust Settings: turn on full trust for it.</dd>
+                <dt>Windows</dt>
+                <dd>Open the file, Install Certificate, Local Machine, "Place all certificates in the following store",
+                    Trusted Root Certification Authorities. Restart the browser.</dd>
+                <dt>macOS</dt>
+                <dd>Open the file in Keychain Access (System keychain), open the certificate, Trust, "When using this
+                    certificate": Always Trust.</dd>
+                <dt>Linux</dt>
+                <dd><code>sudo cp novrin-ca.crt /etc/pki/ca-trust/source/anchors/ &amp;&amp; sudo update-ca-trust</code>
+                    (on Debian and Ubuntu: <code>/usr/local/share/ca-certificates/</code> and
+                    <code>sudo update-ca-certificates</code>). Chrome and other Chromium-based browsers also need it
+                    in their own database: Settings, Privacy and security, Security, Manage certificates.</dd>
+                <dt>Novrin</dt>
+                <dd>Novrin Server trusts its own root by itself, in the system and in each person's browser database.</dd>
+            </dl>
+        </div>
+    </section>
+</main>
+
+<dialog id="confirm" aria-labelledby="confirm-title">
+    <form method="dialog" class="card dialog">
+        <h2 id="confirm-title"></h2>
+        <p id="confirm-target" class="target"></p>
+        <p id="confirm-detail" class="sub"></p>
+        <div class="actions">
+            <button type="submit" class="btn ghost" value="cancel">Cancel</button>
+            <button type="submit" class="btn danger" value="ok" id="confirm-ok">Continue</button>
+        </div>
+    </form>
+</dialog>
+
+<script src="../base1/cockpit.js"></script>
+<script src="commands.js"></script>
+<script src="novrin-server.js"></script>
+</body>
+</html>

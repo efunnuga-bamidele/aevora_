@@ -92,6 +92,8 @@ if [[ ${rc} -eq 2 && "$(cat "${FAVS}")" == "${before}" ]]; then ok=0; else ok=1;
 
 grep -qx '    "org.novrin.chatgpt-desktop.desktop",' "${SCRIPT}"
 result "the ChatGPT launcher is one of the default favourites" $?
+grep -A1 -xF '    "com.google.Chrome.desktop",' "${SCRIPT}" | tail -n 1 | grep -qxF '    "org.novrin.server-control.desktop",'
+result "R44-31: Novrin Server Control is a default favourite, right after the browser (skipped where missing)" $?
 grep -q 'applications:org.novrin.chatgpt-desktop.desktop' "${HERE}/../../desktop/shell/runtime/layouts/signature.js"
 result "the ChatGPT launcher is in the dock layout" $?
 

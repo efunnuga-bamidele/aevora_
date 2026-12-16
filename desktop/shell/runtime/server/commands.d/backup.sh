@@ -131,8 +131,8 @@ bk_rest_login() {  # the rest-server's user and password, read from the terminal
     else
         # Two lines on stdin (user, password), given within 5 s; with nothing given, a stored login
         # is kept (so changing only the URL from a script never drops it).
-        read -r -t 5 user || true
-        if [[ -n "${user}" ]]; then read -r -t 5 pass || true; fi
+        IFS= read -r -t 5 user || true
+        if [[ -n "${user}" ]]; then IFS= read -r -t 5 pass || true; fi
         [[ -n "${user}" ]] || return 0
     fi
     if [[ -z "${user}" ]]; then
@@ -260,13 +260,21 @@ bk_run() {
     [[ ${failed} -eq 0 ]] || die "the backup had errors (see above)"
     if [[ ${done} -eq 1 ]]; then date +%s > "${BK_LAST}"; echo "Backup done."; fi
 }
-bk_stale_check() {  # notify when the last good backup is more than 2 days old (only once set up)
-    local last now
-    [[ -n "$(bk_targets)" ]] || return 0
-    now="$(date +%s)"
-    last="$(cat "${BK_LAST}" 2> /dev/null || true)"
+bk_last_ok() {  # the time of the last good backup (seconds since 1970), 0 when there is none
+    local last; last="$(cat "${BK_LAST}" 2> /dev/null || true)"
     [[ "${last}" =~ ^[0-9]+$ ]] || last=0
-    (( now - last > 2 * 86400 )) || return 0
+    echo "${last}"
+}
+bk_is_stale() {  # the last good backup is more than 2 days old, or there is none
+    local now last
+    now="$(date +%s)"; last="$(bk_last_ok)"
+    (( now - last > 2 * 86400 ))
+}
+bk_stale_check() {  # notify when the last good backup is more than 2 days old (only once set up)
+    local last
+    [[ -n "$(bk_targets)" ]] || return 0
+    bk_is_stale || return 0
+    last="$(bk_last_ok)"
     if [[ "${last}" -eq 0 ]]; then last="never"; else last="$(date -d "@${last}" '+%Y-%m-%d %H:%M')"; fi
     echo "The last good backup is older than 2 days (${last})."
     cmd_notify "Novrin Server: backups are stale" "No good backup in over 2 days (last: ${last}). See: novrin-server backup status" high

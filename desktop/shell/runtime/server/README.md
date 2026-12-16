@@ -80,6 +80,17 @@ The files are `/var/lib/novrin-server/secrets/<id>.env`, readable only by root.
 ntfy denies everyone by default. Add your own admin user (ntfy asks for the password):
 `novrin-server ntfy-user <name>`.
 
+## Novrin Server Control
+
+Novrin Server Control is the "Novrin Server" page in Cockpit: every app and setting of this
+server in one place, with a switch for each app.
+
+- Open it from the menu or the dock (Novrin Server Control), from its tile in Homepage, or at
+  `https://<host>.local:9090/novrin-server`.
+- It works on a phone too, over Tailscale or the VPN.
+- It signs in with your own login, the user name and password you use on the desktop.
+- It asks before anything destructive, and names what it is about to change.
+
 ## Trust this server (HTTPS certificates)
 
 On the LAN, Caddy signs the certificates with its own local root certificate, so a browser warns

@@ -20,6 +20,7 @@ BASE_IMAGE=(org.kde.konsole.desktop org.kde.dolphin.desktop systemsettings.deskt
 # dnf line that brings it; build.sh asserts the entry exists in the image.
 declare -A IMAGE_PACKAGE=([com.google.Chrome.desktop]=google-chrome-stable)
 BUILD="${HERE}/../../desktop/image/build_files/build.sh"
+# Server's own icons (R44-31) are in server/icons, installed by server.sh.
 # Icons installed from elsewhere: the Novrin mark (artwork), Bazaar's own (its Flatpak).
 OTHER_ICONS=(novrin io.github.kolunmi.Bazaar)
 
@@ -39,7 +40,7 @@ while IFS= read -r app; do
     shipped="$(find "${RT}" -name "${app}" -type f | head -1)"
     if [[ -n "${shipped}" ]]; then
         icon="$(sed -n 's/^Icon=//p' "${shipped}" | head -1)"
-        if [[ -z "$(find "${RT}/icons" "${RT}/echo/icons" -name "${icon}.svg" -o -name "${icon}.png" | head -1)" ]] \
+        if [[ -z "$(find "${RT}/icons" "${RT}/echo/icons" "${RT}/server/icons" -name "${icon}.svg" -o -name "${icon}.png" | head -1)" ]] \
             && [[ " ${OTHER_ICONS[*]} " != *" ${icon} "* ]]; then
             echo "     ${app}: Icon=${icon} isn't shipped"; icons=1
         fi

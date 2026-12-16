@@ -10,6 +10,7 @@ ssh_home() {  # the invoking user's home folder (pkexec or sudo), under the test
     [[ -n "${home}" ]] || return 1
     echo "${ROOT}${home}"
 }
+ssh_on() { systemctl is-enabled --quiet sshd.service 2>/dev/null; }  # SSH starts at boot
 ssh_keys() {  # ssh_keys FILE: how many keys it holds (lines that are not blank or comments)
     local n; n="$(grep -cvE '^[[:space:]]*(#|$)' "$1" 2>/dev/null || true)"; echo "${n:-0}"
 }
@@ -39,7 +40,7 @@ HELP
             systemctl disable --now sshd.service || true
             echo "SSH is off." ;;
         status)
-            if systemctl is-enabled --quiet sshd.service 2>/dev/null; then echo "ssh=on"; else echo "ssh=off"; fi
+            if ssh_on; then echo "ssh=on"; else echo "ssh=off"; fi
             if home="$(ssh_home)"; then echo "keys=$(ssh_keys "${home}/.ssh/authorized_keys")"
             elif [[ -n "${HOME:-}" && "${EUID}" -ne 0 ]]; then echo "keys=$(ssh_keys "${HOME}/.ssh/authorized_keys")"
             fi ;;

@@ -8,7 +8,7 @@ SERVER="${RUNTIME}/server"
 # --- Fedora packages, installed so that nothing already in the image changes ---------------------
 # Their new dependencies may come in; an upgrade or removal of anything already installed fails.
 SERVER_RPMS=(cockpit cockpit-podman cockpit-storaged cockpit-networkmanager cockpit-files docker-cli docker-compose caddy borgmatic
-    fail2ban-server fail2ban-firewalld qrencode nss-tools)
+    fail2ban-server fail2ban-firewalld qrencode nss-tools jq)
 for p in restic samba podman tailscale netavark wireguard-tools miniupnpc; do
     rpm -q "${p}" >/dev/null || { echo "${p} is not in the image: Novrin Server expects it from the desktop" >&2; exit 1; }
 done
@@ -67,6 +67,19 @@ server_install_tree put "${SERVER}/config" /usr/share/novrin-server/config
 put "${SERVER}/caddy/Caddyfile" /usr/share/novrin-server/caddy/Caddyfile
 server_install_tree put "${SERVER}/caddy/apps" /usr/share/novrin-server/caddy/apps -maxdepth 1 -name '*.caddyfile'
 server_install_tree put "${SERVER}/caddy/public" /usr/share/novrin-server/caddy/public -maxdepth 1 -name '*.caddyfile'
+# R44-23: the Novrin Server page in Cockpit (https://<host>:9090/novrin-server), every file 0644.
+server_install_tree put "${SERVER}/cockpit/novrin-server" /usr/share/cockpit/novrin-server -maxdepth 1
+for f in manifest.json index.html; do
+    [[ -f "/usr/share/cockpit/novrin-server/${f}" ]] || { echo "the Cockpit page's ${f} is not installed" >&2; exit 1; }
+done
+# R44-31: its launcher (novrin-web-app server-control) and icon, in the Novrin icon sets and hicolor.
+put "${SERVER}/applications/org.novrin.server-control.desktop" /usr/share/applications/org.novrin.server-control.desktop
+for theme in Novrin NovrinDark hicolor; do
+    put "${SERVER}/icons/org.novrin.server-control.svg" "/usr/share/icons/${theme}/scalable/apps/org.novrin.server-control.svg"
+    gtk-update-icon-cache -f "/usr/share/icons/${theme}" 2>/dev/null || true
+done
+assert_line /usr/share/applications/org.novrin.server-control.desktop 'Exec=novrin-web-app server-control'
+assert_line /usr/share/applications/org.novrin.server-control.desktop 'Icon=org.novrin.server-control'
 put "${SERVER}/systemd/caddy-novrin-server.conf" /usr/lib/systemd/system/caddy.service.d/50-novrin-server.conf
 server_install_tree put "${SERVER}/systemd" /usr/lib/systemd/system -maxdepth 1 \( -name '*.service' -o -name '*.timer' -o -name '*.target' -o -name '*.path' \)
 put "${SERVER}/firewalld/novrin-server-lan.xml" /usr/lib/firewalld/policies/novrin-server-lan.xml

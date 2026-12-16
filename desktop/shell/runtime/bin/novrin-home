@@ -33,6 +33,7 @@ ECHO_ANDROID_PACKAGE = "org.novrin.pocket"
 DEFAULT_FAVOURITES = [
     "org.kde.dolphin.desktop",
     "com.google.Chrome.desktop",
+    "org.novrin.server-control.desktop",
     "org.kde.konsole.desktop",
     "io.github.kolunmi.Bazaar.desktop",
     "org.novrin.echo.desktop",

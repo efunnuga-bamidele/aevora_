@@ -254,7 +254,8 @@ for theme in themes:
         want(item, k, v, "MenuItem")
     # Hover: an accent pill, 5 px in from the menu's sides, readable under white text.
     # The accent is link.color: dark themes' highlight.color is their deepened selection fill.
-    accent = key(cfg, "link.color")
+    # The glass themes' links are the light highlight (R38-2), so theirs is highlight.color.
+    accent = key(cfg, "highlight.color" if theme.startswith("NovrinGlass") else "link.color")
     for state in ("toggled", "focused", "pressed"):
         for piece in ("", "-topleft", "-top", "-topright", "-left", "-right", "-bottomleft", "-bottom", "-bottomright"):
             if f"menuitem-{state}{piece}" not in els:
@@ -335,6 +336,41 @@ for theme in themes:
 for line in failures:
     print("FAIL", line)
 print(f"ok  R13 menu, padding and progress bar values across {len(themes)} themes" if not failures else "")
+sys.exit(1 if failures else 0)
+PY
+
+# 7. R38-2: links are readable. In every dark theme, link.color is 4.5:1 or better against the
+# window and base colours it is drawn on (the glass themes' links were the deepened accent).
+python3 - "${RUNTIME}/kvantum" <<'PY' || status=1
+import pathlib, re, sys
+
+failures, n = [], 0
+
+
+def lum(h):
+    c = [int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    c = [v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4 for v in c]
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+
+
+def contrast(a, b):
+    hi, lo = sorted((lum(a), lum(b)), reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+for kv in sorted(pathlib.Path(sys.argv[1]).glob("*/*.kvconfig")):
+    cfg = kv.read_text(encoding="utf-8")
+    if "respect_darkness=true" not in cfg:
+        continue
+    n += 1
+    get = lambda k: re.search(rf"^{re.escape(k)}=(#[0-9A-Fa-f]{{6}})$", cfg, re.M).group(1)
+    link = get("link.color")
+    for bg in ("window.color", "base.color"):
+        if contrast(link, get(bg)) < 4.5:
+            failures.append(f"{kv.stem} link.color {link} is under 4.5:1 on {bg} {get(bg)}")
+for line in failures:
+    print("FAIL", line)
+print(f"ok  link.color is 4.5:1 on window and base in {n} dark themes" if not failures else "")
 sys.exit(1 if failures else 0)
 PY
 exit "${status}"

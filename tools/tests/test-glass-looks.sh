@@ -114,5 +114,8 @@ done
     && [[ "$(grep -cF 'root.run("novrin-quick motion " + pill.modelData.id)' "${QML}")" -eq 2 ]]; }
 result "Control Centre: a Motion row of pills runs novrin-quick motion and reads motion= from status" $?
 
+grep -qF "grep -q '^ *motion)' /usr/bin/novrin-quick || { echo \"novrin-quick has no motion styles\" >&2; exit 1; }" "${BUILD}"
+result "build.sh asserts the installed novrin-quick has the motion command" $?
+
 echo "glass looks: ${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]

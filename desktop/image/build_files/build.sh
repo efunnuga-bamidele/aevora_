@@ -1889,6 +1889,7 @@ assert_line /usr/share/plasma/look-and-feel/org.novrin.dawn.desktop/contents/def
 assert_line /usr/share/plasma/look-and-feel/org.novrin.dusk.desktop/contents/defaults 'theme=__aurorae__svg__NovrinDusk'
 grep -q 'org.novrin.controlcentre' /usr/share/plasma/look-and-feel/org.novrin.dawn.desktop/contents/layouts/org.kde.plasma.desktop-layout.js
 test -x /usr/bin/novrin-quick
+grep -q '^ *motion)' /usr/bin/novrin-quick || { echo "novrin-quick has no motion styles" >&2; exit 1; }
 test -s /usr/share/applications/org.novrin.echo.desktop
 [[ ! -e /usr/share/applications/org.novrin.echo-native.desktop ]] || { echo "a second native ECHO launcher" >&2; exit 1; }
 [[ ! -e /usr/share/applications/org.novrin.echo-android.desktop && ! -e /usr/bin/novrin-echo ]] \

@@ -222,9 +222,15 @@ restart_shell() {  # restart plasmashell's service once, and never leave the des
 
 # System Settings' animation speed: "off" at Instant (kdeglobals [KDE] AnimationDurationFactor=0),
 # where the dock neither magnifies nor bounces and Release five's motion is gone; "on" otherwise.
+# kreadconfig6 is given --default 1, so an unset key reads as 1; an empty answer therefore means the
+# timed read failed, which is "unknown": status shows "on", and set_motion leaves the speed alone
+# rather than overwrite a possible Instant.
+animation_factor() {
+    ${T} kreadconfig6 --file kdeglobals --group KDE --key AnimationDurationFactor --default 1 2>/dev/null
+}
 animations() {
     local factor
-    factor="$(${T} kreadconfig6 --file kdeglobals --group KDE --key AnimationDurationFactor 2>/dev/null)"
+    factor="$(animation_factor)"
     if awk -v f="${factor}" 'BEGIN { exit !(f != "" && f + 0 == 0) }'; then echo off; else echo on; fi
 }
 
@@ -247,15 +253,19 @@ motion_factor() {
 
 # KWin effects ([Plugins] <id>Enabled, ids as in kwin src/plugins) for each style. Fluid is the
 # image default; Calm keeps those effects and slows them through the factor alone; Snappy
-# minimises with Squash, the quicker one; Minimal only fades (windows, desktops, menus).
+# minimises with Squash, the quicker one; Minimal only fades (windows, desktops, menus) and turns
+# off the maximize, popup-morph, aperture and full-screen effects (KDE's defaults are all on).
 motion_effects() {
     case "$1" in
         snappy) echo scaleEnabled=true fadeEnabled=false magiclampEnabled=false squashEnabled=true slideEnabled=true \
-            fadedesktopEnabled=false slidingpopupsEnabled=true fadingpopupsEnabled=true ;;
+            fadedesktopEnabled=false slidingpopupsEnabled=true fadingpopupsEnabled=true \
+            maximizeEnabled=true morphingpopupsEnabled=true windowapertureEnabled=true fullscreenEnabled=true ;;
         minimal) echo scaleEnabled=false fadeEnabled=true magiclampEnabled=false squashEnabled=false slideEnabled=false \
-            fadedesktopEnabled=true slidingpopupsEnabled=false fadingpopupsEnabled=true ;;
+            fadedesktopEnabled=true slidingpopupsEnabled=false fadingpopupsEnabled=true \
+            maximizeEnabled=false morphingpopupsEnabled=false windowapertureEnabled=false fullscreenEnabled=false ;;
         *) echo scaleEnabled=true fadeEnabled=false magiclampEnabled=true squashEnabled=false slideEnabled=true \
-            fadedesktopEnabled=false slidingpopupsEnabled=true fadingpopupsEnabled=true ;;
+            fadedesktopEnabled=false slidingpopupsEnabled=true fadingpopupsEnabled=true \
+            maximizeEnabled=true morphingpopupsEnabled=true windowapertureEnabled=true fullscreenEnabled=true ;;
     esac
 }
 
@@ -270,17 +280,27 @@ current_motion() {  # the picked style; a plain file read, so status never waits
 }
 
 set_motion() {
-    local style="$1" kv
+    local style="$1" kv id factor_now
     for kv in $(motion_effects "${style}"); do
         kwriteconfig6 --file kwinrc --group Plugins --key "${kv%%=*}" "${kv#*=}"
     done
     kwriteconfig6 --file "${NOVRINRC}" --group Motion --key Style "${style}"
     # Animations off (Instant) is the person's own setting and stays off; "animations on" later
     # brings back this style's speed.
-    if [[ "$(animations)" == on ]]; then
+    factor_now="$(animation_factor)"
+    if [[ -n "${factor_now}" ]] && ! awk -v f="${factor_now}" 'BEGIN { exit !(f + 0 == 0) }'; then
         kwriteconfig6 --file kdeglobals --group KDE --key AnimationDurationFactor --notify "$(motion_factor "${style}")"
     fi
-    # KWin reads [Plugins] again on reconfigure (System Settings > Desktop Effects does the same).
+    # A reconfigure alone does not load or unload a running effect: ask KWin's Effects interface
+    # for each one, as System Settings > Desktop Effects does, then reconfigure for the rest.
+    for kv in $(motion_effects "${style}"); do
+        id="${kv%%Enabled=*}"
+        if [[ "${kv#*=}" == true ]]; then
+            ${T} "${QDBUS}" org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect "${id}" >/dev/null 2>&1 || true
+        else
+            ${T} "${QDBUS}" org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect "${id}" >/dev/null 2>&1 || true
+        fi
+    done
     ${T} "${QDBUS}" org.kde.KWin /KWin reconfigure >/dev/null 2>&1 || true
 }
 

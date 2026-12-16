@@ -18,7 +18,11 @@ fake() {  # fake NAME < body: a stand-in that logs its arguments, then runs the 
 }
 fake kreadconfig6 <<'BODY'
 case "$*" in
-    *AnimationDurationFactor*) cat "${FAKEROOT}/factor" 2>/dev/null ;;   # kdeglobals: animation speed
+    *AnimationDurationFactor*)   # kdeglobals: animation speed; an unset key reads as --default
+        if [[ -e "${FAKEROOT}/factor-unreadable" ]]; then :   # the timed read failed: prints nothing
+        elif [[ -e "${FAKEROOT}/factor" ]]; then cat "${FAKEROOT}/factor"
+        elif [[ "$*" == *"--default "* ]]; then a="$*"; a="${a##*--default }"; echo "${a%% *}"
+        fi ;;
     *kvantum.kvconfig*) cat "${FAKEROOT}/kvtheme" 2>/dev/null ;;   # Kvantum: [General] theme
     *--file*) cat "${FAKEROOT}/widgetstyle" 2>/dev/null ;;   # kdeglobals: [KDE] widgetStyle
     *) cat "${FAKEROOT}/lnf" 2>/dev/null ;;
@@ -160,10 +164,10 @@ motion_set() {  # motion_set STYLE: novrinrc holds STYLE, as kwriteconfig6 would
     mkdir -p "${WORK}/home/.config"; printf '[Motion]\nStyle=%s\n' "$1" > "${NRC}"
 }
 for spec in \
-    "fluid:1:scale=true fade=false magiclamp=true squash=false slide=true fadedesktop=false slidingpopups=true fadingpopups=true" \
-    "calm:1.4:scale=true fade=false magiclamp=true squash=false slide=true fadedesktop=false slidingpopups=true fadingpopups=true" \
-    "snappy:0.6:scale=true fade=false magiclamp=false squash=true slide=true fadedesktop=false slidingpopups=true fadingpopups=true" \
-    "minimal:0.5:scale=false fade=true magiclamp=false squash=false slide=false fadedesktop=true slidingpopups=false fadingpopups=true"; do
+    "fluid:1:scale=true fade=false magiclamp=true squash=false slide=true fadedesktop=false slidingpopups=true fadingpopups=true maximize=true morphingpopups=true windowaperture=true fullscreen=true" \
+    "calm:1.4:scale=true fade=false magiclamp=true squash=false slide=true fadedesktop=false slidingpopups=true fadingpopups=true maximize=true morphingpopups=true windowaperture=true fullscreen=true" \
+    "snappy:0.6:scale=true fade=false magiclamp=false squash=true slide=true fadedesktop=false slidingpopups=true fadingpopups=true maximize=true morphingpopups=true windowaperture=true fullscreen=true" \
+    "minimal:0.5:scale=false fade=true magiclamp=false squash=false slide=false fadedesktop=true slidingpopups=false fadingpopups=true maximize=false morphingpopups=false windowaperture=false fullscreen=false"; do
     style="${spec%%:*}"; rest="${spec#*:}"; factor="${rest%%:*}"; effects="${rest#*:}"
     : > "${LOG}"; rm -f "${NRC}" "${WORK}/factor"
     bash "${SCRIPT}" motion "${style}"; rc=$?
@@ -184,6 +188,30 @@ for spec in \
     grep -qx "kwriteconfig6 --file kdeglobals --group KDE --key AnimationDurationFactor --notify ${factor}" "${LOG}"
     result "animations on restores the ${style} speed (${factor}), not always 1" $?
 done
+# Live loading (R38-3): reconfigure alone leaves a running effect as it was, so each effect is
+# loaded or unloaded through KWin's Effects interface.
+live() {  # live STYLE EXPECTED...: the qdbus log after "motion STYLE" holds each expected line
+    local style="$1"; shift; : > "${LOG}"; rm -f "${NRC}" "${WORK}/factor"
+    bash "${SCRIPT}" motion "${style}"
+    local e ok=0
+    for e in "$@"; do
+        grep -qx "qdbus-qt6 org.kde.KWin /Effects org.kde.kwin.Effects.${e}" "${LOG}" || { ok=1; echo "  missing ${e}" >&2; }
+    done
+    return ${ok}
+}
+live snappy "unloadEffect magiclamp" "loadEffect squash"; result "motion snappy unloads magiclamp and loads squash live" $?
+live minimal "unloadEffect scale" "loadEffect fade" "unloadEffect maximize" "unloadEffect morphingpopups" \
+    "unloadEffect windowaperture" "unloadEffect fullscreen"
+result "motion minimal unloads scale, maximize, morphingpopups, windowaperture and fullscreen and loads fade" $?
+live fluid "loadEffect maximize" "loadEffect morphingpopups" "loadEffect windowaperture" "loadEffect fullscreen" "loadEffect magiclamp"
+result "motion fluid loads the maximize, popup, aperture and full-screen effects back" $?
+# An unreadable animation speed (empty answer) is unknown: the speed is not written.
+: > "${LOG}"; touch "${WORK}/factor-unreadable"
+bash "${SCRIPT}" motion fluid
+{ ! grep '^kwriteconfig6' "${LOG}" | grep -q AnimationDurationFactor \
+    && grep -qx "kwriteconfig6 --file ${NRC} --group Motion --key Style fluid" "${LOG}"; }
+result "motion fluid with an unreadable animation speed does not write AnimationDurationFactor" $?
+rm -f "${WORK}/factor-unreadable" "${NRC}"
 : > "${LOG}"; printf '0' > "${WORK}/factor"; rm -f "${NRC}"
 bash "${SCRIPT}" motion calm
 { ! grep -q "AnimationDurationFactor" <<< "$(grep '^kwriteconfig6' "${LOG}")" \

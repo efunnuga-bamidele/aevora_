@@ -51,7 +51,7 @@ button.text.color=#EEF2FF
 disabled.text.color=#86959A
 tooltip.text.color=#EEF2FF
 highlight.text.color=#FFFFFF
-link.color=#048059
+link.color=#A7F3D0
 link.visited.color=#ADB9C9
 
 [Hacks]

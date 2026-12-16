@@ -151,7 +151,7 @@ def glass_palette(style):
         disabledEdge=mgs.mix(b2, "#FFFFFF", 0.20), track=mgs.mix(b2, "#FFFFFF", 0.10),
         thumb=mgs.mix(b2, text, 0.45), thumbHover=mgs.mix(b2, text, 0.60),
         thumbPressed=mgs.mix(b2, text, 0.75), glass=b1, shadow="#000000", shadowAlpha=0.38,
-        menuShadowAlpha=0.40)
+        menuShadowAlpha=0.40, link=style["highlight"].upper())
 
 
 def glass_themes():
@@ -832,7 +832,7 @@ button.text.color={fg}
 disabled.text.color={p["disabledText"]}
 tooltip.text.color={fg}
 highlight.text.color={sel_text}
-link.color={p["accent"]}
+link.color={p.get("link", p["accent"])}
 link.visited.color={p["secondary"]}
 
 [Hacks]

@@ -250,8 +250,12 @@ put "${RUNTIME}/browser/chromium/start/index.html" /usr/share/novrin/chromium/st
 # The ECHO side panel: a small extension, signed here with a key made for this build and then
 # deleted (none is kept anywhere), force-installed from the same folder; the policies naming its
 # id are written next to it. Its novrin-echo: links go to "novrin-home ask-url".
+if novrin_has_echo; then
 ECHO_ID="$(python3 /ctx/pack-echo.py "${RUNTIME}/browser/echo-extension" /usr/share/novrin/chromium)"
 put "${RUNTIME}/applications/org.novrin.echo-link.desktop" /usr/share/applications/org.novrin.echo-link.desktop
+fi  # novrin_has_echo
+# Server: no side panel and no novrin-echo: handler; the same policy file, uBlock Origin Lite alone in it.
+novrin_has_echo || python3 /ctx/pack-echo.py --no-echo /usr/share/novrin/chromium
 # Browser round two (docs/NOVRIN-BROWSER.md): the privacy defaults are recommended policies (the
 # file above); the two Chromium will not take as recommended (promotions, sign-in interception)
 # are managed here; uBlock Origin Lite is force-installed from the Web Store (pack-echo.py's list).
@@ -341,10 +345,15 @@ EOF_NOTE
 # browser's (pack-echo.py), from an update manifest naming the CRX by its path outside the Flatpak
 # sandbox; its novrin-echo: links open without a prompt from its own origin only.
 require_file "${RUNTIME}/browser/brave/policies/managed/novrin-brave.json"
+if novrin_has_echo; then
 sed "s/@ECHO_ID@/${ECHO_ID}/g" "${RUNTIME}/browser/brave/policies/managed/novrin-brave.json" \
     | install -D -m 0644 /dev/stdin /etc/brave/policies/managed/novrin-brave.json
 sed 's#file:///app/chromium/policies/novrin/#file:///usr/share/novrin/chromium/#' /usr/share/novrin/chromium/echo/update.xml \
     | install -D -m 0644 /dev/stdin /usr/share/novrin/brave/echo/update.xml
+fi  # novrin_has_echo
+# Server: the same policies without ECHO's two (its forcelist entry and its novrin-echo: links).
+novrin_has_echo || python3 -I -c 'import json, sys; p = json.load(open(sys.argv[1], encoding="utf-8")); [p.pop(k) for k in ("ExtensionInstallForcelist", "AutoLaunchProtocolsFromOrigins")]; print(json.dumps(p, indent=2))' \
+    "${RUNTIME}/browser/brave/policies/managed/novrin-brave.json" | install -D -m 0644 /dev/stdin /etc/brave/policies/managed/novrin-brave.json
 # Vertical tabs on for each new profile: no policy sets them, so Brave's own preference
 # (brave.tabs.vertical_tabs_enabled, brave-core browser/ui/tabs/brave_tab_prefs.cc) goes in the
 # initial_preferences file next to the binary, merged into one the package may already ship.
@@ -376,6 +385,9 @@ printf '[Formats]\nLANG=en_GB.UTF-8\n' > "${PROFILE}/plasma-localerc"
 put_exec "${RUNTIME}/bin/novrin-run-exe" /usr/bin/novrin-run-exe
 put "${RUNTIME}/applications/org.novrin.windows-app.desktop" /usr/share/applications/org.novrin.windows-app.desktop
 put "${RUNTIME}/kde-mimeapps.list" /etc/xdg/kde-mimeapps.list
+# Server: no ECHO, so no novrin-echo: handler (one line in Default Applications, one in Added Associations).
+novrin_has_echo || [[ "$(sed -i -e '/^x-scheme-handler\/novrin-echo=/{w /dev/stdout' -e 'd}' /etc/xdg/kde-mimeapps.list | wc -l)" -eq 2 ]] \
+    || { echo "Server edition: kde-mimeapps.list's two novrin-echo lines not found" >&2; exit 1; }
 # First start: the app store arrives from Flathub a few minutes after login. Until then its dock
 # icon would be blank; this stand-in shows the icon and says "still installing".
 # Flatpak's exports come earlier in XDG_DATA_DIRS (its environment generator), so the real
@@ -1024,8 +1036,10 @@ for f in managed/novrin-quiet.json managed/novrin-privacy.json managed/novrin-ec
     sed -e "s#${SANDBOX_NOVRIN}#file:///usr/share/novrin/chromium/#g" -e 's#/echo/update\.xml"#/echo/update-chrome.xml"#' \
         "/usr/share/novrin/chromium/policies/${f}" > "${CHROME_POLICIES}/${f}"
 done
+if novrin_has_echo; then
 sed "s#${SANDBOX_NOVRIN}#file:///usr/share/novrin/chromium/#g" /usr/share/novrin/chromium/echo/update.xml \
     > /usr/share/novrin/chromium/echo/update-chrome.xml
+fi  # novrin_has_echo
 # R29: Memory Saver on (Chrome only, so not in the shared Chromium tree): background tabs give their
 # memory back. HighEfficiencyModeEnabled is Chrome's policy for it (Chrome Enterprise policy list).
 put "${RUNTIME}/browser/chrome/policies/managed/novrin-memory.json" "${CHROME_POLICIES}/managed/novrin-memory.json"
@@ -1904,6 +1918,27 @@ else
     done
     ECHO_LEFT="$(find /usr/share/icons/hicolor -name 'org.novrin.echo.png')"
     [[ -z "${ECHO_LEFT}" ]] || { echo "Server edition: ECHO's icons are installed: ${ECHO_LEFT}" >&2; exit 1; }
+    # The browser: no ECHO side panel (no CRX, no update manifest), no novrin-echo: handler, nothing
+    # calling "novrin-home ask-url", and the one forcelist naming uBlock Origin Lite alone (pack-echo.py --no-echo).
+    for p in /usr/share/novrin/chromium/echo /usr/share/novrin/brave/echo \
+             /usr/share/applications/org.novrin.echo-link.desktop /usr/share/applications/org.aevora.echo-link.desktop; do
+        [[ ! -e "${p}" && ! -L "${p}" ]] || { echo "Server edition: ECHO's ${p} is installed" >&2; exit 1; }
+    done
+    ECHO_LEFT="$(find /usr/share/novrin -name '*.crx')"
+    [[ -z "${ECHO_LEFT}" ]] || { echo "Server edition: an ECHO extension is installed: ${ECHO_LEFT}" >&2; exit 1; }
+    ! grep -q 'novrin-echo' /etc/xdg/kde-mimeapps.list || { echo "Server edition: kde-mimeapps.list names the novrin-echo: handler" >&2; exit 1; }
+    ! grep -rqsF 'novrin-home ask-url' /usr/share/applications /etc/xdg || { echo "Server edition: something still runs novrin-home ask-url" >&2; exit 1; }
+    python3 -I - <<'PY'
+import json, pathlib, sys
+UBLOCK = "ddkjiahejlhfcafbddmgiahcphecmpfh;https://clients2.google.com/service/update2/crx"
+for f in ("/usr/share/novrin/chromium/policies/managed/novrin-echo.json", "/etc/opt/chrome/policies/managed/novrin-echo.json"):
+    if json.loads(pathlib.Path(f).read_text(encoding="utf-8")) != {"ExtensionInstallForcelist": [UBLOCK]}:
+        sys.exit(f"Server edition: {f} is not uBlock Origin Lite's forcelist alone")
+for d in ("/usr/share/novrin/chromium/policies", "/etc/opt/chrome/policies", "/etc/brave/policies"):
+    for f in pathlib.Path(d).rglob("*.json"):
+        if any(w in f.read_text(encoding="utf-8") for w in ("novrin-echo", "chrome-extension://", "/echo/")):
+            sys.exit(f"Server edition: {f} names ECHO")
+PY
 fi  # novrin_has_echo
 # <<< novrin_has_echo
 # Every Waydroid/LXC folder in /var is also created at boot (machines that update into this image).
@@ -2134,6 +2169,7 @@ start = "file:///app/chromium/policies/novrin/start/index.html"
 if p.get("HomepageLocation") != start or p.get("NewTabPageLocation") != start or p.get("BrowserThemeColor") != "#2F6FEB":
     sys.exit("browser policies do not point at the Novrin start page and colour")
 PY
+if novrin_has_echo; then
 # The ECHO side panel: packed and signed, installed by policy from its own update manifest, its
 # links allowed from its own origin only, and the desktop handler for those links registered.
 # One check that can fail: the id the generator printed, the one in the policies and the one in
@@ -2168,6 +2204,7 @@ if printed != ext \
 PY
 assert_line /etc/xdg/kde-mimeapps.list 'x-scheme-handler/novrin-echo=org.novrin.echo-link.desktop'
 assert_line /usr/share/applications/org.novrin.echo-link.desktop 'Exec=novrin-home ask-url %u'
+fi  # novrin_has_echo
 # Browser round two: privacy defaults recommended, the quiet pair managed, Novrin Browser's entry,
 # icon and the login step that copies the entry in.
 python3 - /usr/share/novrin/chromium/policies <<'PY'
@@ -2223,6 +2260,7 @@ assert_line /usr/lib/tmpfiles.d/novrin-chrome.conf 'L /var/opt/google/chrome - -
     || { echo "Google's Chrome repository or its cron job left enabled" >&2; exit 1; }
 assert_line /etc/default/google-chrome 'repo_add_once="false"'
 rpm -q gpg-pubkey --qf '%{SUMMARY}\n' | grep -qi google || { echo "Google's signing key not imported" >&2; exit 1; }
+if novrin_has_echo; then
 python3 - /etc/opt/chrome/policies <<'PY'
 import json, pathlib, sys
 d = pathlib.Path(sys.argv[1])
@@ -2246,6 +2284,29 @@ if found:
 PY
 grep -qF "codebase='file:///usr/share/novrin/chromium/echo/echo.crx'" /usr/share/novrin/chromium/echo/update-chrome.xml \
     || { echo "Chrome's ECHO update manifest does not name the CRX on the host" >&2; exit 1; }
+fi  # novrin_has_echo
+if ! novrin_has_echo; then  # Server: the same Chrome checks; its forcelist is uBlock Origin Lite's alone
+python3 -I - /etc/opt/chrome/policies <<'PY'
+import json, pathlib, sys
+d = pathlib.Path(sys.argv[1])
+want = {"managed/novrin-quiet.json", "managed/novrin-privacy.json", "managed/novrin-echo.json", "recommended/novrin.json",
+        "managed/novrin-memory.json"}
+have = {f.relative_to(d).as_posix() for f in d.rglob("*.json")}
+if have != want:
+    sys.exit(f"Chrome policies: {sorted(have)}")
+p = {f: json.load(open(d / f, encoding="utf-8")) for f in want}
+text = "".join(json.dumps(v) for v in p.values())
+start = "file:///usr/share/novrin/chromium/start/index.html"
+if "/app/chromium" in text or p["recommended/novrin.json"].get("HomepageLocation") != start \
+        or p["managed/novrin-privacy.json"].get("DnsOverHttpsMode") != "off" \
+        or p["managed/novrin-memory.json"] != {"HighEfficiencyModeEnabled": True}:
+    sys.exit("Chrome policies do not point at the host's Novrin folder")
+BLOCKING = {"BrowserSignin", "SyncDisabled", "SyncTypesListDisabled", "PasswordManagerEnabled", "RestrictSigninToPattern"}
+found = sorted(k for v in p.values() for k in v if k in BLOCKING)
+if found:
+    sys.exit(f"Chrome policies block Google sign-in, sync or passwords: {found}")
+PY
+fi  # ! novrin_has_echo
 test -s /usr/share/icons/hicolor/scalable/apps/org.novrin.browser.svg || { echo "Novrin Browser icon missing" >&2; exit 1; }
 test -x /usr/libexec/novrin/novrin-browser-launcher || { echo "novrin-browser-launcher not installed" >&2; exit 1; }
 test -L /etc/systemd/user/plasma-workspace.target.wants/novrin-browser-launcher.service \
@@ -2259,6 +2320,7 @@ test -s /usr/share/applications/brave-browser.desktop || { echo "Brave's Start m
 ! grep -qF /opt/brave.com /usr/share/applications/brave-browser.desktop \
     || { echo "brave-browser.desktop still names /opt/brave.com" >&2; exit 1; }
 assert_line /usr/lib/tmpfiles.d/novrin-brave.conf 'L /var/opt/brave.com - - - - /usr/lib/brave.com'
+if novrin_has_echo; then
 python3 -I - /etc/brave/policies/managed /usr/share/novrin/brave/echo/update.xml /usr/lib/brave.com/brave/initial_preferences "${ECHO_ID}" <<'PY'
 import json, pathlib, sys
 managed, update, prefs, ext = sys.argv[1:]
@@ -2276,6 +2338,21 @@ if f"<app appid='{ext}'>" not in xml or "codebase='file:///usr/share/novrin/chro
 if json.loads(pathlib.Path(prefs).read_text(encoding="utf-8")).get("brave", {}).get("tabs", {}).get("vertical_tabs_enabled") is not True:
     sys.exit("Brave's vertical tabs are not preset")
 PY
+fi  # novrin_has_echo
+if ! novrin_has_echo; then  # Server: the same Brave checks without ECHO (test-echo-edition.sh)
+python3 -I - /etc/brave/policies/managed /usr/lib/brave.com/brave/initial_preferences <<'PY'
+import json, pathlib, sys
+managed, prefs = sys.argv[1:]
+files = sorted(f.name for f in pathlib.Path(managed).iterdir())
+p = json.loads(pathlib.Path(managed, "novrin-brave.json").read_text(encoding="utf-8"))
+want = {"BraveRewardsDisabled": True, "BraveWalletDisabled": True, "BraveVPNDisabled": True,
+        "BraveAIChatEnabled": False, "BraveNewsDisabled": True, "TorDisabled": True, "DnsOverHttpsMode": "off"}
+if files != ["novrin-brave.json"] or p != want:
+    sys.exit("Server edition: Brave policies missing or changed")
+if json.loads(pathlib.Path(prefs).read_text(encoding="utf-8")).get("brave", {}).get("tabs", {}).get("vertical_tabs_enabled") is not True:
+    sys.exit("Brave's vertical tabs are not preset")
+PY
+fi  # ! novrin_has_echo
 ! grep -rlis 'brave' /etc/yum.repos.d || { echo "a Brave repository is left in /etc/yum.repos.d" >&2; exit 1; }
 [[ ! -e /etc/cron.daily/brave-browser ]] || { echo "Brave's repository job left in cron.daily" >&2; exit 1; }
 BRAVE_KEYS="$(rpm -q gpg-pubkey --qf '%{SUMMARY}\n')"

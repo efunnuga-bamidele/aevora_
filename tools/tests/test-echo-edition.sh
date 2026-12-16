@@ -73,6 +73,21 @@ grep -qxF "novrin_has_echo || while IFS= read -r f; do rm -f -- \"/usr/bin/\${f#
     && [[ "$(grep -l -E "${ECHO_COMPAT}" "${ROOT}"/desktop/shell/runtime/compat/bin/* "${ROOT}"/desktop/shell/runtime/compat/applications/*.desktop | wc -l)" -ge 2 ]]
 result "Server drops the compat shims and aliases that open ECHO (at least two found)" $?
 
+# --- the Server desktop: no ECHO, CPU and memory only (tools/tests/test-server-desktop.js runs them) ---
+RT="${ROOT}/desktop/shell/runtime"
+[[ -s "${RT}/plasma-updates/novrin-2027-01-server-desktop.js" ]]
+result "the Server desktop's one-time update exists" $?
+grep -qxF "    novrin_has_echo && [[ \"\${script##*/}\" == novrin-2027-01-server-desktop.js ]] && continue  # Server only: moves a Normal desktop over" "${BUILD}"
+result "build.sh installs the Server desktop update in Server only" $?
+[[ "$(grep -c -F "novrin_has_echo || sed -i '1i var NOVRIN_EDITION = \"server\";'" "${BUILD}")" -eq 2 ]]
+result "build.sh marks Server's layouts (switcher and Global Themes) with NOVRIN_EDITION" $?
+HOME_QML="${RT}/plasmoids/org.novrin.home/contents/ui/main.qml"
+[[ "$(grep -c -x '    readonly property bool novrinServer: false' "${HOME_QML}")" -eq 1 ]] \
+    && grep -A1 -F '// ECHO: where it runs, and a few questions to start with.' "${HOME_QML}" | grep -qF 'Card {' \
+    && grep -A2 -F '// ECHO: where it runs, and a few questions to start with.' "${HOME_QML}" | grep -qxF '                    visible: !root.novrinServer' \
+    && grep -qF "s/^    readonly property bool novrinServer: false\$/    readonly property bool novrinServer: true/" "${BUILD}"
+result "Home's ECHO card is hidden in Server (novrinServer, set by build.sh)" $?
+
 # --- per-edition assertions -------------------------------------------------------------------
 sed -n '/^# >>> novrin_has_echo/,/^# <<< novrin_has_echo/p' "${BUILD}" > "${WORK}/assert"
 NORMAL="$(sed -n '/^if novrin_has_echo; then$/,/^else$/p' "${WORK}/assert")"

@@ -203,8 +203,10 @@ check("CSS: the navy glass tokens", ["165deg", "#4a6cf0", "#3554d1", "#eef2ff", 
     .filter((t) => !css.includes(t)), []);
 check("CSS: 44px touch targets", /--nv-touch: 44px/.test(css) && /min-height: var\(--nv-touch\)/.test(css), true);
 check("CSS: no external fonts or imports", /@import|@font-face|url\(\s*["']?(https?:)?\/\//.test(css), false);
+// The old brand and another browser's name, spelled so this file holds neither word (test-brand-name.sh).
+const FORBIDDEN = new RegExp(["MemoryHigh", "MemoryMax", "aev" + "ora", "bra" + "ve"].join("|"), "i");
 for (const [f, t] of [["index.html", html], ["novrin-server.js", js], ["commands.js", cj], ["novrin-server.css", css], ["manifest.json", read("manifest.json")]])
-    check(`${f}: no Memory limits or other brands`, /MemoryHigh|MemoryMax|aevora|brave/i.test(t), false);
+    check(`${f}: no Memory limits or other brands`, FORBIDDEN.test(t), false);
 
 console.log(fail ? `${fail} failed` : "all passed");
 process.exit(fail ? 1 : 0);

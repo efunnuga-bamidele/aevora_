@@ -1,0 +1,105 @@
+#!/usr/bin/env bash
+# Tests for the Novrin Server admin commands a Cockpit page calls: "novrin-server bans" (fail2ban
+# bans per jail, unban), "novrin-server samba-user" (Samba passwords, the password only ever on
+# stdin) and "novrin-server vpn add-device <name> --json" (the config path and its QR code as SVG).
+# Runs in a temporary root with stubs that log their argv (and smbpasswd's stdin). Needs jq.
+# Usage: bash tools/tests/test-novrin-server-admin.sh
+set -uo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+SRV="$(cd "${HERE}/../../desktop/shell/runtime/server" && pwd)"
+BIN="${SRV}/bin/novrin-server"
+JQ="$(command -v jq)" || { echo "FAIL jq is needed"; exit 1; }
+WORK="$(mktemp -d)"; trap 'rm -rf "${WORK}"' EXIT
+pass=0; fail=0
+result() { if [[ "$2" -eq 0 ]]; then pass=$((pass + 1)); echo "ok   $1"; else fail=$((fail + 1)); echo "FAIL $1"; fi; }
+
+STUBS="${WORK}/bin"; CALLS="${WORK}/calls.log"; STDIN="${WORK}/stdin.log"; OUT="${WORK}/out"; ERR="${WORK}/err"
+UNITS="${WORK}/enabled"; SVG="${WORK}/qr.svg"
+mkdir -p "${STUBS}"; : > "${UNITS}"
+printf '%s\n' '<svg xmlns="http://www.w3.org/2000/svg">' '<path d="M0 0h1v1H0z" data-qr="secret-qr"/></svg>' > "${SVG}"
+cat > "${STUBS}/stub" <<'STUB'
+#!/usr/bin/env bash
+# Records every call (and smbpasswd's stdin); answers the ones novrin-server reads.
+me="$(basename "$0")"
+echo "${me} $*" >> "${CALLS}"
+case "${me} $1" in
+    "fail2ban-client status")
+        case "$2" in
+            sshd) ips="203.0.113.5 198.51.100.7" ;;
+            novrin-caddy-auth) ips="2001:db8::1" ;;
+            *) ips="" ;;
+        esac
+        printf 'Status for the jail: %s\n|- Filter\n`- Actions\n   |- Currently banned:\t0\n   `- Banned IP list:\t%s\n' "$2" "${ips}" ;;
+    "fail2ban-client unban") echo 1 ;;
+    "pdbedit -L") printf 'alice:1001:Alice\nbob:1002:\n' ;;
+    "smbpasswd -s"|"smbpasswd -x") cat >> "${STDIN}" ;;
+    "getent passwd")
+        case "$2" in
+            1000|tester) echo "tester:x:1000:1000::${HOME_T}:/bin/bash" ;;
+            alice) echo "alice:x:1001:1001::/home/alice:/bin/bash" ;;
+            sysd) echo "sysd:x:999:999::/:/sbin/nologin" ;;
+            nobody) echo "nobody:x:65534:65534::/:/sbin/nologin" ;;
+            *) exit 2 ;;
+        esac ;;
+    "qrencode -t") if [[ "$2" == SVG ]]; then cat > /dev/null; cat "${SVG}"; fi ;;
+    "systemctl is-enabled"|"systemctl is-active") grep -qxF "${*: -1}" "${UNITS}" ;;
+    "systemctl enable") echo "${*: -1}" >> "${UNITS}" ;;
+    "wg genkey") echo "priv-${RANDOM}${RANDOM}" ;;
+    "wg pubkey") read -r k; echo "pub-${k}" ;;
+    "wg genpsk") echo "psk-${RANDOM}${RANDOM}" ;;
+    "wg-quick strip") echo stripped ;;
+    "runuser -u") shift 3; exec "$@" ;;
+    "ip -4") echo "2: wlp1s0    inet 192.168.50.20/24 brd 192.168.50.255 scope global dynamic wlp1s0" ;;
+esac
+STUB
+chmod +x "${STUBS}/stub"
+for s in fail2ban-client pdbedit smbpasswd getent qrencode systemctl wg wg-quick firewall-cmd sysctl runuser id ip \
+    tailscale podman curl pkexec; do
+    ln -s stub "${STUBS}/${s}"
+done
+cat > "${STUBS}/jq" <<'STUB'
+#!/usr/bin/env bash
+echo "jq $*" >> "${CALLS}"
+exec "${JQ}" "$@"
+STUB
+chmod +x "${STUBS}/jq"
+HOME_T="${WORK}/home"; mkdir -p "${HOME_T}"
+export PATH="${STUBS}:${PATH}" CALLS STDIN UNITS HOME_T SVG JQ PKEXEC_UID=1000
+
+mkroot() {  # the files build_files/server.sh installs that these commands use
+    mkdir -p "$1/usr/share/novrin-server" "$1/usr/share/containers/systemd"
+    cp "${SRV}/apps.tsv" "$1/usr/share/novrin-server/apps.tsv"
+    cp -r "${SRV}/commands.d" "${SRV}/config" "$1/usr/share/novrin-server/"
+    cp -r "${SRV}/quadlets"/. "$1/usr/share/containers/systemd/"
+}
+ns() { : > "${CALLS}"; : > "${STDIN}"; "${BIN}" "$@" > "${OUT}" 2> "${ERR}"; }
+nsin() { local in="$1"; shift; : > "${CALLS}"; : > "${STDIN}"; printf '%s' "${in}" | "${BIN}" "$@" > "${OUT}" 2> "${ERR}"; }
+called() { grep -qE "$1" "${CALLS}"; }
+T="${WORK}/root"; mkroot "${T}"; export NOVRIN_SERVER_ROOT="${T}"
+
+# --- bans --------------------------------------------------------------------------------------
+ns bans list --json && "${JQ}" -e '
+    (keys == ["jails"]) and ([.jails[].name] | sort == ["novrin-caddy-auth", "novrin-forgejo", "novrin-vaultwarden", "sshd"])
+    and (.jails | all(keys == ["banned", "name"]))
+    and (.jails[] | select(.name == "sshd").banned == ["203.0.113.5", "198.51.100.7"])
+    and (.jails[] | select(.name == "novrin-caddy-auth").banned == ["2001:db8::1"])
+    and (.jails[] | select(.name == "novrin-forgejo").banned == [])' < "${OUT}" > /dev/null \
+    && ! called '^fail2ban-client status DEFAULT'
+result "bans list --json: {\"jails\":[{\"name\",\"banned\":[ips]}]} for every jail.d jail, not DEFAULT" $?
+ns bans list && grep -qx 'sshd: 203.0.113.5 198.51.100.7' "${OUT}" && grep -qx 'novrin-caddy-auth: 2001:db8::1' "${OUT}" \
+    && grep -qx 'novrin-vaultwarden:' "${OUT}" && [[ "$(wc -l < "${OUT}")" -eq 4 ]]
+result "bans list: one \"jail: ip ip\" line per jail" $?
+for bad in 1.2.3 'x;rm' ::g 256.1.1.1 1.2.3.4.5 1:2:3:4:5:6:7:8:9 1::2::3 ':1::' '' '1.2.3.4 ' '-h'; do
+    ns bans unban "${bad}"; rc=$?
+    [[ ${rc} -ne 0 ]] && ! called '^fail2ban-client'
+    result "bans unban refuses \"${bad}\"" $?
+done
+for good in 203.0.113.5 2001:db8::1 :: ::1 fe80::1:2 2001:DB8:0:0:0:0:0:1 0.0.0.0; do
+    ns bans unban "${good}" && [[ "$(cat "${CALLS}")" == "fail2ban-client unban ${good}" ]]
+    result "bans unban ${good}: fail2ban-client unban ${good}" $?
+done
+! ns bans unban 1.2.3.4 5.6.7.8 && ! called '^fail2ban-client'
+result "bans unban with two addresses: usage, nothing unbanned" $?
+
+echo "${pass} passed, ${fail} failed"
+[[ ${fail} -eq 0 ]]

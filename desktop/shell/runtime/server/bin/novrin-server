@@ -300,15 +300,11 @@ enable_samba() {
     echo "Samba is on: share \"novrin\" (${share}) for ${user}."
     echo "Set your Samba password yourself (it is separate from your login): sudo smbpasswd -a ${user}"
 }
-enable_backups() {
-    local conf="${ROOT}/etc/borgmatic/config.yaml"
-    if [[ ! -f "${conf}" ]]; then
-        mkdir -p "$(dirname "${conf}")"
-        install -m 0600 "${SHARE}/config/backups/config.yaml" "${conf}"
-        die "a sample backup config is now in /etc/borgmatic/config.yaml: set the repository in it, run \"sudo borgmatic init --encryption repokey\", then run this again. Nothing was started."
-    fi
-    grep -q REPLACE-ME "${conf}" && die "set the repository in /etc/borgmatic/config.yaml first (it still says REPLACE-ME), then run \"sudo borgmatic init --encryption repokey\""
-    systemctl enable --now borgmatic.timer
+enable_backups() {  # commands.d/backup.sh: refuses until a target is set up, then the timers go on
+    # shellcheck source=/dev/null
+    source "${SHARE}/commands.d/backup.sh"
+    backup_setup_check
+    bk_timers_on
 }
 app_hook() {  # app_hook ID pre_enable|post_enable|post_disable: hooks.d/ID.sh's hook_<stage>, if it has one
     local file="${SHARE}/hooks.d/$1.sh"
@@ -388,6 +384,7 @@ cmd_disable() {
     if ! is_container; then
         for u in $(units); do systemctl disable --now "${u}"; done
         [[ "$1" == samba ]] && firewall_service remove samba
+        [[ "$1" == backups ]] && systemctl disable --now novrin-backup-stale.timer
     elif [[ "${A_DEFAULT}" == on ]]; then
         for u in $(units); do systemctl mask --now "${u}"; done
     else

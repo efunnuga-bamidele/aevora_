@@ -1,0 +1,7 @@
+# Novrin Server: alert through ntfy when the last good backup is more than 2 days old.
+[Unit]
+Description=Novrin Server: check that the backups are recent
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/novrin-server backup stale-check

@@ -156,6 +156,7 @@ url_of() {  # url_of: the loaded app's address (empty when it has none)
         direct:445) echo "smb://${n}/novrin" ;;
         direct:1883) echo "mqtt://${n}:1883" ;;
         direct:21116) echo "${n} (RustDesk ID server)" ;;
+        direct:51820) ;;  # the WireGuard VPN: no address to open
         direct:*) echo "http://${n}:${A_PORT#direct:}/" ;;
         *) echo "https://${n}:${A_PORT}/" ;;
     esac
@@ -369,14 +370,20 @@ enable_app() {  # enable_app ID [dependency-of]
     [[ -f "${SECRETS}/${id}.env" ]] && echo "Credentials: sudo novrin-server secret ${id}"
     return 0
 }
+vpn_cmd() {  # vpn_cmd FUNCTION [ARGS...]: run a function of commands.d/vpn.sh
+    # shellcheck source=/dev/null
+    source "${SHARE}/commands.d/vpn.sh"
+    "$@"
+}
 cmd_enable() {
     [[ $# -eq 1 ]] || usage
     app "$1"; need_root
-    enable_app "$1"
+    if [[ "$1" == vpn ]]; then vpn_cmd cmd_main enable; else enable_app "$1"; fi
 }
 cmd_disable() {
     [[ $# -eq 1 ]] || usage
     app "$1"; need_root
+    if [[ "$1" == vpn ]]; then vpn_cmd cmd_main disable; return; fi
     local u
     if ! is_container; then
         for u in $(units); do systemctl disable --now "${u}"; done
@@ -499,6 +506,7 @@ lan_ipv4() {  # IPv4 of the LAN interfaces only (not Tailscale, WireGuard, conta
     ip -4 -o addr show scope global 2>/dev/null \
         | awk '$2 !~ /^(lo|podman|cni|veth|waydroid|virbr|docker|br-|tailscale|wg)/ { sub(/\/.*/, "", $4); print $4 }'
 }
+vpn_dns() { if systemctl is-enabled --quiet wg-quick@wg0.service 2>/dev/null; then vpn_cmd vpn_resolved; fi; }
 lan_addresses() { lan_ipv4; tailscale ip -4 2>/dev/null || true; }  # LAN and Tailscale IPv4
 cmd_dns53() {
     # Port 53 goes on the Tailscale address and, with the VPN on, 10.66.0.1. A LAN address only with
@@ -530,6 +538,7 @@ cmd_dns53() {
                 echo "[Container]"
                 for ip in "${ips[@]}"; do echo "PublishPort=${ip}:53:53/udp"; echo "PublishPort=${ip}:53:53/tcp"; done
             } > "${d}/60-dns53.conf"
+            vpn_dns  # AdGuard takes 10.66.0.1:53 from systemd-resolved
             [[ "${lan}" == yes ]] && firewall_service add dns
             daemon_reload; systemctl try-restart novrin-adguard.service || true
             echo "AdGuard Home answers DNS on ${ips[*]} (port 53). Point your devices' DNS there." ;;
@@ -539,6 +548,7 @@ cmd_dns53() {
             rm -f "${d}/60-dns53.conf"
             firewall_service remove dns
             daemon_reload; systemctl try-restart novrin-adguard.service || true
+            vpn_dns  # and systemd-resolved answers the VPN again
             echo "AdGuard Home no longer answers DNS on port 53." ;;
         *) usage ;;
     esac

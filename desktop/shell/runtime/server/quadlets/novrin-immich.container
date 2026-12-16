@@ -1,0 +1,27 @@
+# Novrin Server: Immich server. Off by default unless it has [Install]; see docs/files-media.md (runtime/server).
+# With novrin-immich-ml (machine learning) and novrin-immich-db (its own PostgreSQL with vector search);
+# jobs go through the shared Valkey.
+[Unit]
+Description=Novrin Server: Immich (photos)
+Wants=network-online.target novrin-immich-ml.service
+After=network-online.target novrin-immich-db.service novrin-valkey.service
+Requires=novrin-immich-db.service novrin-valkey.service
+OnFailure=novrin-server-alert@%n.service
+
+[Container]
+ContainerName=novrin-immich
+Image=ghcr.io/immich-app/immich-server:release@sha256:fc880c1bf665b4aab1e74c15e56ab871225989cd546536e6b77e771869af06bd
+Network=novrin.network
+PublishPort=127.0.0.1:13004:2283
+Volume=/var/lib/novrin-server/immich/library:/data:Z
+Environment=DB_HOSTNAME=novrin-immich-db DB_USERNAME=postgres DB_DATABASE_NAME=immich REDIS_HOSTNAME=novrin-valkey
+# DB_PASSWORD, REDIS_PASSWORD.
+EnvironmentFile=/var/lib/novrin-server/secrets/immich.env
+HealthCmd=immich-healthcheck
+HealthStartPeriod=5m
+Notify=healthy
+
+[Service]
+ExecStartPre=/usr/bin/novrin-server prepare immich
+Restart=on-failure
+TimeoutStartSec=900

@@ -1,0 +1,21 @@
+# Novrin Server: ESPHome. Off by default unless it has [Install]; see docs/home-and-tools.md (runtime/server).
+# Host network: mDNS discovery of the devices needs it. The dashboard listens on 6052 (firewalld INPUT applies).
+# Login: user admin, password from "sudo novrin-server secret esphome".
+[Unit]
+Description=Novrin Server: ESPHome (firmware for ESP32/ESP8266 sensors)
+Wants=network-online.target
+After=network-online.target
+OnFailure=novrin-server-alert@%n.service
+
+[Container]
+ContainerName=novrin-esphome
+Image=ghcr.io/esphome/esphome:stable@sha256:8a5dce607bbb74329710d272a093a77f4259cd5c57a072e59241f1239454f58f
+Network=host
+# USERNAME and PASSWORD: the dashboard login.
+EnvironmentFile=/var/lib/novrin-server/secrets/esphome.env
+Volume=/var/lib/novrin-server/esphome:/config:Z
+
+[Service]
+ExecStartPre=/usr/bin/novrin-server prepare esphome
+Restart=on-failure
+TimeoutStartSec=900

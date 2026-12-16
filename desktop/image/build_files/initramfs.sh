@@ -32,10 +32,11 @@ initrd_modules() { sed -n '/^dracut modules:$/,/^=\+$/p' "$1"; }
 #  - INITRD_MAY_ADD: files of Novrin's own that dracut copies into the initramfs because they
 #    live where it looks (sysctl.d, R7-8). The parent has none of them, so they are left out of
 #    both listings; everything else is still compared entry by entry.
-#    The Shield hardening sysctl file (R15) and the memory one (R18) are the same case as inotify.
+#    The Shield hardening sysctl file (R15) and the memory one (R18) are the same case as inotify,
+#    and so is the Server edition's non-local-bind file (R38-10); Normal never has it.
 # Those sizes are blanked and that mode is normalised on both sides; path, mode, owner and group
 # of the other allowed entries are still compared.
-INITRD_MAY_ADD="usr/lib/sysctl.d/53-brave.conf usr/lib/sysctl.d/60-novrin-inotify.conf usr/lib/sysctl.d/60-novrin-hardening.conf usr/lib/sysctl.d/61-novrin-memory.conf"
+INITRD_MAY_ADD="usr/lib/sysctl.d/53-brave.conf usr/lib/sysctl.d/60-novrin-inotify.conf usr/lib/sysctl.d/60-novrin-hardening.conf usr/lib/sysctl.d/61-novrin-memory.conf usr/lib/sysctl.d/60-novrin-server.conf"
 initrd_allowed() {
     awk -v allowed="usr/lib/initrd-release $*" -v may_add="${INITRD_MAY_ADD}" '
         BEGIN { n = split(allowed, a, " "); for (i = 1; i <= n; i++) size_may_change[a[i]] = 1

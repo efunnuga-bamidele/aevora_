@@ -115,6 +115,8 @@ jobs:
         run: bash tools/tests/test-storage-plasmoid.sh
       - name: Tray cap (at most six background-app icons, the rest behind the arrow)
         run: bash tools/tests/test-tray-cap.sh
+      - name: ECHO per edition (Normal has it; Server has none, and its desktop has CPU and memory only)
+        run: bash tools/tests/test-echo-edition.sh
       - name: Novrin Files (file operations, opening at a folder, build wiring)
         run: bash tools/tests/test-novrin-files.sh
 
@@ -208,6 +210,16 @@ jobs:
         run: bash tools/tests/test-vpn-apps.sh
       - name: Novrin VPN and Shield wiring (RPM pins, files-expected, tray, window rules, DNS, hardening, USBGuard IPC)
         run: bash tools/tests/test-novrin-apps-wiring.sh
+      - name: Novrin Server (catalog, pinned images, localhost-only ports, no memory ceilings, novrin-server helper)
+        run: bash tools/tests/test-novrin-server.sh
+      - name: Novrin Server VPN (novrin-server vpn, the desktop app's contract, files and modes, dns53 hand-over)
+        run: bash tools/tests/test-novrin-server-vpn.sh
+      - name: Novrin Server nightly backups (restic; USB mount unit never formatted, dumps, retention, restore dry run)
+        run: bash tools/tests/test-novrin-server-backup.sh
+      - name: Novrin Server remote reach (public name, DuckDNS, reach-check, Headscale, exit node, auto-updates, expose)
+        run: bash tools/tests/test-novrin-server-remote.sh
+      - name: Novrin Server Manual (every app has a page, the PDF matches its sources, no secrets)
+        run: bash tools/tests/test-server-manual.sh
 
       - name: Looks (Novrin Mac Dawn and Dusk, stock themes removed, Plasma fallbacks kept, one-time move to Dawn)
         run: bash tools/tests/test-looks.sh
@@ -229,6 +241,7 @@ jobs:
           node tools/tests/test-dock-reorder.js
           node tools/tests/test-signature-layout.js
           node tools/tests/test-classic-layout.js
+          node tools/tests/test-server-desktop.js
           node tools/tests/test-tray-battery.js
           node tools/tests/test-widgets.js
           bash tools/tests/test-novrin-dock.sh
@@ -276,6 +289,36 @@ jobs:
           tools/tests/test-dark-contrast.sh tools/look-screenshot.sh tools/tests/test-widgets.sh
           tools/tests/test-boot-health.sh tools/tests/test-default-apps.sh tools/tests/test-memory-safety.sh
           tools/tests/test-memory-tuning.sh
+          desktop/image/build_files/server.sh desktop/shell/runtime/server/bin/novrin-server tools/tests/test-novrin-server.sh
+          desktop/shell/runtime/server/commands.d/*.sh tools/tests/test-novrin-server-vpn.sh tools/tests/test-novrin-server-backup.sh
+          desktop/shell/runtime/server/prepare.d/*.sh desktop/shell/runtime/server/hooks.d/*.sh
+          desktop/shell/runtime/server/config/mosquitto/entry.sh tools/tests/test-novrin-server-remote.sh tools/tests/test-echo-edition.sh
+          tools/build-server-manual.sh tools/tests/test-server-manual.sh
+
+  server-manual:
+    name: Novrin Server Manual (PDF)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install pandoc and WeasyPrint
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pandoc libpango-1.0-0 libpangoft2-1.0-0 fonts-dejavu-core
+          python3 -m venv "${RUNNER_TEMP}/venv"
+          "${RUNNER_TEMP}/venv/bin/pip" install weasyprint==70.0
+
+      - name: Build the manual
+        run: WEASYPRINT="${RUNNER_TEMP}/venv/bin/weasyprint" bash tools/build-server-manual.sh
+
+      - name: Upload the manual
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Novrin-Server-Manual
+          path: docs/server/Novrin-Server-Manual.pdf
 
   smoke-build:
     name: Unprivileged smoke build (no push)
@@ -300,3 +343,33 @@ jobs:
 
       - name: Build the image without pushing
         run: podman build -f desktop/image/Containerfile --tag novrin-smoke:premerge .
+
+      - name: The built image is the personal edition
+        run: |
+          edition="$(podman run --rm novrin-smoke:premerge cat /usr/share/novrin/edition)"
+          [[ "${edition}" == personal ]] || { echo "edition is '${edition}', expected personal" >&2; exit 1; }
+
+  smoke-build-server:
+    name: Unprivileged smoke build, Server edition (no push)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Advisory like smoke-build; the same disk clean-up makes room for the image.
+      - name: Free disk space on the runner
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache /usr/local/share/boost /usr/share/swift
+          sudo docker image prune --all --force >/dev/null || true
+          df -h /
+
+      - name: Build the Server image without pushing
+        run: podman build -f desktop/image/Containerfile --build-arg NOVRIN_EDITION=server --tag novrin-smoke:server .
+
+      - name: The built image is the server edition, with its helper, packages and valid quadlets
+        run: |
+          out="$(podman run --rm novrin-smoke:server sh -ec 'cat /usr/share/novrin/edition; test -x /usr/bin/novrin-server; rpm -q cockpit caddy docker-compose; test -x /usr/bin/docker; /usr/libexec/podman/quadlet -dryrun >/dev/null')"
+          printf '%s\n' "${out}"
+          [[ "$(head -n 1 <<<"${out}")" == server ]] || { echo "edition is not server" >&2; exit 1; }

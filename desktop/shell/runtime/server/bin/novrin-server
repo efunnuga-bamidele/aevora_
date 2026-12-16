@@ -1,0 +1,639 @@
+#!/usr/bin/bash
+# novrin-server: turn the self-hosted apps of Novrin Server on and off.
+#   novrin-server list                      every app: id, name, on/off, rough RAM, address
+#   novrin-server status [<id>]             on/off and whether its units are running
+#   novrin-server enable <id>               turn an app on (its dependencies first) and keep it on at boot
+#   novrin-server disable <id>              turn it off; its data in /var/lib/novrin-server/<id> stays
+#   novrin-server secret <id>               the app's generated credentials (root)
+#   novrin-server ca                        Caddy's local root certificate and how to trust it
+#   novrin-server remote on|off|status      HTTPS through Tailscale (real *.ts.net certificates)
+#   novrin-server funnel on <id> [--yes] | off | status
+#                                           publish ONE app on the public internet (Tailscale Funnel)
+#   novrin-server dns53 on [--lan] | off    AdGuard Home answers DNS on port 53 (Tailscale, VPN; LAN with --lan)
+#   novrin-server device <id> <path>        pass a device (e.g. /dev/serial/by-id/...) into an app
+#   novrin-server pin <id> | unpin <id>     stay on the shipped image digest | follow its tag (podman auto-update)
+#   novrin-server autoupdate status|now     nightly container updates (04:00): next run, pinned apps; update now
+#   novrin-server notify <title> <message> [priority]
+#                                           push a system alert to ntfy (silent when ntfy is off)
+#   novrin-server ntfy-user <name>          add your ntfy admin user (ntfy asks for the password)
+#   novrin-server prepare <id>              (systemd ExecStartPre) data folders, secrets, configs
+# The catalog is /usr/share/novrin-server/apps.tsv; an app's quadlets live in
+# /usr/share/containers/systemd and are switched on by a drop-in with [Install] in
+# /etc/containers/systemd/<unit>.container.d/50-novrin-enable.conf. Nothing here deletes data.
+# Testing: NOVRIN_SERVER_ROOT prefixes every path under /etc, /var and /usr/share.
+set -euo pipefail
+
+ARGS=("$@")
+ROOT="${NOVRIN_SERVER_ROOT:-}"
+SHARE="${ROOT}/usr/share/novrin-server"
+CATALOG="${SHARE}/apps.tsv"
+QUADLETS="${ROOT}/usr/share/containers/systemd"
+ETC_QUADLETS="${ROOT}/etc/containers/systemd"
+ETC="${ROOT}/etc/novrin-server"
+STATE="${ROOT}/var/lib/novrin-server"
+SECRETS="${STATE}/secrets"
+CADDY_CA="/var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt"
+ENABLE_CONF=50-novrin-enable.conf
+AUTOUPDATE_CONF=40-novrin-autoupdate.conf
+POLICY=novrin-server-lan
+
+die() { echo "novrin-server: $*" >&2; exit 1; }
+usage() {
+    sed -n '2,23s/^# \{0,1\}//p' "$0" >&2
+    local f
+    for f in "${SHARE}"/commands.d/*.sh; do [[ -f "${f}" ]] && sed -n 's/^#: \{0,1\}//p' "${f}" >&2; done
+    exit 2
+}
+
+need_root() {  # re-run through pkexec when not root (not in a test root)
+    if [[ "${EUID}" -ne 0 && -z "${ROOT}" ]]; then exec pkexec /usr/bin/novrin-server "${ARGS[@]}"; fi
+}
+
+# --- catalog ---------------------------------------------------------------------------------
+# Columns: id name category default ram port internal units deps description ("-" = none).
+A_ID="" A_NAME="" A_DEFAULT="" A_RAM="" A_PORT="" A_INTERNAL="" A_UNITS="" A_DEPS="" A_DESC=""
+app() {  # app ID: load its row into A_*; fails for an unknown id
+    local line
+    line="$(awk -F'\t' -v id="$1" 'NR > 1 && $1 == id' "${CATALOG}")"
+    [[ -n "${line}" ]] || die "unknown app '$1' (see: novrin-server list)"
+    IFS=$'\t' read -r A_ID A_NAME _ A_DEFAULT A_RAM A_PORT A_INTERNAL A_UNITS A_DEPS A_DESC <<< "${line}"
+}
+app_ids() { awk -F'\t' 'NR > 1 { print $1 }' "${CATALOG}"; }
+units() { tr ',' '\n' <<< "${A_UNITS}"; }
+is_unit_app() { [[ "${A_UNITS}" == novrin-* && -f "${ROOT}/usr/lib/systemd/system/$(units | head -n 1)" ]]; }  # a plain unit, no quadlet (compose)
+is_container() { [[ "${A_UNITS}" == novrin-* ]] && ! is_unit_app; }  # container apps' units are quadlets named novrin-*
+quadlet_of() { echo "${1%.service}.container"; }
+available() {  # every unit of the loaded container app has its quadlet installed
+    local u
+    for u in $(units); do [[ -f "${QUADLETS}/$(quadlet_of "${u}")" ]] || return 1; done
+}
+is_on() {  # the loaded app is switched on
+    local u state
+    u="$(units | head -n 1)"
+    if is_container && [[ "${A_DEFAULT}" == off ]]; then
+        [[ -f "${ETC_QUADLETS}/$(quadlet_of "${u}").d/${ENABLE_CONF}" ]]
+    elif is_container; then
+        state="$(systemctl is-enabled "${u}" 2>/dev/null || true)"
+        [[ "${state}" != masked* ]]
+    else
+        systemctl is-enabled --quiet "${u}" 2>/dev/null
+    fi
+}
+
+# --- per-machine values and secrets (used by prepare.d hooks) ---------------------------------
+kv_get() {  # kv_get FILE KEY
+    [[ -f "$1" ]] || return 0
+    sed -n "s/^$2=//p" "$1" | tail -n 1
+}
+kv_put() {  # kv_put FILE KEY VALUE: set or replace KEY (file mode 0600)
+    local tmp
+    mkdir -p "$(dirname "$1")"
+    tmp="$(umask 077; mktemp "$1.XXXXXX")"
+    if [[ -f "$1" ]]; then grep -v "^$2=" "$1" > "${tmp}" || true; fi
+    printf '%s=%s\n' "$2" "$3" >> "${tmp}"
+    chmod 0600 "${tmp}"; mv -f "${tmp}" "$1"
+}
+kv_del() {  # kv_del FILE KEY
+    [[ -f "$1" ]] && grep -q "^$2=" "$1" || return 0
+    local tmp; tmp="$(umask 077; mktemp "$1.XXXXXX")"
+    grep -v "^$2=" "$1" > "${tmp}" || true
+    chmod 0600 "${tmp}"; mv -f "${tmp}" "$1"
+}
+random_secret() { LC_ALL=C tr -dc 'A-Za-z0-9' < /dev/urandom | head -c 32 || true; }
+secrets_dir() { mkdir -p "${SECRETS}"; chmod 0700 "${SECRETS}"; }
+secret_put() {  # secret_put ID KEY: generate once into secrets/ID.env; never overwritten
+    secrets_dir
+    [[ -n "$(kv_get "${SECRETS}/$1.env" "$2")" ]] || kv_put "${SECRETS}/$1.env" "$2" "$(random_secret)"
+}
+secret_get() { kv_get "${SECRETS}/$1.env" "$2"; }
+env_put() { kv_put "${STATE}/$1.env" "$2" "$3"; }  # non-secret per-machine value: /var/lib/novrin-server/ID.env
+env_get() { kv_get "${STATE}/$1.env" "$2"; }
+env_del() { kv_del "${STATE}/$1.env" "$2"; }
+server_name() {  # the LAN name: NOVRIN_SERVER_NAME from caddy.env, else <short hostname>.local
+    local n
+    n="$(env_get caddy NOVRIN_SERVER_NAME)"
+    [[ -n "${n}" ]] || n="$(uname -n | cut -d. -f1).local"
+    echo "${n}"
+}
+render_template() {  # render_template SRC DST [MODE]: @KEY@ -> value from the app's env and secrets
+    local content k v f
+    content="$(cat "$1")"
+    for f in "${STATE}/${APP_ID}.env" "${SECRETS}/${APP_ID}.env"; do
+        [[ -f "${f}" ]] || continue
+        while IFS='=' read -r k v; do
+            [[ "${k}" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || continue
+            content="${content//"@${k}@"/"${v}"}"
+        done < "${f}"
+    done
+    content="${content//"@SERVER_NAME@"/"$(server_name)"}"
+    mkdir -p "$(dirname "$2")"
+    printf '%s\n' "${content}" | safe_write "$2" "${3:-0644}"
+}
+# safe_write DEST MODE [OWNER]: stdin into DEST, for folders that a container or service user owns
+# (prepare runs as root). The temp file is new (mktemp: O_EXCL) and the rename replaces DEST, so a
+# symlink planted at DEST or at a temp name is never followed. Run from inside the folder, after
+# checking it is not itself a symlink: a swap of the folder after that check does not move us.
+safe_write() {
+    local dir name want
+    dir="$(dirname "$1")"; name="$(basename "$1")"
+    want="$(cd -P "$(dirname "${dir}")" && pwd -P)/${dir##*/}"
+    (
+        if ! { cd -P "${dir}" && [[ "$(pwd -P)" == "${want}" ]]; }; then
+            die "safe_write: ${dir} is a symlink or not a folder; ${name} not written"
+        fi
+        tmp="$(mktemp .novrin.XXXXXX)" || exit 1
+        if ! { cat > "${tmp}" && chmod "$2" "${tmp}" && { [[ -z "${3:-}" ]] || chown "$3" "${tmp}"; } && mv -fT "${tmp}" "${name}"; }; then
+            rm -f "${tmp}"; die "safe_write: ${1} not written"
+        fi
+    )
+}
+pg_ensure_db() {  # pg_ensure_db DB USER PASSWORD: role + database in the shared PostgreSQL, if absent
+    local db="$1" user="$2" pw="$3" i
+    [[ "${db}" =~ ^[a-z_][a-z0-9_]*$ && "${user}" =~ ^[a-z_][a-z0-9_]*$ && "${pw}" =~ ^[A-Za-z0-9]+$ ]] \
+        || die "pg_ensure_db: database/user must be lowercase letters, digits, _; password alphanumeric"
+    for ((i = 0; i < 60; i++)); do
+        podman exec novrin-postgres pg_isready -q -U postgres >/dev/null 2>&1 && break
+        sleep 1
+    done
+    ((i < 60)) || die "PostgreSQL (novrin-postgres) is not ready after 60 s"
+    # SQL goes in on stdin so the password never appears on a command line.
+    podman exec -i novrin-postgres psql -q -v ON_ERROR_STOP=1 -U postgres -d postgres <<SQL
+SELECT 'CREATE ROLE ${user} LOGIN PASSWORD ''${pw}''' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '${user}')\gexec
+SELECT 'CREATE DATABASE ${db} OWNER ${user}' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = '${db}')\gexec
+SQL
+}
+
+# --- addresses and the Homepage config --------------------------------------------------------
+url_of() {  # url_of: the loaded app's address (empty when it has none)
+    local n; n="$(server_name)"
+    case "${A_PORT}" in
+        -) ;;
+        public) local p; p="$(env_get caddy NOVRIN_PUBLIC_NAME 2>/dev/null || true)"; [[ -z "${p}" ]] || echo "https://${p}/" ;;
+        443) echo "https://${n}/" ;;
+        direct:9090) echo "https://${n}:9090/" ;;
+        direct:445) echo "smb://${n}/novrin" ;;
+        direct:1883) echo "mqtt://${n}:1883" ;;
+        direct:21116) echo "${n} (RustDesk ID server)" ;;
+        direct:51820) ;;  # the WireGuard VPN: no address to open
+        direct:*) echo "http://${n}:${A_PORT#direct:}/" ;;
+        *) echo "https://${n}:${A_PORT}/" ;;
+    esac
+}
+where_of() {  # url, else the local-only address
+    local u; u="$(url_of)"
+    if [[ -n "${u}" ]]; then echo "${u}"; elif [[ "${A_INTERNAL}" == 127.0.0.1:* ]]; then echo "${A_INTERNAL} (this machine only)"; else echo "-"; fi
+}
+category_title() {
+    case "$1" in
+        core) echo "Core" ;; databases) echo "Databases" ;; files) echo "Files" ;; media) echo "Media" ;;
+        smarthome) echo "Smart home" ;; passwords) echo "Passwords" ;; documents) echo "Documents" ;;
+        code) echo "Code" ;; monitoring) echo "Monitoring" ;; docker) echo "Containers" ;;
+        network) echo "Network" ;; backups) echo "Backups" ;; backend) echo "Back ends" ;;
+        remote) echo "Remote access" ;; security) echo "Security" ;; *) echo "$1" ;;
+    esac
+}
+yq() { local s="${1//\\/\\\\}"; printf '"%s"' "${s//\"/\\\"}"; }  # a double-quoted YAML string
+homepage_config() {  # write Homepage's config; services.yaml is always regenerated from the catalog
+    local dir="${STATE}/homepage/config" cat id d u desc
+    mkdir -p "${dir}"  # mounted into the container: every write goes through safe_write
+    {
+        echo "# Generated by novrin-server from /usr/share/novrin-server/apps.tsv; changes are overwritten."
+        while read -r cat; do
+            echo "- $(yq "$(category_title "${cat}")"):"
+            while read -r id; do
+                app "${id}"
+                desc="${A_DESC} · ${A_RAM}"
+                if is_on; then d=on; else d=off; desc="${desc} · off — turn on: novrin-server enable ${id}"; fi
+                echo "    - $(yq "${A_NAME}"):"
+                u="$(url_of)"
+                [[ "${u}" == http* ]] && echo "        href: $(yq "${u}")"
+                echo "        description: $(yq "${desc}")"
+                [[ "${d}" == on ]] || echo "        statusStyle: dot"
+            done < <(awk -F'\t' -v c="${cat}" 'NR > 1 && $3 == c { print $1 }' "${CATALOG}")
+        done < <(awk -F'\t' 'NR > 1 && !seen[$3]++ { print $3 }' "${CATALOG}")
+    } | safe_write "${dir}/services.yaml" 0644
+    # The others are written once; edit them freely.
+    [[ -f "${dir}/settings.yaml" ]] || printf '%s\n' "title: Novrin Server" "theme: dark" "color: slate" \
+        "headerStyle: clean" "hideVersion: true" | safe_write "${dir}/settings.yaml" 0644
+    [[ -f "${dir}/widgets.yaml" ]] || printf '%s\n' "- resources:" "    cpu: true" "    memory: true" \
+        "- datetime:" "    format:" "      timeStyle: short" | safe_write "${dir}/widgets.yaml" 0644
+    [[ -f "${dir}/bookmarks.yaml" ]] || printf '%s\n' "[]" | safe_write "${dir}/bookmarks.yaml" 0644
+    [[ -f "${dir}/docker.yaml" ]] || printf '%s\n' "# No Docker hosts: the app list comes from novrin-server." "{}" | safe_write "${dir}/docker.yaml" 0644
+    return 0
+}
+refresh_homepage() { homepage_config || echo "novrin-server: the Homepage config was not refreshed" >&2; }
+
+# --- prepare (ExecStartPre of every app unit) ---------------------------------------------------
+cmd_prepare() {
+    [[ $# -eq 1 ]] || usage
+    [[ "$1" == caddy ]] || app "$1"
+    APP_ID="$1"
+    APP_DIR="${STATE}/$1"
+    CONFIG_DIR="${SHARE}/config/$1"
+    export APP_ID APP_DIR CONFIG_DIR
+    mkdir -p "${APP_DIR}"
+    secrets_dir
+    # One prepare at a time: an app's units (Immich: server, db, ml) and its dependencies start
+    # together, and each would otherwise generate the shared secrets on its own (the last writer
+    # wins, after the database has already been initialised with the first password).
+    exec 9> "${STATE}/.prepare.lock"
+    flock -w 600 9 || die "another novrin-server prepare has held the lock for 10 minutes"
+    if [[ -f "${SHARE}/prepare.d/$1.sh" ]]; then
+        # shellcheck source=/dev/null
+        source "${SHARE}/prepare.d/$1.sh"
+    fi
+}
+
+# --- image updates: shipped quadlets pin repo:tag@sha256; the drop-in follows repo:tag -------------
+autoupdate_on() {  # write the auto-update drop-in for every unit of the loaded app
+    local u img
+    for u in $(units); do
+        if shipped_autoupdate "${u}"; then rm -f "${ETC_QUADLETS}/$(quadlet_of "${u}").d/${AUTOUPDATE_CONF}"; continue; fi
+        img="$(sed -n 's/^Image=//p' "${QUADLETS}/$(quadlet_of "${u}")" | head -n 1)"
+        mkdir -p "${ETC_QUADLETS}/$(quadlet_of "${u}").d"
+        printf '# Written by novrin-server: follow %s (podman auto-update). "novrin-server pin %s" removes it.\n[Container]\nImage=%s\nAutoUpdate=registry\n' \
+            "${img%@*}" "${A_ID}" "${img%@*}" > "${ETC_QUADLETS}/$(quadlet_of "${u}").d/${AUTOUPDATE_CONF}"
+    done
+}
+# Core apps (Homepage, ntfy) ship their drop-in in /usr/share/containers/systemd/<unit>.container.d/,
+# so they follow their tag from the first boot. pin masks it with an EMPTY same-named file in /etc
+# (Quadlet reads /etc first and takes the first file of a name); unpin removes that file.
+shipped_autoupdate() { [[ -f "${QUADLETS}/$(quadlet_of "$1").d/${AUTOUPDATE_CONF}" ]]; }
+autoupdate_off() {  # pin: no auto-update for every unit of the loaded app
+    local u d
+    for u in $(units); do
+        d="${ETC_QUADLETS}/$(quadlet_of "${u}").d"
+        if shipped_autoupdate "${u}"; then mkdir -p "${d}"; : > "${d}/${AUTOUPDATE_CONF}"; else rm -f "${d}/${AUTOUPDATE_CONF}"; fi
+    done
+}
+is_auto() {  # the first unit follows its tag: an /etc drop-in with content, else the shipped one unless masked
+    local u f
+    u="$(units | head -n 1)"
+    f="${ETC_QUADLETS}/$(quadlet_of "${u}").d/${AUTOUPDATE_CONF}"
+    if [[ -e "${f}" ]]; then [[ -s "${f}" ]]; else shipped_autoupdate "${u}"; fi
+}
+cmd_pin() {  # cmd_pin pin|unpin ID
+    [[ $# -eq 2 ]] || usage
+    app "$2"
+    if ! is_container || ! available; then die "${A_NAME} has no container image to pin"; fi
+    need_root
+    local u
+    if [[ "$1" == pin ]]; then
+        autoupdate_off; mkdir -p "${ETC}/pinned"; touch "${ETC}/pinned/$2"
+        echo "${A_NAME} stays on the image Novrin Server shipped (no automatic updates)."
+    else
+        rm -f "${ETC}/pinned/$2"; autoupdate_on
+        echo "${A_NAME} follows its image tag; podman auto-update updates it (and rolls back a failed update)."
+    fi
+    daemon_reload
+    for u in $(units); do systemctl try-restart "${u}" || true; done
+}
+
+# --- ntfy ---------------------------------------------------------------------------------------
+cmd_notify() {  # never fails: alerts are best effort
+    [[ $# -ge 2 && $# -le 3 ]] || usage
+    local token
+    app ntfy
+    is_on || return 0
+    token="$(secret_get ntfy NTFY_TOKEN 2>/dev/null || true)"
+    [[ -n "${token}" ]] || return 0
+    # The token goes in through a file descriptor, never on the command line; the message on stdin
+    # (as an argument, one that starts with @ would make curl send that file).
+    curl -fsS -m 10 -o /dev/null -H "Title: $1" -H "Priority: ${3:-default}" \
+        -H @<(printf 'Authorization: Bearer %s\n' "${token}") --data-binary @- \
+        http://127.0.0.1:13020/novrin-alerts 2>/dev/null < <(printf '%s' "$2") || true
+}
+cmd_ntfy_user() {
+    [[ $# -eq 1 && "$1" =~ ^[A-Za-z0-9_.-]+$ && "$1" != novrin-system ]] || die "usage: novrin-server ntfy-user <name> (letters, digits, . _ -)"
+    need_root
+    echo "ntfy asks for the new password twice; it is not stored by novrin-server."
+    exec podman exec -it novrin-ntfy ntfy user add --role=admin "$1"
+}
+
+# --- enable / disable -----------------------------------------------------------------------------
+daemon_reload() { systemctl daemon-reload; }
+reload_caddy() { systemctl try-reload-or-restart caddy.service || echo "novrin-server: Caddy did not reload" >&2; }
+firewall_service() {  # firewall_service add|remove SERVICE: permanent and runtime, on the LAN policy
+    firewall-cmd -q --permanent --policy="${POLICY}" "--$1-service=$2" || true
+    firewall-cmd -q --policy="${POLICY}" "--$1-service=$2" || true
+}
+invoking_user() {
+    if [[ -n "${SUDO_USER:-}" && "${SUDO_USER}" != root ]]; then echo "${SUDO_USER}"
+    elif [[ -n "${PKEXEC_UID:-}" ]]; then getent passwd "${PKEXEC_UID}" | cut -d: -f1
+    fi
+}
+enable_samba() {
+    local user share="${STATE}/share" conf="${ETC}/samba/novrin-share.conf" smb="${ROOT}/etc/samba/smb.conf"
+    user="$(invoking_user)"
+    [[ -n "${user}" && "${user}" != root ]] || die "run this as yourself (it asks for the admin password), not as root: the share belongs to your user"
+    if [[ ! -d "${share}" ]]; then mkdir -p "${share}"; chown "${user}:" "${share}"; fi
+    chcon -t samba_share_t "${share}" || echo "novrin-server: could not label ${share} for Samba (SELinux)" >&2
+    APP_ID=samba; env_put samba SHARE_USER "${user}"; env_put samba SHARE_PATH "/var/lib/novrin-server/share"
+    render_template "${SHARE}/config/samba/novrin-share.conf" "${conf}"
+    if ! grep -qx "include = /etc/novrin-server/samba/novrin-share.conf" "${smb}" 2>/dev/null; then
+        printf '\n# Novrin Server share (novrin-server enable samba)\ninclude = /etc/novrin-server/samba/novrin-share.conf\n' >> "${smb}"
+    fi
+    firewall_service add samba
+    systemctl enable --now smb.service
+    echo "Samba is on: share \"novrin\" (${share}) for ${user}."
+    echo "Set your Samba password yourself (it is separate from your login): sudo smbpasswd -a ${user}"
+}
+enable_backups() {  # commands.d/backup.sh: refuses until a target is set up, then the timers go on
+    # shellcheck source=/dev/null
+    source "${SHARE}/commands.d/backup.sh"
+    backup_setup_check
+    bk_timers_on
+}
+# app_hook ID pre_enable|post_enable|post_disable [MESSAGE]: hooks.d/ID.sh's hook_<stage>, if it has
+# one; it stops at its first failing command, and then novrin-server stops (with MESSAGE, if given).
+# Never call it after || or && or in an if: bash then ignores set -e inside the hook, even in a
+# subshell with its own set -e, and only the hook's last command would count.
+app_hook() {
+    local file="${SHARE}/hooks.d/$1.sh" rc=0
+    [[ -f "${file}" ]] || return 0
+    set +e
+    # shellcheck source=/dev/null
+    ( set -e; source "${file}"; if declare -F "hook_$2" >/dev/null; then "hook_$2"; fi )
+    rc=$?
+    set -e
+    [[ ${rc} -eq 0 ]] || die "${3:-hooks.d/$1.sh: hook_$2 failed}"
+}
+enable_app() {  # enable_app ID [dependency-of]
+    local id="$1" u q
+    app "${id}"
+    if [[ -n "${2:-}" ]] && is_on; then return 0; fi
+    app_hook "${id}" pre_enable "${A_NAME} was not turned on"
+    if ! is_container; then
+        case "${id}" in
+            samba) enable_samba ;;
+            backups) enable_backups ;;
+            *) for u in $(units); do systemctl enable --now "${u}"; done ;;
+        esac
+        if is_unit_app; then  # its Caddy site and address, as for a container app
+            if [[ -f "${SHARE}/caddy/apps/${id}.caddyfile" ]]; then
+                mkdir -p "${ETC}/caddy"; cp -f "${SHARE}/caddy/apps/${id}.caddyfile" "${ETC}/caddy/${id}.caddyfile"; reload_caddy
+            fi
+            refresh_homepage
+            echo "${A_NAME} is on: $(where_of). Memory: ${A_RAM}."
+            [[ -f "${SECRETS}/${id}.env" ]] && echo "Credentials: sudo novrin-server secret ${id}"
+        fi
+        app_hook "${id}" post_enable
+        return 0
+    fi
+    available || die "${A_NAME} is not available yet in this version of Novrin Server"
+    if [[ "${A_DEPS}" != - ]]; then
+        local dep deps="${A_DEPS}"
+        for dep in ${deps//,/ }; do echo "Turning on ${dep} (needed by ${id})"; enable_app "${dep}" "${id}"; done
+        app "${id}"
+    fi
+    if [[ "${A_DEFAULT}" == on ]]; then
+        for u in $(units); do systemctl unmask "${u}"; done
+    else
+        for u in $(units); do
+            q="${ETC_QUADLETS}/$(quadlet_of "${u}").d"
+            mkdir -p "${q}"
+            printf '# Written by "novrin-server enable %s"; "novrin-server disable %s" removes it.\n[Install]\nWantedBy=multi-user.target\n' \
+                "${id}" "${id}" > "${q}/${ENABLE_CONF}"
+        done
+    fi
+    [[ -f "${ETC}/pinned/${id}" ]] || autoupdate_on
+    if [[ -f "${SHARE}/caddy/apps/${id}.caddyfile" ]]; then
+        mkdir -p "${ETC}/caddy"
+        cp -f "${SHARE}/caddy/apps/${id}.caddyfile" "${ETC}/caddy/${id}.caddyfile"
+    fi
+    daemon_reload
+    for u in $(units); do systemctl start "${u}"; done
+    [[ -f "${ETC}/caddy/${id}.caddyfile" ]] && reload_caddy
+    refresh_homepage
+    app_hook "${id}" post_enable
+    [[ -n "${2:-}" ]] && return 0
+    echo "${A_NAME} is on: $(where_of)"
+    echo "Memory: ${A_RAM}. The first start downloads the image and can take a few minutes."
+    [[ -f "${SECRETS}/${id}.env" ]] && echo "Credentials: sudo novrin-server secret ${id}"
+    return 0
+}
+vpn_cmd() {  # vpn_cmd FUNCTION [ARGS...]: run a function of commands.d/vpn.sh
+    # shellcheck source=/dev/null
+    source "${SHARE}/commands.d/vpn.sh"
+    "$@"
+}
+cmd_enable() {
+    [[ $# -eq 1 ]] || usage
+    app "$1"; need_root
+    if [[ "$1" == vpn ]]; then vpn_cmd cmd_main enable; else enable_app "$1"; fi
+}
+cmd_disable() {
+    [[ $# -eq 1 ]] || usage
+    app "$1"; need_root
+    if [[ "$1" == vpn ]]; then vpn_cmd cmd_main disable; return; fi
+    local u
+    if ! is_container; then
+        for u in $(units); do systemctl disable --now "${u}"; done
+        [[ "$1" == samba ]] && firewall_service remove samba
+        [[ "$1" == backups ]] && systemctl disable --now novrin-backup-stale.timer
+    elif [[ "${A_DEFAULT}" == on ]]; then
+        for u in $(units); do systemctl mask --now "${u}"; done
+    else
+        for u in $(units); do systemctl stop "${u}" || true; done
+        for u in $(units); do rm -f "${ETC_QUADLETS}/$(quadlet_of "${u}").d/${ENABLE_CONF}"; done
+        autoupdate_off
+        daemon_reload
+    fi
+    if [[ -f "${ETC}/caddy/$1.caddyfile" ]]; then rm -f "${ETC}/caddy/$1.caddyfile"; reload_caddy; fi
+    refresh_homepage
+    app_hook "$1" post_disable
+    echo "${A_NAME} is off. Its data stays in /var/lib/novrin-server/$1."
+}
+
+# --- list / status / secret / ca --------------------------------------------------------------------
+cmd_list() {
+    local id onoff img
+    printf '%-14s %-38s %-4s %-7s %-34s %s\n' ID NAME ON IMAGE RAM ADDRESS
+    for id in $(app_ids); do
+        app "${id}"
+        if is_on; then onoff=on; else onoff=off; fi
+        if is_container && [[ "${onoff}" == off ]] && ! available; then onoff=soon; fi
+        img=-
+        if is_container && available; then  # pinned by the owner, following its tag, or on the shipped digest
+            if [[ -f "${ETC}/pinned/${id}" ]]; then img=pinned; elif is_auto; then img=auto; else img=shipped; fi
+        fi
+        printf '%-14s %-38s %-4s %-7s %-34s %s\n' "${id}" "${A_NAME}" "${onoff}" "${img}" "${A_RAM}" "$(where_of)"
+    done
+}
+cmd_status() {
+    local id u ids
+    if [[ $# -eq 1 ]]; then ids="$1"; else ids="$(app_ids)"; fi
+    for id in ${ids}; do
+        app "${id}"
+        if is_on; then echo "${id}: on  $(where_of)"; elif [[ $# -eq 1 ]]; then echo "${id}: off (turn on: novrin-server enable ${id})"; else continue; fi
+        for u in $(units); do echo "    ${u}: $(systemctl is-active "${u}" 2>/dev/null || true)"; done
+    done
+}
+cmd_secret() {
+    [[ $# -eq 1 ]] || usage
+    [[ "$1" == caddy ]] || app "$1"
+    need_root
+    [[ -f "${SECRETS}/$1.env" ]] || die "no credentials for '$1' yet (they are made the first time it starts)"
+    if [[ "$1" == caddy ]]; then echo "Web login for apps without their own (Netdata, Dozzle): user admin"; fi
+    cat "${SECRETS}/$1.env"
+}
+cmd_ca() {
+    echo "${CADDY_CA}"
+    cat <<EOF
+
+Caddy signs the HTTPS certificates of https://$(server_name)/ itself. To stop the browser warning,
+copy that file (it is public, not a secret) to your devices and trust it:
+  Linux:   sudo cp root.crt /etc/pki/ca-trust/source/anchors/novrin-server.crt && sudo update-ca-trust
+  Windows: double-click root.crt > Install Certificate > Local Machine > Trusted Root Certification Authorities
+  macOS:   open root.crt in Keychain Access (System), then set it to Always Trust
+  Android: Settings > Security > Encryption & credentials > Install a certificate > CA certificate
+  iPhone:  open it, install the profile, then Settings > General > About > Certificate Trust Settings
+Through Tailscale (novrin-server remote on) the *.ts.net names get real certificates instead.
+EOF
+}
+
+# --- remote access: Tailscale, Funnel, DNS --------------------------------------------------------
+cmd_remote() {
+    local f="${ROOT}/etc/default/tailscaled" name
+    case "${1:-}" in
+        on)
+            need_root
+            if ! grep -q '^TS_PERMIT_CERT_UID=' "${f}" 2>/dev/null; then
+                mkdir -p "$(dirname "${f}")"; echo 'TS_PERMIT_CERT_UID=caddy' >> "${f}"
+                systemctl restart tailscaled.service
+            fi
+            name="$(tailscale status --json | python3 -c 'import json,sys; print(json.load(sys.stdin).get("Self",{}).get("DNSName",""))')"
+            name="${name%.}"
+            [[ -n "${name}" ]] || die "Tailscale is not logged in: run \"sudo tailscale up\" first (and turn on HTTPS certificates in the Tailscale admin console)"
+            env_put caddy NOVRIN_SERVER_TS_NAME "${name}"
+            systemctl restart caddy.service
+            systemctl try-restart novrin-homepage.service || true
+            echo "Remote access is on: https://${name}/ (and :<port> for each app) from your Tailscale devices." ;;
+        off)
+            need_root
+            env_del caddy NOVRIN_SERVER_TS_NAME
+            systemctl restart caddy.service
+            echo "Caddy no longer answers on the Tailscale name. (Tailscale itself stays on.)" ;;
+        status)
+            name="$(env_get caddy NOVRIN_SERVER_TS_NAME)"
+            if [[ -n "${name}" ]]; then echo "remote: on (https://${name}/)"; else echo "remote: off"; fi ;;
+        *) usage ;;
+    esac
+}
+cmd_funnel() {
+    case "${1:-}" in
+        on)
+            [[ $# -ge 2 && $# -le 3 ]] || usage
+            app "$2"
+            [[ $# -eq 2 || "$3" == --yes ]] || usage
+            [[ "${A_INTERNAL}" =~ ^[0-9]+$ ]] || die "${A_NAME} has no web address that Funnel can publish"
+            is_on || die "${A_NAME} is off; turn it on first: novrin-server enable $2"
+            need_root
+            cat >&2 <<EOF
+WARNING: Funnel puts ${A_NAME} on the PUBLIC INTERNET. Anyone who finds the address can reach it,
+without Tailscale, and without the admin login Caddy adds to some apps. Only do this for an app with
+a strong login of its own, and turn it off with "novrin-server funnel off" when you are done.
+EOF
+            if [[ "${3:-}" != --yes ]]; then
+                local answer=""
+                [[ -t 0 ]] && read -r -p "Type yes to publish ${A_NAME}: " answer
+                [[ "${answer}" == yes ]] || die "not published (nothing changed)"
+            fi
+            tailscale funnel --bg --https=443 "http://127.0.0.1:${A_INTERNAL}" ;;
+        off) need_root; tailscale funnel reset ;;
+        status) tailscale funnel status ;;
+        *) usage ;;
+    esac
+}
+lan_ipv4() {  # IPv4 of the LAN interfaces only (not Tailscale, WireGuard, containers); never a wildcard
+    ip -4 -o addr show scope global 2>/dev/null \
+        | awk '$2 !~ /^(lo|podman|cni|veth|waydroid|virbr|docker|br-|tailscale|wg)/ { sub(/\/.*/, "", $4); print $4 }'
+}
+vpn_dns() { if systemctl is-enabled --quiet wg-quick@wg0.service 2>/dev/null; then vpn_cmd vpn_resolved; fi; }
+lan_addresses() { lan_ipv4; tailscale ip -4 2>/dev/null || true; }  # LAN and Tailscale IPv4
+cmd_dns53() {
+    # Port 53 goes on the Tailscale address and, with the VPN on, 10.66.0.1. A LAN address only with
+    # --lan: a published port bypasses firewalld, so on another network with the same address (public
+    # Wi-Fi) AdGuard would answer strangers.
+    local d="${ETC_QUADLETS}/novrin-adguard.container.d" ip ips=() lan=no
+    app adguard
+    case "${1:-}" in
+        on)
+            [[ $# -le 2 && ( $# -eq 1 || "${2}" == --lan ) ]] || usage
+            [[ "${2:-}" == --lan ]] && lan=yes
+            need_root
+            available || die "${A_NAME} is not available yet in this version of Novrin Server"
+            while read -r ip; do
+                [[ "${ip}" =~ ^100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.[0-9]+\.[0-9]+$ ]] && ips+=("${ip}")
+            done < <(tailscale ip -4 2>/dev/null || true)
+            systemctl is-enabled --quiet wg-quick@wg0.service 2>/dev/null && ips+=(10.66.0.1)
+            if [[ "${lan}" == yes ]]; then
+                while read -r ip; do
+                    [[ "${ip}" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ && "${ip}" != 0.0.0.0 && "${ip}" != 127.* ]] || continue
+                    ips+=("${ip}")
+                    echo "WARNING: ${ip} is your home network's address. If this laptop joins another network that gives it the same address, AdGuard answers DNS there too: run \"novrin-server dns53 off\" before you move it." >&2
+                done < <(lan_ipv4 | sort -u)
+            fi
+            [[ ${#ips[@]} -gt 0 ]] || die "no Tailscale or VPN address found (and no --lan); nothing changed"
+            mkdir -p "${d}"
+            {
+                echo "# Written by \"novrin-server dns53 on${2:+ $2}\" for the addresses below; run it again if they change."
+                echo "[Container]"
+                for ip in "${ips[@]}"; do echo "PublishPort=${ip}:53:53/udp"; echo "PublishPort=${ip}:53:53/tcp"; done
+            } > "${d}/60-dns53.conf"
+            vpn_dns  # AdGuard takes 10.66.0.1:53 from systemd-resolved
+            [[ "${lan}" == yes ]] && firewall_service add dns
+            daemon_reload; systemctl try-restart novrin-adguard.service || true
+            echo "AdGuard Home answers DNS on ${ips[*]} (port 53). Point your devices' DNS there." ;;
+        off)
+            [[ $# -eq 1 ]] || usage
+            need_root
+            rm -f "${d}/60-dns53.conf"
+            firewall_service remove dns
+            daemon_reload; systemctl try-restart novrin-adguard.service || true
+            vpn_dns  # and systemd-resolved answers the VPN again
+            echo "AdGuard Home no longer answers DNS on port 53." ;;
+        *) usage ;;
+    esac
+}
+cmd_device() {
+    [[ $# -eq 2 ]] || usage
+    app "$1"
+    is_container || die "${A_NAME} is not a container app"
+    [[ "$2" == /dev/* && "$2" != *[[:space:]]* ]] || die "the device must be a path under /dev, e.g. /dev/serial/by-id/..."
+    need_root
+    local d f
+    d="${ETC_QUADLETS}/$(quadlet_of "$(units | head -n 1)").d"; f="${d}/70-novrin-devices.conf"
+    mkdir -p "${d}"
+    [[ -f "${f}" ]] || printf '# Devices given to %s by "novrin-server device".\n[Container]\n' "$1" > "${f}"
+    grep -qx "AddDevice=$2" "${f}" || echo "AddDevice=$2" >> "${f}"
+    daemon_reload
+    systemctl try-restart "$(units | head -n 1)" || true
+    echo "${A_NAME} gets $2 (from its next start)."
+}
+
+case "${1:-}" in
+    list) [[ $# -eq 1 ]] || usage; cmd_list ;;
+    status) shift; [[ $# -le 1 ]] || usage; cmd_status "$@" ;;
+    enable) shift; cmd_enable "$@" ;;
+    disable) shift; cmd_disable "$@" ;;
+    prepare) shift; cmd_prepare "$@" ;;
+    secret) shift; cmd_secret "$@" ;;
+    ca) cmd_ca ;;
+    remote) shift; cmd_remote "$@" ;;
+    funnel) shift; cmd_funnel "$@" ;;
+    dns53) shift; cmd_dns53 "$@" ;;
+    device) shift; cmd_device "$@" ;;
+    pin|unpin) cmd_pin "$@" ;;
+    notify) shift; cmd_notify "$@" ;;
+    ntfy-user) shift; cmd_ntfy_user "$@" ;;
+    help|-h|--help) usage ;;
+    *)  # commands.d/<command>.sh: a command added by a feature (vpn, backup, headscale, ...). It
+        # defines cmd_main and may use every helper above; its usage lines are in its header.
+        cmdfile="${SHARE}/commands.d/${1:-}.sh"
+        [[ -n "${1:-}" && "${1}" =~ ^[a-z0-9-]+$ && -f "${cmdfile}" ]] || usage
+        shift
+        # shellcheck source=/dev/null
+        source "${cmdfile}"
+        cmd_main "$@" ;;
+esac

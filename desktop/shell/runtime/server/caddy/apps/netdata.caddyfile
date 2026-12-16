@@ -1,0 +1,9 @@
+# Netdata: no login of its own, so Caddy asks for the web password (user admin).
+{$NOVRIN_SERVER_NAME}:8412, {$NOVRIN_SERVER_TS_NAME:localhost}:8412 {
+	import novrin_private
+	import novrin_access_log
+	basic_auth {
+		admin {$NOVRIN_WEB_HASH}
+	}
+	reverse_proxy 127.0.0.1:13012
+}

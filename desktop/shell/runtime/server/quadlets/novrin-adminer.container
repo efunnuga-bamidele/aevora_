@@ -1,0 +1,18 @@
+# Novrin Server: Adminer (database UI). Off by default unless it has [Install]; see README.md (runtime/server).
+[Unit]
+Description=Novrin Server: Adminer (database UI)
+Wants=network-online.target
+After=network-online.target
+OnFailure=novrin-server-alert@%n.service
+
+[Container]
+ContainerName=novrin-adminer
+Image=docker.io/library/adminer:latest@sha256:ca19a3992ca910769482874ddea3420da330232d29b36586ee3a78e0766dbfa5
+Network=novrin.network
+PublishPort=127.0.0.1:13001:8080
+Environment=ADMINER_DEFAULT_SERVER=novrin-postgres
+
+[Service]
+ExecStartPre=/usr/bin/novrin-server prepare adminer
+Restart=on-failure
+TimeoutStartSec=900

@@ -1,0 +1,5 @@
+# Jellyfin (media): own login (the first-run wizard creates the admin).
+{$NOVRIN_SERVER_NAME}:8405, {$NOVRIN_SERVER_TS_NAME:localhost}:8405 {
+	import novrin_private
+	reverse_proxy 127.0.0.1:13005
+}

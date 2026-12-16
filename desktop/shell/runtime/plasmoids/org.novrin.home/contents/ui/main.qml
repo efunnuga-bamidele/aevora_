@@ -23,6 +23,8 @@ PlasmoidItem {
     property string query: ""
     property bool showAll: false
     property date now: new Date()
+    // The Server edition has no ECHO: build.sh sets this to true in Server's copy (no ECHO card).
+    readonly property bool novrinServer: false
 
     readonly property var favouriteApps: {
         const byId = {};
@@ -50,7 +52,7 @@ PlasmoidItem {
     switchHeight: Kirigami.Units.gridUnit * 24
     Plasmoid.icon: "novrin-launcher-symbolic"
     toolTipMainText: i18n("Home")
-    toolTipSubText: i18n("Apps, workspaces and ECHO")
+    toolTipSubText: root.novrinServer ? i18n("Apps and workspaces") : i18n("Apps, workspaces and ECHO")
 
     TaskManager.VirtualDesktopInfo { id: desktops }
     // VirtualDesktopInfo.requestActivate is not Q_INVOKABLE (plasma-workspace 6.8) and the Pager's
@@ -324,17 +326,18 @@ PlasmoidItem {
                 PlasmaComponents3.TextField {
                     id: search
                     Layout.fillWidth: true
-                    placeholderText: i18n("Search apps, or ask ECHO")
+                    placeholderText: root.novrinServer ? i18n("Search apps") : i18n("Search apps, or ask ECHO")
                     onTextChanged: root.query = text
                     onAccepted: {
                         if (root.query.trim() === "") return;
                         if (root.results.length > 0) root.launch(root.results[0].id);
-                        else root.ask(root.query.trim());
+                        else if (!root.novrinServer) root.ask(root.query.trim());
                     }
                     Keys.onDownPressed: (home.browsing ? resultGrid : favouriteGrid).forceActiveFocus()
                 }
                 Rectangle {
                     id: askButton
+                    visible: !root.novrinServer
                     implicitHeight: search.implicitHeight
                     implicitWidth: askLabel.implicitWidth + Kirigami.Units.gridUnit * 1.6
                     radius: height / 2
@@ -368,7 +371,7 @@ PlasmoidItem {
                 }
             }
             Text {
-                visible: root.echoKind === "missing" && home.browsing
+                visible: !root.novrinServer && root.echoKind === "missing" && home.browsing
                 Layout.fillWidth: true
                 text: i18n("ECHO isn't installed on this computer yet.")
                 color: Qt.alpha(Kirigami.Theme.textColor, 0.6)
@@ -466,6 +469,7 @@ PlasmoidItem {
 
                 // ECHO: where it runs, and a few questions to start with.
                 Card {
+                    visible: !root.novrinServer
                     Layout.fillWidth: true
                     Layout.minimumHeight: implicitHeight
                     Layout.preferredHeight: implicitHeight
@@ -535,7 +539,7 @@ PlasmoidItem {
                 action: i18n("Back to Home")
                 onActionTriggered: { search.text = ""; root.showAll = false; }
                 PlasmaComponents3.ItemDelegate {
-                    visible: root.query.trim() !== ""
+                    visible: !root.novrinServer && root.query.trim() !== ""
                     Layout.fillWidth: true
                     icon.name: "novrin-launcher-symbolic"
                     text: i18n("Ask ECHO: “%1”", root.query.trim())

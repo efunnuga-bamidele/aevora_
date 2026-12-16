@@ -1,0 +1,13 @@
+# Novrin Server: the nightly restic backup ("novrin-server backup run"): database dumps of the running
+# apps, restic to every reachable target, retention, and a check on Sundays. Started by its timer.
+[Unit]
+Description=Novrin Server: nightly backup
+Wants=network-online.target
+After=network-online.target
+OnFailure=novrin-server-alert@%n.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/novrin-server backup run
+Nice=10
+IOSchedulingClass=idle

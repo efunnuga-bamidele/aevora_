@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Novrin Server: VPN devices browse the internet and the home network through this machine,
+     masqueraded (a rule: the schema check.sh uses has no plain masquerade in a policy).
+     ANY is every zone except HOST; what they may reach on this machine is novrin-vpn. -->
+<policy target="ACCEPT">
+  <short>Novrin VPN (out)</short>
+  <description>Lets devices on Novrin Server's WireGuard VPN reach the internet through this machine.</description>
+  <ingress-zone name="novrin-vpn"/>
+  <egress-zone name="ANY"/>
+  <rule>
+    <masquerade/>
+  </rule>
+</policy>

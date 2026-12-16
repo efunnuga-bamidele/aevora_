@@ -1,0 +1,22 @@
+# Novrin Server: Dozzle (container logs). Off by default unless it has [Install]; see docs/home-and-tools.md (runtime/server).
+# The socket is read-only, but it still exposes every container's logs and metadata. SecurityLabelDisable is
+# needed because SELinux cannot relabel the socket. Dozzle has no login: Caddy asks for the web password.
+[Unit]
+Description=Novrin Server: Dozzle (container logs)
+Wants=network-online.target
+Requires=podman.socket
+After=network-online.target podman.socket
+OnFailure=novrin-server-alert@%n.service
+
+[Container]
+ContainerName=novrin-dozzle
+Image=docker.io/amir20/dozzle:latest@sha256:c72706ef053551396484a067536a9784a1815e80f061c7e57aecdb366932a712
+Network=novrin.network
+PublishPort=127.0.0.1:13013:8080
+Volume=/run/podman/podman.sock:/var/run/docker.sock:ro
+SecurityLabelDisable=true
+
+[Service]
+ExecStartPre=/usr/bin/novrin-server prepare dozzle
+Restart=on-failure
+TimeoutStartSec=900

@@ -1,0 +1,10 @@
+# AdGuard Home: its own login (set in the wizard). Until the wizard is done nothing listens on 13015, so
+# the proxy falls back to the wizard on 13115; after that the web interface on 13015 answers first.
+{$NOVRIN_SERVER_NAME}:8415, {$NOVRIN_SERVER_TS_NAME:localhost}:8415 {
+	import novrin_private
+	reverse_proxy 127.0.0.1:13015 127.0.0.1:13115 {
+		lb_policy first
+		lb_retries 1
+		fail_duration 1m
+	}
+}

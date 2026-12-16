@@ -1,0 +1,86 @@
+# Headscale v0.29, rendered by "novrin-server prepare headscale" on every start. Edits here are lost.
+# Keys not set here keep Headscale's defaults (config-example.yaml at the image's tag).
+---
+# What the Tailscale apps connect to: Caddy serves it on 443 with a Let's Encrypt certificate.
+server_url: https://@PUBLIC_NAME@
+
+# Loopback only: Caddy (public site) and Headplane are the only clients.
+listen_addr: 127.0.0.1:13021
+metrics_listen_addr: 127.0.0.1:13022
+grpc_listen_addr: 127.0.0.1:13024
+grpc_allow_insecure: false
+
+# Caddy is the only proxy in front; its X-Forwarded-For gives the real client address in the logs.
+trusted_proxies:
+  - 127.0.0.1/32
+
+noise:
+  private_key_path: /var/lib/headscale/noise_private.key
+
+prefixes:
+  v4: 100.64.0.0/10
+  v6: fd7a:115c:a1e0::/48
+  allocation: sequential
+
+# Relays (DERP) only through this server's own: its HTTPS part goes through Caddy on 443, and STUN
+# answers on 3478/udp (opened by "novrin-server enable headscale").
+derp:
+  server:
+    enabled: true
+    region_id: 999
+    region_code: novrin
+    region_name: Novrin
+    verify_clients: true
+    stun_listen_addr: 0.0.0.0:3478
+    private_key_path: /var/lib/headscale/derp_server_private.key
+    automatically_add_embedded_derp_region: true
+  # No outside relays: devices that cannot reach each other directly relay through this machine.
+  # To fall back on Tailscale's public relays too, use this instead:
+  # urls:
+  #   - https://controlplane.tailscale.com/derpmap/default
+  urls: []
+  paths: []
+  auto_update_enabled: false
+  update_frequency: 3h
+
+# Image updates come from podman auto-update, not from Headscale's own check.
+disable_check_updates: true
+
+node:
+  expiry: 0
+  ephemeral:
+    inactivity_timeout: 30m
+
+database:
+  type: sqlite
+  sqlite:
+    path: /var/lib/headscale/db.sqlite
+    write_ahead_log: true
+
+log:
+  level: info
+  format: text
+
+# No policy file: every device of the tailnet can reach every other (Headscale's default).
+policy:
+  mode: file
+  path: ""
+
+dns:
+  magic_dns: true
+  base_domain: tail.novrin.internal
+  override_local_dns: true
+  nameservers:
+    # Quad9, as in Shield (this server's own tailnet address is not known before the first start).
+    global:
+      - 9.9.9.9
+      - 149.112.112.112
+    split: {}
+  search_domains: []
+  extra_records: []
+
+unix_socket: /var/run/headscale/headscale.sock
+unix_socket_permission: "0770"
+
+logtail:
+  enabled: false

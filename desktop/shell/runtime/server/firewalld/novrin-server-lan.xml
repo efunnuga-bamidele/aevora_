@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Novrin Server: what the home LAN (zone novrin-home) may reach on this machine besides the
+     zone's own rules. novrin-server adds samba and dns here when those are turned on.
+     The policy runs before the zone, so its reject rules close ports that the zone opens: remote
+     desktop (krdp, 3389) answers Tailscale and the VPN only, never the LAN. -->
+<policy target="CONTINUE">
+  <short>Novrin Server (LAN)</short>
+  <description>Lets devices on the home network reach Novrin Server's web apps through Caddy (HTTP redirects to HTTPS).</description>
+  <ingress-zone name="novrin-home"/>
+  <egress-zone name="HOST"/>
+  <service name="http"/>
+  <service name="https"/>
+  <rule>
+    <port port="3389" protocol="tcp"/>
+    <reject/>
+  </rule>
+  <rule>
+    <port port="3389" protocol="udp"/>
+    <reject/>
+  </rule>
+</policy>

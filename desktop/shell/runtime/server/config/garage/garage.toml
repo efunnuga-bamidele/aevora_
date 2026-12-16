@@ -1,0 +1,22 @@
+# Novrin Server: Garage's configuration (Garage v2). prepare.d/garage.sh renders it on every start
+# into /var/lib/novrin-server/garage/garage.toml (0600); the placeholders are filled from secrets/garage.env.
+# Paths are inside the container (/var/lib/garage = /var/lib/novrin-server/garage). The rendered
+# file is rewritten on every start, so changes made there do not last.
+metadata_dir = "/var/lib/garage/meta"
+data_dir = "/var/lib/garage/data"
+db_engine = "sqlite"
+replication_factor = 1
+
+rpc_bind_addr = "127.0.0.1:13016"
+rpc_public_addr = "127.0.0.1:13016"
+rpc_secret = "@RPC_SECRET@"
+
+[s3_api]
+api_bind_addr = "127.0.0.1:13018"
+s3_region = "garage"
+root_domain = ".s3.garage.localhost"
+
+[admin]
+api_bind_addr = "127.0.0.1:13017"
+admin_token = "@ADMIN_TOKEN@"
+metrics_token = "@METRICS_TOKEN@"

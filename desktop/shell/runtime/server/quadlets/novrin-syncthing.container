@@ -1,0 +1,23 @@
+# Novrin Server: Syncthing. Off by default unless it has [Install]; see docs/files-media.md (runtime/server).
+# Host network: the sync ports (22000/tcp+udp, 21027/udp discovery) are on the LAN through firewalld;
+# the web GUI listens on 127.0.0.1:8384 only and is reached through Caddy (port 8403).
+# Runs as UID/GID 1000 (the image default, the first desktop user) so synced files are yours.
+[Unit]
+Description=Novrin Server: Syncthing
+Wants=network-online.target
+After=network-online.target
+OnFailure=novrin-server-alert@%n.service
+
+[Container]
+ContainerName=novrin-syncthing
+Image=docker.io/syncthing/syncthing:2@sha256:49a99e4b6c1304ecd7b726a0fc04c6481a51aa47b5b1cecfb7b595f2ef4f9078
+Network=host
+Volume=/var/lib/novrin-server/syncthing:/var/syncthing:Z
+Environment=PUID=1000 PGID=1000 STGUIADDRESS=127.0.0.1:8384
+HealthCmd=curl -fsS -m 2 http://127.0.0.1:8384/rest/noauth/health
+Notify=healthy
+
+[Service]
+ExecStartPre=/usr/bin/novrin-server prepare syncthing
+Restart=on-failure
+TimeoutStartSec=900

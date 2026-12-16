@@ -1,0 +1,5 @@
+# Nextcloud (files, calendar, contacts): own login (user admin, novrin-server secret nextcloud).
+{$NOVRIN_SERVER_NAME}:8402, {$NOVRIN_SERVER_TS_NAME:localhost}:8402 {
+	import novrin_private
+	reverse_proxy 127.0.0.1:13002
+}

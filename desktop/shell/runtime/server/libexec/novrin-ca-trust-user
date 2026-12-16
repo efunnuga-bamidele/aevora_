@@ -1,0 +1,30 @@
+#!/usr/bin/bash
+# novrin-ca-trust-user (R43-2): put Caddy's local root, as novrin-server ca-trust left it in the system
+# anchors, into this person's NSS database too. Chromium-based browsers on Linux take locally added roots from
+# the NSS Shared DB only (system anchors reach them through the NSS roots module, whose trust they
+# skip), so https://<host>.local stayed "Not secure" there. Runs at login and when the anchor changes
+# (novrin-ca-trust-user.service/.path, user units). Nothing while there is no anchor; nothing when the
+# database already holds the same certificate; a rotated root replaces the old one.
+# Testing: ANCHOR and NSSDB override the anchor file and the database.
+set -euo pipefail
+ANCHOR="${ANCHOR:-/etc/pki/ca-trust/source/anchors/novrin-server-caddy.crt}"
+# The database Chrome uses: ~/.pki/nssdb when it exists, else ~/.local/share/pki/nssdb (the default
+# since Chromium 146, docs/linux/cert_management.md). Creating ~/.pki/nssdb would move Chrome off an
+# existing new-location database, so it is never created.
+if [[ -z "${NSSDB:-}" ]]; then
+    if [[ -d "${HOME}/.pki/nssdb" ]]; then NSSDB="sql:${HOME}/.pki/nssdb"; else NSSDB="sql:${XDG_DATA_HOME:-${HOME}/.local/share}/pki/nssdb"; fi
+fi
+NICK="Novrin Server (Caddy local CA)"
+
+[[ -f "${ANCHOR}" ]] || exit 0
+dir="${NSSDB#sql:}"
+if [[ ! -f "${dir}/cert9.db" ]]; then
+    [[ -d "${dir}" ]] || { mkdir -p "$(dirname "${dir}")"; mkdir -m 0700 "${dir}"; }
+    certutil -N -d "${NSSDB}" --empty-password
+fi
+want="$(openssl x509 -noout -fingerprint -sha256 -in "${ANCHOR}")"
+if have="$(certutil -L -n "${NICK}" -a -d "${NSSDB}" 2>/dev/null)"; then
+    [[ "$(openssl x509 -noout -fingerprint -sha256 <<<"${have}" 2>/dev/null || true)" != "${want}" ]] || exit 0
+    certutil -D -n "${NICK}" -d "${NSSDB}"
+fi
+certutil -A -n "${NICK}" -t "C,," -i "${ANCHOR}" -d "${NSSDB}"

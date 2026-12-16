@@ -1746,6 +1746,17 @@ assert_line() {  # file, exact line
 # R38-1: Novrin Server, the desktop plus the self-hosting stack (after Shield's zones, before the checks).
 # shellcheck source=/dev/null # server.sh is linted on its own (premerge Shell lint lists it)
 [[ "${NOVRIN_EDITION:-personal}" != server ]] || source /ctx/server.sh
+if [[ "${NOVRIN_EDITION:-personal}" != server ]]; then  # R43-1: Server's CA trust units are not in Normal
+    for unit in novrin-ca-trust.path novrin-ca-trust.service; do
+        [[ ! -e "/usr/lib/systemd/system/${unit}" ]] || { echo "Normal edition: Server's ${unit} is installed" >&2; exit 1; }
+    done
+    for unit in novrin-ca-trust-user.path novrin-ca-trust-user.service; do  # R43-2: nor its user units and helper
+        [[ ! -e "/usr/lib/systemd/user/${unit}" && ! -e "/etc/systemd/user/default.target.wants/${unit}" ]] \
+            || { echo "Normal edition: Server's ${unit} is installed" >&2; exit 1; }
+    done
+    [[ ! -e /usr/libexec/novrin-server/novrin-ca-trust-user ]] \
+        || { echo "Normal edition: Server's novrin-ca-trust-user is installed" >&2; exit 1; }
+fi
 for f in /usr/lib/os-release /etc/os-release; do
     assert_line "${f}" 'NAME="Novrin"'
     assert_line "${f}" "PRETTY_NAME=\"Novrin$([[ "${NOVRIN_EDITION:-personal}" != server ]] || echo ' Server')\""

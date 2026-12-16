@@ -6,6 +6,7 @@
 #   novrin-server disable <id>              turn it off; its data in /var/lib/novrin-server/<id> stays
 #   novrin-server secret <id>               the app's generated credentials (root)
 #   novrin-server ca                        Caddy's local root certificate and how to trust it
+#   novrin-server ca-trust                  (novrin-ca-trust.service) put Caddy's root in the system trust store
 #   novrin-server remote on|off|status      HTTPS through Tailscale (real *.ts.net certificates)
 #   novrin-server funnel on <id> [--yes] | off | status
 #                                           publish ONE app on the public internet (Tailscale Funnel)
@@ -33,13 +34,15 @@ ETC="${ROOT}/etc/novrin-server"
 STATE="${ROOT}/var/lib/novrin-server"
 SECRETS="${STATE}/secrets"
 CADDY_CA="/var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt"
+CA_ANCHOR="${ROOT}/etc/pki/ca-trust/source/anchors/novrin-server-caddy.crt"  # world-readable copy (R43-1)
+CA_BUNDLE="${ROOT}/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem"  # what update-ca-trust writes
 ENABLE_CONF=50-novrin-enable.conf
 AUTOUPDATE_CONF=40-novrin-autoupdate.conf
 POLICY=novrin-server-lan
 
 die() { echo "novrin-server: $*" >&2; exit 1; }
 usage() {
-    sed -n '2,23s/^# \{0,1\}//p' "$0" >&2
+    sed -n '2,/^[^#]/{/^#/s/^# \{0,1\}//p}' "$0" >&2  # the whole header comment, however long
     local f
     for f in "${SHARE}"/commands.d/*.sh; do [[ -f "${f}" ]] && sed -n 's/^#: \{0,1\}//p' "${f}" >&2; done
     exit 2
@@ -479,10 +482,18 @@ cmd_secret() {
 }
 cmd_ca() {
     echo "${CADDY_CA}"
+    if [[ -f "${CA_ANCHOR}" ]]; then
+        echo "Download: https://$(server_name)/novrin-ca.crt"
+        echo "SHA-256 fingerprint: $(openssl x509 -noout -fingerprint -sha256 -in "${CA_ANCHOR}" | sed 's/^[^=]*=//')"
+        echo "Check that the fingerprint your device shows matches this one before you trust it."
+    else
+        echo "Caddy has not made its root yet (it does on its first start); this server trusts it once it has."
+    fi
     cat <<EOF
 
-Caddy signs the HTTPS certificates of https://$(server_name)/ itself. To stop the browser warning,
-copy that file (it is public, not a secret) to your devices and trust it:
+Caddy signs the HTTPS certificates of https://$(server_name)/ itself. This server and its browsers
+trust it already (R43). To stop the browser warning elsewhere, download it from the address above
+(it is public, not a secret), check the fingerprint, and trust it:
   Linux:   sudo cp root.crt /etc/pki/ca-trust/source/anchors/novrin-server.crt && sudo update-ca-trust
   Windows: double-click root.crt > Install Certificate > Local Machine > Trusted Root Certification Authorities
   macOS:   open root.crt in Keychain Access (System), then set it to Always Trust
@@ -490,6 +501,29 @@ copy that file (it is public, not a secret) to your devices and trust it:
   iPhone:  open it, install the profile, then Settings > General > About > Certificate Trust Settings
 Through Tailscale (novrin-server remote on) the *.ts.net names get real certificates instead.
 EOF
+}
+# ca-trust (R43-1, novrin-ca-trust.service): Caddy's public root, once it exists, into the system
+# trust store. Only a parsed CA certificate is copied (its first certificate, as PEM), and only when it
+# differs from the anchor, so update-ca-trust runs once per new root; a rotated root replaces it.
+cmd_ca_trust() {
+    [[ $# -eq 0 ]] || usage
+    local src="${ROOT}${CADDY_CA}" pem
+    [[ -f "${src}" ]] || return 0
+    pem="$(openssl x509 -in "${src}" -outform PEM 2>/dev/null)" || die "${CADDY_CA} is not a certificate; nothing trusted"
+    openssl x509 -noout -ext basicConstraints <<< "${pem}" 2>/dev/null | grep -q 'CA:TRUE' \
+        || die "${CADDY_CA} is not a CA certificate (no CA:TRUE); nothing trusted"
+    # Unchanged, and update-ca-trust has run since it was written (the extracted bundle is newer):
+    # nothing to do. A bundle older than the anchor means an earlier update-ca-trust failed: run it again.
+    if [[ -f "${CA_ANCHOR}" && "$(cat "${CA_ANCHOR}")" == "${pem}" ]]; then
+        [[ "${CA_BUNDLE}" -nt "${CA_ANCHOR}" ]] && return 0
+    else
+        need_root
+        mkdir -p "$(dirname "${CA_ANCHOR}")"
+        printf '%s\n' "${pem}" | safe_write "${CA_ANCHOR}" 0644
+    fi
+    need_root
+    update-ca-trust
+    echo "Caddy's local root certificate is trusted on this machine (${CA_ANCHOR#"${ROOT}"})."
 }
 
 # --- remote access: Tailscale, Funnel, DNS --------------------------------------------------------
@@ -620,6 +654,7 @@ case "${1:-}" in
     prepare) shift; cmd_prepare "$@" ;;
     secret) shift; cmd_secret "$@" ;;
     ca) cmd_ca ;;
+    ca-trust) shift; cmd_ca_trust "$@" ;;
     remote) shift; cmd_remote "$@" ;;
     funnel) shift; cmd_funnel "$@" ;;
     dns53) shift; cmd_dns53 "$@" ;;

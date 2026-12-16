@@ -34,8 +34,18 @@
 # One file per app that is on, copied there by "novrin-server enable <id>".
 import /etc/novrin-server/caddy/*.caddyfile
 
-# Homepage (dashboard) on 443; Caddy redirects 80 to 443.
+# Homepage (dashboard) on 443; Caddy redirects 80 to 443. /novrin-ca.crt is Caddy's public root, as
+# "novrin-server ca-trust" copied it to the system anchors (R43-3), for phones and laptops to trust.
 {$NOVRIN_SERVER_NAME}, {$NOVRIN_SERVER_TS_NAME:localhost} {
 	import novrin_private
-	reverse_proxy 127.0.0.1:13000
+	handle /novrin-ca.crt {
+		header Content-Type application/x-x509-ca-cert
+		header Content-Disposition "attachment; filename=novrin-server-ca.crt"
+		root * /etc/pki/ca-trust/source/anchors
+		rewrite * /novrin-server-caddy.crt
+		file_server
+	}
+	handle {
+		reverse_proxy 127.0.0.1:13000
+	}
 }

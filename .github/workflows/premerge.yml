@@ -220,6 +220,8 @@ jobs:
         run: bash tools/tests/test-novrin-server-backup.sh
       - name: Novrin Server remote reach (public name, DuckDNS, reach-check, Headscale, exit node, auto-updates, expose)
         run: bash tools/tests/test-novrin-server-remote.sh
+      - name: Novrin Server CA trust (Caddy's root in the system trust store, rotation, non-CA refused)
+        run: bash tools/tests/test-server-ca-trust.sh
       - name: Novrin Server Manual (every app has a page, the PDF matches its sources, no secrets)
         run: bash tools/tests/test-server-manual.sh
 
@@ -295,7 +297,8 @@ jobs:
           desktop/shell/runtime/server/commands.d/*.sh tools/tests/test-novrin-server-vpn.sh tools/tests/test-novrin-server-backup.sh
           desktop/shell/runtime/server/prepare.d/*.sh desktop/shell/runtime/server/hooks.d/*.sh
           desktop/shell/runtime/server/config/mosquitto/entry.sh tools/tests/test-novrin-server-remote.sh tools/tests/test-echo-edition.sh tools/tests/test-server-apps.sh
-          tools/build-server-manual.sh tools/tests/test-server-manual.sh
+          tools/build-server-manual.sh tools/tests/test-server-manual.sh tools/tests/test-server-ca-trust.sh
+          desktop/shell/runtime/server/libexec/novrin-ca-trust-user
 
   server-manual:
     name: Novrin Server Manual (PDF)

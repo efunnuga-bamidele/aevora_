@@ -1,0 +1,11 @@
+# Novrin Server (R43-1): when Caddy writes or replaces its local root certificate, trust it on this
+# machine (novrin-ca-trust.service). Enabled by server.sh; the service also runs at boot.
+[Unit]
+Description=Novrin Server: watch Caddy's local root certificate
+
+[Path]
+PathChanged=/var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt
+Unit=novrin-ca-trust.service
+
+[Install]
+WantedBy=paths.target

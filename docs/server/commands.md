@@ -11,6 +11,7 @@ novrin-server: turn the self-hosted apps of Novrin Server on and off.
   novrin-server disable <id>              turn it off; its data in /var/lib/novrin-server/<id> stays
   novrin-server secret <id>               the app's generated credentials (root)
   novrin-server ca                        Caddy's local root certificate and how to trust it
+  novrin-server ca-trust                  (novrin-ca-trust.service) put Caddy's root in the system trust store
   novrin-server remote on|off|status      HTTPS through Tailscale (real *.ts.net certificates)
   novrin-server funnel on <id> [--yes] | off | status
                                           publish ONE app on the public internet (Tailscale Funnel)

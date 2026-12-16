@@ -1,8 +1,10 @@
 # Novrin Server: fail2ban's jails, copied to /etc/fail2ban/jail.d/ by "novrin-server enable fail2ban"
 # (and by "novrin-server public-name"). Bans are firewalld rich rules in the default zone
-# (novrin-home). The LAN is not ignored: a compromised device at home is banned like any other.
+# (novrin-home) and in the novrin-server-lan policy (action.d/novrin-firewalld.conf), which would
+# otherwise let 80 and 443 through first. The LAN is not ignored: a compromised device at home is
+# banned like any other.
 [DEFAULT]
-banaction = firewallcmd-rich-rules
+banaction = novrin-firewalld
 bantime = 1h
 findtime = 10m
 maxretry = 5

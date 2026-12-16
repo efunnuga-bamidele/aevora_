@@ -267,6 +267,15 @@ result "enable fail2ban: the jails and filters are in /etc/fail2ban before it st
 ns disable fail2ban && called '^systemctl disable --now fail2ban.service$' \
     && [[ ! -e "${F2B}/jail.d/novrin.local" && ! -e "${F2B}/filter.d/novrin-caddy-auth.conf" ]]
 result "disable fail2ban: stopped, its jail and filters gone" $?
+# The novrin-server-lan policy (priority -1) runs before novrin-home's rules: a ban only in the zone
+# would let 80 and 443 through, so every ban also goes into that policy.
+A="${SRV}/config/fail2ban/action.d/novrin-firewalld.conf"
+grep -qx 'banaction = novrin-firewalld' "${SRV}/config/fail2ban/jail.d/novrin.local" \
+    && [[ "$(grep -c -- '--policy=novrin-server-lan --add-rich-rule=' "${A}")" -eq 1 \
+       && "$(grep -c -- '--policy=novrin-server-lan --remove-rich-rule=' "${A}")" -eq 1 ]] \
+    && ns enable fail2ban && [[ -f "${F2B}/action.d/novrin-firewalld.conf" ]] && ns disable fail2ban \
+    && [[ ! -e "${F2B}/action.d/novrin-firewalld.conf" ]]
+result "fail2ban bans in the zone and in the novrin-server-lan policy; enable and disable carry the action" $?
 
 GENV="${T}/var/lib/novrin-server/secrets/garage.env"; GTOML="${T}/var/lib/novrin-server/garage/garage.toml"
 ns prepare garage; gs1="$(cat "${GENV}" 2>/dev/null)"

@@ -1,4 +1,5 @@
 # Headplane (Headscale web UI): log in with an API key from "novrin-server headscale apikey".
 {$NOVRIN_SERVER_NAME}:8417, {$NOVRIN_SERVER_TS_NAME:localhost}:8417 {
+	import novrin_private
 	reverse_proxy 127.0.0.1:13023
 }

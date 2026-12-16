@@ -1,5 +1,7 @@
 # Dozzle: no login of its own, so Caddy asks for the web password (user admin).
 {$NOVRIN_SERVER_NAME}:8413, {$NOVRIN_SERVER_TS_NAME:localhost}:8413 {
+	import novrin_private
+	import novrin_access_log
 	basic_auth {
 		admin {$NOVRIN_WEB_HASH}
 	}

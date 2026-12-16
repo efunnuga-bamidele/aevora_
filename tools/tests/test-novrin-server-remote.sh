@@ -26,7 +26,9 @@ case "${me} $1" in
     "tailscale netcheck") [[ -z "${STUB_GLOBALV4:-}" ]] || printf '{\n\t"GlobalV4": "%s:41641"\n}\n' "${STUB_GLOBALV4}" ;;
     "getent ahostsv4") [[ -n "${STUB_DNS:-}" ]] && echo "${STUB_DNS}      STREAM $2" || exit 2 ;;
     "podman auto-update") echo "${STUB_AUTOUPDATE:-[]}"; exit "${STUB_AUTOUPDATE_RC:-0}" ;;
-    "systemctl is-enabled") echo enabled ;;
+    "systemctl is-enabled")  # STUB_OFF: units that are off
+        if [[ " ${STUB_OFF:-} " == *" ${*: -1} "* ]]; then echo disabled; exit 1; fi
+        echo enabled ;;
     "systemctl is-active") echo inactive; exit 3 ;;
     "systemctl start")
         q="${NOVRIN_SERVER_ROOT}/usr/share/containers/systemd/${2%.service}.container"
@@ -99,6 +101,12 @@ ns public-name home.example.org; rc=$?
     && [[ "$(cat "${WG}/endpoint")" == home.example.org && "$(stat -c %a "${WG}/endpoint")" == 644 ]] \
     && called '^systemctl try-reload-or-restart caddy.service$' && called '^systemctl enable --now novrin-reach-check.timer$'
 result "public-name <name>: caddy.env, Caddy reloaded, VPN endpoint 0644, weekly reach check on" $?
+! called '^systemctl enable --now fail2ban' && ! grep -q fail2ban "${OUT}"
+result "public-name <name> with fail2ban already on leaves it alone" $?
+STUB_OFF=fail2ban.service ns public-name home.example.org; rc=$?
+[[ ${rc} -eq 0 ]] && called '^systemctl enable --now fail2ban.service$' && grep -q '^fail2ban is turning on' "${OUT}" \
+    && [[ "$(grep -c fail2ban "${OUT}")" -eq 1 && -f "${R}/etc/fail2ban/jail.d/novrin.local" ]]
+result "public-name <name> with fail2ban off turns it on (its jails in /etc/fail2ban) and says so in one line" $?
 
 mkdir -p "$(dirname "${RSITE}")"; : > "${RSITE}"
 ns public-name clear; rc=$?

@@ -2,6 +2,7 @@
 # "novrin-server enable headscale". A real certificate (ACME, Let's Encrypt) instead of the global
 # local_certs: the Tailscale apps do not trust Caddy's local CA.
 {$NOVRIN_PUBLIC_NAME} {
+	import novrin_access_log
 	tls {
 		issuer acme
 	}

@@ -12,17 +12,18 @@ LOCK="${ROOT}/desktop/image/build_files/apps.lock"
 pass=0; fail=0
 result() { if [[ "$2" -eq 0 ]]; then pass=$((pass + 1)); echo "ok   $1"; else fail=$((fail + 1)); echo "FAIL $1"; fi; }
 
-# Code lines only: comments may still explain what was removed.
+# Code lines only: comments may still explain what was removed. Read through <(...), not a pipe:
+# with pipefail, grep -q stopping early fails the pipeline at random (SIGPIPE).
 code() { grep -v '^[[:space:]]*#' "$1"; }
 
 ! grep -rqiE 'surfshark' "${RT}/flatpak"
 result "no Surfshark preinstall (flatpak preinstall uninstalls it from machines that have it)" $?
 [[ ! -e "${RT}/vpn" ]]
 result "the NordVPN group script, unit and sysusers file are gone" $?
-! code "${BUILD}" | grep -qiE 'repo\.nordvpn\.com|dnf .*nordvpn|put.*(nordvpn|surfshark)|systemctl enable .*nordvpn'
+! grep -qiE 'repo\.nordvpn\.com|dnf .*nordvpn|put.*(nordvpn|surfshark)|systemctl enable .*nordvpn' <(code "${BUILD}")
 result "build.sh neither installs NordVPN nor ships the Surfshark preinstall" $?
-code "${BUILD}" | grep -qF '/usr/share/flatpak/preinstall.d/novrin-surfshark.preinstall' \
-    && code "${BUILD}" | grep -qF '/usr/bin/nordvpn' \
+grep -qF '/usr/share/flatpak/preinstall.d/novrin-surfshark.preinstall' <(code "${BUILD}") \
+    && grep -qF '/usr/bin/nordvpn' <(code "${BUILD}") \
     && grep -qF 'a NordVPN package is still installed' "${BUILD}"
 result "build.sh checks the built image has no NordVPN or Surfshark" $?
 ! grep -qF 'nordvpn' <(code "${INITRAMFS}")

@@ -265,13 +265,24 @@
         return `https://${host.includes(".") ? host : host + ".local"}/novrin-ca.crt`;
     }
 
+    // R45-14: the sections bar's keys. Left and Right step to the next item (wrapping round), Home and
+    // End jump to the ends; any other key, or no item focused, is not the bar's (-1).
+    function nextIndex(key, i, n) {
+        if (!(Number.isInteger(n) && n > 0 && Number.isInteger(i) && i >= 0 && i < n)) return -1;
+        if (key === "ArrowRight") return (i + 1) % n;
+        if (key === "ArrowLeft") return (i - 1 + n) % n;
+        if (key === "Home") return 0;
+        if (key === "End") return n - 1;
+        return -1;
+    }
+
     // R44-41: "Novrin Server Control" on the server opens the page through cockpit-desktop, which serves
     // it at http://127.0.0.90 in a private network namespace as the logged-in person (no login page).
     const LOCAL_WINDOW_HOST = "127.0.0.90";
     const isLocalWindow = (hostname) => hostname === LOCAL_WINDOW_HOST;
 
     return {
-        isLocalWindow, LOCAL_WINDOW_HOST,
+        isLocalWindow, LOCAL_WINDOW_HOST, nextIndex,
         build, DESTRUCTIVE, LABELS, parseKV, parseReach, parseJSON, parse, safeHttpUrl, caLink,
         validate: { appId, name, duckSub, ip, hostname, restUrl, sftpTarget, uuid, snapshot, size, bucket, secret },
     };

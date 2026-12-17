@@ -546,10 +546,27 @@
         garage: async () => {}, exitnode: loadExitNode, reach: loadReach, updates: loadUpdates, trust: loadTrust,
     };
     const loaded = new Set();
+    // R45-14: the sections bar across the top. Its items scroll sideways when the window is narrow;
+    // the current one is kept in view, and the edges fade where more items are hidden.
+    const navScroll = $("#nav-scroll");
+    const navItems = $$("#topbar [data-panel]");
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
+    function reveal(b) {
+        const r = b.getBoundingClientRect(), s = navScroll.getBoundingClientRect(), pad = 28;
+        const dx = r.left < s.left + pad ? r.left - s.left - pad : r.right > s.right - pad ? r.right - s.right + pad : 0;
+        if (dx) navScroll.scrollBy({ left: dx, behavior: calm.matches ? "auto" : "smooth" });  // sideways only, never the shell
+    }
+    function fades() {
+        const max = navScroll.scrollWidth - navScroll.clientWidth;
+        navScroll.classList.toggle("more-left", navScroll.scrollLeft > 1);
+        navScroll.classList.toggle("more-right", navScroll.scrollLeft < max - 1);
+    }
+    navScroll.addEventListener("scroll", fades, { passive: true });
+    window.addEventListener("resize", fades);
     function show(name) {
         if (!(name in loaders)) name = "apps";
-        for (const b of $$("#sidebar [data-panel]")) {
-            if (b.dataset.panel === name) b.setAttribute("aria-current", "page");
+        for (const b of navItems) {
+            if (b.dataset.panel === name) { b.setAttribute("aria-current", "page"); reveal(b); }
             else b.removeAttribute("aria-current");
         }
         for (const p of $$("section.panel")) p.hidden = p.dataset.panel !== name;
@@ -558,40 +575,15 @@
             loaders[name]();
         }
     }
-    // R45-10: the side menu. Under 900px (the CSS's drawer width) it is a drawer behind the header's
-    // menu button: choosing an item, the backdrop or Esc closes it. Up and Down move between the items.
-    // While it is open everything behind it is inert, so Tab stays in the drawer; widening the window
-    // past 900px closes it, and focus goes back to the menu button only while that button shows.
-    const sidebar = $("#sidebar"), menuBtn = $("#menu-btn"), scrim = $("#scrim");
-    const navItems = $$("#sidebar [data-panel]");
-    const DRAWER = window.matchMedia("(max-width: 899px)");
-    const behind = [$(".content"), ...[...$("header.top").children].filter((n) => n !== menuBtn)];
-    function drawer(open, refocus) {
-        sidebar.classList.toggle("open", open);
-        scrim.hidden = !open;
-        menuBtn.setAttribute("aria-expanded", String(open));
-        for (const n of behind) n.inert = open;
-        if (open) ($("#sidebar [aria-current=page]") || navItems[0]).focus();
-        else if (refocus && menuBtn.getClientRects().length) menuBtn.focus();
-    }
-    DRAWER.addEventListener("change", () => { if (!DRAWER.matches && sidebar.classList.contains("open")) drawer(false); });
-    menuBtn.addEventListener("click", () => drawer(menuBtn.getAttribute("aria-expanded") !== "true"));
-    scrim.addEventListener("click", () => drawer(false, true));
-    document.addEventListener("keydown", (ev) => {
-        if (ev.key === "Escape" && sidebar.classList.contains("open")) drawer(false, true);
-    });
-    sidebar.addEventListener("keydown", (ev) => {
-        const i = navItems.indexOf(document.activeElement);
-        if (i < 0 || !["ArrowDown", "ArrowUp", "Home", "End"].includes(ev.key)) return;
+    // Left and Right step between the items (wrapping), Home and End jump; Tab passes through.
+    $("#topbar").addEventListener("keydown", (ev) => {
+        const j = C.nextIndex(ev.key, navItems.indexOf(document.activeElement), navItems.length);
+        if (j < 0) return;
         ev.preventDefault();
-        const n = navItems.length;
-        const j = ev.key === "Home" ? 0 : ev.key === "End" ? n - 1 : (i + (ev.key === "ArrowDown" ? 1 : -1) + n) % n;
-        navItems[j].focus();
+        navItems[j].focus({ preventScroll: true });
+        reveal(navItems[j]);
     });
-    for (const b of navItems) b.addEventListener("click", () => {
-        show(b.dataset.panel);
-        if (sidebar.classList.contains("open")) drawer(false, true);
-    });
+    for (const b of navItems) b.addEventListener("click", () => show(b.dataset.panel));
     for (const b of $$("[data-refresh]")) {
         if (b.dataset.refresh !== "reach") b.addEventListener("click", () => loaders[b.dataset.refresh]());
         else b.addEventListener("click", loadReach);
@@ -633,4 +625,5 @@
     wireExitNode();
     wireUpdates();
     show("apps");
+    fades();
 }());

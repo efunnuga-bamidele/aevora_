@@ -203,62 +203,114 @@ check("index.html: no inline handlers or style attributes", /\son[a-z]+=|\sstyle
 check("index.html: no external URLs", (html.match(/(?:src|href)="(?:https?:)?\/\/[^"]*"|https?:\/\/[A-Za-z0-9]/g) || []), []);
 check("index.html: a panel for every section", ["apps", "overview", "backups", "vpn", "names", "expose", "security", "samba", "headscale", "garage", "exitnode", "reach", "updates", "trust"]
     .filter((p) => !html.includes(`id="p-${p}"`) || !html.includes(`data-panel="${p}">`)), []);
-// R45-10: a side menu in place of the tab pills; a drawer behind a menu button under 900px (R45-12).
+// R45-14: the sections as a bar across the top of the page, under the title (R45-10's side menu sat
+// beside Cockpit's own menu: two menus on the left). Two rows of groups when wide; one scrolling row on a phone.
 const panels = [...html.matchAll(/<section class="panel" id="p-([a-z]+)" data-panel="([a-z]+)"/g)].map((m) => [m[1], m[2]]);
-const navHtml = (html.match(/<nav class="sidebar" id="sidebar"[^>]*>([\s\S]*?)<\/nav>/) || ["", ""])[1];
+const navHtml = (html.match(/<nav class="topbar" id="topbar" aria-label="Sections">([\s\S]*?)<\/nav>/) || ["", ""])[1];
 const navItems = [...navHtml.matchAll(/<button type="button" class="nav-item" data-panel="([a-z]+)"[^>]*>([\s\S]*?)<\/button>/g)].map((m) => [m[1], m[2]]);
-check("sidebar: there are panels and a sidebar (nav#sidebar)", [panels.length > 10, panels.every(([a, b]) => a === b), navItems.length > 10], [true, true, true]);
-check("sidebar: every panel has exactly one item", panels.filter(([p]) => navItems.filter(([n]) => n === p).length !== 1).map(([p]) => p), []);
-check("sidebar: every item points at an existing panel", navItems.filter(([n]) => !panels.some(([p]) => p === n)).map(([n]) => n), []);
-check("sidebar: every button in it is an item", (navHtml.match(/<button\b/g) || []).length, navItems.length);
-const groups = [...navHtml.matchAll(/<div class="nav-group" role="group" aria-labelledby="(nav-[a-z]+)">\s*<h2 class="nav-head" id="([^"]+)">([^<]+)<\/h2>([\s\S]*?)<\/div>/g)];
-check("sidebar: items sit in labelled groups (Apps, Network, Security, Storage, System)",
+check("top bar: there are panels and a bar (nav#topbar)", [panels.length > 10, panels.every(([a, b]) => a === b), navItems.length > 10], [true, true, true]);
+check("top bar: every panel has exactly one item", panels.filter(([p]) => navItems.filter(([n]) => n === p).length !== 1).map(([p]) => p), []);
+check("top bar: every item points at an existing panel", navItems.filter(([n]) => !panels.some(([p]) => p === n)).map(([n]) => n), []);
+check("top bar: every button in it is an item", (navHtml.match(/<button\b/g) || []).length, navItems.length);
+const groups = [...navHtml.matchAll(/<div class="nav-group" role="group" aria-labelledby="(nav-[a-z]+)">\s*<h2 class="nav-head" id="([^"]+)">([^<]+)<\/h2>\s*<div class="nav-items">([\s\S]*?)<\/div>\s*<\/div>/g)];
+check("top bar: items sit in labelled groups (Apps, Network, Security, Storage, System)",
     [groups.map((g) => g[3]), groups.every((g) => g[1] === g[2]), groups.reduce((n, g) => n + (g[4].match(/class="nav-item"/g) || []).length, 0)],
     [["Apps", "Network", "Security", "Storage", "System"], true, navItems.length]);
-check("sidebar: the Apps item starts current", /class="nav-item" data-panel="apps" aria-current="page"/.test(navHtml), true);
-check("sidebar: each item has an inline SVG line icon in currentColor and a label",
+const rows = [...navHtml.matchAll(/<div class="nav-row">([\s\S]*?)\n        <\/div>/g)].map((m) => [...m[1].matchAll(/<h2 class="nav-head"[^>]*>([^<]+)</g)].map((h) => h[1]));
+check("top bar: two rows of whole groups, Apps and Network then Security, Storage and System", rows, [["Apps", "Network"], ["Security", "Storage", "System"]]);
+check("top bar: the Apps item starts current", /class="nav-item" data-panel="apps" aria-current="page"/.test(navHtml), true);
+check("top bar: each item has an inline SVG line icon in currentColor and a label",
     navItems.filter(([, b]) => !/^<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor"[^>]*aria-hidden="true"[^>]*>[\s\S]+<\/svg><span>[^<]+<\/span>$/.test(b)).map(([n]) => n), []);
-check("sidebar: the icons reference nothing outside (no href, use, image, url(), xmlns)",
-    /\b(href|xlink:href|src)=|<use\b|<image\b|url\(|xmlns/.test(navHtml + (html.match(/<button[^>]*id="menu-btn"[\s\S]*?<\/button>/) || [""])[0]), false);
-check("sidebar: the old tab bar is gone", [/class="tabs"|id="tabs"/.test(html), /#tabs\b/.test(js), /\.tabs\b/.test(css)], [false, false, false]);
-check("sidebar: show() marks the current item, the items open their panels, and loaders has one per panel",
-    [/\$\$\("#sidebar \[data-panel\]"\)\) \{\s*if \(b\.dataset\.panel === name\) b\.setAttribute\("aria-current", "page"\)/.test(js),
-     /show\(b\.dataset\.panel\);/.test(js), [...((js.match(/const loaders = \{([\s\S]*?)\n    \};/) || ["", ""])[1]).matchAll(/\b([a-z]+):/g)].map((m) => m[1]).sort()],
-    [true, true, panels.map(([p]) => p).sort()]);
-const menuBtn = (html.match(/<button[^>]*id="menu-btn"[^>]*>/) || [""])[0];
-check("sidebar: the menu button is in the header, with aria-expanded and aria-controls the sidebar",
-    [/<header class="top">\s*<button type="button" class="menu-btn" id="menu-btn"/.test(html), /aria-expanded="false"/.test(menuBtn), /aria-controls="sidebar"/.test(menuBtn), /aria-label="[^"]+"/.test(menuBtn)],
-    [true, true, true, true]);
-const block = (src, at) => { const i = src.indexOf(at); if (i < 0) return ""; let d = 0, j = src.indexOf("{", i); for (let k = j; k < src.length; k++) { if (src[k] === "{") d++; else if (src[k] === "}" && --d === 0) return src.slice(j, k + 1); } return ""; };
-const phone = block(css, "@media (max-width: 899px)");
-check("CSS: under 900px the sidebar is a hidden drawer and the menu button shows; above it the button is hidden",
-    [/\.menu-btn \{ display: inline-flex; \}/.test(phone), /\.sidebar \{[^}]*position: fixed;[^}]*transform: translateX\(-105%\);[^}]*visibility: hidden;/.test(phone),
-     /\.sidebar\.open \{[^}]*transform: none; visibility: visible;/.test(phone), /\.scrim \{ display: block;/.test(phone),
-     /^\.menu-btn \{\s*display: none;/m.test(css), /^\.scrim \{ display: none; \}/m.test(css)],
-    [true, true, true, true, true, true]);
-check("JS: the drawer toggles aria-expanded and closes on Esc, the backdrop and choosing an item",
-    [/menuBtn\.setAttribute\("aria-expanded", String\(open\)\)/.test(js), /ev\.key === "Escape" && sidebar\.classList\.contains\("open"\)\) drawer\(false/.test(js),
-     /scrim\.addEventListener\("click", \(\) => drawer\(false/.test(js), /show\(b\.dataset\.panel\);\s*if \(sidebar\.classList\.contains\("open"\)\) drawer\(false/.test(js)],
-    [true, true, true, true]);
-// R45-12: the page sits in Cockpit's shell beside Cockpit's own menu, about 1000px wide in a 1280px window.
-check("CSS: the side menu is compact (at most 190px, 13px type, icons kept) and a drawer below 900px, not 768px",
-    [(+((css.match(/\.layout \{[^}]*grid-template-columns: (\d+)px minmax/) || [])[1] || 999)) <= 190,
-     /\.nav-item \{[^}]*font-size: 13px;/.test(css), /\.nav-item \.ico \{ width: 18px; height: 18px; \}/.test(css),
-     phone !== "", !css.includes("767px") && !css.includes("768px")],
+check("top bar: the icons reference nothing outside (no href, use, image, url(), xmlns)",
+    [navHtml.length > 0, /\b(href|xlink:href|src)=|<use\b|<image\b|url\(|xmlns/.test(navHtml)], [true, false]);
+check("top bar: under the title, above the content (the admin bar, then the panels)",
+    /<\/header>\s*(?:<!--[^>]*-->\s*)?<nav class="topbar"[\s\S]*?<\/nav>\s*<div class="content">\s*<section class="card admin-bar"[\s\S]*?<main>/.test(html), true);
+check("top bar: the old tab bar is gone", [/class="tabs"|id="tabs"/.test(html), /#tabs\b/.test(js), /\.tabs\b/.test(css)], [false, false, false]);
+check("top bar: no side menu, drawer, menu button or inert handling is left",
+    [/sidebar|menu-btn|class="scrim"|id="scrim"|class="layout"|aria-expanded/.test(html),
+     /sidebar|menuBtn|scrim|drawer\(|\.inert\b|DRAWER|max-width: 899px/.test(js),
+     /\.sidebar\b|\.menu-btn\b|\.scrim\b|\.layout\b|899px|900px/.test(css)],
+    [false, false, false]);
+check("CSS: the bar is horizontal: rows of items that scroll sideways (overflow-x, scroll snap), not a left column",
+    [/\.nav-scroll \{[^}]*overflow-x: auto;/.test(css), /\.nav-scroll \{[^}]*scroll-snap-type: x /.test(css), /\.nav-item \{[^}]*scroll-snap-align: start;/.test(css),
+     /\.nav-row \{ display: flex;/.test(css), /\.nav-items \{ display: flex;/.test(css), /\.nav-item \{[^}]*white-space: nowrap;/.test(css),
+     /grid-template-columns: \d+px minmax/.test(css), /position: sticky/.test(css)],
+    [true, true, true, true, true, true, false, false]);
+check("CSS: the edges fade (a mask) only where more items are hidden, and the JS sets which",
+    [/\.nav-scroll \{[^}]*mask-image: linear-gradient\(90deg, transparent 0, #000 var\(--fade-l\)/.test(css), /\.nav-scroll\.more-left \{ --fade-l: \d+px; \}/.test(css),
+     /\.nav-scroll\.more-right \{ --fade-r: \d+px; \}/.test(css), /classList\.toggle\("more-left"/.test(js), /classList\.toggle\("more-right"/.test(js)],
     [true, true, true, true, true]);
-// Review of R45-10: focus must not leave the open drawer, and a drawer left open by widening must not strand focus.
-const drawerFn = block(js, "function drawer(open, refocus)");
-check("JS: the drawer's width in JS is the CSS's (matchMedia on the same query)",
-    (js.match(/const DRAWER = window\.matchMedia\("(\(max-width: \d+px\))"\);/) || [])[1], "(max-width: 899px)");
-check("JS: while the drawer is open the content and the header (but its menu button) are inert",
-    [/const behind = \[\$\("\.content"\), \.\.\.\[\.\.\.\$\("header\.top"\)\.children\]\.filter\(\(n\) => n !== menuBtn\)\];/.test(js),
-     /for \(const n of behind\) n\.inert = open;/.test(drawerFn)],
-    [true, true]);
-check("JS: widening past the drawer width closes it, and focus returns to the menu button only while it shows",
-    [/DRAWER\.addEventListener\("change", \(\) => \{ if \(!DRAWER\.matches && sidebar\.classList\.contains\("open"\)\) drawer\(false\); \}\);/.test(js),
-     /else if \(refocus && menuBtn\.getClientRects\(\)\.length\) menuBtn\.focus\(\);/.test(drawerFn), /else if \(refocus\) menuBtn\.focus\(\)/.test(drawerFn)],
-    [true, true, false]);
-check("CSS: the sidebar items show keyboard focus", /\.nav-item:focus-visible/.test(css), true);
+check("CSS: compact items (13px type, 18px icons), 44px targets on any touch screen",
+    [/\.nav-item \{[^}]*font-size: 13px;/.test(css), /\.nav-item \.ico \{ width: 18px; height: 18px; \}/.test(css),
+     /@media \(any-pointer: coarse\) \{ \.nav-item \{ min-height: var\(--nv-touch\); \} \}/.test(css)], [true, true, true]);
+check("CSS: on a phone the two rows become one scrolling row",
+    [/@media \(max-width: 640px\) \{[^@]*\.nav-scroll \{ display: flex; \}/.test(css), /@media \(max-width: 640px\) \{[^@]*\.nav-row \{ display: contents; \}/.test(css)], [true, true]);
+check("CSS: the bar's items show keyboard focus, inside the scroller so it does not clip it",
+    [/\.nav-item:focus-visible/.test(css), /\.topbar \.nav-item:focus-visible \{ outline-offset: -2px; \}/.test(css)], [true, true]);
+check("JS: show() marks the current item and keeps it in view; the items open their panels; loaders has one per panel",
+    [/const navItems = \$\$\("#topbar \[data-panel\]"\);/.test(js),
+     /for \(const b of navItems\) \{\s*if \(b\.dataset\.panel === name\) \{ b\.setAttribute\("aria-current", "page"\); reveal\(b\); \}/.test(js),
+     /for \(const b of navItems\) b\.addEventListener\("click", \(\) => show\(b\.dataset\.panel\)\);/.test(js),
+     [...((js.match(/const loaders = \{([\s\S]*?)\n    \};/) || ["", ""])[1]).matchAll(/\b([a-z]+):/g)].map((m) => m[1]).sort()],
+    [true, true, true, panels.map(([p]) => p).sort()]);
+check("JS: keeping an item in view scrolls the bar sideways only (never scrollIntoView, which would move Cockpit's shell)",
+    [/navScroll\.scrollBy\(\{ left: dx,/.test(js), /scrollIntoView/.test(js)], [true, false]);
+// The bar's keys, as a pure function: Left/Right step (wrapping), Home/End jump, anything else is not ours.
+check("nextIndex: Right and Left step and wrap; Home and End jump",
+    [["ArrowRight", 0, 14], ["ArrowRight", 13, 14], ["ArrowLeft", 5, 14], ["ArrowLeft", 0, 14], ["Home", 9, 14], ["End", 2, 14], ["ArrowRight", 0, 1]]
+        .map(([k, i, n]) => (C.nextIndex ? C.nextIndex(k, i, n) : "missing")), [1, 0, 4, 13, 0, 13, 0]);
+check("nextIndex: other keys, no item focused or no items is -1 (Tab, Up and Down are left alone)",
+    [["Tab", 3, 14], ["ArrowDown", 3, 14], ["ArrowUp", 3, 14], ["Enter", 3, 14], ["ArrowRight", -1, 14], ["ArrowRight", 14, 14], ["Home", 0, 0], ["End", 0, undefined]]
+        .map(([k, i, n]) => (C.nextIndex ? C.nextIndex(k, i, n) : "missing")), [-1, -1, -1, -1, -1, -1, -1, -1]);
+// Behaviour: run novrin-server.js against a small DOM stub; keys on the bar move focus, a click shows a panel.
+{
+    const vm = require("vm");
+    const anything = () => new Proxy(function () {}, {                // any other element, call or value
+        get: (t, k) => k === "then" ? () => {} : k === Symbol.iterator ? function* () {} : k === Symbol.toPrimitive ? () => "" : (k in t ? t[k] : (t[k] = anything())),
+        apply: () => anything(),
+        set: (t, k, v) => { t[k] = v; return true; },
+    });
+    const doc = { activeElement: null };
+    const on = (o) => { o.handlers = {}; o.addEventListener = (type, f) => { o.handlers[type] = f; }; return o; };
+    const scroller = on({ scrollLeft: 0, scrollWidth: 1400, clientWidth: 400, classList: { toggle() {} },
+        getBoundingClientRect: () => ({ left: 0, right: 400 }), scrollBy(o) { this.scrollLeft += o.left; } });
+    const items = navItems.map(([p], i) => on({
+        dataset: { panel: p }, attrs: i === 0 ? { "aria-current": "page" } : {},
+        setAttribute(k, v) { this.attrs[k] = v; }, removeAttribute(k) { delete this.attrs[k]; },
+        focus() { doc.activeElement = this; },
+        getBoundingClientRect() { const l = i * 100 - scroller.scrollLeft; return { left: l, right: l + 90 }; },
+    }));
+    const sections = panels.map(([p]) => ({ dataset: { panel: p }, hidden: p !== "apps" }));
+    const bar = on({});
+    Object.assign(doc, {
+        querySelector: (s) => s === "#topbar" ? bar : s === "#nav-scroll" ? scroller : anything(),
+        querySelectorAll: (s) => s === "#topbar [data-panel]" ? items : s === "section.panel" ? sections : [],
+        createElement: () => anything(), addEventListener() {},
+    });
+    const win = { location: { hostname: "novrin.local" }, NovrinCommands: C, document: doc, cockpit: anything(), console,
+        matchMedia: () => ({ matches: false, addEventListener() {} }), addEventListener() {} };
+    win.window = win;
+    let ran = true;
+    try { vm.runInNewContext(js, win, { filename: "novrin-server.js" }); } catch (e) { ran = String(e); }
+    const at = () => items.indexOf(doc.activeElement);
+    const press = (key) => { let stopped = false; if (bar.handlers.keydown) bar.handlers.keydown({ key, preventDefault() { stopped = true; } }); return [key, at(), stopped]; };
+    if (items[0]) items[0].focus();
+    check("page script: runs against a DOM stub and wires the bar", [ran, typeof bar.handlers.keydown, items.every((b) => typeof b.handlers.click === "function")], [true, "function", true]);
+    const n = items.length;
+    check("page script: Right, Left, End and Home move focus along the bar (and wrap); Tab and Down are left to the browser",
+        [press("ArrowRight"), press("ArrowRight"), press("ArrowLeft"), press("End"), press("ArrowRight"), press("ArrowLeft"), press("Home"), press("ArrowLeft"), press("Tab"), press("ArrowDown")],
+        [["ArrowRight", 1, true], ["ArrowRight", 2, true], ["ArrowLeft", 1, true], ["End", n - 1, true], ["ArrowRight", 0, true], ["ArrowLeft", n - 1, true],
+         ["Home", 0, true], ["ArrowLeft", n - 1, true], ["Tab", n - 1, false], ["ArrowDown", n - 1, false]]);
+    scroller.scrollLeft = 0;
+    press("End");
+    const endScroll = scroller.scrollLeft;
+    check("page script: moving focus to a hidden item scrolls the bar to show it", endScroll > 0 && (n - 1) * 100 + 90 - endScroll <= 400, true);
+    scroller.scrollLeft = 0;
+    if (items[n - 1] && items[n - 1].handlers.click) items[n - 1].handlers.click();
+    check("page script: clicking an item marks it current, shows its panel only, and scrolls it into view",
+        [items.filter((b) => b.attrs["aria-current"] === "page").map((b) => b.dataset.panel), sections.filter((s) => !s.hidden).map((s) => s.dataset.panel), scroller.scrollLeft > 0],
+        [[(navItems[n - 1] || ["?"])[0]], [(navItems[n - 1] || ["?"])[0]], true]);
+}
 check("index.html: one confirm dialog", (html.match(/<dialog\b/g) || []).length, 1);
 check("no innerHTML/outerHTML/insertAdjacentHTML/document.write in the JS",
     [js, cj].map((t) => /\.(innerHTML|outerHTML)\s*=|insertAdjacentHTML|document\.write/.test(t)), [false, false]);

@@ -2095,6 +2095,7 @@ find /usr/share/color-schemes -maxdepth 1 -type f -name '*.colors' ! -name 'Novr
 require_file "${RUNTIME}/tools/make-goldengate-icons.py"
 python3 -I "${RUNTIME}/tools/make-goldengate-icons.py" --src /usr/share/icons/WhiteSur --out /usr/share/icons \
     --applications /usr/share/applications --license /tmp/novrin-whitesur-COPYING \
+    --status-from /usr/share/icons/Novrin/scalable/status /usr/share/icons/NovrinDark/scalable/status \
     --source-note "vinceliuice/WhiteSur-icon-theme ${WHITESUR_ICONS_TAG} (${WHITESUR_ICONS_COMMIT})" \
     --extra org.kde.dolphin system-file-manager org.kde.konsole utilities-terminal systemsettings preferences-system \
             plasmadiscover org.kde.discover brave-browser libreoffice-writer libreoffice-calc org.kde.kate org.kde.elisa
@@ -2104,6 +2105,7 @@ for gg in NovrinGoldenGate:WhiteSur NovrinGoldenGate-Dark:WhiteSur-dark NovrinGo
     gtk-update-icon-cache -f "${theme}" 2>/dev/null || true
     assert_line "${theme}/index.theme" "Inherits=${gg#*:}"
     { test -s "${theme}/COPYING" && grep -q 'vinceliuice' "${theme}/NOTICE"; } || { echo "Golden Gate ${theme}: COPYING or NOTICE missing" >&2; exit 1; }
+    test -s "${theme}/status/battery-050.svg" || { echo "Golden Gate ${theme}: Novrin's status icons not linked" >&2; exit 1; }
     for icon in org.kde.dolphin org.kde.konsole systemsettings; do
         test -s "${theme}/apps/64/${icon}.png" || { echo "Golden Gate ${theme}: ${icon} not rendered" >&2; exit 1; }
     done

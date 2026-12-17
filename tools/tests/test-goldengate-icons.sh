@@ -46,6 +46,23 @@ result "the generator succeeds on the fixture" "${rc}"
 grep -q '^make-goldengate-icons: 3 icons (2 drawings), 2 sizes, 4 themes' "${WORK}/log"
 result "one-line summary: 3 icons from 2 drawings" $?
 
+# --- Novrin's tray icons stay: --status-from links Novrin's status folders in -----------------------
+mkdir -p "${WORK}/st/light" "${WORK}/st/dark"
+printf '<svg xmlns="http://www.w3.org/2000/svg"/>' > "${WORK}/st/light/battery-050.svg"
+cp "${WORK}/st/light/battery-050.svg" "${WORK}/st/dark/"
+gen --out "${WORK}/st/out" --sizes 32 --jobs 2 --status-from "${WORK}/st/light" "${WORK}/st/dark" > "${WORK}/st/log" 2>&1
+st_ok=$?
+for row in NovrinGoldenGate:light NovrinGoldenGate-Dark:dark NovrinGoldenGate-Tinted:dark NovrinGoldenGate-Clear:dark; do
+    T="${WORK}/st/out/${row%%:*}"
+    [[ ${st_ok} -eq 0 && -L "${T}/status" && "$(readlink "${T}/status")" == "${WORK}/st/${row#*:}" \
+        && -s "${T}/status/battery-050.svg" ]] \
+        && grep -qx 'Directories=apps/32,status' "${T}/index.theme" \
+        && awk '/^\[status\]$/ { s = 1; next } /^\[/ { s = 0 } s' "${T}/index.theme" | grep -qx 'Context=Status'
+    result "${row%%:*}: Novrin's ${row#*:} status icons linked in and listed" $?
+done
+grep -qF -- '--status-from /usr/share/icons/Novrin/scalable/status /usr/share/icons/NovrinDark/scalable/status' "${BUILD}"
+result "build.sh links Novrin's and NovrinDark's status icons into the themes" $?
+
 # --- the four themes ------------------------------------------------------------------------------
 png_size() { od -An -tu1 -j16 -N8 "$1" | awk '{ printf "%d %d", $1*16777216+$2*65536+$3*256+$4, $5*16777216+$6*65536+$7*256+$8 }'; }
 is_png() { [[ "$(od -An -c -j1 -N3 "$1" | tr -d ' ')" == PNG ]]; }

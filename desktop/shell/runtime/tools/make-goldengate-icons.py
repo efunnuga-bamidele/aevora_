@@ -165,12 +165,15 @@ def plan(src, names):
     return renders
 
 
-def write_theme(theme_dir, theme, name, inherits, sizes, license_text, source_note):
-    dirs = [f"apps/{s}" for s in sizes]
+def write_theme(theme_dir, theme, name, inherits, sizes, license_text, source_note, status):
+    dirs = [f"apps/{s}" for s in sizes] + (["status"] if status else [])
     index = ["[Icon Theme]", f"Name={name}", f"Comment={COMMENT}", f"Inherits={inherits}",
              f"Directories={','.join(dirs)}", ""]
     for s in sizes:
         index += [f"[apps/{s}]", f"Size={s}", "Type=Fixed", "Context=Applications", ""]
+    if status:  # Novrin's own tray and status icons, linked in so they win over WhiteSur's
+        index += ["[status]", "Size=64", "MinSize=16", "MaxSize=512", "Type=Scalable", "Context=Status", ""]
+        (theme_dir / "status").symlink_to(status, target_is_directory=True)
     (theme_dir / "index.theme").write_text("\n".join(index), encoding="utf-8")
     (theme_dir / "COPYING").write_text(license_text, encoding="utf-8")
     (theme_dir / "NOTICE").write_text(
@@ -200,6 +203,8 @@ def main(argv):
     ap.add_argument("--license", required=True, type=Path)
     ap.add_argument("--source-note", required=True)
     ap.add_argument("--emit-svg", action="store_true")
+    ap.add_argument("--status-from", nargs=2, type=Path, metavar=("LIGHT", "DARK"),
+                    help="status-icon folders to link in: LIGHT for the light theme, DARK for the others")
     a = ap.parse_args(argv)
 
     rsvg = shutil.which("rsvg-convert")
@@ -220,7 +225,8 @@ def main(argv):
             shutil.rmtree(theme_dir)
         for s in sizes:
             (theme_dir / "apps" / str(s)).mkdir(parents=True)
-        write_theme(theme_dir, theme, name, inherits, sizes, license_text, a.source_note)
+        status = (a.status_from[0] if mode == "light" else a.status_from[1]) if a.status_from else None
+        write_theme(theme_dir, theme, name, inherits, sizes, license_text, a.source_note, status)
         if a.emit_svg:
             (theme_dir / "wrappers").mkdir()
         for own, (target, aliases) in renders.items():

@@ -13,6 +13,8 @@ RUNTIME="${REPO}/desktop/shell/runtime"
 ART="${REPO}/desktop/shell/artwork"
 BUILD="${REPO}/desktop/image/build_files/build.sh"
 pass=0; fail=0
+# grep -q exits at its first match, and under pipefail the writer then dies of SIGPIPE: read it all.
+has() { grep "$@" >/dev/null; }
 result() { if [[ "$2" -eq 0 ]]; then pass=$((pass + 1)); echo "ok   $1"; else fail=$((fail + 1)); echo "FAIL $1"; fi; }
 # ini_get <file> <section header as written, e.g. [kdeglobals][Icons]> <key>: the key's value in that section.
 ini_get() {
@@ -92,7 +94,7 @@ for theme in NovrinLucent NovrinLucentDark; do
     gems=0
     for colour in '#14b8a6' '#3e5ee0' '#ec5a5a'; do
         cat "${A}"/close.svg "${A}"/minimize.svg "${A}"/maximize.svg "${A}"/restore.svg 2>/dev/null \
-            | grep -qiF "${colour}" || gems=1
+            | has -iF "${colour}" || gems=1
     done
     result "${theme} frame: teal, blue and rose gem buttons" "${gems}"
 done
@@ -111,21 +113,21 @@ done
 grep -qE '^for lnf in .*org\.novrin\.lucent\.desktop org\.novrin\.lucent-dark\.desktop .*org\.novrin\.glass-ember\.desktop; do$' "${BUILD}"
 result "build.sh installs both Lucent Global Themes" $?
 grep -A1 -x 'for scheme in NovrinLucent NovrinLucentDark; do' "${BUILD}" \
-    | grep -qxF '    put "${RUNTIME}/color-schemes/${scheme}.colors" "/usr/share/color-schemes/${scheme}.colors"'
+    | has -xF '    put "${RUNTIME}/color-schemes/${scheme}.colors" "/usr/share/color-schemes/${scheme}.colors"'
 result "build.sh installs both Lucent colour schemes" $?
 grep -A2 -x 'for theme in NovrinLucent NovrinLucentDark; do' "${BUILD}" \
-    | grep -qxF '        put "${RUNTIME}/aurorae/${theme}/${f}" "/usr/share/aurorae/themes/${theme}/${f}"'
+    | has -xF '        put "${RUNTIME}/aurorae/${theme}/${f}" "/usr/share/aurorae/themes/${theme}/${f}"'
 result "build.sh installs both Lucent window frames" $?
 [[ "$(grep -cx 'for style in novrin-mac novrin-eleven novrin-glass novrin-lucent; do' "${BUILD}")" -eq 2 ]] \
     && grep -A2 -x 'for style in novrin-mac novrin-eleven novrin-glass novrin-lucent; do' "${BUILD}" \
-        | grep -qF 'put "${src}" "/usr/share/plasma/desktoptheme/${style}/'
+        | has -F 'put "${src}" "/usr/share/plasma/desktoptheme/${style}/'
 result "build.sh installs and asserts the Plasma style novrin-lucent" $?
 kv="$(grep -nx 'LUCENT_KV_THEMES=(NovrinLucent NovrinLucentDark)' "${BUILD}" | cut -d: -f1)"
 aliases="$(grep -n '^# <Theme>Dark aliases' "${BUILD}" | cut -d: -f1)"
 { [[ -n "${kv}" && -n "${aliases}" && "${kv}" -lt "${aliases}" ]] \
     && grep -qxF 'KV_THEMES+=("${LUCENT_KV_THEMES[@]}")' "${BUILD}" \
     && grep -A1 -xF 'for theme in "${LUCENT_KV_THEMES[@]}"; do' "${BUILD}" \
-        | grep -qF 'put "${RUNTIME}/kvantum/${theme}/${theme}.kvconfig"'; }
+        | has -F 'put "${RUNTIME}/kvantum/${theme}/${theme}.kvconfig"'; }
 result "build.sh installs both Lucent Kvantum themes before the <Theme>Dark aliases" $?
 
 # --- build.sh asserts them in the image -----------------------------------------------------------
@@ -138,7 +140,7 @@ result "build.sh installs both Lucent Kvantum themes before the <Theme>Dark alia
 result "build.sh asserts each Lucent look, colour scheme, window frame and Kvantum theme" $?
 grep -qE '^for lnf in .*org\.novrin\.lucent\.desktop org\.novrin\.lucent-dark\.desktop; do .*$' "${BUILD}" \
     && grep -A1 -E '^for lnf in .*org\.novrin\.lucent\.desktop org\.novrin\.lucent-dark\.desktop; do' "${BUILD}" \
-        | grep -qF 'missing after pruning'
+        | has -F 'missing after pruning'
 result "build.sh re-checks both Lucent looks after pruning" $?
 
 echo "lucent look: ${pass} passed, ${fail} failed"

@@ -224,9 +224,11 @@ check("local window: no VPN download (it would vanish with the window), the save
 check("index.html: the administrative-access bar, hidden until needed",
     [/<section class="card admin-bar" id="admin-bar" hidden/.test(html), /id="admin-on"/.test(html)], [true, true]);
 check("the Public name panel has the Remote access card; its buttons go through act()",
-    [html.includes('id="remote-state"'), html.includes('id="remote-on"'), html.includes('id="remote-off"'), /\bwireRemote\(\);/.test(js),
+    [/r == null \? "Unknown \(needs administrative access\)" : r\.on \? `On: \$\{r\.url\}` : "Off"/.test(js),
+     /\} finally \{\s*loadNames\(\);/.test(js.slice(js.indexOf("function wireRemote"))),
+     html.includes('id="remote-state"'), html.includes('id="remote-on"'), html.includes('id="remote-off"'), /\bwireRemote\(\);/.test(js),
         /act\(build\(\)\)/.test(js.slice(js.indexOf("function wireRemote"))), /\["#remote-on", B\.remoteOn\], \["#remote-off", B\.remoteOff\]/.test(js)],
-    [true, true, true, true, true, true]);
+    [true, true, true, true, true, true, true, true]);
 check("act() confirms DESTRUCTIVE actions", /async function act\(cmd\) \{\s*if \(C\.DESTRUCTIVE\.has\(cmd\.action\)\)/.test(js), true);
 check("the VPN QR is an image from a Blob URL", /new Blob\(\[dev\.qr_svg\]/.test(js) && /URL\.createObjectURL/.test(js), true);
 check("the VPN panel lists vpn list's devices, each with a Remove that goes through act()",

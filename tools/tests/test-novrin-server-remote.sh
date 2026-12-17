@@ -25,7 +25,7 @@ case "${me} $1" in
     "curl "*)
         if [[ " $* " == *" --resolve "* ]]; then  # remote on's certificate check: the first STUB_CERT_FAILS fail
             n=$(( $(cat "${CALLS}.cert" 2>/dev/null || echo 0) + 1 )); echo "${n}" > "${CALLS}.cert"
-            [[ ${n} -gt ${STUB_CERT_FAILS:-0} ]] || exit 35
+            [[ ${n} -gt ${STUB_CERT_FAILS:-0} ]] || { echo "curl: (35) TLS connect error: tlsv1 alert internal error" >&2; exit 35; }
         fi
         echo "${STUB_CURL:-OK}" ;;
     "upnpc -s") [[ -z "${STUB_WAN:-}" ]] || echo "ExternalIPAddress = ${STUB_WAN}" ;;
@@ -358,11 +358,12 @@ ln -s stub "${STUBS}/sleep"
 rm -f "${CALLS}.cert"
 STUB_TSNAME=srv.tail1234.ts.net STUB_CERT_FAILS=1000 NOVRIN_SERVER_CERT_WAIT=0 ns remote on; rc=$?
 [[ ${rc} -ne 0 ]] && ! grep -q 'Remote access is on' "${OUT}" "${ERR}" \
-    && called '^curl -sS -o /dev/null --connect-timeout 5 --resolve srv\.tail1234\.ts\.net:443:127\.0\.0\.1 https://srv\.tail1234\.ts\.net/$' \
+    && called '^curl -sS -o /dev/null --connect-timeout 5 --max-time 10 --resolve srv\.tail1234\.ts\.net:443:127\.0\.0\.1 https://srv\.tail1234\.ts\.net/$' \
+    && grep -qF 'Last error: curl: (35) TLS connect error: tlsv1 alert internal error' "${ERR}" \
     && ! called '^curl .* (-k|--insecure)( |$)' && grep -q 'no certificate' "${ERR}" && grep -q 'HTTPS certificates' "${ERR}" \
     && grep -q 'admin console' "${ERR}" && grep -q 'journalctl -u caddy' "${ERR}" && grep -q 'ausearch -m avc -ts recent' "${ERR}" \
     && grep -q 'keep trying' "${ERR}" && grep -qx 'NOVRIN_SERVER_TS_NAME=srv.tail1234.ts.net' "${V}/var/lib/novrin-server/caddy.env"
-result "remote on: no certificate (curl fails): exits non-zero, no success line, says where to look; Caddy keeps the name" $?
+result "remote on: no certificate (curl fails): exits non-zero, no success line, says where to look and curl's last error; each try is time-limited; Caddy keeps the name" $?
 rm -f "${CALLS}.cert"
 STUB_TSNAME=srv.tail1234.ts.net STUB_CERT_FAILS=2 ns remote on; rc=$?
 [[ ${rc} -eq 0 && "$(grep -c -- '--resolve srv.tail1234.ts.net:443:127.0.0.1' "${CALLS}")" -eq 3 ]] \

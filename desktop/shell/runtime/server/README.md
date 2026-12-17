@@ -129,7 +129,9 @@ Caddy can answer on this machine's Tailscale name (`https://<host>.<tailnet>.ts.
    says so and where to look (`journalctl -u caddy`, `ausearch -m avc -ts recent`).
 
 Only your own Tailscale devices can reach those names. `novrin-server remote off` stops it. A small
-SELinux module (`novrin-tailscale`) lets Caddy reach tailscaled's socket for the certificates.
+SELinux module (`novrin-tailscale`) lets Caddy reach tailscaled's socket for the certificates. If you
+have changed SELinux settings yourself (`setsebool -P`, `semanage`) and `remote on` still fails, load it
+again after the update: `sudo semodule -i /usr/share/novrin-server/selinux/novrin-tailscale.cil`.
 
 ## Funnel: public, and off by default
 

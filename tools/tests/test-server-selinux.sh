@@ -52,6 +52,9 @@ result "server.sh: policycoreutils (semodule, matchpathcon) is in SERVER_RPMS" $
 grep -qF '! semodule -l | grep -qx novrin-tailscale ' "${BUILD}" \
     && grep -qF "Normal edition: Server's novrin-tailscale SELinux module is installed" "${BUILD}"
 result "build.sh: the Normal edition checks the module is absent" $?
+# shellcheck disable=SC2016 # the literal ${SERVER} as server.sh spells it
+grep -qF 'put "${SERVER}/selinux/novrin-tailscale.cil" /usr/share/novrin-server/selinux/novrin-tailscale.cil' "${SH}"
+result "server.sh: a copy of the module in /usr/share/novrin-server/selinux, to load again by hand (README)" $?
 
 # --- optional: load it into a Fedora policy in a container ---------------------------------------------
 IMAGE="${NOVRIN_SELINUX_IMAGE:-164ec3f7eabe}"

@@ -39,6 +39,7 @@ put "${SERVER}/config/sysctl/60-novrin-server.conf" /usr/lib/sysctl.d/60-novrin-
 # R44-50: SELinux lets Caddy (httpd_t) reach tailscaled's socket for the *.ts.net certificates, and
 # nothing more (selinux/novrin-tailscale.cil: /run/tailscale gets a type of its own).
 semodule -i "${SERVER}/selinux/novrin-tailscale.cil"
+put "${SERVER}/selinux/novrin-tailscale.cil" /usr/share/novrin-server/selinux/novrin-tailscale.cil  # to load again by hand (README)
 semodule -l | grep -qx novrin-tailscale || { echo "the novrin-tailscale SELinux module is not installed" >&2; exit 1; }
 matchpathcon /run/tailscale/tailscaled.sock | grep -q ':novrin_tailscale_run_t:' \
     || { echo "/run/tailscale is not labelled novrin_tailscale_run_t" >&2; exit 1; }

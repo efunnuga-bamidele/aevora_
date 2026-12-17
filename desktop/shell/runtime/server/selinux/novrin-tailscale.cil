@@ -14,7 +14,10 @@
 (typeattributeset pidfile (novrin_tailscale_run_t))
 (filecon "/run/tailscale(/.*)?" any (system_u object_r novrin_tailscale_run_t ((s0) (s0))))
 
-; Caddy: into the folder, onto the socket, and to the tailscaled at its other end.
+; Caddy: into the folder, onto the socket, and to the tailscaled at its other end. connectto names
+; unconfined_service_t because tailscaled has no domain of its own; for a path socket Caddy still
+; needs write on its file type, but an abstract socket of any unconfined service is reachable too.
+; Narrowing that needs a domain for tailscaled (a later change).
 (allow httpd_t novrin_tailscale_run_t (dir (search)))
 (allow httpd_t novrin_tailscale_run_t (sock_file (getattr write)))
 (allow httpd_t unconfined_service_t (unix_stream_socket (connectto)))

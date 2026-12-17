@@ -558,17 +558,23 @@
             loaders[name]();
         }
     }
-    // R45-10: the side menu. Under 768px it is a drawer behind the header's menu button: choosing an
-    // item, the backdrop or Esc closes it. Up and Down move between the items.
+    // R45-10: the side menu. Under 900px (the CSS's drawer width) it is a drawer behind the header's
+    // menu button: choosing an item, the backdrop or Esc closes it. Up and Down move between the items.
+    // While it is open everything behind it is inert, so Tab stays in the drawer; widening the window
+    // past 900px closes it, and focus goes back to the menu button only while that button shows.
     const sidebar = $("#sidebar"), menuBtn = $("#menu-btn"), scrim = $("#scrim");
     const navItems = $$("#sidebar [data-panel]");
+    const DRAWER = window.matchMedia("(max-width: 899px)");
+    const behind = [$(".content"), ...[...$("header.top").children].filter((n) => n !== menuBtn)];
     function drawer(open, refocus) {
         sidebar.classList.toggle("open", open);
         scrim.hidden = !open;
         menuBtn.setAttribute("aria-expanded", String(open));
+        for (const n of behind) n.inert = open;
         if (open) ($("#sidebar [aria-current=page]") || navItems[0]).focus();
-        else if (refocus) menuBtn.focus();
+        else if (refocus && menuBtn.getClientRects().length) menuBtn.focus();
     }
+    DRAWER.addEventListener("change", () => { if (!DRAWER.matches && sidebar.classList.contains("open")) drawer(false); });
     menuBtn.addEventListener("click", () => drawer(menuBtn.getAttribute("aria-expanded") !== "true"));
     scrim.addEventListener("click", () => drawer(false, true));
     document.addEventListener("keydown", (ev) => {

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Novrin Server (R44-41): "Novrin Server Control" on the server opens the Novrin Server page in an app
-# window with no login page: cockpit-desktop (a private cockpit-ws and bridge as the person) with
+# window with no login page, in Cockpit's shell (R45-12: the same menu as in the browser): cockpit-desktop (a private cockpit-ws and bridge as the person) with
 # Chrome --app as its browser; without them it falls back to novrin-web-app (https://<host>.local:9090).
 # The launcher and window scripts run against stubs; the entry and the server.sh wiring are static.
 # Usage: bash tools/tests/test-server-control-launcher.sh
@@ -16,8 +16,9 @@ WORK="$(mktemp -d)"; trap 'rm -rf "${WORK}"' EXIT
 pass=0; fail=0
 result() { if [[ "$2" -eq 0 ]]; then pass=$((pass + 1)); echo "ok   $1"; else fail=$((fail + 1)); echo "FAIL $1"; fi; }
 has() { grep -qxF -- "$2" "$1" 2>/dev/null; }
-URL=http://127.0.0.90/cockpit/@localhost/novrin-server/index.html
-APPID=chrome-127.0.0.90__cockpit_@localhost_novrin-server_index.html-Default
+# R45-12: Cockpit's shell on the page (its own menu beside it), not the bare page.
+URL=http://127.0.0.90/novrin-server
+APPID=chrome-127.0.0.90__novrin-server-Default
 
 # Stubs: each records its argv (one per line) and, for cockpit-desktop, its BROWSER.
 stub() {  # stub PATH NAME
@@ -35,8 +36,8 @@ stub "${BIN}/novrin-web-app" novrin-web-app
 launch() { rm -f "${WORK}/calls"; NOVRIN_SERVER_ROOT="${ROOT}" PATH="${BIN}" "${BASH}" "${LAUNCH}" > /dev/null 2>&1; }
 
 r=0; launch || r=1
-[[ "$(cat "${WORK}/calls" 2>/dev/null)" == "$(printf '== cockpit-desktop\nBROWSER=%s\n/cockpit/@localhost/novrin-server/index.html' "${ROOT}/usr/libexec/novrin-server/novrin-server-control-window")" ]] || r=1
-result "the launcher opens the page through cockpit-desktop, with the app window as its browser" "${r}"
+[[ "$(cat "${WORK}/calls" 2>/dev/null)" == "$(printf '== cockpit-desktop\nBROWSER=%s\n/novrin-server' "${ROOT}/usr/libexec/novrin-server/novrin-server-control-window")" ]] || r=1
+result "the launcher opens Cockpit's shell at /novrin-server through cockpit-desktop, with the app window as its browser" "${r}"
 
 # R45-11: Plasma's polkit agent holds the session; Cockpit's bridge must not try to register its own.
 r=0; rm -f "${WORK}/env-cockpit-desktop"

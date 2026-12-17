@@ -86,7 +86,8 @@ Novrin Server Control is the "Novrin Server" page in Cockpit: every app and sett
 server in one place, with a switch for each app.
 
 - **On the server itself**, open Novrin Server Control from the menu, the dock or Home. It opens in
-  its own window, already signed in as you, with no login page. It asks for your password as it
+  its own window, already signed in as you, with no login page, and with the same menu as in the
+  browser: Cockpit's own Overview, Logs, Storage, Terminal and the rest beside it. It asks for your password as it
   opens (administrative access, for turning apps on or off and changing settings); skip it to just
   look around, and press **Turn on administrative access** at the top later. Links (an app's Open
   button) open in your usual browser, and a new VPN device's file is saved in

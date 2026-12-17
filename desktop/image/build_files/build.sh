@@ -1762,6 +1762,8 @@ if [[ "${NOVRIN_EDITION:-personal}" != server ]]; then  # R43-1: Server's CA tru
         || { echo "Normal edition: Server's novrin-ca-trust-user is installed" >&2; exit 1; }
     [[ ! -e /usr/share/cockpit/novrin-server ]] \
         || { echo "Normal edition: Server's Cockpit page is installed" >&2; exit 1; }  # R44-23
+    [[ ! -e /usr/share/cockpit/branding/aurora ]] \
+        || { echo "Normal edition: Server's Cockpit branding is installed" >&2; exit 1; }  # R45-13
     [[ ! -e /usr/share/applications/org.novrin.server-control.desktop ]] \
         || { echo "Normal edition: Server's Novrin Server Control launcher is installed" >&2; exit 1; }  # R44-31
     ! semodule -l | grep -qx novrin-tailscale \

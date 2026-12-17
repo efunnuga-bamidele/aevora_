@@ -1,0 +1,16 @@
+/* Novrin Server's branding for Cockpit (R45-13). os-release has ID=aurora and ID_LIKE=fedora, so without
+   this folder cockpit-ws took fedora/branding.css, which fills in os-release's NAME and VARIANT:
+   "Novrin Development build" on the login page. The text here is static. The images are the Novrin mark
+   (artwork/logos/novrin-mark.svg). No anaconda import: that file is not in this folder. */
+
+#badge {
+    inline-size: 96px;
+    block-size: 96px;
+    background-image: url("logo.png");
+    background-size: contain;
+    background-repeat: no-repeat;
+}
+
+#brand::before {
+    content: "Novrin <b>Server</b>";
+}

@@ -203,7 +203,7 @@ check("index.html: no inline handlers or style attributes", /\son[a-z]+=|\sstyle
 check("index.html: no external URLs", (html.match(/(?:src|href)="(?:https?:)?\/\/[^"]*"|https?:\/\/[A-Za-z0-9]/g) || []), []);
 check("index.html: a panel for every section", ["apps", "overview", "backups", "vpn", "names", "expose", "security", "samba", "headscale", "garage", "exitnode", "reach", "updates", "trust"]
     .filter((p) => !html.includes(`id="p-${p}"`) || !html.includes(`data-panel="${p}">`)), []);
-// R45-10: a side menu in place of the tab pills; a drawer behind a menu button under 768px.
+// R45-10: a side menu in place of the tab pills; a drawer behind a menu button under 900px (R45-12).
 const panels = [...html.matchAll(/<section class="panel" id="p-([a-z]+)" data-panel="([a-z]+)"/g)].map((m) => [m[1], m[2]]);
 const navHtml = (html.match(/<nav class="sidebar" id="sidebar"[^>]*>([\s\S]*?)<\/nav>/) || ["", ""])[1];
 const navItems = [...navHtml.matchAll(/<button type="button" class="nav-item" data-panel="([a-z]+)"[^>]*>([\s\S]*?)<\/button>/g)].map((m) => [m[1], m[2]]);
@@ -230,8 +230,8 @@ check("sidebar: the menu button is in the header, with aria-expanded and aria-co
     [/<header class="top">\s*<button type="button" class="menu-btn" id="menu-btn"/.test(html), /aria-expanded="false"/.test(menuBtn), /aria-controls="sidebar"/.test(menuBtn), /aria-label="[^"]+"/.test(menuBtn)],
     [true, true, true, true]);
 const block = (src, at) => { const i = src.indexOf(at); if (i < 0) return ""; let d = 0, j = src.indexOf("{", i); for (let k = j; k < src.length; k++) { if (src[k] === "{") d++; else if (src[k] === "}" && --d === 0) return src.slice(j, k + 1); } return ""; };
-const phone = block(css, "@media (max-width: 767px)");
-check("CSS: under 768px the sidebar is a hidden drawer and the menu button shows; above it the button is hidden",
+const phone = block(css, "@media (max-width: 899px)");
+check("CSS: under 900px the sidebar is a hidden drawer and the menu button shows; above it the button is hidden",
     [/\.menu-btn \{ display: inline-flex; \}/.test(phone), /\.sidebar \{[^}]*position: fixed;[^}]*transform: translateX\(-105%\);[^}]*visibility: hidden;/.test(phone),
      /\.sidebar\.open \{[^}]*transform: none; visibility: visible;/.test(phone), /\.scrim \{ display: block;/.test(phone),
      /^\.menu-btn \{\s*display: none;/m.test(css), /^\.scrim \{ display: none; \}/m.test(css)],
@@ -240,6 +240,24 @@ check("JS: the drawer toggles aria-expanded and closes on Esc, the backdrop and 
     [/menuBtn\.setAttribute\("aria-expanded", String\(open\)\)/.test(js), /ev\.key === "Escape" && sidebar\.classList\.contains\("open"\)\) drawer\(false/.test(js),
      /scrim\.addEventListener\("click", \(\) => drawer\(false/.test(js), /show\(b\.dataset\.panel\);\s*if \(sidebar\.classList\.contains\("open"\)\) drawer\(false/.test(js)],
     [true, true, true, true]);
+// R45-12: the page sits in Cockpit's shell beside Cockpit's own menu, about 1000px wide in a 1280px window.
+check("CSS: the side menu is compact (at most 190px, 13px type, icons kept) and a drawer below 900px, not 768px",
+    [(+((css.match(/\.layout \{[^}]*grid-template-columns: (\d+)px minmax/) || [])[1] || 999)) <= 190,
+     /\.nav-item \{[^}]*font-size: 13px;/.test(css), /\.nav-item \.ico \{ width: 18px; height: 18px; \}/.test(css),
+     phone !== "", !css.includes("767px") && !css.includes("768px")],
+    [true, true, true, true, true]);
+// Review of R45-10: focus must not leave the open drawer, and a drawer left open by widening must not strand focus.
+const drawerFn = block(js, "function drawer(open, refocus)");
+check("JS: the drawer's width in JS is the CSS's (matchMedia on the same query)",
+    (js.match(/const DRAWER = window\.matchMedia\("(\(max-width: \d+px\))"\);/) || [])[1], "(max-width: 899px)");
+check("JS: while the drawer is open the content and the header (but its menu button) are inert",
+    [/const behind = \[\$\("\.content"\), \.\.\.\[\.\.\.\$\("header\.top"\)\.children\]\.filter\(\(n\) => n !== menuBtn\)\];/.test(js),
+     /for \(const n of behind\) n\.inert = open;/.test(drawerFn)],
+    [true, true]);
+check("JS: widening past the drawer width closes it, and focus returns to the menu button only while it shows",
+    [/DRAWER\.addEventListener\("change", \(\) => \{ if \(!DRAWER\.matches && sidebar\.classList\.contains\("open"\)\) drawer\(false\); \}\);/.test(js),
+     /else if \(refocus && menuBtn\.getClientRects\(\)\.length\) menuBtn\.focus\(\);/.test(drawerFn), /else if \(refocus\) menuBtn\.focus\(\)/.test(drawerFn)],
+    [true, true, false]);
 check("CSS: the sidebar items show keyboard focus", /\.nav-item:focus-visible/.test(css), true);
 check("index.html: one confirm dialog", (html.match(/<dialog\b/g) || []).length, 1);
 check("no innerHTML/outerHTML/insertAdjacentHTML/document.write in the JS",

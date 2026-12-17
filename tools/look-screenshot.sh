@@ -37,7 +37,7 @@ while [[ $# -gt 0 ]]; do
     esac
     shift
 done
-[[ ${LOOK} =~ ^[a-z0-9]+$ ]] || die "look id must be lower-case letters and digits: ${LOOK}"
+[[ ${LOOK} =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]] || die "look id must be lower-case letters and digits, hyphen-joined: ${LOOK}"
 # The command is run by the session's sh, split on spaces: plain words only, nothing the shell expands.
 [[ -z ${OPEN_APP} || ${OPEN_APP} =~ ^[A-Za-z0-9][A-Za-z0-9._/=:\ -]*$ ]] \
     || die "--open-app takes a command of plain words: ${OPEN_APP}"
@@ -66,6 +66,8 @@ cp "${RUNTIME}/color-schemes/"*.colors "${SHARE}/color-schemes/"
 cp "${RUNTIME}/layouts/signature.js" "${RUNTIME}/layouts/classic.js" "${RUNTIME}/layouts/developer.js" \
     "${SHARE}/novrin/layouts/"
 cp -r "${RUNTIME}/icons/." "${SHARE}/icons/"
+mkdir -p "${SHARE}/aurorae/themes"   # the window frames, as build.sh puts them in /usr/share/aurorae/themes
+cp -r "${RUNTIME}/aurorae/." "${SHARE}/aurorae/themes/"
 # Task Manager's Startup apps page and its face (build.sh: /usr/share/ksysguard/sensorfaces and
 # /usr/share/plasma-systemmonitor), and the helper the face runs, first on the session's PATH.
 mkdir -p "${SHARE}/ksysguard/sensorfaces" "${SHARE}/plasma-systemmonitor" "${ROOT}/bin"
@@ -74,10 +76,14 @@ cp "${RUNTIME}/systemmonitor/"*.page "${SHARE}/plasma-systemmonitor/"
 cp "${RUNTIME}/bin/novrin-startup" "${ROOT}/bin/"
 for wp in "${ART}"/wallpapers/*/; do
     wp=$(basename "${wp}")
-    mkdir -p "${SHARE}/wallpapers/${wp}/contents/images" "${SHARE}/wallpapers/${wp}/contents/images_dark"
+    mkdir -p "${SHARE}/wallpapers/${wp}/contents/images"
     cp "${ART}/wallpapers/${wp}/metadata.json" "${SHARE}/wallpapers/${wp}/"
     cp "${ART}/wallpapers/${wp}/contents/images/3840x2160.png" "${SHARE}/wallpapers/${wp}/contents/images/"
-    cp "${ART}/wallpapers/${wp}/contents/images_dark/3840x2160.png" "${SHARE}/wallpapers/${wp}/contents/images_dark/"
+    # The Glass wallpapers are dark only: they have no images_dark.
+    if [[ -e "${ART}/wallpapers/${wp}/contents/images_dark/3840x2160.png" ]]; then
+        mkdir -p "${SHARE}/wallpapers/${wp}/contents/images_dark"
+        cp "${ART}/wallpapers/${wp}/contents/images_dark/3840x2160.png" "${SHARE}/wallpapers/${wp}/contents/images_dark/"
+    fi
 done
 for lnf_dir in "${RUNTIME}"/look-and-feel/*/; do
     lnf=$(basename "${lnf_dir}")
@@ -117,6 +123,13 @@ for kv_dir in "${RUNTIME}"/kvantum/*/; do
         ln -s "../${target}/${target}.${ext}" "${KV}/${theme}Dark/${theme}Dark.${ext}"
     done
 done
+# Lucent's KWin settings are written by `novrin-quick theme`, not by the look package: the same
+# corners and button row here, so the shot shows the frame as a person who picked it sees it.
+if [[ ${LOOK} == lucent || ${LOOK} == lucent-dark ]]; then
+    mkdir -p "${SESSION}/config"
+    printf '[Round-Corners]\nSize=16\nInactiveCornerRadius=16\n\n[org.kde.kdecoration2]\nButtonsOnLeft=\nButtonsOnRight=IAX\n' \
+        >> "${SESSION}/config/kwinrc"
+fi
 printf '%s\n' "${OPEN_APP}" > "${ROOT}/app.cmd"
 # The runtime directory holds the bus and Wayland sockets, whose paths must stay under 108 bytes,
 # so it is a fresh 0700 directory in /tmp (shared with the host), removed again on exit.

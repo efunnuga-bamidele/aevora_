@@ -1,0 +1,20 @@
+# Novrin Server: MQTTX Web (MQTT client). Off by default unless it has [Install]; see docs/home-and-tools.md (runtime/server).
+# A static web app: the browser itself connects to Mosquitto over WebSocket, at wss://<server>:8424/mqtt,
+# which Caddy passes to Mosquitto's loopback-only listener (127.0.0.1:9001). Caddy asks for the web
+# password before both. The page holds no secret; each person logs in with a Mosquitto user.
+[Unit]
+Description=Novrin Server: MQTTX Web (MQTT client)
+Wants=network-online.target novrin-mosquitto.service
+After=network-online.target novrin-mosquitto.service
+OnFailure=novrin-server-alert@%n.service
+
+[Container]
+ContainerName=novrin-mqttweb
+Image=docker.io/emqx/mqttx-web:v1.13.3@sha256:63f6ee50bc1b7dc6c9743d3571822ff13009ed41dc5de399645fb4a1340a5240
+Network=novrin.network
+PublishPort=127.0.0.1:13034:80
+
+[Service]
+ExecStartPre=/usr/bin/novrin-server prepare mqttweb
+Restart=on-failure
+TimeoutStartSec=900

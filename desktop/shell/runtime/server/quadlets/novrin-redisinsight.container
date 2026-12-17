@@ -1,0 +1,23 @@
+# Novrin Server: RedisInsight (Valkey UI). Off by default unless it has [Install]; see docs/backends.md (runtime/server).
+# Valkey speaks the Redis protocol. The connection is preconfigured (RI_REDIS_*); RedisInsight has no
+# login of its own, so Caddy asks for the web password (user admin).
+[Unit]
+Description=Novrin Server: RedisInsight (Valkey UI)
+Wants=network-online.target
+After=network-online.target novrin-valkey.service
+Requires=novrin-valkey.service
+OnFailure=novrin-server-alert@%n.service
+
+[Container]
+ContainerName=novrin-redisinsight
+Image=docker.io/redis/redisinsight:3.12@sha256:5a3015f1e220c8e3ffe9c4cab0677e118880a885ca584244fcc8c90a74b0e13f
+Network=novrin.network
+PublishPort=127.0.0.1:13032:5540
+Volume=/var/lib/novrin-server/redisinsight/data:/data:Z
+# RI_REDIS_HOST, _PORT, _ALIAS, _PASSWORD (Valkey's password) and RI_ENCRYPTION_KEY.
+EnvironmentFile=/var/lib/novrin-server/secrets/redisinsight.env
+
+[Service]
+ExecStartPre=/usr/bin/novrin-server prepare redisinsight
+Restart=on-failure
+TimeoutStartSec=900

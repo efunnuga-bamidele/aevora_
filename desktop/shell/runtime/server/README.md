@@ -31,7 +31,9 @@ devices. The RAM figures are rough: what the app uses when idle on a small home 
 | `postgres` | PostgreSQL | Shared SQL database for the apps (and for you) | off | `127.0.0.1:5432` (this machine only) | ~60 MB | `novrin-server enable postgres` |
 | `mariadb` | MariaDB | MySQL-compatible database | off | `127.0.0.1:3306` (this machine only) | ~150 MB | `novrin-server enable mariadb` |
 | `valkey` | Valkey (Redis) | In-memory key-value store and job queue (Redis-compatible) | off | `127.0.0.1:6379` (this machine only) | ~15 MB | `novrin-server enable valkey` |
+| `redisinsight` | RedisInsight (Valkey UI) | Browse and edit the Valkey keys in a browser | off | `https://<host>.local:8422/` | ~150 MB | `novrin-server enable redisinsight` |
 | `mongodb` | MongoDB | Document database | off | `127.0.0.1:27017` (this machine only) | ~300 MB | `novrin-server enable mongodb` |
+| `mongoexpress` | Mongo Express (MongoDB UI) | Browse and edit the MongoDB databases in a browser | off | `https://<host>.local:8421/` | ~60 MB | `novrin-server enable mongoexpress` |
 | `adminer` | Adminer (database UI) | Browse and edit the databases in a browser | off | `https://<host>.local:8401/` | ~20 MB | `novrin-server enable adminer` |
 | `nextcloud` | Nextcloud (files, calendar, contacts) | Your own cloud: files, calendar and contacts | off | `https://<host>.local:8402/` | ~250 MB + PostgreSQL | `novrin-server enable nextcloud` |
 | `syncthing` | Syncthing | Keeps folders in sync between your devices | off | `https://<host>.local:8403/` | ~80 MB | `novrin-server enable syncthing` |
@@ -40,6 +42,7 @@ devices. The RAM figures are rough: what the app uses when idle on a small home 
 | `jellyfin` | Jellyfin (media) | Stream your films, shows and music | off | `https://<host>.local:8405/` | ~250 MB, ~1 GB+ transcoding | `novrin-server enable jellyfin` |
 | `homeassistant` | Home Assistant | Home automation hub | off | `http://<host>.local:8123/` (direct) | ~400 MB | `novrin-server enable homeassistant` |
 | `mosquitto` | Mosquitto (MQTT) | MQTT message broker for smart-home devices | off | `mqtt://<host>.local:1883` (direct) | ~10 MB | `novrin-server enable mosquitto` |
+| `mqttweb` | MQTTX Web (MQTT client) | MQTT client in the browser; connect to `wss://<host>.local:8424/mqtt` with a Mosquitto login ([docs/home-and-tools.md](docs/home-and-tools.md)) | off | `https://<host>.local:8424/` (web password) | ~60 MB | `novrin-server enable mqttweb` (turns on mosquitto) |
 | `zigbee2mqtt` | Zigbee2MQTT | Zigbee devices over a USB stick, without vendor hubs | off | `https://<host>.local:8407/` | ~150 MB | `novrin-server enable zigbee2mqtt` |
 | `nodered` | Node-RED | Wire up automations with a visual editor | off | `https://<host>.local:8406/` | ~120 MB | `novrin-server enable nodered` |
 | `esphome` | ESPHome | Firmware for ESP32/ESP8266 sensors | off | `http://<host>.local:6052/` (direct) | ~150 MB, ~1 GB compiling | `novrin-server enable esphome` |
@@ -57,6 +60,7 @@ devices. The RAM figures are rough: what the app uses when idle on a small home 
 | `vpn` | VPN server (WireGuard) | Your own VPN: reach your apps and browse through home from anywhere | off | UDP 51820 ([docs/private-network.md](docs/private-network.md)) | ~5 MB (kernel) | `novrin-server enable vpn` |
 | `supabase` | Supabase | Postgres back end with auth, storage, realtime and Studio ([docs/supabase.md](docs/supabase.md)) | off | `https://<host>.local:8430/` | ~2–4 GB | `novrin-server enable supabase` |
 | `garage` | Garage (S3 storage) | S3-compatible object storage; set up with `novrin-server garage init` ([docs/backends.md](docs/backends.md)) | off | `https://<host>.local:8418/` (S3 API) | ~50 MB | `novrin-server enable garage` |
+| `garagewebui` | Garage Web UI | Manage Garage's buckets, keys and objects in a browser ([docs/backends.md](docs/backends.md)) | off | `https://<host>.local:8423/` (web password) | ~30 MB | `novrin-server enable garagewebui` (turns on garage) |
 | `pocketbase` | PocketBase | Backend in one file: database, auth, file storage, realtime ([docs/backends.md](docs/backends.md)) | off | `https://<host>.local:8419/_/` | ~30–100 MB | `novrin-server enable pocketbase` |
 | `rustdesk` | RustDesk Server | Your own ID and relay server for RustDesk; key: `novrin-server rustdesk key` ([docs/backends.md](docs/backends.md)) | off | `<host>.local` in the client (ports 21115–21117, direct) | ~30 MB | `novrin-server enable rustdesk` |
 | `fail2ban` | fail2ban (ban repeated bad logins) | Bans an address for an hour after 5 failed logins in 10 minutes: SSH, the web login (Caddy), Vaultwarden. The LAN is not exempt | off | - | ~40 MB | `novrin-server enable fail2ban` (on by itself with `novrin-server public-name`) |

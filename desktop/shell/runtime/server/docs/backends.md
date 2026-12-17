@@ -29,6 +29,24 @@ wants a bucket.
   listens on 127.0.0.1 only (S3 13018, admin 13017, RPC 13016); Caddy serves the S3 API over HTTPS
   on 8418. Every S3 request is signed with an access key; there is no anonymous access.
 
+## Garage Web UI (`garagewebui`): Garage in a browser
+
+A web page for Garage: see the cluster's health, create and delete buckets, make access keys and
+give them rights, and browse, upload and delete objects.
+
+- **Turn on:** `novrin-server enable garagewebui` (it turns Garage on first).
+- **Address:** `https://<server>:8423`.
+- **Login:** the browser asks for user `admin` and the web password (`WEB_PASSWORD` from
+  `sudo novrin-server secret caddy`). The app's own login is not used.
+- **RAM:** ~30 MB.
+- **Data:** none of its own; everything it shows and changes is Garage's.
+- **Security:** it talks to Garage's admin API with Garage's admin token, so whoever has the web
+  password can do anything to the storage: every bucket, key and object. The token and the
+  endpoints are written on every start into `/var/lib/novrin-server/secrets/garagewebui.env`
+  (0600) from Garage's own secrets and config, and the container reads them from that file. Like
+  Garage it runs on the host network (Garage's APIs listen on 127.0.0.1 only) and listens on
+  127.0.0.1:13033 only; Caddy serves it over HTTPS on 8423, on the LAN and Tailscale.
+
 ## PocketBase
 
 A whole back end in one binary: SQLite database, auth, file storage, realtime and an admin UI.
@@ -74,7 +92,7 @@ client, so connections between your devices do not go through RustDesk's public 
   reachable from the LAN and the tailnet only. To reach them from elsewhere, use Tailscale (or
   `novrin-server remote`), not port forwarding.
 
-## Databases: PostgreSQL, MariaDB, Valkey, MongoDB and Adminer
+## Databases: PostgreSQL, MariaDB, Valkey, MongoDB and their browser tools
 
 Shared databases for the apps and for your own projects. All are off until you turn them on (an app
 that needs one turns it on first), and the four databases listen on `127.0.0.1` only: they are
@@ -109,3 +127,24 @@ brings the dump back (see "Nightly backups").
 - Address: `https://<server>:8401/`. Browse and edit the databases in a browser; log in with the
   user and password from `sudo novrin-server secret <id>` of the database you open.
 - RAM: about 20 MB.
+
+### Mongo Express (`mongoexpress`)
+
+- Address: `https://<server>:8421/`. Browse and edit the MongoDB databases and documents in a
+  browser.
+- Login: the browser asks for user `admin` and the web password (`WEB_PASSWORD` from
+  `sudo novrin-server secret caddy`). Mongo Express's own login is off; it connects to MongoDB as
+  `root` with MongoDB's generated password, copied in each time it starts.
+- Turning it on turns MongoDB on first, if it is off.
+- RAM: about 60 MB.
+
+### RedisInsight (`redisinsight`)
+
+- Address: `https://<server>:8422/`. Browse and edit the Valkey keys in a browser, with a command
+  line, a memory analysis and a live view of the commands. RedisInsight is made for Redis, and it
+  works with Valkey because Valkey speaks the Redis protocol.
+- Login: the browser asks for user `admin` and the web password (`WEB_PASSWORD` from
+  `sudo novrin-server secret caddy`); RedisInsight has no login of its own. The connection
+  "Valkey (Novrin)" is already set up with Valkey's generated password, copied in each time it starts.
+- Turning it on turns Valkey on first, if it is off.
+- RAM: about 150 MB.

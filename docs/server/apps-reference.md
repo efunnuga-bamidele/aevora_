@@ -237,6 +237,34 @@ Backup and restore: `/var/lib/novrin-server/valkey` is in the nightly backups; `
 
 First run, backup details and security: [Valkey (`valkey`)](#doc-valkey), in the chapter "Back ends, databases and remote desktop: Garage, PocketBase, RustDesk Server, the databases".
 
+## RedisInsight (Valkey UI) {#app-redisinsight}
+
+Browse and edit the Valkey keys in a browser.
+
+| Item | Value |
+|------|-------|
+| Id | `redisinsight` |
+| Default | off |
+| Address | `https://<host>.local:8422/` |
+| Port | 8422 (HTTPS through Caddy) |
+| RAM | \~150 MB |
+| Units | `novrin-redisinsight.service` |
+| Needs | [valkey](#app-valkey) |
+| Data | `/var/lib/novrin-server/redisinsight` |
+
+Turn it on and off:
+
+    novrin-server enable redisinsight      # on now and after a restart, its needs first
+    novrin-server disable redisinsight     # off; its data stays
+    novrin-server pin redisinsight         # stay on the image Novrin Server shipped
+    novrin-server unpin redisinsight       # follow its image tag (nightly updates)
+
+Security: HTTPS through Caddy on the LAN and, with `novrin-server remote on`, the tailnet; the app itself listens on 127.0.0.1 only. Not public unless you run `novrin-server funnel on redisinsight`.
+
+Backup and restore: `/var/lib/novrin-server/redisinsight` is in the nightly backups; `sudo novrin-server restore redisinsight` shows what a restore brings back, and `--yes` does it.
+
+First run, backup details and security: [RedisInsight (`redisinsight`)](#doc-redisinsight), in the chapter "Back ends, databases and remote desktop: Garage, PocketBase, RustDesk Server, the databases".
+
 ## MongoDB {#app-mongodb}
 
 Document database.
@@ -264,6 +292,34 @@ Security: reachable from this machine only.
 Backup and restore: `/var/lib/novrin-server/mongodb` is in the nightly backups; `sudo novrin-server restore mongodb` shows what a restore brings back, and `--yes` does it.
 
 First run, backup details and security: [MongoDB (`mongodb`)](#doc-mongodb), in the chapter "Back ends, databases and remote desktop: Garage, PocketBase, RustDesk Server, the databases".
+
+## Mongo Express (MongoDB UI) {#app-mongoexpress}
+
+Browse and edit the MongoDB databases in a browser.
+
+| Item | Value |
+|------|-------|
+| Id | `mongoexpress` |
+| Default | off |
+| Address | `https://<host>.local:8421/` |
+| Port | 8421 (HTTPS through Caddy) |
+| RAM | \~60 MB |
+| Units | `novrin-mongoexpress.service` |
+| Needs | [mongodb](#app-mongodb) |
+| Data | `/var/lib/novrin-server/mongoexpress` |
+
+Turn it on and off:
+
+    novrin-server enable mongoexpress      # on now and after a restart, its needs first
+    novrin-server disable mongoexpress     # off; its data stays
+    novrin-server pin mongoexpress         # stay on the image Novrin Server shipped
+    novrin-server unpin mongoexpress       # follow its image tag (nightly updates)
+
+Security: HTTPS through Caddy on the LAN and, with `novrin-server remote on`, the tailnet; the app itself listens on 127.0.0.1 only. Not public unless you run `novrin-server funnel on mongoexpress`.
+
+Backup and restore: `/var/lib/novrin-server/mongoexpress` is in the nightly backups; `sudo novrin-server restore mongoexpress` shows what a restore brings back, and `--yes` does it.
+
+First run, backup details and security: [Mongo Express (`mongoexpress`)](#doc-mongoexpress), in the chapter "Back ends, databases and remote desktop: Garage, PocketBase, RustDesk Server, the databases".
 
 ## Adminer (database UI) {#app-adminer}
 
@@ -484,6 +540,34 @@ Security: answers on port 1883 itself, not through Caddy.
 Backup and restore: `/var/lib/novrin-server/mosquitto` is in the nightly backups; `sudo novrin-server restore mosquitto` shows what a restore brings back, and `--yes` does it.
 
 First run, backup details and security: [Mosquitto (`mosquitto`): MQTT message broker](#doc-mosquitto), in the chapter "Novrin Server: smart home and tools".
+
+## MQTTX Web (MQTT client) {#app-mqttweb}
+
+MQTT client in the browser: subscribe, publish and watch messages.
+
+| Item | Value |
+|------|-------|
+| Id | `mqttweb` |
+| Default | off |
+| Address | `https://<host>.local:8424/` |
+| Port | 8424 (HTTPS through Caddy) |
+| RAM | \~60 MB |
+| Units | `novrin-mqttweb.service` |
+| Needs | [mosquitto](#app-mosquitto) |
+| Data | `/var/lib/novrin-server/mqttweb` |
+
+Turn it on and off:
+
+    novrin-server enable mqttweb      # on now and after a restart, its needs first
+    novrin-server disable mqttweb     # off; its data stays
+    novrin-server pin mqttweb         # stay on the image Novrin Server shipped
+    novrin-server unpin mqttweb       # follow its image tag (nightly updates)
+
+Security: HTTPS through Caddy on the LAN and, with `novrin-server remote on`, the tailnet; the app itself listens on 127.0.0.1 only. Not public unless you run `novrin-server funnel on mqttweb`.
+
+Backup and restore: `/var/lib/novrin-server/mqttweb` is in the nightly backups; `sudo novrin-server restore mqttweb` shows what a restore brings back, and `--yes` does it.
+
+First run, backup details and security: [MQTTX Web (`mqttweb`): MQTT client in the browser](#doc-mqttweb), in the chapter "Novrin Server: smart home and tools".
 
 ## Zigbee2MQTT {#app-zigbee2mqtt}
 
@@ -949,6 +1033,34 @@ Security: HTTPS through Caddy on the LAN and, with `novrin-server remote on`, th
 Backup and restore: `/var/lib/novrin-server/garage` is in the nightly backups; `sudo novrin-server restore garage` shows what a restore brings back, and `--yes` does it.
 
 First run, backup details and security: [Garage (S3 storage)](#doc-garage), in the chapter "Back ends, databases and remote desktop: Garage, PocketBase, RustDesk Server, the databases".
+
+## Garage Web UI {#app-garagewebui}
+
+Web page to manage Garage: buckets, keys and objects.
+
+| Item | Value |
+|------|-------|
+| Id | `garagewebui` |
+| Default | off |
+| Address | `https://<host>.local:8423/` |
+| Port | 8423 (HTTPS through Caddy) |
+| RAM | \~30 MB |
+| Units | `novrin-garagewebui.service` |
+| Needs | [garage](#app-garage) |
+| Data | `/var/lib/novrin-server/garagewebui` |
+
+Turn it on and off:
+
+    novrin-server enable garagewebui      # on now and after a restart, its needs first
+    novrin-server disable garagewebui     # off; its data stays
+    novrin-server pin garagewebui         # stay on the image Novrin Server shipped
+    novrin-server unpin garagewebui       # follow its image tag (nightly updates)
+
+Security: HTTPS through Caddy on the LAN and, with `novrin-server remote on`, the tailnet; the app itself listens on 127.0.0.1 only. Not public unless you run `novrin-server funnel on garagewebui`.
+
+Backup and restore: `/var/lib/novrin-server/garagewebui` is in the nightly backups; `sudo novrin-server restore garagewebui` shows what a restore brings back, and `--yes` does it.
+
+First run, backup details and security: [Garage Web UI (`garagewebui`): Garage in a browser](#doc-garagewebui), in the chapter "Back ends, databases and remote desktop: Garage, PocketBase, RustDesk Server, the databases".
 
 ## PocketBase {#app-pocketbase}
 

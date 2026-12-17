@@ -31,7 +31,9 @@ devices. The RAM figures are rough: what the app uses when idle on a small home 
 | `postgres` | PostgreSQL | Shared SQL database for the apps (and for you) | off | `127.0.0.1:5432` (this machine only) | ~60 MB | `novrin-server enable postgres` |
 | `mariadb` | MariaDB | MySQL-compatible database | off | `127.0.0.1:3306` (this machine only) | ~150 MB | `novrin-server enable mariadb` |
 | `valkey` | Valkey (Redis) | In-memory key-value store and job queue (Redis-compatible) | off | `127.0.0.1:6379` (this machine only) | ~15 MB | `novrin-server enable valkey` |
+| `redisinsight` | RedisInsight (Valkey UI) | Browse and edit the Valkey keys in a browser | off | `https://<host>.local:8422/` | ~150 MB | `novrin-server enable redisinsight` |
 | `mongodb` | MongoDB | Document database | off | `127.0.0.1:27017` (this machine only) | ~300 MB | `novrin-server enable mongodb` |
+| `mongoexpress` | Mongo Express (MongoDB UI) | Browse and edit the MongoDB databases in a browser | off | `https://<host>.local:8421/` | ~60 MB | `novrin-server enable mongoexpress` |
 | `adminer` | Adminer (database UI) | Browse and edit the databases in a browser | off | `https://<host>.local:8401/` | ~20 MB | `novrin-server enable adminer` |
 | `nextcloud` | Nextcloud (files, calendar, contacts) | Your own cloud: files, calendar and contacts | off | `https://<host>.local:8402/` | ~250 MB + PostgreSQL | `novrin-server enable nextcloud` |
 | `syncthing` | Syncthing | Keeps folders in sync between your devices | off | `https://<host>.local:8403/` | ~80 MB | `novrin-server enable syncthing` |

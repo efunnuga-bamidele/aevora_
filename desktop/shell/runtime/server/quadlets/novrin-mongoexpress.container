@@ -1,0 +1,21 @@
+# Novrin Server: Mongo Express (MongoDB UI). Off by default unless it has [Install]; see docs/backends.md (runtime/server).
+# Its own login is off (ME_CONFIG_BASICAUTH=false): Caddy asks for the web password (user admin).
+[Unit]
+Description=Novrin Server: Mongo Express (MongoDB UI)
+Wants=network-online.target
+After=network-online.target novrin-mongodb.service
+Requires=novrin-mongodb.service
+OnFailure=novrin-server-alert@%n.service
+
+[Container]
+ContainerName=novrin-mongoexpress
+Image=docker.io/library/mongo-express:1.0.2@sha256:1b23d7976f0210dbec74045c209e52fbb26d29b2e873d6c6fa3d3f0ae32c2a64
+Network=novrin.network
+PublishPort=127.0.0.1:13031:8081
+# ME_CONFIG_MONGODB_URL (it holds MongoDB's root password), ME_CONFIG_BASICAUTH, the session secret.
+EnvironmentFile=/var/lib/novrin-server/secrets/mongoexpress.env
+
+[Service]
+ExecStartPre=/usr/bin/novrin-server prepare mongoexpress
+Restart=on-failure
+TimeoutStartSec=900

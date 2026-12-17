@@ -74,7 +74,7 @@ client, so connections between your devices do not go through RustDesk's public 
   reachable from the LAN and the tailnet only. To reach them from elsewhere, use Tailscale (or
   `novrin-server remote`), not port forwarding.
 
-## Databases: PostgreSQL, MariaDB, Valkey, MongoDB and Adminer
+## Databases: PostgreSQL, MariaDB, Valkey, MongoDB and their browser tools
 
 Shared databases for the apps and for your own projects. All are off until you turn them on (an app
 that needs one turns it on first), and the four databases listen on `127.0.0.1` only: they are
@@ -109,3 +109,24 @@ brings the dump back (see "Nightly backups").
 - Address: `https://<server>:8401/`. Browse and edit the databases in a browser; log in with the
   user and password from `sudo novrin-server secret <id>` of the database you open.
 - RAM: about 20 MB.
+
+### Mongo Express (`mongoexpress`)
+
+- Address: `https://<server>:8421/`. Browse and edit the MongoDB databases and documents in a
+  browser.
+- Login: the browser asks for user `admin` and the web password (`WEB_PASSWORD` from
+  `sudo novrin-server secret caddy`). Mongo Express's own login is off; it connects to MongoDB as
+  `root` with MongoDB's generated password, copied in each time it starts.
+- Turning it on turns MongoDB on first, if it is off.
+- RAM: about 60 MB.
+
+### RedisInsight (`redisinsight`)
+
+- Address: `https://<server>:8422/`. Browse and edit the Valkey keys in a browser, with a command
+  line, a memory analysis and a live view of the commands. RedisInsight is made for Redis, and it
+  works with Valkey because Valkey speaks the Redis protocol.
+- Login: the browser asks for user `admin` and the web password (`WEB_PASSWORD` from
+  `sudo novrin-server secret caddy`); RedisInsight has no login of its own. The connection
+  "Valkey (Novrin)" is already set up with Valkey's generated password, copied in each time it starts.
+- Turning it on turns Valkey on first, if it is off.
+- RAM: about 150 MB.

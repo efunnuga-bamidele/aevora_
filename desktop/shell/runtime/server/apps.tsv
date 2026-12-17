@@ -8,7 +8,9 @@ ntfy	ntfy (push alerts)	core	on	~20 MB	8420	13020	novrin-ntfy.service	-	Push ale
 postgres	PostgreSQL	databases	off	~60 MB	-	127.0.0.1:5432	novrin-postgres.service	-	Shared SQL database for the apps (and for you)
 mariadb	MariaDB	databases	off	~150 MB	-	127.0.0.1:3306	novrin-mariadb.service	-	MySQL-compatible database
 valkey	Valkey (Redis)	databases	off	~15 MB	-	127.0.0.1:6379	novrin-valkey.service	-	In-memory key-value store and job queue (Redis-compatible)
+redisinsight	RedisInsight (Valkey UI)	databases	off	~150 MB	8422	13032	novrin-redisinsight.service	valkey	Browse and edit the Valkey keys in a browser
 mongodb	MongoDB	databases	off	~300 MB	-	127.0.0.1:27017	novrin-mongodb.service	-	Document database
+mongoexpress	Mongo Express (MongoDB UI)	databases	off	~60 MB	8421	13031	novrin-mongoexpress.service	mongodb	Browse and edit the MongoDB databases in a browser
 adminer	Adminer (database UI)	databases	off	~20 MB	8401	13001	novrin-adminer.service	-	Browse and edit the databases in a browser
 nextcloud	Nextcloud (files, calendar, contacts)	files	off	~250 MB + PostgreSQL	8402	13002	novrin-nextcloud.service	postgres	Your own cloud: files, calendar and contacts
 syncthing	Syncthing	files	off	~80 MB	8403	8384	novrin-syncthing.service	-	Keeps folders in sync between your devices

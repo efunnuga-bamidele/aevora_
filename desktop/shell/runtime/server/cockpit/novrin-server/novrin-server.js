@@ -548,7 +548,7 @@
     const loaded = new Set();
     function show(name) {
         if (!(name in loaders)) name = "apps";
-        for (const b of $$("#tabs button")) {
+        for (const b of $$("#sidebar [data-panel]")) {
             if (b.dataset.panel === name) b.setAttribute("aria-current", "page");
             else b.removeAttribute("aria-current");
         }
@@ -558,7 +558,34 @@
             loaders[name]();
         }
     }
-    for (const b of $$("#tabs button")) b.addEventListener("click", () => show(b.dataset.panel));
+    // R45-10: the side menu. Under 768px it is a drawer behind the header's menu button: choosing an
+    // item, the backdrop or Esc closes it. Up and Down move between the items.
+    const sidebar = $("#sidebar"), menuBtn = $("#menu-btn"), scrim = $("#scrim");
+    const navItems = $$("#sidebar [data-panel]");
+    function drawer(open, refocus) {
+        sidebar.classList.toggle("open", open);
+        scrim.hidden = !open;
+        menuBtn.setAttribute("aria-expanded", String(open));
+        if (open) ($("#sidebar [aria-current=page]") || navItems[0]).focus();
+        else if (refocus) menuBtn.focus();
+    }
+    menuBtn.addEventListener("click", () => drawer(menuBtn.getAttribute("aria-expanded") !== "true"));
+    scrim.addEventListener("click", () => drawer(false, true));
+    document.addEventListener("keydown", (ev) => {
+        if (ev.key === "Escape" && sidebar.classList.contains("open")) drawer(false, true);
+    });
+    sidebar.addEventListener("keydown", (ev) => {
+        const i = navItems.indexOf(document.activeElement);
+        if (i < 0 || !["ArrowDown", "ArrowUp", "Home", "End"].includes(ev.key)) return;
+        ev.preventDefault();
+        const n = navItems.length;
+        const j = ev.key === "Home" ? 0 : ev.key === "End" ? n - 1 : (i + (ev.key === "ArrowDown" ? 1 : -1) + n) % n;
+        navItems[j].focus();
+    });
+    for (const b of navItems) b.addEventListener("click", () => {
+        show(b.dataset.panel);
+        if (sidebar.classList.contains("open")) drawer(false, true);
+    });
     for (const b of $$("[data-refresh]")) {
         if (b.dataset.refresh !== "reach") b.addEventListener("click", () => loaders[b.dataset.refresh]());
         else b.addEventListener("click", loadReach);

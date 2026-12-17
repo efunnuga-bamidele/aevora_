@@ -70,7 +70,7 @@ code, pre { font-family: ui-monospace, "Cascadia Mono", "Noto Sans Mono", monosp
 
 /* R45-10: a side menu of the sections, in groups; under 900px it becomes a drawer. R45-12: compact, as
    the page sits in Cockpit's shell (about 1000px wide in a 1280px window) beside Cockpit's own menu. */
-.layout { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 18px; align-items: start; max-width: 1280px; margin: 0 auto; }
+.layout { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 18px; align-items: start; max-width: 1280px; margin: 0 auto; }
 .content { min-width: 0; }
 .sidebar {
     position: sticky;
@@ -86,7 +86,7 @@ code, pre { font-family: ui-monospace, "Cascadia Mono", "Noto Sans Mono", monosp
     box-shadow: 0 18px 40px rgba(3, 6, 20, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.06);
     scrollbar-width: thin;
 }
-.nav-group { display: grid; gap: 2px; }
+.nav-group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }  /* a long label ends in an ellipsis */
 .nav-group + .nav-group { margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, 0.06); }
 .nav-head { margin: 0 0 2px; padding: 0 10px; font-size: 10px; font-weight: 650; letter-spacing: 0.08em; text-transform: uppercase; color: var(--nv-text-2); }
 .nav-item {

@@ -1,0 +1,17 @@
+{
+    "KPackageStructure": "Plasma/LookAndFeel",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Novrin project"
+            }
+        ],
+        "Description": "Novrin Lucent Dark: Deep, clear glass with Novrin's gem window buttons",
+        "Id": "org.novrin.lucent-dark.desktop",
+        "License": "GPL-2.0-or-later",
+        "Name": "Novrin Lucent Dark",
+        "Version": "0.1"
+    },
+    "X-Plasma-MainScript": "defaults",
+    "X-Plasma-RootContainmentLayout": "org.kde.plasma.desktop-layout.js"
+}

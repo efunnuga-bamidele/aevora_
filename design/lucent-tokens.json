@@ -1,0 +1,10 @@
+{
+  "name": "Novrin Lucent",
+  "version": 1,
+  "schemes": {
+    "NovrinLucent": {"name": "Novrin Lucent", "dark": false, "accent": "#3d5ce0",
+                     "window": "#f7f8fc", "view": "#ffffff", "text": "#121626"},
+    "NovrinLucentDark": {"name": "Novrin Lucent Dark", "dark": true, "accent": "#6d86ff",
+                         "window": "#1b1f2e", "view": "#151826", "text": "#eef1fa"}
+  }
+}

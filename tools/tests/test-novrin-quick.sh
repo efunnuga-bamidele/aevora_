@@ -382,6 +382,117 @@ result "desktop <id>: sets KWin's current desktop over D-Bus" $?
 bash "${SCRIPT}" desktop "1; rm -rf x" 2>/dev/null; rc=$?
 [[ ${rc} -eq 2 ]] && ! grep -q gdbus "${LOG}"; result "desktop: anything but a desktop id is refused before any command runs" $?
 
+# Release A: Novrin Lucent. theme lucent|lucent-dark snapshots the person's own kwinrc values of
+# Lucent's keys (absent ones as absent), writes Lucent's, and leaving Lucent puts them back exactly.
+export XDG_STATE_HOME="${WORK}/home/.local/state" NOVRIN_KVANTUM_DIR="${WORK}/kvsys"
+SNAP="${XDG_STATE_HOME}/novrin/lucent-restore.ini"; KWRC="${WORK}/home/.config/kwinrc"; KVU="${WORK}/home/.config/Kvantum"
+for t in NovrinLucent NovrinLucentDark; do
+    mkdir -p "${WORK}/kvsys/${t}"; printf '<svg/>' > "${WORK}/kvsys/${t}/${t}.svg"
+    printf '[%%General]\nauthor=Novrin\nreduce_menu_opacity=0\ncomposite=true\nreduce_window_opacity=0\n\n[GeneralColors]\nwindow.color=#FFFFFF\n' \
+        > "${WORK}/kvsys/${t}/${t}.kvconfig"
+done
+mkdir -p "${WORK}/home/.config"
+printf '[Effect-blur]\nBlurStrength=8\n\n[Round-Corners]\nSize=14\n\n[org.kde.kdecoration2]\nButtonsOnLeft=\ntheme=x\n' > "${KWRC}"
+section() { awk -v g="[$2]" '/^\[/ { s = ($0 == g); next } s' "$1"; }   # section FILE GROUP: its lines
+kv_has() {  # kv_has THEME WINDOW MENU: the per-user Kvantum theme has these opacity reductions
+    local f="${KVU}/$1/$1.kvconfig"
+    [[ "$(section "${f}" %General | grep -c '^reduce_window_opacity=')" == 1 && "$(section "${f}" %General | grep -c '^reduce_menu_opacity=')" == 1 ]] \
+        && section "${f}" %General | grep -qx "reduce_window_opacity=$2" && section "${f}" %General | grep -qx "reduce_menu_opacity=$3" \
+        && section "${f}" %General | grep -qx "translucent_windows=$([[ $2 -gt 0 ]] && echo true || echo false)" \
+        && [[ "$(section "${f}" %General | grep -c '^translucent_windows=')" == 1 ]] && section "${f}" %General | grep -qx 'blurring=true' \
+        && grep -qx 'window.color=#FFFFFF' "${f}" && [[ "$(readlink "${KVU}/$1/$1.svg")" == "${WORK}/kvsys/$1/$1.svg" ]]
+}
+rm -f "${NRC}" "${SNAP}"; : > "${LOG}"; printf 'org.novrin.glass-navy.desktop' > "${WORK}/lnf"
+bash "${SCRIPT}" theme lucent 2>/dev/null; rc=$?
+{ [[ ${rc} -eq 0 ]] && grep -q '^plasma-apply-lookandfeel -a org.novrin.lucent.desktop$' "${LOG}" \
+    && [[ "$(section "${SNAP}" Values | LC_ALL=C sort | tr '\n' ' ')" == "Effect-blur/BlurStrength=8 Round-Corners/Size=14 org.kde.kdecoration2/ButtonsOnLeft= " ]] \
+    && [[ "$(section "${SNAP}" Absent | LC_ALL=C sort | tr '\n' ' ')" == "Effect-diminactive/DimByGroup=true Effect-diminactive/DimDesktop=true Effect-diminactive/DimKeepAbove=true Effect-diminactive/DimPanels=true Effect-diminactive/Strength=true Plugins/diminactiveEnabled=true Round-Corners/InactiveCornerRadius=true org.kde.kdecoration2/ButtonsOnRight=true " ]]; }
+result "theme lucent: snapshots the person's kwinrc values, and the keys it lacks as absent" $?
+ok=0
+for w in "Round-Corners --key Size 16" "Round-Corners --key InactiveCornerRadius 16" "Effect-blur --key BlurStrength 10" \
+    "Plugins --key diminactiveEnabled true" "Effect-diminactive --key Strength 18" "Effect-diminactive --key DimPanels false" \
+    "Effect-diminactive --key DimDesktop false" "Effect-diminactive --key DimKeepAbove false" "Effect-diminactive --key DimByGroup true" \
+    "org.kde.kdecoration2 --key ButtonsOnLeft " "org.kde.kdecoration2 --key ButtonsOnRight IAX"; do
+    grep -qx "kwriteconfig6 --file kwinrc --group ${w}" "${LOG}" || { ok=1; echo "  missing ${w}" >&2; }
+done
+{ [[ ${ok} -eq 0 ]] && grep -qx 'qdbus-qt6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect diminactive' "${LOG}" \
+    && [[ "$(grep -n 'loadEffect diminactive\|/KWin reconfigure' "${LOG}" | tail -1)" == *reconfigure ]]; }
+result "theme lucent: corners 16, blur 10 (Glass 60), dim background windows, buttons IAX on the right; diminactive loaded, KWin reconfigured" $?
+kv_has NovrinLucent 13 21 && kv_has NovrinLucentDark 13 21
+result "theme lucent: per-user Lucent Kvantum themes see-through at Glass 60 (window 13, menu 21), SVG linked" $?
+# What KWin's kwinrc holds now is Lucent's; a second Lucent look must not snapshot it.
+cp "${SNAP}" "${WORK}/snap-first"
+printf '[Effect-blur]\nBlurStrength=10\n\n[Round-Corners]\nSize=16\nInactiveCornerRadius=16\n\n[org.kde.kdecoration2]\nButtonsOnLeft=\nButtonsOnRight=IAX\n\n[Plugins]\ndiminactiveEnabled=true\n' > "${KWRC}"
+: > "${LOG}"
+bash "${SCRIPT}" theme lucent-dark 2>/dev/null; rc=$?
+{ [[ ${rc} -eq 0 ]] && cmp -s "${SNAP}" "${WORK}/snap-first" && grep -q '^plasma-apply-lookandfeel -a org.novrin.lucent-dark.desktop$' "${LOG}" \
+    && grep -qx 'kwriteconfig6 --file kwinrc --group Round-Corners --key Size 16' "${LOG}"; }
+result "theme lucent -> lucent-dark keeps the first snapshot (the person's values, not Lucent's)" $?
+: > "${LOG}"
+bash "${SCRIPT}" theme glass-navy 2>/dev/null; rc=$?
+ok=0
+for w in "Round-Corners --key Size 14" "Effect-blur --key BlurStrength 8" "org.kde.kdecoration2 --key ButtonsOnLeft " \
+    "Round-Corners --key InactiveCornerRadius --delete" "Plugins --key diminactiveEnabled --delete" "Effect-diminactive --key Strength --delete" \
+    "Effect-diminactive --key DimPanels --delete" "Effect-diminactive --key DimDesktop --delete" "Effect-diminactive --key DimKeepAbove --delete" \
+    "Effect-diminactive --key DimByGroup --delete" "org.kde.kdecoration2 --key ButtonsOnRight --delete"; do
+    grep -qx "kwriteconfig6 --file kwinrc --group ${w}" "${LOG}" || { ok=1; echo "  missing ${w}" >&2; }
+done
+{ [[ ${rc} -eq 0 && ${ok} -eq 0 ]] && [[ "$(grep -c '^kwriteconfig6 --file kwinrc' "${LOG}")" == 11 ]]; }
+result "theme lucent-dark -> glass-navy restores every key exactly (values written back, absent keys deleted)" $?
+{ [[ ! -e "${SNAP}" ]] && grep -qx 'qdbus-qt6 org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect diminactive' "${LOG}" \
+    && grep -qx 'qdbus-qt6 org.kde.KWin /KWin reconfigure' "${LOG}" && [[ ! -e "${KVU}/NovrinLucent" && ! -e "${KVU}/NovrinLucentDark" ]]; }
+result "leaving Lucent: snapshot removed, diminactive unloaded (it was off), KWin reconfigured, Kvantum overrides removed" $?
+: > "${LOG}"; printf 'org.novrin.dawn.desktop' > "${WORK}/lnf"
+bash "${SCRIPT}" theme coast 2>/dev/null
+! grep -q -e '--file kwinrc' -e diminactive "${LOG}"; result "theme between two non-Lucent looks leaves kwinrc alone" $?
+# Leaving Lucent without a snapshot: Lucent's keys are deleted so the image's defaults apply.
+: > "${LOG}"; printf 'org.novrin.lucent.desktop' > "${WORK}/lnf"; rm -f "${SNAP}"
+err="$(bash "${SCRIPT}" theme dawn 2>&1 >/dev/null)"
+{ [[ "$(grep -c -- '^kwriteconfig6 --file kwinrc .* --delete$' "${LOG}")" == 11 ]] && grep -q 'no Lucent snapshot' <<< "${err}"; }
+result "leaving Lucent with no snapshot deletes Lucent's keys and says so on stderr" $?
+# The Glass value: novrinrc [Lucent] Glass; applied at once only while a Lucent look is active.
+printf 'org.novrin.lucent.desktop' > "${WORK}/lnf"
+for spec in 0:3:0:0 60:10:13:21 100:15:22:35; do
+    IFS=: read -r g blur win menu <<< "${spec}"
+    : > "${LOG}"
+    bash "${SCRIPT}" glass "${g}"; rc=$?
+    { [[ ${rc} -eq 0 ]] && grep -qx "kwriteconfig6 --file ${NRC} --group Lucent --key Glass ${g}" "${LOG}" \
+        && grep -qx "kwriteconfig6 --file kwinrc --group Effect-blur --key BlurStrength ${blur}" "${LOG}" \
+        && grep -qx 'qdbus-qt6 org.kde.KWin /KWin reconfigure' "${LOG}" && kv_has NovrinLucent "${win}" "${menu}" && kv_has NovrinLucentDark "${win}" "${menu}"; }
+    result "glass ${g} on Lucent: blur ${blur}, Kvantum window ${win} and menu ${menu}" $?
+done
+for bad in abc -1 101 "60; rm -rf x" 1.5; do
+    : > "${LOG}"
+    bash "${SCRIPT}" glass "${bad}" 2>/dev/null; rc=$?
+    { [[ ${rc} -eq 2 ]] && ! grep -q -e kwriteconfig6 -e qdbus "${LOG}"; }; result "glass '${bad}' is refused and nothing changes" $?
+done
+rm -rf "${KVU}/NovrinLucent" "${KVU}/NovrinLucentDark"; : > "${LOG}"; printf 'org.novrin.glass-navy.desktop' > "${WORK}/lnf"
+bash "${SCRIPT}" glass 30; rc=$?
+{ [[ ${rc} -eq 0 ]] && grep -qx "kwriteconfig6 --file ${NRC} --group Lucent --key Glass 30" "${LOG}" \
+    && ! grep -q -e "--file kwinrc" -e qdbus "${LOG}" && [[ ! -e "${KVU}/NovrinLucent" ]]; }
+result "glass while not on Lucent only stores the value" $?
+rm -f "${NRC}"
+[[ "$(bash "${SCRIPT}" glass)" == 60 ]]; result "glass with no value prints the default, 60" $?
+printf '[Motion]\nStyle=calm\n\n[Lucent]\nGlass=100\n' > "${NRC}"
+[[ "$(bash "${SCRIPT}" glass)" == 100 ]]; result "glass with no value prints the stored value" $?
+out="$(bash "${SCRIPT}" status)"
+grep -qx 'glass=100' <<< "${out}"; result "status reports glass= for the Control Centre's Glass slider" $?
+: > "${LOG}"; rm -f "${SNAP}"
+bash "${SCRIPT}" theme lucent 2>/dev/null
+{ grep -qx 'kwriteconfig6 --file kwinrc --group Effect-blur --key BlurStrength 15' "${LOG}" && kv_has NovrinLucent 22 35; }
+result "switching to Lucent applies the stored Glass (100: blur 15, Kvantum 22/35)" $?
+out="$(bash "${SCRIPT}" status)"
+grep -qx 'theme=lucent' <<< "${out}"; result "status reports the lucent look as itself, not dawn" $?
+for pair in lucent:NovrinLucent:Breeze lucent-dark:NovrinLucentDark:Breeze-Dark; do
+    IFS=: read -r look kv gtk <<< "${pair}"
+    : > "${LOG}"; printf 'org.novrin.%s.desktop' "${look}" > "${WORK}/lnf"
+    bash "${SCRIPT}" sync-style
+    { grep -q -- "--group General --key theme ${kv}$" "${LOG}" && grep -q -- "--key gtk-theme-name ${gtk}$" "${LOG}"; }
+    result "sync-style: ${look} uses Kvantum ${kv} and GTK ${gtk}" $?
+done
+rm -f "${NRC}" "${SNAP}" "${KWRC}" "${WORK}/kvtheme" "${WORK}/run/novrin-style-sync.dirty" "${WORK}/run/novrin-shell-restart"; rm -rf "${KVU}"
+unset XDG_STATE_HOME NOVRIN_KVANTUM_DIR
+
 for t in nmcli wpctl qdbus-qt6 kreadconfig6 kdeconnect-cli; do fake "$t" <<< 'sleep 30'; done
 start=$(date +%s); bash "${SCRIPT}" status >/dev/null; took=$(( $(date +%s) - start ))
 if [[ ${took} -le 8 ]]; then ok=0; else ok=1; fi

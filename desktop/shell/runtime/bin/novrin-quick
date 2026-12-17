@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # novrin-quick: the commands behind the Novrin Control Centre.
-#   novrin-quick status              print key=value lines (wifi, ssid, bt, theme, volume, brightness,
+#   novrin-quick status              print key=value lines (wifi, ssid, bt, theme, glass, volume, brightness,
 #                                    phone: "" none, yes KDE Connect, connected a paired phone in reach)
 #   novrin-quick wifi on|off
 #   novrin-quick bluetooth on|off
-#   novrin-quick theme <look>        dawn dusk coast sage ember graphite, or glass-navy|violet|emerald|ember
+#   novrin-quick theme <look>        dawn dusk coast sage ember graphite, glass-navy|violet|emerald|ember,
+#                                    or lucent|lucent-dark (Novrin Lucent; leaving it restores KWin exactly)
+#   novrin-quick glass [0-100]       Novrin Lucent's see-through amount (no value: print it; default 60)
 #   novrin-quick sync-style          match the application style (Kvantum) to the active theme
 #   novrin-quick volume <0-100>
 #   novrin-quick brightness <0-100>
@@ -27,6 +29,9 @@ THEMES="dawn dusk coast sage ember graphite"
 # Novrin Glass (R39): the Control Centre's second row of dots ("Glass"), so theme takes them too.
 # All four are dark; each has its own Kvantum theme, NovrinGlass<Style>.
 GLASS_LOOKS="glass-navy glass-violet glass-emerald glass-ember"
+# Novrin Lucent (Release A): the Control Centre's "Lucent" dots, light and dark. Its KWin settings
+# (corners, dimmed background windows, buttons on the right) are written by this script.
+LUCENT_LOOKS="lucent lucent-dark"
 # Looks the Control Centre does not offer as dots but which are still Novrin's: they keep their
 # own Kvantum theme (their styles use widgetStyle=kvantum with the theme named in full).
 EXTRA_LOOKS="mac macdusk eleven"
@@ -47,6 +52,8 @@ family_of() {
         glass-violet) echo NovrinGlassViolet ;;
         glass-emerald) echo NovrinGlassEmerald ;;
         glass-ember) echo NovrinGlassEmber ;;
+        lucent) echo NovrinLucent ;;
+        lucent-dark) echo NovrinLucentDark ;;
         *) echo Novrin ;;
     esac
 }
@@ -55,17 +62,17 @@ family_of() {
 # gtk-theme-name stays empty and GTK 3 apps draw Adwaita on every look.
 gtk_theme_of() {
     case "$1" in
-        dusk | ember | graphite | macdusk | glass-navy | glass-violet | glass-emerald | glass-ember) echo Breeze-Dark ;;
+        dusk | ember | graphite | macdusk | glass-navy | glass-violet | glass-emerald | glass-ember | lucent-dark) echo Breeze-Dark ;;
         *) echo Breeze ;;
     esac
 }
 
-current_theme() {  # one of THEMES, GLASS_LOOKS or EXTRA_LOOKS (dawn for anything else)
+current_theme() {  # one of THEMES, GLASS_LOOKS, LUCENT_LOOKS or EXTRA_LOOKS (dawn for anything else)
     local lnf name
     lnf="$(${T} kreadconfig6 --group KDE --key LookAndFeelPackage 2>/dev/null)"
     name="${lnf#org.novrin.}"
     name="${name%.desktop}"
-    case " ${THEMES} ${GLASS_LOOKS} ${EXTRA_LOOKS} " in
+    case " ${THEMES} ${GLASS_LOOKS} ${LUCENT_LOOKS} ${EXTRA_LOOKS} " in
         *" ${name} "*) echo "${name}" ;;
         *) echo dawn ;;
     esac
@@ -304,6 +311,147 @@ set_motion() {
     ${T} "${QDBUS}" org.kde.KWin /KWin reconfigure >/dev/null 2>&1 || true
 }
 
+# Novrin Lucent (Release A). A look-and-feel package cannot set these KWin keys, so this script
+# writes them when a Lucent look is picked. Before the first one it snapshots the person's own
+# kwinrc values (a key missing from ~/.config/kwinrc is recorded as absent), and leaving Lucent
+# puts every key back exactly: the value written back, or the key deleted so /etc/xdg applies
+# again. Colour, motion and wallpaper choices are not touched. Each entry is Group/Key=Value.
+LUCENT_KWIN="Round-Corners/Size=16 Round-Corners/InactiveCornerRadius=16 Effect-blur/BlurStrength=
+Plugins/diminactiveEnabled=true Effect-diminactive/Strength=18 Effect-diminactive/DimPanels=false
+Effect-diminactive/DimDesktop=false Effect-diminactive/DimKeepAbove=false Effect-diminactive/DimByGroup=true
+org.kde.kdecoration2/ButtonsOnLeft= org.kde.kdecoration2/ButtonsOnRight=IAX"
+LUCENT_SNAPSHOT="${XDG_STATE_HOME:-${HOME}/.local/state}/novrin/lucent-restore.ini"
+USER_KWINRC="${XDG_CONFIG_HOME:-${HOME}/.config}/kwinrc"
+# Where the image installs the Lucent Kvantum themes (NOVRIN_KVANTUM_DIR: tests).
+KVANTUM_SYSTEM="${NOVRIN_KVANTUM_DIR:-/usr/share/Kvantum}"
+LUCENT_KVANTUM="NovrinLucent NovrinLucentDark"
+GLASS_DEFAULT=60
+
+is_lucent() { [[ " ${LUCENT_LOOKS} " == *" $1 "* ]]; }
+
+ini_get() {  # ini_get FILE GROUP KEY: print the value and succeed, or fail when the key is absent
+    awk -v grp="[$2]" -v key="$3" '
+        /^\[/ { g = ($0 == grp); next }
+        g { k = $0; sub(/[ \t]*=.*/, "", k); if (k == key && index($0, "=")) { v = substr($0, index($0, "=") + 1); found = 1 } }
+        END { if (found) print v; exit !found }' "$1" 2>/dev/null
+}
+
+current_glass() {  # the Glass value in novrinrc [Lucent], 0-100 (default 60)
+    local v
+    v="$(ini_get "${NOVRINRC}" Lucent Glass)"
+    if [[ "${v}" =~ ^[0-9]+$ ]] && (( v <= 100 )); then echo "${v}"; else echo "${GLASS_DEFAULT}"; fi
+}
+
+blur_of() { echo $(( (300 + $1 * 12 + 50) / 100 )); }   # round(3 + glass x 0.12): 0 3, 60 10, 100 15
+
+lucent_snapshot() {  # the person's own values of every Lucent key, before Lucent's first write
+    local entry group key value
+    mkdir -p "${LUCENT_SNAPSHOT%/*}"
+    {
+        echo "# novrin-quick: kwinrc before Novrin Lucent; put back when a non-Lucent look is picked"
+        echo "[Values]"
+        for entry in ${LUCENT_KWIN}; do
+            group="${entry%%/*}" key="${entry#*/}"; key="${key%%=*}"
+            value="$(ini_get "${USER_KWINRC}" "${group}" "${key}")" && echo "${group}/${key}=${value}"
+        done
+        echo "[Absent]"
+        for entry in ${LUCENT_KWIN}; do
+            group="${entry%%/*}" key="${entry#*/}"; key="${key%%=*}"
+            ini_get "${USER_KWINRC}" "${group}" "${key}" >/dev/null || echo "${group}/${key}=true"
+        done
+    } > "${LUCENT_SNAPSHOT}.new" && mv "${LUCENT_SNAPSHOT}.new" "${LUCENT_SNAPSHOT}"
+}
+
+kwin_effect() {  # kwin_effect load|unload ID, live, as set_motion does
+    ${T} "${QDBUS}" org.kde.KWin /Effects "org.kde.kwin.Effects.$1Effect" "$2" >/dev/null 2>&1 || true
+}
+kwin_reconfigure() { ${T} "${QDBUS}" org.kde.KWin /KWin reconfigure >/dev/null 2>&1 || true; }
+
+lucent_kvantum() {  # lucent_kvantum GLASS: per-user copies of the Lucent Kvantum themes, see-through
+    local theme dir src
+    for theme in ${LUCENT_KVANTUM}; do
+        src="${KVANTUM_SYSTEM}/${theme}/${theme}.kvconfig"
+        [[ -r "${src}" ]] || continue
+        dir="${XDG_CONFIG_HOME:-${HOME}/.config}/Kvantum/${theme}"
+        mkdir -p "${dir}"
+        # Kvantum takes a theme in ~/.config/Kvantum before /usr/share's. The SVG is linked, so
+        # an image update still reaches it; only [%General]'s two opacity keys differ.
+        ln -sfn "${KVANTUM_SYSTEM}/${theme}/${theme}.svg" "${dir}/${theme}.svg"
+        # Kvantum lowers window opacity only for translucent windows, so Glass above Solid turns
+        # them on (with blur behind); at Solid (0) windows stay opaque.
+        awk -v w="$(( ($1 * 22 + 50) / 100 ))" -v m="$(( ($1 * 35 + 50) / 100 ))" -v t="$( (( $1 > 0 )) && echo true || echo false)" '
+            /^\[/ { g = ($0 == "[%General]"); print; if (g) { print "reduce_window_opacity=" w; print "reduce_menu_opacity=" m; print "translucent_windows=" t; print "blurring=true" }; next }
+            g && /^(reduce_(window|menu)_opacity|translucent_windows|blurring)[ \t]*=/ { next }
+            { print }' "${src}" > "${dir}/${theme}.kvconfig.new" && mv "${dir}/${theme}.kvconfig.new" "${dir}/${theme}.kvconfig"
+    done
+}
+
+lucent_apply() {  # write Lucent's KWin settings and Kvantum see-through at the stored Glass value
+    local entry group key value glass
+    glass="$(current_glass)"
+    for entry in ${LUCENT_KWIN}; do
+        group="${entry%%/*}" key="${entry#*/}"; value="${key#*=}"; key="${key%%=*}"
+        [[ "${group}/${key}" == Effect-blur/BlurStrength ]] && value="$(blur_of "${glass}")"
+        kwriteconfig6 --file kwinrc --group "${group}" --key "${key}" "${value}"
+    done
+    lucent_kvantum "${glass}"
+    kwin_effect load diminactive
+    kwin_reconfigure
+}
+
+lucent_restore() {  # put the snapshot's values back, or without one let /etc/xdg's apply again
+    local entry group key value dim_before=absent
+    if [[ -r "${LUCENT_SNAPSHOT}" ]]; then
+        for entry in ${LUCENT_KWIN}; do
+            group="${entry%%/*}" key="${entry#*/}"; key="${key%%=*}"
+            if value="$(ini_get "${LUCENT_SNAPSHOT}" Values "${group}/${key}")"; then
+                kwriteconfig6 --file kwinrc --group "${group}" --key "${key}" "${value}"
+                [[ "${group}/${key}" == Plugins/diminactiveEnabled ]] && dim_before="${value}"
+            else
+                kwriteconfig6 --file kwinrc --group "${group}" --key "${key}" --delete
+            fi
+        done
+    else
+        echo "novrin-quick: no Lucent snapshot (${LUCENT_SNAPSHOT}); the image's KWin defaults apply again" >&2
+        for entry in ${LUCENT_KWIN}; do
+            group="${entry%%/*}" key="${entry#*/}"; key="${key%%=*}"
+            kwriteconfig6 --file kwinrc --group "${group}" --key "${key}" --delete
+        done
+    fi
+    for entry in ${LUCENT_KVANTUM}; do
+        rm -f "${XDG_CONFIG_HOME:-${HOME}/.config}/Kvantum/${entry}/${entry}.kvconfig" \
+            "${XDG_CONFIG_HOME:-${HOME}/.config}/Kvantum/${entry}/${entry}.svg"
+        rmdir "${XDG_CONFIG_HOME:-${HOME}/.config}/Kvantum/${entry}" 2>/dev/null
+    done
+    [[ "${dim_before}" == true ]] || kwin_effect unload diminactive
+    kwin_reconfigure
+    rm -f "${LUCENT_SNAPSHOT}"
+}
+
+lucent_switch() {  # lucent_switch FROM TO before|after: either side of plasma-apply-lookandfeel
+    local from="$1" to="$2" when="$3"
+    if [[ "${when}" == before ]]; then
+        # Only the first Lucent look snapshots: lucent <-> lucent-dark, or a snapshot left by a
+        # look change made elsewhere, keeps the person's values rather than Lucent's own.
+        if is_lucent "${to}" && [[ ! -e "${LUCENT_SNAPSHOT}" ]]; then lucent_snapshot; fi
+        return 0
+    fi
+    if is_lucent "${to}"; then
+        lucent_apply
+    elif [[ -e "${LUCENT_SNAPSHOT}" ]] || is_lucent "${from}"; then
+        lucent_restore
+    fi
+}
+
+set_glass() {
+    kwriteconfig6 --file "${NOVRINRC}" --group Lucent --key Glass "$1"
+    # Outside Lucent the value is only kept, for the next switch to a Lucent look.
+    is_lucent "$(current_theme)" || return 0
+    kwriteconfig6 --file kwinrc --group Effect-blur --key BlurStrength "$(blur_of "$1")"
+    lucent_kvantum "$1"
+    kwin_reconfigure
+}
+
 has_bluetooth() {
     compgen -G '/sys/class/bluetooth/hci*' >/dev/null
 }
@@ -329,6 +477,7 @@ status() {
     printf 'animations=%s\n' "${anims}"
     exec {anim}<&-
     printf 'motion=%s\n' "$(current_motion)"
+    printf 'glass=%s\n' "$(current_glass)"
     # The Phone tile shows only where KDE Connect is installed, and turns green while a paired
     # phone is in reach (kdeconnect-cli prints one id per such device).
     if command -v kdeconnect-app >/dev/null; then
@@ -362,11 +511,14 @@ case "${1:-}" in
         has_bluetooth || exit 1
         ${T} bluetoothctl power "$2" >/dev/null ;;
     theme)
-        case " ${THEMES} ${GLASS_LOOKS} " in
+        case " ${THEMES} ${GLASS_LOOKS} ${LUCENT_LOOKS} " in
             *" ${2:-} "*) ;;
-            *) echo "expected one of: ${THEMES} ${GLASS_LOOKS}" >&2; exit 2 ;;
+            *) echo "expected one of: ${THEMES} ${GLASS_LOOKS} ${LUCENT_LOOKS}" >&2; exit 2 ;;
         esac
+        from="$(current_theme)"
+        lucent_switch "${from}" "$2" before
         plasma-apply-lookandfeel -a "org.novrin.$2.desktop"
+        lucent_switch "${from}" "$2" after
         # The Control Centre runs this inside plasmashell's own cgroup, where a shell restart kills
         # this very run before it can bring the shell back (R23). The style, and the restart with
         # it, is left to novrin-style-sync.service (the path unit would start it as well).
@@ -376,6 +528,13 @@ case "${1:-}" in
         # processes; they keep the old look until restarted (Chuwi, 6 Dec: a Dusk dialog on Dawn).
         systemctl --user try-restart plasma-xdg-desktop-portal-kde.service 2>/dev/null || true ;;
     sync-style) sync_style ;;
+    glass)
+        if [[ -z "${2:-}" ]]; then current_glass; exit 0; fi
+        if [[ ! "$2" =~ ^[0-9]+$ ]] || (( 10#$2 > 100 )); then
+            echo "glass: expected a whole number 0-100" >&2
+            exit 2
+        fi
+        set_glass "$(( 10#$2 ))" ;;
     volume)
         percent "${2:-}"
         ${T} wpctl set-volume @DEFAULT_AUDIO_SINK@ "$2%" ;;
@@ -408,6 +567,6 @@ case "${1:-}" in
         ${T} gdbus call --session --dest org.kde.KWin --object-path /VirtualDesktopManager \
             --method org.freedesktop.DBus.Properties.Set org.kde.KWin.VirtualDesktopManager current "<'$2'>" >/dev/null ;;
     *)
-        sed -n '2,15s/^# \{0,1\}//p' "$0" >&2
+        sed -n '2,18s/^# \{0,1\}//p' "$0" >&2
         exit 2 ;;
 esac

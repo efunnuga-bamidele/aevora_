@@ -15,7 +15,10 @@ fields with a wide focus ring, overlay scroll bars) and "eleven"
 (NovrinElevenDawn/NovrinElevenDusk: flat, 4 px corners, an accent underline on focused fields)
 and "glass" (NovrinGlassNavy/Violet/Emerald/Ember, R39-2: frosted glass on the dark backdrops of
 design/glass-tokens.json, 12 px buttons, 10 px rows, translucent blurred menus and tooltips;
-normal windows stay opaque).
+normal windows stay opaque) and "lucent" (NovrinLucent/NovrinLucentDark, Release A, from
+design/lucent-tokens.json: capsule push buttons, line edits and combo boxes, 8 px tool buttons, tabs
+and rows, 13 px menus with 28 px rows, frosted menus and tooltips as Glass's; the toolbar stays
+unpainted, so it shows the window colour the title bar is drawn in, with no line between them).
 Context menus are the same in every theme (R13): 10 px corners, a blurred translucent surface,
 24 px rows whose highlight is an inset accent pill with white text, inset separators.
 """
@@ -80,8 +83,11 @@ def menu_highlight(p):
     """The accent, darkened only as far as white menu text needs for 4.5:1 contrast (R13).
 
     Light themes mostly keep their accent; the light accents of dark themes get a deeper shade,
-    as the macOS dark menu highlight is a saturated colour under white text.
+    as the macOS dark menu highlight is a saturated colour under white text. A palette with a
+    "selection" (Lucent's dark theme) uses its colour scheme's selection instead.
     """
+    if "selection" in p:
+        return p["selection"]
     for step in range(21):
         colour = _mix(p["accent"], "#000000", step * 0.05)
         if contrast(colour, MENU_TEXT_SELECTED) >= 4.5:
@@ -159,6 +165,46 @@ def glass_themes():
     return [(mgs.file_name(sid), glass_palette(style)) for sid, style in tokens["colourStyles"].items()]
 
 
+# Novrin Lucent (Release A): a light and a dark theme from design/lucent-tokens.json, coloured as
+# their colour schemes (make-lucent-schemes.py). Built like glass_palette, for both light and dark.
+LUCENT_TOKENS = pathlib.Path(__file__).resolve().parents[4] / "design" / "lucent-tokens.json"
+
+
+def lucent_palette(scheme):
+    """A palette from one Lucent scheme: window, view and text as the scheme's; buttons, menus and
+    tooltips white tiles on the light theme and the frosted glass fill over the window on the dark
+    one. Accent tints follow family_palette, so the dark selection is the accent deepened for
+    white text (82,100,191 for #6D86FF), as the scheme's."""
+    window, view, text, accent = (scheme[k].upper() for k in ("window", "view", "text", "accent"))
+    dark = scheme["dark"]
+    toward = "#FFFFFF" if dark else "#000000"
+    surface = mgs.mix(window, "#FFFFFF", mgs.GLASS_FILL) if dark else "#FFFFFF"
+    if dark:
+        tints = dict(accentHover=_mix(accent, "#FFFFFF", 0.12), accentPressed=_mix(accent, "#000000", 0.10),
+                     focus=_mix(accent, "#FFFFFF", 0.30), hover=_mix(accent, window, 0.80),
+                     pressed=_mix(accent, window, 0.70), onAccent="#141416",
+                     selection=mgs.mcs.deepened(accent, 4.8))
+    else:
+        tints = dict(accentHover=_mix(accent, "#000000", 0.12), accentPressed=_mix(accent, "#000000", 0.25),
+                     focus=_mix(accent, "#000000", 0.30), hover=_mix(accent, "#FFFFFF", 0.90),
+                     pressed=_mix(accent, "#FFFFFF", 0.80), onAccent="#FFFFFF")
+    return dict(
+        background=window, surface=surface, view=view, subtle=mgs.mix(view, toward, 0.04),
+        foreground=text, secondary=mgs.mix(window, text, 0.72), edge=mgs.mix(window, text, 0.60),
+        border=mgs.mix(surface, text, 0.12), divider=mgs.mix(window, text, 0.11), accent=accent,
+        disabledFill=mgs.mix(window, text, 0.06), disabledText=mgs.mix(text, window, 0.40),
+        disabledEdge=mgs.mix(window, text, 0.25), track=mgs.mix(window, text, 0.08),
+        thumb=mgs.mix(window, text, 0.45), thumbHover=mgs.mix(window, text, 0.60),
+        thumbPressed=mgs.mix(window, text, 0.75), glass=window,
+        shadow="#000000" if dark else "#161C31", shadowAlpha=0.38 if dark else 0.18,
+        menuShadowAlpha=0.40 if dark else 0.18, link=accent, **tints)
+
+
+def lucent_themes():
+    tokens = json.loads(LUCENT_TOKENS.read_text(encoding="utf-8"))
+    return [(name, lucent_palette(s), s["dark"]) for name, s in tokens["schemes"].items()]
+
+
 def all_themes():
     """(name, palette, is_dark, shape) for every theme this script writes, in a fixed order."""
     out = [(THEME_NAMES[mode], PALETTES[mode], mode == "Dusk", "novrin") for mode in ("Dawn", "Dusk")]
@@ -170,6 +216,8 @@ def all_themes():
             out.append((family + mode, PALETTES[mode], mode == "Dusk", shape))
     for name, palette in glass_themes():
         out.append((name, palette, True, "glass"))
+    for name, palette, dark in lucent_themes():
+        out.append((name, palette, dark, "lucent"))
     return out
 SEG = 8  # length of a stretchable edge or interior piece (it is scaled to fit)
 
@@ -507,7 +555,10 @@ ROW_GAP = 2
 # ring width), underline (accent line under a focused field, 0 = none), transient (overlay
 # scroll bars). Menu rows are not per shape (R13): see MENU_* above. Optional keys (glass):
 # row (list row radius and frame, default field), menu_opacity (default MENU_OPACITY) and
-# tooltip_opacity (default opaque).
+# tooltip_opacity (default opaque). Optional keys (lucent): field_draw (radius the line edit is
+# drawn with, default field; with expand_also=("LineEdit",) the push buttons' frame expansion
+# reaches line edits and they are drawn fully rounded on a field-sized frame) and menu_row (menu
+# rows' top and bottom frame, default MENU_ROW_FRAME).
 SHAPES = {
     "novrin": dict(button=R_BUTTON, tbutton=R_ITEM + 2, field=R_FIELD, tab=R_TAB, menu=R_MENU,
                    item=R_ITEM, group=R_GROUP, check_rx=3.5, button_frame=R_BUTTON, expansion=0,
@@ -524,6 +575,13 @@ SHAPES = {
                   group=12, check_rx=4, button_frame=R_BUTTON, expansion=24, gradient=0,
                   soft_edge=0, ring=2, underline=0, transient=False, row=10, menu_opacity=0.84,
                   tooltip_opacity=0.84),
+    # Lucent: capsules for push buttons, line edits and combo boxes (16 px corners on 8 px frames,
+    # fully rounded up to 48 px tall), 8 px everything else, 13 px menus with 28 px rows (16 px
+    # line + 2 x 6), the highlight MENU_PILL_GAP (5) px in from the menu's sides; Glass's menus.
+    "lucent": dict(button=16, tbutton=8, field=R_FIELD, field_draw=16, tab=8, menu=13, item=8,
+                   group=8, check_rx=4, button_frame=R_BUTTON, expansion=48, gradient=0,
+                   soft_edge=0, ring=2, underline=0, transient=False, row=8, menu_opacity=0.84,
+                   tooltip_opacity=0.84, menu_row=6, expand_also=("LineEdit",)),
 }
 
 
@@ -558,13 +616,14 @@ def build_svg(p, shape="novrin"):
     # Text fields (also combo boxes and spin boxes). With an underline the focused field keeps
     # its outline and gains an accent line along the bottom instead of a ring.
     rf = sh["field"]
+    rl = sh.get("field_draw", rf)
     field_fill = p.get("view", p["surface"])
-    rounded_box(s, "lineedit-normal", rf, field_fill, [bedge if sh["underline"] else edge])
+    rounded_box(s, "lineedit-normal", rl, field_fill, [bedge if sh["underline"] else edge])
     if sh["underline"]:
-        rounded_box(s, "lineedit-focused", rf, field_fill, [bedge],
+        rounded_box(s, "lineedit-focused", rl, field_fill, [bedge],
                     bottom=[(p["accent"], sh["underline"])])
     else:
-        rounded_box(s, "lineedit-focused", rf, field_fill, [ring])
+        rounded_box(s, "lineedit-focused", rl, field_fill, [ring])
     # Tabs (selected = accent), and the page frame beneath them.
     for kind in ("tab", "floating-tab"):
         rounded_box(s, f"{kind}-normal", sh["tab"], None, [])
@@ -582,7 +641,8 @@ def build_svg(p, shape="novrin"):
     # Kvantum draws the row under the pointer as "toggled" (State_Selected) and one being
     # clicked as "pressed"; both get the row look, and a bare hover gets it too (R8-7).
     for state in ("pressed", "toggled", "focused"):
-        pill_row(s, f"menuitem-{state}", MENU_PILL_GAP, MENU_PILL_RX, MENU_ROW_FRAME, menu_highlight(p))
+        pill_row(s, f"menuitem-{state}", MENU_PILL_GAP, MENU_PILL_RX, sh.get("menu_row", MENU_ROW_FRAME),
+                 menu_highlight(p))
     # Separators: a 1 px divider line, inset from both ends (Kvantum stretches the element over
     # the row, so the inset is 5 % of the menu's width on each side).
     single(s, "menuitem-separator", 200, MENU_SEPARATOR, lambda ox, oy:
@@ -742,22 +802,22 @@ def only_buttons_focus_frame(text):
 KEEP_EXPANSION = ("PanelButtonCommand", "DropDownButton", "ComboBox")
 
 
-def only_buttons_expand(text):
-    """Every section that inherits a frame expansion and is not a push button resets it."""
+def only_buttons_expand(text, also=()):
+    """Every section that inherits a frame expansion and is not a push button (or in also) resets it."""
     out = []
     section = None
     for line in text.split("\n"):
         out.append(line)
         if line.startswith("["):
             section = line.strip("[]")
-        elif line.startswith("inherits=") and section not in KEEP_EXPANSION:
+        elif line.startswith("inherits=") and section not in KEEP_EXPANSION + tuple(also):
             out.append("frame.expansion=0")
     return "\n".join(out)
 
 
 def build_kvconfig(name, p, dark, shape="novrin"):
     text = only_buttons_focus_frame(_kvconfig(name, p, dark, SHAPES[shape]))
-    return only_buttons_expand(text) if SHAPES[shape]["expansion"] else text
+    return only_buttons_expand(text, SHAPES[shape].get("expand_also", ())) if SHAPES[shape]["expansion"] else text
 
 
 # Padding (R13). [PanelButtonCommand] sets text.margin=0, which switches text margins off in
@@ -777,7 +837,8 @@ def _kvconfig(name, p, dark, sh=SHAPES["novrin"]):
     sel, sel_text = selection(p)
     frame = lambda r: f"frame.top={r}\nframe.bottom={r}\nframe.left={r}\nframe.right={r}\n"
     expansion = f"frame.expansion={sh['expansion']}\n" if sh["expansion"] else ""
-    row_frame = (f"frame.top={MENU_ROW_FRAME}\nframe.bottom={MENU_ROW_FRAME}\n"
+    menu_row = sh.get("menu_row", MENU_ROW_FRAME)
+    row_frame = (f"frame.top={menu_row}\nframe.bottom={menu_row}\n"
                  f"frame.left={MENU_ROW_SIDE}\nframe.right={MENU_ROW_SIDE}\n")
     return f"""[%General]
 author=Novrin

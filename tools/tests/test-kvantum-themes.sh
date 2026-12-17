@@ -3,7 +3,7 @@
 #  1. The committed themes are exactly what make-kvantum-themes.py produces.
 #  2. Each SVG is well-formed XML with unique element ids and no byte-order mark.
 #  3. Every element the kvconfig points at exists, in all nine pieces where it is a frame.
-#  4. Every theme defines the same elements (Novrin, the accent families, Mac, Eleven and Glass).
+#  4. Every theme defines the same elements (Novrin, the accent families, Mac, Eleven, Glass and Lucent).
 #  5. build.sh installs every committed theme, and <Theme>Dark aliases resolve (as build.sh makes them).
 #  6. R13: macOS-like context menus, roomier text margins and 8 px capsule progress bars.
 # Usage: bash tools/tests/test-kvantum-themes.sh
@@ -95,11 +95,12 @@ failures = []
 id_sets = {}
 themes = sorted(d.name for d in root.iterdir() if d.is_dir() and d.name.startswith("Novrin"))
 # Novrin, four accent families and the Mac and Eleven styles, each light and dark, and the four
-# (dark) Novrin Glass colour styles (R39-2).
+# (dark) Novrin Glass colour styles (R39-2), and Novrin Lucent light and dark (Release A).
 WANT = {"Novrin", "NovrinDark"} | {f + v for f in ("NovrinCoast", "NovrinEmber", "NovrinSage", "NovrinGraphite")
                                    for v in ("", "Dark")} \
        | {f + v for f in ("NovrinMac", "NovrinEleven") for v in ("Dawn", "Dusk")} \
-       | {"NovrinGlass" + s for s in ("Navy", "Violet", "Emerald", "Ember")}
+       | {"NovrinGlass" + s for s in ("Navy", "Violet", "Emerald", "Ember")} \
+       | {"NovrinLucent", "NovrinLucentDark"}
 if set(themes) != WANT:
     failures.append(f"expected themes {sorted(WANT)}, found {themes}")
 for theme in themes:
@@ -234,20 +235,23 @@ for theme in themes:
         return [] if g is None else list(g)[1:]
 
     # Menus: translucent and blurred, corners of 10 px with a blur region of the same radius.
+    # Novrin Lucent (Release A) draws 13 px menu corners and 28 px rows (2 x 6 px frames).
+    lucent = theme.startswith("NovrinLucent")
+    mr, row = ("13", "6") if lucent else ("10", "4")
     for k, v in (("composite", "true"), ("popup_blurring", "true"), ("menu_blur_radius", "10"),
                  ("reduce_menu_opacity", "0"), ("spread_menuitems", "true"), ("menu_separator_height", "9")):
         want(general, k, v, "%General")
     menu = section(cfg, "Menu")
     for side in ("top", "bottom", "left", "right"):
-        want(menu, f"frame.{side}", "10", "Menu")
+        want(menu, f"frame.{side}", mr, "Menu")
     opac = [float(e.get("fill-opacity", 1)) for e in shapes("menu-normal")]
     if not opac or not 0.8 <= max(opac) < 1:
         failures.append(f"{theme}.svg menu-normal is not translucent ({opac})")
     if not shapes("menu-shadow-top"):
         failures.append(f"{theme}.svg menu-shadow-top draws no shadow")
-    # Rows: 24 px (16 px font + 2 x 4 px frame), the text 6 px in from the pill.
+    # Rows: 24 px (16 px font + 2 x 4 px frame; Lucent 28 px), the text 6 px in from the pill.
     item = section(cfg, "MenuItem")
-    for k, v in (("frame.top", "4"), ("frame.bottom", "4"), ("frame.left", "10"), ("frame.right", "10"),
+    for k, v in (("frame.top", row), ("frame.bottom", row), ("frame.left", "10"), ("frame.right", "10"),
                  ("text.margin", "1"), ("text.margin.top", "0"), ("text.margin.bottom", "0"),
                  ("text.margin.left", "6"), ("text.margin.right", "6"),
                  ("text.focus.color", "#FFFFFF"), ("text.toggle.color", "#FFFFFF"), ("text.press.color", "#FFFFFF")):
@@ -270,8 +274,8 @@ for theme in themes:
                 or float(g[0].get("width")) != 10:
             failures.append(f"{theme}.svg menuitem-{state}-left is not a 5 px gap + 5 px pill side")
         g = els.get(f"menuitem-{state}-topleft")
-        if g is None or "A5,4" not in "".join(e.get("d", "") for e in g):
-            failures.append(f"{theme}.svg menuitem-{state}-topleft is not a 5 x 4 px rounded corner")
+        if g is None or f"A5,{row}" not in "".join(e.get("d", "") for e in g):
+            failures.append(f"{theme}.svg menuitem-{state}-topleft is not a 5 x {row} px rounded corner")
     # Separators: a thin line inset from both ends, in the separator's 9 px row.
     g = els.get("menuitem-separator")
     if g is None or len(g) < 2 or float(g[1].get("height")) != 1 or float(g[0].get("height")) != 9 \

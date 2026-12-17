@@ -74,7 +74,7 @@ result "the styles and cursors the looks name exist in the runtime sources" $?
 # R39-2: the glass looks' Plasma style and window frame are generated, committed and installed.
 # shellcheck disable=SC2016  # the quoted string is build.sh source text to find, not an expansion
 { [[ -s "${RUNTIME}/desktoptheme/novrin-glass/translucent/dialogs/background.svg" && -s "${RUNTIME}/aurorae/NovrinGlass/decoration.svg" ]] \
-    && grep -A2 -x 'for style in novrin-mac novrin-eleven novrin-glass; do' "${BUILD}" \
+    && grep -A2 -x 'for style in novrin-mac novrin-eleven novrin-glass novrin-lucent; do' "${BUILD}" \
         | grep -qF 'put "${src}" "/usr/share/plasma/desktoptheme/${style}/' \
     && grep -qx 'for theme in NovrinDawn NovrinDusk NovrinGlass; do' "${BUILD}"; }
 result "build.sh installs the glass looks' Plasma style novrin-glass and window frame NovrinGlass" $?

@@ -2091,7 +2091,7 @@ find /usr/share/color-schemes -maxdepth 1 -type f -name '*.colors' ! -name 'Novr
 # dock's. Four themes: light, dark (a few pale icons inverted, hue kept), tinted and clear; each
 # carries WhiteSur's COPYING and a NOTICE. Runs before prune-looks.py, which keeps Novrin* themes
 # and checks the Lucent looks name an installed icon theme. Image cost: sizes x icons x 4 PNGs;
-# measured on a Novrin host: 4 sizes x 61 icons (35 drawings, the rest links) x 4 = 988 files, 3.3 MB.
+# measured on a Novrin host: 8 sizes (16 to 256) x about 60 icons x 4 themes, about 7 MB.
 require_file "${RUNTIME}/tools/make-goldengate-icons.py"
 python3 -I "${RUNTIME}/tools/make-goldengate-icons.py" --src /usr/share/icons/WhiteSur --out /usr/share/icons \
     --applications /usr/share/applications --license /tmp/novrin-whitesur-COPYING \

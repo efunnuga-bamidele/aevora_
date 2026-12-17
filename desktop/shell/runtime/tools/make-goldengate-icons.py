@@ -4,7 +4,7 @@
 Usage:
   make-goldengate-icons.py --src WHITESUR_DIR --out ICONS_DIR --applications DIR [DIR ...]
                            --license WHITESUR_COPYING --source-note "REPO TAG COMMIT"
-                           [--extra NAME ...] [--sizes 32,48,64,128] [--jobs N] [--emit-svg]
+                           [--extra NAME ...] [--sizes 16,22,24,32,48,64,128,256] [--jobs N] [--emit-svg]
 
 Novrin Lucent's icons are WhiteSur's app icons (GPL-3.0, vinceliuice) with a "Golden Gate"
 glass polish: a lit glass rim, a soft top gloss, a little more colour and contrast, and one of
@@ -204,7 +204,7 @@ def main(argv):
     ap.add_argument("--out", required=True, type=Path)
     ap.add_argument("--applications", required=True, nargs="+", type=Path)
     ap.add_argument("--extra", nargs="*", default=[])
-    ap.add_argument("--sizes", default="32,48,64,128")
+    ap.add_argument("--sizes", default="16,22,24,32,48,64,128,256")
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 1)
     ap.add_argument("--license", required=True, type=Path)
     ap.add_argument("--source-note", required=True)

@@ -59,6 +59,15 @@ for n in printer gamma-symbolic; do
     result "${n}: left to WhiteSur (drawn outside apps, or symbolic)" $?
 done
 
+png_size() { od -An -tu1 -j16 -N8 "$1" | awk '{ printf "%d %d", $1*16777216+$2*65536+$3*256+$4, $5*16777216+$6*65536+$7*256+$8 }'; }
+is_png() { [[ "$(od -An -c -j1 -N3 "$1" | tr -d ' ')" == PNG ]]; }
+# Menus and the task switcher ask for 16-24 px and large views for 256: by default every one is drawn.
+gen --out "${WORK}/sz" --jobs 2 > /dev/null 2>&1
+grep -qx 'Directories=apps/16,apps/22,apps/24,apps/32,apps/48,apps/64,apps/128,apps/256' "${WORK}/sz/NovrinGoldenGate/index.theme" 2>/dev/null \
+    && [[ "$(png_size "${WORK}/sz/NovrinGoldenGate/apps/16/alpha.png")" == "16 16" ]] \
+    && [[ "$(png_size "${WORK}/sz/NovrinGoldenGate/apps/256/alpha.png")" == "256 256" ]]
+result "default sizes: 16, 22, 24, 32, 48, 64, 128 and 256 px" $?
+
 # --- Novrin's tray icons stay: --status-from links Novrin's status folders in -----------------------
 mkdir -p "${WORK}/st/light" "${WORK}/st/dark"
 printf '<svg xmlns="http://www.w3.org/2000/svg"/>' > "${WORK}/st/light/battery-050.svg"
@@ -77,8 +86,6 @@ grep -qF -- '--status-from /usr/share/icons/Novrin/scalable/status /usr/share/ic
 result "build.sh links Novrin's and NovrinDark's status icons into the themes" $?
 
 # --- the four themes ------------------------------------------------------------------------------
-png_size() { od -An -tu1 -j16 -N8 "$1" | awk '{ printf "%d %d", $1*16777216+$2*65536+$3*256+$4, $5*16777216+$6*65536+$7*256+$8 }'; }
-is_png() { [[ "$(od -An -c -j1 -N3 "$1" | tr -d ' ')" == PNG ]]; }
 for row in NovrinGoldenGate:WhiteSur NovrinGoldenGate-Dark:WhiteSur-dark NovrinGoldenGate-Tinted:WhiteSur-dark NovrinGoldenGate-Clear:WhiteSur-dark; do
     t="${row%%:*}"; T="${OUT}/${t}"; idx="${T}/index.theme"
     { grep -qx "Inherits=${row#*:}" "${idx}" && grep -qx 'Directories=apps/32,apps/64' "${idx}" \

@@ -1,6 +1,6 @@
-d7367971956a1ddd0ae247a0d9d0c8d1ebdec5a1054ba70d89d4775e6212e819  desktop/shell/runtime/server/README.md
+4a1eda0759d09ca707b34cd64acd43bb28c7e1bf5c3cd12c07ee1060402a7b42  desktop/shell/runtime/server/README.md
 248d49af3e709a230ca6dad6972251a691a399dc0f102f2cb03053d7d382e69a  desktop/shell/runtime/server/apps.tsv
-a26854a30716ddecf6eb58f198d0c8fec4e13da20d592d5b6c84ab02df910085  desktop/shell/runtime/server/bin/novrin-server
+eefb86ed9c6d221c5be29ddc51c894e3565d4e798a5c5341acf9394e2908ed90  desktop/shell/runtime/server/bin/novrin-server
 5ee81751f1c88d0114a44132389fecb8d3ebe4a77bfeb0bf2968211fea053630  desktop/shell/runtime/server/commands.d/autoupdate.sh
 01450e3fbb41bbec0f3038a29bc9dc42cc1fe53d4a138d078c3c8a13a9bc06c6  desktop/shell/runtime/server/commands.d/backup.sh
 045264bb589695d99e4346160888433ce5cf77ae0c8b61ff76c9c7adf7fa56bd  desktop/shell/runtime/server/commands.d/bans.sh

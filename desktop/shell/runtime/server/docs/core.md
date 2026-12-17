@@ -50,9 +50,11 @@ Everything under `/var/lib/novrin-server` is in the nightly backups once they ar
 ## Tailscale (`tailscale`): private remote access
 
 - What it does: reach the server from your own devices anywhere, without opening router ports.
-- First run: `sudo tailscale up` and log in. Then `novrin-server remote on` gives every app a real
-  certificate on `https://<host>.<tailnet>.ts.net/` (turn on HTTPS certificates in the Tailscale
-  admin console first). `novrin-server remote off` stops it.
+- First run: `sudo tailscale up` and log in; turn on HTTPS certificates in the Tailscale admin
+  console (DNS, then HTTPS Certificates); then `sudo novrin-server remote on` gives every app a real
+  certificate on `https://<host>.<tailnet>.ts.net/`, and checks that the certificate arrived.
+  `novrin-server remote off` stops it. The `novrin-tailscale` SELinux module lets Caddy reach
+  tailscaled's socket for those certificates.
 - Public: `novrin-server funnel on <id>` publishes one app on the public internet; it is off until
   you turn it on. See the "Remote access" chapter.
 - RAM: about 40 MB.

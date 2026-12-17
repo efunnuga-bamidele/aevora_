@@ -39,8 +39,8 @@ from pathlib import Path
 
 # Icons whose light drawing is mostly white or pale, so in the dark theme they are inverted
 # with their hue kept (dark body, same accent colour). Every other icon gets the polish only.
+# build.sh adds the names of apps it installs itself with --dark-invert.
 DARK_INVERT = frozenset({
-    "brave-browser", "com.brave.Browser",
     "libreoffice-writer", "libreoffice-calc", "libreoffice-impress", "libreoffice-draw",
     "libreoffice-startcenter",
     "org.kde.kate",
@@ -209,10 +209,13 @@ def main(argv):
     ap.add_argument("--license", required=True, type=Path)
     ap.add_argument("--source-note", required=True)
     ap.add_argument("--emit-svg", action="store_true")
+    ap.add_argument("--dark-invert", nargs="*", default=[], metavar="NAME",
+                    help="more names to invert in the dark theme, besides DARK_INVERT")
     ap.add_argument("--status-from", nargs=2, type=Path, metavar=("LIGHT", "DARK"),
                     help="status-icon folders to link in: LIGHT for the light theme, DARK for the others")
     a = ap.parse_args(argv)
 
+    dark_invert = DARK_INVERT | set(a.dark_invert)
     rsvg = shutil.which("rsvg-convert")
     if not rsvg:
         sys.exit("make-goldengate-icons: rsvg-convert is missing (librsvg2-tools)")
@@ -236,7 +239,7 @@ def main(argv):
         if a.emit_svg:
             (theme_dir / "wrappers").mkdir()
         for own, (target, aliases) in renders.items():
-            invert = own in DARK_INVERT or any(x in DARK_INVERT for x in aliases)
+            invert = own in dark_invert or any(x in dark_invert for x in aliases)
             svg = wrap(target.read_text(encoding="utf-8"), mode, invert)
             if a.emit_svg:
                 (theme_dir / "wrappers" / f"{own}.svg").write_text(svg, encoding="utf-8")

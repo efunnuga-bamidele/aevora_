@@ -48,7 +48,7 @@ desk "${A}/sym.desktop" gamma-symbolic
 NOTE="vinceliuice/WhiteSur-icon-theme 2026-09-10 (73d8040)"
 gen() { python3 -I "${GEN}" --src "${W}" --applications "${A}" --license "${WORK}/COPYING" --source-note "${NOTE}" "$@"; }
 
-gen --out "${OUT}" --extra brave-browser --emit-svg --sizes 32,64 --jobs 2 > "${WORK}/log" 2>&1; rc=$?
+gen --out "${OUT}" --extra brave-browser --dark-invert brave-browser --emit-svg --sizes 32,64 --jobs 2 > "${WORK}/log" 2>&1; rc=$?
 [[ ${rc} -eq 0 ]] || cat "${WORK}/log"
 result "the generator succeeds on the fixture" "${rc}"
 grep -q '^make-goldengate-icons: 3 icons (2 drawings), 2 sizes, 4 themes' "${WORK}/log"
@@ -84,6 +84,8 @@ for row in NovrinGoldenGate:light NovrinGoldenGate-Dark:dark NovrinGoldenGate-Ti
 done
 grep -qF -- '--status-from /usr/share/icons/Novrin/scalable/status /usr/share/icons/NovrinDark/scalable/status' "${BUILD}"
 result "build.sh links Novrin's and NovrinDark's status icons into the themes" $?
+grep -qxF -- '    --dark-invert brave-browser com.brave.Browser' "${BUILD}"
+result "build.sh has the pale second browser inverted in the dark theme (its name stays out of runtime/)" $?
 
 # --- the four themes ------------------------------------------------------------------------------
 for row in NovrinGoldenGate:WhiteSur NovrinGoldenGate-Dark:WhiteSur-dark NovrinGoldenGate-Tinted:WhiteSur-dark NovrinGoldenGate-Clear:WhiteSur-dark; do

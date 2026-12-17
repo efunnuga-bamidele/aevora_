@@ -2098,7 +2098,8 @@ python3 -I "${RUNTIME}/tools/make-goldengate-icons.py" --src /usr/share/icons/Wh
     --status-from /usr/share/icons/Novrin/scalable/status /usr/share/icons/NovrinDark/scalable/status \
     --source-note "vinceliuice/WhiteSur-icon-theme ${WHITESUR_ICONS_TAG} (${WHITESUR_ICONS_COMMIT})" \
     --extra org.kde.dolphin system-file-manager org.kde.konsole utilities-terminal systemsettings preferences-system \
-            plasmadiscover org.kde.discover brave-browser libreoffice-writer libreoffice-calc org.kde.kate org.kde.elisa
+            plasmadiscover org.kde.discover brave-browser libreoffice-writer libreoffice-calc org.kde.kate org.kde.elisa \
+    --dark-invert brave-browser com.brave.Browser
 rm -f /tmp/novrin-whitesur-COPYING
 for gg in NovrinGoldenGate:WhiteSur NovrinGoldenGate-Dark:WhiteSur-dark NovrinGoldenGate-Tinted:WhiteSur-dark NovrinGoldenGate-Clear:WhiteSur-dark; do
     theme="/usr/share/icons/${gg%%:*}"

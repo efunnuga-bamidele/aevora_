@@ -79,7 +79,8 @@ if [[ ${LOOK} == lucent || ${LOOK} == lucent-dark ]]; then
         --applications "${APPS}" --license "${ROOT}/COPYING" --source-note look-screenshot --sizes 48,64,128 \
         --status-from "${SHARE}/icons/Novrin/scalable/status" "${SHARE}/icons/NovrinDark/scalable/status" \
         --extra org.kde.dolphin system-file-manager org.kde.konsole utilities-terminal systemsettings \
-                preferences-system plasmadiscover org.kde.discover brave-browser org.kde.elisa >/dev/null
+                preferences-system plasmadiscover org.kde.discover brave-browser org.kde.elisa \
+        --dark-invert brave-browser com.brave.Browser >/dev/null
 fi
 mkdir -p "${SHARE}/aurorae/themes"   # the window frames, as build.sh puts them in /usr/share/aurorae/themes
 cp -r "${RUNTIME}/aurorae/." "${SHARE}/aurorae/themes/"

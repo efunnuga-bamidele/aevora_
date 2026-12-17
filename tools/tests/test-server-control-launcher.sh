@@ -31,7 +31,8 @@ stub "${ROOT}/usr/libexec/cockpit-desktop" cockpit-desktop
 stub "${ROOT}/usr/libexec/novrin-server/novrin-server-control-window" window
 stub "${BIN}/google-chrome-stable" chrome
 stub "${BIN}/novrin-web-app" novrin-web-app
-launch() { rm -f "${WORK}/calls"; NOVRIN_SERVER_ROOT="${ROOT}" PATH="${BIN}:/usr/bin:/bin" bash "${LAUNCH}" > /dev/null 2>&1; }
+# PATH is the stubs only: a real Chrome on the machine (CI runners have one) must not count.
+launch() { rm -f "${WORK}/calls"; NOVRIN_SERVER_ROOT="${ROOT}" PATH="${BIN}" "${BASH}" "${LAUNCH}" > /dev/null 2>&1; }
 
 r=0; launch || r=1
 [[ "$(cat "${WORK}/calls" 2>/dev/null)" == "$(printf '== cockpit-desktop\nBROWSER=%s\n/cockpit/@localhost/novrin-server/index.html' "${ROOT}/usr/libexec/novrin-server/novrin-server-control-window")" ]] || r=1

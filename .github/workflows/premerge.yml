@@ -70,6 +70,12 @@ jobs:
       - name: Novrin icon themes
         run: bash tools/tests/test-icons.sh
 
+      - name: rsvg-convert for the Golden Gate icons
+        run: sudo apt-get install -y --no-install-recommends librsvg2-bin
+
+      - name: Novrin Golden Gate icons (WhiteSur with a glass polish, four modes, build wiring)
+        run: bash tools/tests/test-goldengate-icons.sh
+
       - name: Status colours (tray state accents and Control Centre tile colours)
         run: bash tools/tests/test-status-colours.sh
 
@@ -279,7 +285,7 @@ jobs:
           tools/tests/test-novrin-quick.sh tools/tests/test-novrin-home.sh tools/build-installer.sh tools/tests/test-snap-layouts.sh
           desktop/shell/runtime/bin/novrin-update tools/tests/test-novrin-update.sh tools/tests/test-boot-logo.sh
           tools/tests/test-novrin-storage.sh tools/tests/test-storage-plasmoid.sh
-          tools/tests/test-novrin-files.sh
+          tools/tests/test-novrin-files.sh tools/tests/test-goldengate-icons.sh
           desktop/shell/runtime/libexec/novrin-theme-cache
           tools/tests/test-novrin-theme-cache.sh
           desktop/shell/runtime/libexec/novrin-user-updates tools/tests/test-user-updates.sh

@@ -57,6 +57,13 @@ grep -qx 'EnvironmentFile=/var/lib/novrin-server/secrets/garagewebui.env' "${G}"
 grep -qE '^Environment=.*(API_ADMIN_KEY|AUTH_USER_PASS)' "${G}" && { bad "garagewebui: a credential in Environment="; r=1; }
 M="${Q}/novrin-mqttweb.container"
 grep -qx 'PublishPort=127.0.0.1:13034:80' "${M}" || { bad "mqttweb: does not publish 127.0.0.1:13034:80"; r=1; }
+# R45-5: each UI starts after its backend; Garage Web UI stops with Garage.
+if ! { grep -qxF 'Requires=novrin-garage.service' "${SRV}/quadlets/novrin-garagewebui.container" \
+    && grep -qE '^After=.*novrin-garage\.service' "${SRV}/quadlets/novrin-garagewebui.container" \
+    && grep -qE '^After=.*novrin-mosquitto\.service' "${SRV}/quadlets/novrin-mqttweb.container" \
+    && grep -qE '^Wants=.*novrin-mosquitto\.service' "${SRV}/quadlets/novrin-mqttweb.container"; }; then
+    bad "quadlets: garagewebui must require and follow Garage, mqttweb follow Mosquitto"; r=1
+fi
 result "quadlets: digest-pinned, 127.0.0.1 only, secrets by EnvironmentFile, prepare and alert, no secret text" "${r}"
 
 # --- Caddy ---------------------------------------------------------------------------------------
@@ -69,10 +76,10 @@ for id in garagewebui mqttweb; do
         || { bad "caddy/apps/${id}.caddyfile: no import novrin_private, or no basic_auth with admin {\$NOVRIN_WEB_HASH}"; r=1; }
 done
 grep -qx $'\treverse_proxy 127.0.0.1:13033' "${SRV}/caddy/apps/garagewebui.caddyfile" || { bad "garagewebui: not proxied to 127.0.0.1:13033"; r=1; }
-awk '/^\thandle \/mqtt\* \{$/ { h = 1; next } h && /^\t\treverse_proxy 127\.0\.0\.1:9001$/ { w = 1 } h && /^\t\}$/ { h = 0 }
+awk '/^\thandle \/mqtt \{$/ { h = 1; next } h && /^\t\treverse_proxy 127\.0\.0\.1:9001$/ { w = 1 } h && /^\t\}$/ { h = 0 }
      /^\thandle \{$/ { d = 1; next } d && /^\t\treverse_proxy 127\.0\.0\.1:13034$/ { s = 1 } d && /^\t\}$/ { d = 0 }
      END { exit !(w && s) }' "${SRV}/caddy/apps/mqttweb.caddyfile" 2>/dev/null \
-    || { bad "mqttweb: /mqtt* does not go to 127.0.0.1:9001, or the rest not to 127.0.0.1:13034"; r=1; }
+    || { bad "mqttweb: exactly /mqtt does not go to 127.0.0.1:9001, or the rest not to 127.0.0.1:13034"; r=1; }
 result "Caddy: both behind novrin_private and the web password; mqttweb's /mqtt goes to Mosquitto's 127.0.0.1:9001" "${r}"
 
 # --- Mosquitto -----------------------------------------------------------------------------------

@@ -6,7 +6,8 @@
 [Unit]
 Description=Novrin Server: Garage Web UI
 Wants=network-online.target
-After=network-online.target
+After=network-online.target novrin-garage.service
+Requires=novrin-garage.service
 OnFailure=novrin-server-alert@%n.service
 
 [Container]

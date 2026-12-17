@@ -1,5 +1,5 @@
 # MQTTX Web (MQTT client): no login of its own, so Caddy asks for the web password (user admin).
-# /mqtt is Mosquitto's WebSocket listener (127.0.0.1:9001, any path); the rest is the static page.
+# Exactly /mqtt (not /mqtt*, which would also catch the page's own files) is Mosquitto's WebSocket listener (127.0.0.1:9001, any path); the rest is the static page.
 # In the page: wss://<server>:8424/mqtt with a Mosquitto user and password.
 {$NOVRIN_SERVER_NAME}:8424, {$NOVRIN_SERVER_TS_NAME:localhost}:8424 {
 	import novrin_private
@@ -7,7 +7,7 @@
 	basic_auth {
 		admin {$NOVRIN_WEB_HASH}
 	}
-	handle /mqtt* {
+	handle /mqtt {
 		reverse_proxy 127.0.0.1:9001
 	}
 	handle {

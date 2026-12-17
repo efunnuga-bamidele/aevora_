@@ -26,6 +26,7 @@ case "${me} $1" in
     "wg pubkey") read -r k; echo "pub-${k}" ;;
     "wg genpsk") echo "psk-${RANDOM}${RANDOM}" ;;
     "wg-quick strip") echo stripped ;;
+    "wg syncconf") cat "$3" > /dev/null ;;  # read it all, as wg does: an unread <(wg-quick strip) dies of SIGPIPE on fast runners
     "getent passwd") echo "tester:x:1000:1000::${HOME_T}:/bin/bash" ;;
     "runuser -u") shift 3; exec "$@" ;;
     "ip -4") echo "2: wlp1s0    inet 192.168.50.20/24 brd 192.168.50.255 scope global dynamic wlp1s0" ;;

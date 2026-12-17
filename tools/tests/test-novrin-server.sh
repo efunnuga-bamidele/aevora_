@@ -224,7 +224,11 @@ case "${me} $1" in
         u="${*: -1}"
         if [[ " ${STUB_MASKED:-} " == *" ${u} "* ]]; then echo masked; exit 1; fi
         echo enabled ;;
-    "systemctl is-active") echo inactive; exit 3 ;;
+    "systemctl is-active")  # STUB_CADDY_ACTIVE=1: Caddy runs
+        if [[ "${*: -1}" == caddy.service && -n "${STUB_CADDY_ACTIVE:-}" ]]; then echo active; exit 0; fi
+        echo inactive; exit 3 ;;
+    "systemctl reload")  # Caddy refuses its config while the site of STUB_BAD_SITE is in place (a port it may not bind)
+        [[ -z "${STUB_BAD_SITE:-}" || ! -f "${NOVRIN_SERVER_ROOT}/etc/novrin-server/caddy/${STUB_BAD_SITE}.caddyfile" ]] || exit 1 ;;
     "systemctl start")  # what systemd would do first: the quadlet's ExecStartPre
         q="${NOVRIN_SERVER_ROOT}/usr/share/containers/systemd/${2%.service}.container"
         pre="$(sed -n 's|^ExecStartPre=/usr/bin/novrin-server ||p' "${q}" 2>/dev/null)"
@@ -445,6 +449,21 @@ NOVRIN_SERVER_ROOT="${T3}" ns enable adminer; rc=$?
 [[ ${rc} -ne 0 && ! -e "${T3}/var/lib/novrin-server/hook-went-on" ]] && grep -q 'was not turned on' "${ERR}" \
     && ! called '^systemctl (start|unmask|daemon-reload)'
 result "enable adminer: a hook whose middle command fails (last one succeeds) stops the enable" $?
+
+# R45-15: enable loads the app's Caddy site at once, and a site Caddy cannot load is taken out again, so
+# Caddy keeps its other sites now and still starts at the next boot.
+T4="${WORK}/root-site"; mkroot "${T4}"; SITE="${T4}/etc/novrin-server/caddy/adminer.caddyfile"
+STUB_CADDY_ACTIVE=1 NOVRIN_SERVER_ROOT="${T4}" ns enable adminer; rc=$?
+[[ ${rc} -eq 0 && -f "${SITE}" ]] && called '^systemctl reload caddy.service$'
+result "enable adminer with Caddy running: its site is in place and Caddy reloads it" $?
+NOVRIN_SERVER_ROOT="${T4}" ns disable adminer > /dev/null 2>&1
+STUB_CADDY_ACTIVE=1 STUB_BAD_SITE=adminer NOVRIN_SERVER_ROOT="${T4}" ns enable adminer; rc=$?
+[[ ${rc} -ne 0 && ! -e "${SITE}" ]] && grep -q 'Caddy could not load the site of' "${ERR}" \
+    && called '^systemctl reload caddy.service$' && called '^systemctl try-reload-or-restart caddy.service$'
+result "enable adminer when Caddy cannot load its site: the site is taken out again, Caddy reloads without it, enable fails" $?
+NOVRIN_SERVER_ROOT="${T4}" ns enable adminer; rc=$?
+[[ ${rc} -eq 0 && -f "${SITE}" ]] && ! called '^systemctl reload caddy'
+result "enable adminer with Caddy stopped: the site is in place for Caddy's next start, no reload" $?
 
 mkdir -p "${T}/etc/novrin-server/pinned"; touch "${T}/etc/novrin-server/pinned/mariadb"
 ns list; rc=$?

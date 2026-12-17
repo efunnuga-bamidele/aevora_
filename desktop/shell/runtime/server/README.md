@@ -138,6 +138,11 @@ SELinux module (`novrin-tailscale`) lets Caddy reach tailscaled's socket for the
 have changed SELinux settings yourself (`setsebool -P`, `semanage`) and `remote on` still fails, load it
 again after the update: `sudo semodule -i /usr/share/novrin-server/selinux/novrin-tailscale.cil`.
 
+A second module (`novrin-ports`) labels the apps' ports, 8400-8439, as web ports, so Caddy may serve
+them. If an app's site ever stops Caddy from loading its settings, `novrin-server enable` takes that site
+out again at once and says so, and the other sites keep working. To load the module again by hand:
+`sudo semodule -i /usr/share/novrin-server/selinux/novrin-ports.cil`.
+
 ## Funnel: public, and off by default
 
 `novrin-server funnel on <id>` publishes ONE app on the public internet through Tailscale Funnel.

@@ -340,6 +340,16 @@ cmd_ntfy_user() {
 # --- enable / disable -----------------------------------------------------------------------------
 daemon_reload() { systemctl daemon-reload; }
 reload_caddy() { systemctl try-reload-or-restart caddy.service || echo "novrin-server: Caddy did not reload" >&2; }
+caddy_add_site() {  # ID: put the app's Caddy site in place and load it (R45-15)
+    # A site Caddy cannot load (a port it may not bind, say) is taken out again at once: left in place,
+    # Caddy keeps its old config until the next restart and then refuses to start, taking every site down.
+    [[ -f "${SHARE}/caddy/apps/$1.caddyfile" ]] || return 0
+    mkdir -p "${ETC}/caddy"; cp -f "${SHARE}/caddy/apps/$1.caddyfile" "${ETC}/caddy/$1.caddyfile"
+    [[ "$(unit_active caddy.service)" == active ]] || return 0  # Caddy loads it when it starts
+    systemctl reload caddy.service && return 0
+    rm -f "${ETC}/caddy/$1.caddyfile"; reload_caddy
+    die "Caddy could not load the site of ${A_NAME}, so it was taken out again; Caddy keeps its other sites. The app itself is running, without its address. Details: journalctl -u caddy -n 20"
+}
 firewall_service() {  # firewall_service add|remove SERVICE: permanent and runtime, on the LAN policy
     firewall-cmd -q --permanent --policy="${POLICY}" "--$1-service=$2" || true
     firewall-cmd -q --policy="${POLICY}" "--$1-service=$2" || true
@@ -411,9 +421,7 @@ enable_app() {  # enable_app ID [dependency-of]
             *) for u in $(units); do systemctl enable --now "${u}"; done ;;
         esac
         if is_unit_app; then  # its Caddy site and address, as for a container app
-            if [[ -f "${SHARE}/caddy/apps/${id}.caddyfile" ]]; then
-                mkdir -p "${ETC}/caddy"; cp -f "${SHARE}/caddy/apps/${id}.caddyfile" "${ETC}/caddy/${id}.caddyfile"; reload_caddy
-            fi
+            caddy_add_site "${id}"
             refresh_homepage
             echo "${A_NAME} is on: $(where_of). Memory: ${A_RAM}."
             [[ -f "${SECRETS}/${id}.env" ]] && echo "Credentials: sudo novrin-server secret ${id}"
@@ -443,13 +451,9 @@ enable_app() {  # enable_app ID [dependency-of]
         done
     fi
     [[ -f "${ETC}/pinned/${id}" ]] || autoupdate_on
-    if [[ -f "${SHARE}/caddy/apps/${id}.caddyfile" ]]; then
-        mkdir -p "${ETC}/caddy"
-        cp -f "${SHARE}/caddy/apps/${id}.caddyfile" "${ETC}/caddy/${id}.caddyfile"
-    fi
     daemon_reload
     for u in $(units); do systemctl start "${u}"; done
-    [[ -f "${ETC}/caddy/${id}.caddyfile" ]] && reload_caddy
+    caddy_add_site "${id}"
     refresh_homepage
     app_hook "${id}" post_enable
     [[ -n "${2:-}" ]] && return 0

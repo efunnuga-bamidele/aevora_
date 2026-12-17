@@ -43,6 +43,11 @@ put "${SERVER}/selinux/novrin-tailscale.cil" /usr/share/novrin-server/selinux/no
 semodule -l | grep -qx novrin-tailscale || { echo "the novrin-tailscale SELinux module is not installed" >&2; exit 1; }
 matchpathcon /run/tailscale/tailscaled.sock | grep -q ':novrin_tailscale_run_t:' \
     || { echo "/run/tailscale is not labelled novrin_tailscale_run_t" >&2; exit 1; }
+# R45-15: the catalog's Caddy ports 8400-8439 are http_port_t, so Caddy (httpd_t) may bind them
+# (selinux/novrin-ports.cil: two portcon lines, no allow rule).
+semodule -i "${SERVER}/selinux/novrin-ports.cil"
+put "${SERVER}/selinux/novrin-ports.cil" /usr/share/novrin-server/selinux/novrin-ports.cil  # to load again by hand (README)
+semodule -l | grep -qx novrin-ports || { echo "the novrin-ports SELinux module is not installed" >&2; exit 1; }
 
 # --- install: runtime files (every file of each folder, so new files are picked up) ------------
 server_install_tree() {  # HOW FROM TO [FIND-ARGS...]: each file find selects in FROM, same relative path in TO

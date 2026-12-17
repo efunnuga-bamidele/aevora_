@@ -13,8 +13,8 @@ Everything under `/var/lib/novrin-server` is in the nightly backups once they ar
   renewed by `novrin-cockpit-cert.timer`), so a device that trusts the server sees no warning.
 - Novrin Server Control: Cockpit's "Novrin Server" page, `https://<server>:9090/novrin-server`, has every
   app and setting with switches; open it from its Homepage tile, or on the server from the menu, the dock or
-  Home, where it opens in its own window with no login page (cockpit-desktop). Changes there ask for
-  administrative access once ("Turn on administrative access", your password).
+  Home, where it opens in its own window with no login page (cockpit-desktop). It asks for your password
+  as it opens (administrative access); skipped, "Turn on administrative access" asks again.
 - What it does: services, logs, storage, networking and OS updates, in a browser.
 - First login: your own Linux user name and password, the ones you log in to the desktop with.
 - RAM: about 0 while idle (`cockpit.socket` starts it on the first visit), about 60 MB while open.

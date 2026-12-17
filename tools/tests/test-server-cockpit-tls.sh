@@ -71,7 +71,8 @@ result "a new Tailscale name: a new certificate that names it" "${r}"
 
 r=0; mkroot root2; run || r=1
 openssl verify -CAfile "${AUTH}/root.crt" "${CERT}" > /dev/null 2>&1 || r=1
-result "a rotated root: a new certificate signed by the new root" "${r}"
+[[ "$(restarts)" -eq 1 ]] || r=1
+result "a rotated root: a new certificate signed by the new root, and Cockpit restarts" "${r}"
 
 r=0
 # Due: replace the certificate with one from the same root and key that ends within a day.
@@ -82,20 +83,42 @@ openssl x509 -in "${CERT}" -noout -checkend $((20 * 86400)) > /dev/null 2>&1 || 
 [[ "$(restarts)" -eq 1 ]] || r=1
 result "a certificate ending within 10 days is renewed" "${r}"
 
-r=0; printf 'NOVRIN_SERVER_NAME=bad name;x\n' > "${TROOT}/var/lib/novrin-server/caddy.env"; before="$(sha256sum "${CERT}")"
-run && r=1
-[[ "$(sha256sum "${CERT}")" == "${before}" ]] || r=1
-result "an unusable server name is refused and changes nothing" "${r}"
+r=0
+for bad in 'bad name;x' 'atlas.local DNS:evil.example'; do
+    printf 'NOVRIN_SERVER_NAME=%s\n' "${bad}" > "${TROOT}/var/lib/novrin-server/caddy.env"; before="$(sha256sum "${CERT}")"
+    run && r=1
+    [[ "$(sha256sum "${CERT}")" == "${before}" ]] || r=1
+done
+result "an unusable server name (also one with a space in it) is refused and changes nothing" "${r}"
+
+r=0
+long="$(printf 'a%.0s' {1..70}).local"
+printf 'NOVRIN_SERVER_NAME=%s\n' "${long}" > "${TROOT}/var/lib/novrin-server/caddy.env"
+run || { cat "${WORK}/out"; r=1; }
+openssl verify -CAfile "${AUTH}/root.crt" -verify_hostname "${long}" "${CERT}" > /dev/null 2>&1 || r=1
+result "a name longer than a CN can hold (70 characters) still gets its certificate" "${r}"
+
+r=0
+# A write that fails (the certificate folder swapped for a symlink) leaves no new key in the temp folder.
+mkdir -p "${WORK}/tmp" "${WORK}/elsewhere"; mv "${DIR}" "${WORK}/certs.real"; ln -s "${WORK}/elsewhere" "${DIR}"
+printf 'NOVRIN_SERVER_NAME=other.local\n' > "${TROOT}/var/lib/novrin-server/caddy.env"
+rm -f "${WORK}/calls"; NOVRIN_SERVER_ROOT="${TROOT}" TMPDIR="${WORK}/tmp" PATH="${WORK}/bin:${PATH}" bash "${BIN}" cockpit-cert > "${WORK}/out" 2>&1 && r=1
+[[ -z "$(find "${WORK}/tmp" -mindepth 1 -print -quit)" ]] || { find "${WORK}/tmp"; r=1; }
+grep -q 'try-restart' "${WORK}/calls" 2>/dev/null && r=1
+rm "${DIR}"; mv "${WORK}/certs.real" "${DIR}"
+result "a failed write leaves no key behind and restarts nothing" "${r}"
 
 r=0
 U="${SRV}/systemd/novrin-cockpit-cert"
 has "${U}.service" 'ExecStart=/usr/bin/novrin-server cockpit-cert' || r=1
 has "${U}.service" 'Type=oneshot' || r=1
+has "${U}.service" 'StartLimitBurst=5' || r=1
 has "${U}.timer" 'Unit=novrin-cockpit-cert.service' || r=1
 has "${U}.timer" 'OnBootSec=2min' || r=1
 has "${U}.timer" 'WantedBy=timers.target' || r=1
 has "${SRV}/systemd/novrin-ca-trust.service" 'ExecStartPost=/usr/bin/systemctl --no-block start novrin-cockpit-cert.service' || r=1
 grep -q '^systemctl enable .*novrin-cockpit-cert\.timer' "${SERVER_SH}" || r=1
+[[ "$(grep -c 'systemctl --no-block start novrin-cockpit-cert.service' "${BIN}")" -eq 2 ]] || r=1  # remote on and off
 grep -qF 'for unit in novrin-cockpit-cert.service novrin-cockpit-cert.timer; do  # R44-40' "${REPO}/desktop/image/build_files/build.sh" || r=1
 result "the service, its boot and daily timer, the run after a new root, enabled in server.sh, absent in Normal" "${r}"
 

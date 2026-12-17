@@ -86,10 +86,11 @@ Novrin Server Control is the "Novrin Server" page in Cockpit: every app and sett
 server in one place, with a switch for each app.
 
 - **On the server itself**, open Novrin Server Control from the menu, the dock or Home. It opens in
-  its own window, already signed in as you, with no login page. You can look around straight away;
-  turning apps on or off and changing settings needs administrative access: press **Turn on
-  administrative access** at the top and enter your password once. Links (an app's Open button) open
-  in your usual browser.
+  its own window, already signed in as you, with no login page. It asks for your password as it
+  opens (administrative access, for turning apps on or off and changing settings); skip it to just
+  look around, and press **Turn on administrative access** at the top later. Links (an app's Open
+  button) open in your usual browser, and a new VPN device's file is saved in
+  `~/.local/share/novrin-server/wireguard/`.
 - **From a phone or another computer**, open `https://<host>.local:9090/novrin-server` (or its tile in
   Homepage), over the LAN, Tailscale or the VPN. It signs in with your own login, the user name and
   password you use on the desktop; turn on administrative access at the top of Cockpit.

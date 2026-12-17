@@ -216,6 +216,9 @@ check("local window: links leave through act(B.openLink(...)), only when LOCAL",
 check("local window: administrative access through the superuser bridge pkexec, then a reload",
     [/proxy\("cockpit\.Superuser", "\/superuser"\)/.test(js), /su\.Start\("pkexec"\)/.test(js), /su\.Current !== "none"/.test(js)],
     [true, true, true]);
+check("local window: no VPN download (it would vanish with the window), the saved file is named instead",
+    [/link\.hidden = LOCAL;/.test(js), /saved\.hidden = !LOCAL;/.test(js), /Saved on this computer: \$\{dev\.conf\}/.test(js),
+     /<p class="sub" id="vpn-conf-saved" hidden><\/p>/.test(html)], [true, true, true, true]);
 check("index.html: the administrative-access bar, hidden until needed",
     [/<section class="card admin-bar" id="admin-bar" hidden/.test(html), /id="admin-on"/.test(html)], [true, true]);
 check("act() confirms DESTRUCTIVE actions", /async function act\(cmd\) \{\s*if \(C\.DESTRUCTIVE\.has\(cmd\.action\)\)/.test(js), true);

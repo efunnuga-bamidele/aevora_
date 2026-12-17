@@ -299,6 +299,12 @@
                 const link = $("#vpn-conf-link");
                 link.href = conf;
                 link.download = `${dev.name}.conf`;
+                // R44-41: the local window's downloads land in cockpit-desktop's temporary HOME and vanish
+                // with it; the CLI has already saved the person's own copy, so name that file instead.
+                link.hidden = LOCAL;
+                const saved = $("#vpn-conf-saved");
+                saved.textContent = `Saved on this computer: ${dev.conf}`;
+                saved.hidden = !LOCAL;
                 $("#vpn-conf").textContent = dev.conf_text;
                 $("#vpn-qr").hidden = false;
                 add.elements.name.value = "";

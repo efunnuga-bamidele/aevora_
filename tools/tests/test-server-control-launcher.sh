@@ -49,7 +49,7 @@ result "without Google Chrome it falls back to novrin-web-app server-control" "$
 
 r=0; rm -f "${WORK}/calls"
 HOME="${WORK}/home" PATH="${BIN}:/usr/bin:/bin" bash "${WINDOW}" "${URL}" > /dev/null 2>&1 || r=1
-for want in "--app=${URL}" "--user-data-dir=${WORK}/home/chrome" --no-sandbox --no-first-run; do has "${WORK}/calls" "${want}" || r=1; done
+for want in "--app=${URL}" "--user-data-dir=${WORK}/home/chrome" --no-sandbox --test-type --no-first-run; do has "${WORK}/calls" "${want}" || r=1; done
 result "the window is Chrome --app on the page, with a throwaway profile under cockpit-desktop's HOME" "${r}"
 
 r=0

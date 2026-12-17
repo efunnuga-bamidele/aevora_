@@ -156,7 +156,7 @@ kept plasma/look-and-feel/org.novrin.mac.desktop/metadata.json plasma/look-and-f
      plasma/look-and-feel/org.novrin.dawn.desktop/metadata.json plasma/look-and-feel/org.kde.breeze.desktop/metadata.json \
      plasma/desktoptheme/novrin plasma/desktoptheme/default color-schemes/NovrinDawn.colors color-schemes/NovrinDusk.colors \
      icons/hicolor icons/breeze icons/breeze-dark icons/breeze_cursors/cursors icons/Adwaita icons/default \
-     icons/Novrin icons/NovrinDark icons/NovrinCoast icons/NovrinSage icons/NovrinEmber icons/NovrinGoldenGate icons/NovrinGoldenGate-Clear icons/WhiteSur icons/WhiteSur-dark icons/Fluent icons/Colloid icons/Papirus \
+     icons/Novrin icons/NovrinDark icons/NovrinCoast icons/NovrinSage icons/NovrinEmber icons/NovrinGoldenGate icons/NovrinGoldenGate-Dark icons/NovrinGoldenGate-Tinted icons/NovrinGoldenGate-Clear icons/WhiteSur icons/WhiteSur-dark icons/Fluent icons/Colloid icons/Papirus \
      aurorae/themes/NovrinDawn aurorae/themes/WhiteSur-dark aurorae/themes/Fluent-round Kvantum/Novrin Kvantum/NovrinDark \
      wallpapers/Novrin/contents/images/3840x2160.png backgrounds/novrin-extra
 result "Novrin's looks, the curated looks and Plasma's fallbacks stay (org.novrin.*, Breeze Global Theme, default style, Breeze icons)" $?

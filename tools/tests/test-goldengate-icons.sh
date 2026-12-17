@@ -31,12 +31,20 @@ cat > "${W}/apps/scalable/org.novrin.files.svg" <<'SVG'
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" fill="#0a0"/></svg>
 SVG
 ln -s alpha.svg "${W}/apps/scalable/beta.svg"
+# WhiteSur also draws printer as a status icon, and a -symbolic icon must stay recolourable:
+# neither may be taken over by the glass themes, though both are some app's Icon=.
+mkdir -p "${W}/status/16"
+cp "${W}/apps/scalable/org.novrin.files.svg" "${W}/apps/scalable/printer.svg"
+cp "${W}/apps/scalable/printer.svg" "${W}/status/16/printer.svg"
+cp "${W}/apps/scalable/printer.svg" "${W}/apps/scalable/gamma-symbolic.svg"
 printf 'GNU GENERAL PUBLIC LICENSE\nVersion 3\n' > "${WORK}/COPYING"
 desk() { printf '[Desktop Entry]\nType=Application\nName=%s\nIcon=%s\n\n[Desktop Action new]\nIcon=alpha\n' "$2" "$2" > "$1"; }
 desk "${A}/beta.desktop" beta
 desk "${A}/sub/files.desktop" org.novrin.files
 desk "${A}/none.desktop" not-in-whitesur
 desk "${A}/path.desktop" /opt/thing/alpha.png
+desk "${A}/print.desktop" printer
+desk "${A}/sym.desktop" gamma-symbolic
 NOTE="vinceliuice/WhiteSur-icon-theme 2026-09-10 (73d8040)"
 gen() { python3 -I "${GEN}" --src "${W}" --applications "${A}" --license "${WORK}/COPYING" --source-note "${NOTE}" "$@"; }
 
@@ -45,6 +53,11 @@ gen --out "${OUT}" --extra brave-browser --emit-svg --sizes 32,64 --jobs 2 > "${
 result "the generator succeeds on the fixture" "${rc}"
 grep -q '^make-goldengate-icons: 3 icons (2 drawings), 2 sizes, 4 themes' "${WORK}/log"
 result "one-line summary: 3 icons from 2 drawings" $?
+
+for n in printer gamma-symbolic; do
+    [[ -z "$(find "${OUT}" -name "${n}.*")" ]]
+    result "${n}: left to WhiteSur (drawn outside apps, or symbolic)" $?
+done
 
 # --- Novrin's tray icons stay: --status-from links Novrin's status folders in -----------------------
 mkdir -p "${WORK}/st/light" "${WORK}/st/dark"

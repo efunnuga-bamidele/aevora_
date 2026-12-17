@@ -10,7 +10,7 @@ Last updated: 17 Dec 2026. Read this first in any new session.
   - Novrin's own apps keep Novrin's drawings. Novrin's tray and status icons are linked in.
   - Each theme carries COPYING and a NOTICE.
 - **Choosing:** `novrin-quick icons auto|light|dark|tinted|clear`, and an Icons row under the Glass slider in the Control Centre while Lucent is on. Auto follows the look (Light for Lucent, Dark for Lucent Dark).
-- **Cost:** about 160 icons × 4 sizes × 4 themes, about 13 MB.
+- **Cost:** about 60 icons × 4 sizes × 4 themes, about 3.3 MB. Names WhiteSur also draws as toolbar, status, device or settings icons, and `-symbolic` names, are left to WhiteSur.
 - **After merge:** pick Lucent and try the four Icons pills live.
 
 ## Release forty-six: Novrin Lucent (Golden Gate style, part A of two)

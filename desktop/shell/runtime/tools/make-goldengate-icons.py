@@ -150,10 +150,16 @@ def plan(src, names):
     """{rendered name: [alias names]} for every name WhiteSur draws; links resolved."""
     scalable = src / "apps" / "scalable"
     real_dir = scalable.resolve()
+    # Icon lookup ignores Context and these themes come before WhiteSur, so a name WhiteSur also
+    # draws as an action, status, device, place or mime icon (printer, utilities-terminal,
+    # dialog-information) would turn toolbars and the tray into glossy app tiles: leave those,
+    # and every -symbolic name (it must stay recolourable), to WhiteSur.
+    elsewhere = {Path(f).stem for top in src.iterdir() if top.is_dir() and top.name not in ("apps", "apps@2x")
+                 for _, _, files in os.walk(top) for f in files}
     by_target = {}
     for name in sorted(names):
         path = scalable / f"{name}.svg"
-        if excluded(name) or not path.exists():
+        if excluded(name) or name.endswith("-symbolic") or name in elsewhere or not path.exists():
             continue
         by_target.setdefault(path.resolve(), []).append(name)
     renders = {}
@@ -173,7 +179,7 @@ def write_theme(theme_dir, theme, name, inherits, sizes, license_text, source_no
         index += [f"[apps/{s}]", f"Size={s}", "Type=Fixed", "Context=Applications", ""]
     if status:  # Novrin's own tray and status icons, linked in so they win over WhiteSur's
         index += ["[status]", "Size=64", "MinSize=16", "MaxSize=512", "Type=Scalable", "Context=Status", ""]
-        (theme_dir / "status").symlink_to(status, target_is_directory=True)
+        (theme_dir / "status").symlink_to(status.resolve(), target_is_directory=True)
     (theme_dir / "index.theme").write_text("\n".join(index), encoding="utf-8")
     (theme_dir / "COPYING").write_text(license_text, encoding="utf-8")
     (theme_dir / "NOTICE").write_text(

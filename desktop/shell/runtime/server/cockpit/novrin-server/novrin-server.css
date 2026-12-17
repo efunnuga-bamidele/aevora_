@@ -65,89 +65,91 @@ code, pre { font-family: ui-monospace, "Cascadia Mono", "Noto Sans Mono", monosp
 .sub { color: var(--nv-text-2); font-size: 13px; }
 [hidden] { display: none !important; }
 
-.top { display: flex; align-items: center; gap: 14px; margin: 0 auto 18px; max-width: 1280px; }
+.top { display: flex; align-items: center; gap: 14px; margin: 0 auto 14px; max-width: 1280px; }
 .top .sub { margin: 2px 0 0; }
+.content { max-width: 1280px; margin: 0 auto; }
 
-/* R45-10: a side menu of the sections, in groups; under 900px it becomes a drawer. R45-12: compact, as
-   the page sits in Cockpit's shell (about 1000px wide in a 1280px window) beside Cockpit's own menu. */
-.layout { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 18px; align-items: start; max-width: 1280px; margin: 0 auto; }
-.content { min-width: 0; }
-.sidebar {
-    position: sticky;
-    top: 16px;
-    max-height: calc(100vh - 32px);
-    overflow-y: auto;
-    padding: 10px 6px;
+/* R45-14: the sections as a glass bar across the top, under the title (R45-10's side menu sat beside
+   Cockpit's own, two menus on the left). Wide: two rows of groups, Apps and Network then Security,
+   Storage and System, each group a small label over its items, scrolling sideways together if the
+   window is too narrow for them. Phone: one row that scrolls. The edges fade where there is more. */
+.topbar {
+    max-width: 1280px;
+    margin: 0 auto 18px;
+    padding: 6px;
     border-radius: var(--nv-r-card);
     border: 1px solid var(--nv-border);
     background: var(--nv-glass);
     -webkit-backdrop-filter: var(--nv-blur);
     backdrop-filter: var(--nv-blur);
     box-shadow: 0 18px 40px rgba(3, 6, 20, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.06);
-    scrollbar-width: thin;
 }
-.nav-group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }  /* a long label ends in an ellipsis */
-.nav-group + .nav-group { margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, 0.06); }
-.nav-head { margin: 0 0 2px; padding: 0 10px; font-size: 10px; font-weight: 650; letter-spacing: 0.08em; text-transform: uppercase; color: var(--nv-text-2); }
+.nav-scroll {
+    display: grid;
+    grid-template-columns: max-content;
+    gap: 4px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+    scroll-padding-inline: 24px;
+    scrollbar-width: none;
+    border-radius: calc(var(--nv-r-card) - 6px);
+    --fade-l: 0px;
+    --fade-r: 0px;
+    /* A mask uses only alpha: #fff is fully shown. */
+    -webkit-mask-image: linear-gradient(90deg, transparent 0, #fff var(--fade-l), #fff calc(100% - var(--fade-r)), transparent 100%);
+    mask-image: linear-gradient(90deg, transparent 0, #fff var(--fade-l), #fff calc(100% - var(--fade-r)), transparent 100%);
+}
+.nav-scroll::-webkit-scrollbar { display: none; }
+.nav-scroll.more-left { --fade-l: 28px; }
+.nav-scroll.more-right { --fade-r: 28px; }
+.nav-row { display: flex; align-items: stretch; }
+.nav-group { display: flex; flex-direction: column; gap: 1px; padding: 2px 2px; }
+.nav-group + .nav-group { margin-left: 3px; padding-left: 6px; border-left: 1px solid rgba(255, 255, 255, 0.08); }
+.nav-head { margin: 0; padding: 0 8px; font-size: 10px; line-height: 14px; font-weight: 650; letter-spacing: 0.08em; text-transform: uppercase; color: var(--nv-text-2); white-space: nowrap; }
+.nav-items { display: flex; gap: 1px; }
 .nav-item {
     position: relative;
-    display: flex;
+    display: inline-flex;
     align-items: center;
-    gap: 9px;
-    width: 100%;
-    min-height: var(--nv-touch);
-    padding: 0 10px;
+    gap: 6px;
+    flex: 0 0 auto;
+    min-height: 34px;
+    padding: 0 7px;
     border-radius: var(--nv-r-button);
     border: 1px solid transparent;
     background: transparent;
     color: var(--nv-text-2);
     font: inherit;
     font-size: 13px;
-    text-align: left;
+    white-space: nowrap;
     cursor: pointer;
+    scroll-snap-align: start;
     transition: background var(--nv-hover-ms) var(--nv-ease), color var(--nv-hover-ms) var(--nv-ease), transform var(--nv-hover-ms) var(--nv-ease);
 }
-.nav-item span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.nav-item:hover { color: var(--nv-text); background: rgba(255, 255, 255, 0.05); transform: translateX(2px); }
+.nav-item:hover { color: var(--nv-text); background: rgba(255, 255, 255, 0.05); transform: translateY(-1px); }
 .nav-item[aria-current="page"] {
     color: #fff;
-    background: linear-gradient(90deg, rgba(74, 108, 240, 0.34), rgba(255, 255, 255, 0.06));
+    background: linear-gradient(180deg, rgba(74, 108, 240, 0.36), rgba(255, 255, 255, 0.06));
     border-color: var(--nv-border);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
-.nav-item[aria-current="page"]::before {
+.nav-item[aria-current="page"]::after {
     content: "";
     position: absolute;
-    left: -6px;
-    top: 10px;
-    bottom: 10px;
-    width: 3px;
-    border-radius: 3px;
-    background: linear-gradient(180deg, var(--nv-accent), var(--nv-accent-3));
+    left: 10px;
+    right: 10px;
+    bottom: 2px;
+    height: 2px;
+    border-radius: 2px;
+    background: linear-gradient(90deg, var(--nv-accent), var(--nv-accent-3));
 }
 .nav-item[aria-current="page"] .ico { color: var(--nv-highlight); }
 .nav-item .ico { width: 18px; height: 18px; }
 .ico { width: 20px; height: 20px; flex: 0 0 auto; }
-.menu-btn {
-    display: none;
-    align-items: center;
-    justify-content: center;
-    width: var(--nv-touch);
-    height: var(--nv-touch);
-    flex: 0 0 auto;
-    padding: 0;
-    border-radius: var(--nv-r-button);
-    border: 1px solid var(--nv-border);
-    background: var(--nv-glass);
-    color: var(--nv-text);
-    cursor: pointer;
-    -webkit-backdrop-filter: var(--nv-blur);
-    backdrop-filter: var(--nv-blur);
-}
-.menu-btn .ico { width: 22px; height: 22px; }
-.scrim { display: none; }
-/* With a mouse the whole menu fits a 900px-tall window; touch keeps the 44px targets. */
-@media (min-width: 900px) and (pointer: fine) { .nav-item { min-height: 34px; } }
+/* Compact for a mouse; any touch screen gets the 44px targets. */
+@media (any-pointer: coarse) { .nav-item { min-height: var(--nv-touch); } }
 
 .panel { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 18px; align-items: start; animation: rise var(--nv-layout-ms) var(--nv-ease); }
 #p-apps { grid-template-columns: 1fr; }
@@ -190,10 +192,11 @@ code, pre { font-family: ui-monospace, "Cascadia Mono", "Noto Sans Mono", monosp
 .btn:disabled { opacity: 0.45; cursor: default; transform: none; filter: none; }
 .btn.ghost { background: rgba(255, 255, 255, 0.06); border-color: var(--nv-border); color: var(--nv-text); }
 .btn.danger { background: linear-gradient(135deg, #e5484d, #b42335); }
-.btn:focus-visible, .nav-item:focus-visible, .menu-btn:focus-visible, input:focus-visible, select:focus-visible {
+.btn:focus-visible, .nav-item:focus-visible, input:focus-visible, select:focus-visible {
     outline: 2px solid var(--nv-highlight);
     outline-offset: 2px;
 }
+.topbar .nav-item:focus-visible { outline-offset: -2px; }  /* inside the bar, so its scroller does not clip it */
 .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 
 form.card label { display: grid; gap: 6px; margin-bottom: 12px; color: var(--nv-text-2); font-size: 13px; }
@@ -299,34 +302,14 @@ dialog[open] .dialog { animation: rise var(--nv-layout-ms) var(--nv-ease); }
 .dialog .target { font-weight: 600; overflow-wrap: anywhere; }
 .dialog .actions { justify-content: flex-end; }
 
-/* R45-10: under 900px (R45-12: raised for the page inside Cockpit's shell) the side menu hides
-   behind the header's menu button and opens as a drawer. novrin-server.js closes it at this width too. */
-@media (max-width: 899px) {
-    .layout { display: block; }
-    .menu-btn { display: inline-flex; }
-    .sidebar {
-        position: fixed;
-        top: 0;
-        bottom: 0;
-        left: 0;
-        z-index: 20;
-        width: min(300px, 86vw);
-        max-height: none;
-        border-radius: 0 var(--nv-r-card) var(--nv-r-card) 0;
-        background: linear-gradient(170deg, rgba(32, 41, 96, 0.94), rgba(14, 19, 48, 0.96));
-        transform: translateX(-105%);
-        visibility: hidden;
-        transition: transform var(--nv-layout-ms) var(--nv-ease), visibility 0s linear var(--nv-layout-ms);
-    }
-    .sidebar.open { transform: none; visibility: visible; transition: transform var(--nv-layout-ms) var(--nv-ease); }
-    .scrim { display: block; position: fixed; inset: 0; z-index: 19; background: rgba(4, 6, 18, 0.5); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
-    .scrim[hidden] { display: none; }
-}
-
 /* Phones (over Tailscale): one column, full-width controls. */
 @media (max-width: 640px) {
     body { padding: 14px 10px 32px; }
     h1 { font-size: 22px; }
+    /* R45-14: the bar's two rows become one row that scrolls; the second row's first group gets a divider. */
+    .nav-scroll { display: flex; }
+    .nav-row { display: contents; }
+    .nav-row + .nav-row > .nav-group:first-child { margin-left: 3px; padding-left: 6px; border-left: 1px solid rgba(255, 255, 255, 0.08); }
     .panel { grid-template-columns: 1fr; gap: 12px; }
     .card { padding: 16px; }
     .row, .row.app { grid-template-columns: minmax(0, 1fr); }

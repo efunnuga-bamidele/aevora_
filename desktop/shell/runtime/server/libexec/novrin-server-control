@@ -11,6 +11,11 @@ DESKTOP="${ROOT}/usr/libexec/cockpit-desktop"
 WINDOW="${ROOT}/usr/libexec/novrin-server/novrin-server-control-window"
 PAGE=/cockpit/@localhost/novrin-server/index.html
 if [[ -x "${DESKTOP}" && -x "${WINDOW}" ]] && command -v google-chrome-stable > /dev/null 2>&1; then
+    # R45-11: without XDG_SESSION_ID, Cockpit's bridge does not register its own polkit agent for this
+    # session. Plasma's agent already holds the session, so Cockpit's registration would fail with "An
+    # authentication agent already exists for the given subject" and "Turn on administrative access"
+    # could never work. pkexec then asks through Plasma's own password dialog.
+    unset XDG_SESSION_ID
     BROWSER="${WINDOW}" exec "${DESKTOP}" "${PAGE}"
 fi
 exec novrin-web-app server-control

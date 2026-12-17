@@ -25,8 +25,8 @@ is() { [[ "$(ini_get "$1" "$2" "$3")" == "$4" ]]; }
 
 # --- the two Global Themes ------------------------------------------------------------------------
 # look id, colour scheme / window frame / Kvantum theme, icons, pointer, wallpaper
-for row in "lucent NovrinLucent Novrin NovrinCursors Novrin" \
-           "lucent-dark NovrinLucentDark NovrinDark NovrinCursorsDark NovrinGlassNavy"; do
+for row in "lucent NovrinLucent NovrinGoldenGate NovrinCursors Novrin" \
+           "lucent-dark NovrinLucentDark NovrinGoldenGate-Dark NovrinCursorsDark NovrinGlassNavy"; do
     read -r look theme icons cursor wallpaper <<< "${row}"
     lnf="${RUNTIME}/look-and-feel/org.novrin.${look}.desktop"
     d="${lnf}/contents/defaults"
@@ -36,8 +36,11 @@ for row in "lucent NovrinLucent Novrin NovrinCursors Novrin" \
     [[ -s "${d}" ]] || continue
     is "${d}" '[kdeglobals][General]' ColorScheme "${theme}"
     result "${look}: colour scheme ${theme}" $?
-    { is "${d}" '[kdeglobals][Icons]' Theme "${icons}" && [[ -d "${RUNTIME}/icons/${icons}" ]]; }
-    result "${look}: icons ${icons} (a Novrin icon theme)" $?
+    # Golden Gate is generated at image build time (make-goldengate-icons.py), not kept in the sources.
+    { is "${d}" '[kdeglobals][Icons]' Theme "${icons}" \
+        && grep -qF "for gg in NovrinGoldenGate:WhiteSur NovrinGoldenGate-Dark:WhiteSur-dark" "${BUILD}" \
+        && grep -qF "${icons}:" <<< "$(grep -F 'for gg in NovrinGoldenGate:' "${BUILD}")"; }
+    result "${look}: icons ${icons} (Novrin Golden Gate, generated and asserted by build.sh)" $?
     is "${d}" '[plasmarc][Theme]' name novrin-lucent
     result "${look}: Plasma style novrin-lucent" $?
     { is "${d}" '[kwinrc][org.kde.kdecoration2]' library org.kde.kwin.aurorae \

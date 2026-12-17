@@ -149,7 +149,9 @@ grep -q '^jq ' "${WORK}/calls.json" && ! grep -qF 'secret-qr' "${WORK}/calls.jso
 result "vpn add-device --json: the SVG is in no argv, not on stderr and in no file" $?
 ns vpn add-device laptop && [[ "$(cat "${OUT}")" == "conf=${COPIES}/laptop.conf" && ! -s "${ERR}" ]] && ! called '^qrencode' \
     && ! called '^jq'
-result "vpn add-device laptop (no --json): stdout is only conf=<user copy>, no QR off a terminal, no jq" $?
+r=$?
+[[ ${r} -eq 0 ]] || { echo "     stdout: $(head -c 400 "${OUT}")"; echo "     stderr: $(head -c 400 "${ERR}")"; grep -E '^(qrencode|jq)' "${CALLS}" | sed 's/^/     called: /'; }
+result "vpn add-device laptop (no --json): stdout is only conf=<user copy>, no QR off a terminal, no jq" ${r}
 ! ns vpn add-device tablet --yaml && ! grep -qxF tablet "${W}/devices.list"
 result "vpn add-device tablet --yaml: usage, nothing added" $?
 

@@ -329,7 +329,24 @@
         const panel = $("#p-names");
         await busy(null, $("#public-name"), async () => { $("#public-name-show").textContent = (await act(B.publicNameShow())).trim(); });
         await busy(null, $("#duckdns"), async () => { $("#duckdns-status").textContent = (await act(B.duckdnsStatus())).trim(); });
+        await busy(null, $("#remote"), async () => {
+            const r = (await overview()).remote;
+            // null: the overview could not read the setting (no administrative access), not "off".
+            $("#remote-state").textContent = r == null ? "Unknown (needs administrative access)" : r.on ? `On: ${r.url}` : "Off";
+        });
         return panel;
+    }
+    function wireRemote() {
+        const card = $("#remote");
+        for (const [id, build] of [["#remote-on", B.remoteOn], ["#remote-off", B.remoteOff]])
+            $(id).addEventListener("click", (e) => busy(e.currentTarget, card, async () => {
+                try {
+                    const out = await act(build());
+                    if (out != null) showOut(card, out);
+                } finally {
+                    loadNames();  // a failed "remote on" has still set the name: show the state either way
+                }
+            }));
     }
     function wireNames() {
         const pn = $("#public-name");
@@ -574,6 +591,7 @@
     wireBackups();
     wireVpn();
     wireNames();
+    wireRemote();
     wireExpose();
     wireSecurity();
     wireSamba();

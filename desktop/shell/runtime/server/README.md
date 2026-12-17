@@ -119,10 +119,19 @@ site. The key never leaves this server: it stays in Caddy's own folder, readable
 
 ## Remote access through Tailscale
 
-`novrin-server remote on` makes Caddy answer on this machine's Tailscale name
-(`https://<host>.<tailnet>.ts.net/`, with `:<port>` for each app) with real certificates. Log in to
-Tailscale first (`sudo tailscale up`) and turn on HTTPS certificates in the Tailscale admin console.
-Only your own Tailscale devices can reach those names. `novrin-server remote off` stops it.
+Caddy can answer on this machine's Tailscale name (`https://<host>.<tailnet>.ts.net/`, with
+`:<port>` for each app) with real certificates. In this order:
+
+1. `sudo tailscale up`, and log in.
+2. Turn on HTTPS certificates in the Tailscale admin console (DNS, then HTTPS Certificates).
+3. `sudo novrin-server remote on` (or press Turn on in Novrin Server Control's Public name tab (Remote access)). It now checks the certificate: it waits up to a minute for
+   `https://<host>.<tailnet>.ts.net/` to answer with a trusted certificate, and if none arrives it
+   says so and where to look (`journalctl -u caddy`, `ausearch -m avc -ts recent`).
+
+Only your own Tailscale devices can reach those names. `novrin-server remote off` stops it. A small
+SELinux module (`novrin-tailscale`) lets Caddy reach tailscaled's socket for the certificates. If you
+have changed SELinux settings yourself (`setsebool -P`, `semanage`) and `remote on` still fails, load it
+again after the update: `sudo semodule -i /usr/share/novrin-server/selinux/novrin-tailscale.cil`.
 
 ## Funnel: public, and off by default
 

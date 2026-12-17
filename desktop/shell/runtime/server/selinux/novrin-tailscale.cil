@@ -1,0 +1,23 @@
+; Novrin Server (R44-50): Caddy (httpd_t) gets the *.ts.net certificates from tailscaled through
+; /run/tailscale/tailscaled.sock. That folder is var_run_t by default, which Caddy may not write to,
+; and tailscaled runs as unconfined_service_t, which Caddy may not connect to. This module gives the
+; folder a type of its own and lets Caddy reach that one socket, nothing broader. CIL, so the image
+; build loads it with "semodule -i" and needs no compiler.
+
+; A run-time file type (as files_pid_file does): init_t (systemd's RuntimeDirectory=) creates and
+; labels the folder, and the unconfined tailscaled creates the socket in it, which inherits the type.
+(type novrin_tailscale_run_t)
+(roletype object_r novrin_tailscale_run_t)
+(typeattributeset file_type (novrin_tailscale_run_t))
+(typeattributeset non_security_file_type (novrin_tailscale_run_t))
+(typeattributeset non_auth_file_type (novrin_tailscale_run_t))
+(typeattributeset pidfile (novrin_tailscale_run_t))
+(filecon "/run/tailscale(/.*)?" any (system_u object_r novrin_tailscale_run_t ((s0) (s0))))
+
+; Caddy: into the folder, onto the socket, and to the tailscaled at its other end. connectto names
+; unconfined_service_t because tailscaled has no domain of its own; for a path socket Caddy still
+; needs write on its file type, but an abstract socket of any unconfined service is reachable too.
+; Narrowing that needs a domain for tailscaled (a later change).
+(allow httpd_t novrin_tailscale_run_t (dir (search)))
+(allow httpd_t novrin_tailscale_run_t (sock_file (getattr write)))
+(allow httpd_t unconfined_service_t (unix_stream_socket (connectto)))

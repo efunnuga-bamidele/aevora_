@@ -660,6 +660,17 @@ cmd_cockpit_cert() {
 }
 
 # --- remote access: Tailscale, Funnel, DNS --------------------------------------------------------
+REMOTE_CERT_WAIT="${NOVRIN_SERVER_CERT_WAIT:-60}"  # seconds "remote on" waits for the certificate (R44-51)
+REMOTE_CERT_ERR=""  # curl's last error from remote_cert_ok, for the message when it gives up
+remote_cert_ok() {  # NAME: Caddy answers https://NAME/ on this machine with a certificate curl trusts
+    local end=$((SECONDS + REMOTE_CERT_WAIT))
+    # Any HTTP status means the TLS handshake, and so the certificate, worked. Never -k. --max-time: an
+    # answer that never comes ends the attempt instead of hanging "remote on".
+    until REMOTE_CERT_ERR="$(curl -sS -o /dev/null --connect-timeout 5 --max-time 10 --resolve "$1:443:127.0.0.1" "https://$1/" 2>&1)"; do
+        ((SECONDS < end)) || return 1
+        sleep 2
+    done
+}
 cmd_remote() {
     local f="${ROOT}/etc/default/tailscaled" name
     case "${1:-}" in
@@ -676,6 +687,10 @@ cmd_remote() {
             systemctl restart caddy.service
             systemctl --no-block start novrin-cockpit-cert.service 2>/dev/null || true  # R44-40: Cockpit's name list
             systemctl try-restart novrin-homepage.service || true
+            remote_cert_ok "${name}" || die "remote access is on in Caddy, but no certificate for ${name} arrived within ${REMOTE_CERT_WAIT} s.
+  Check that HTTPS certificates are on in the Tailscale admin console (DNS page, HTTPS Certificates).
+  Look at \"journalctl -u caddy\" and \"ausearch -m avc -ts recent\". Caddy will keep trying.
+  Last error: ${REMOTE_CERT_ERR:-none}"
             echo "Remote access is on: https://${name}/ (and :<port> for each app) from your Tailscale devices." ;;
         off)
             need_root

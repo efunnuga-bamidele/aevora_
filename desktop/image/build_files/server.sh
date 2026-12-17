@@ -8,7 +8,7 @@ SERVER="${RUNTIME}/server"
 # --- Fedora packages, installed so that nothing already in the image changes ---------------------
 # Their new dependencies may come in; an upgrade or removal of anything already installed fails.
 SERVER_RPMS=(cockpit cockpit-podman cockpit-storaged cockpit-networkmanager cockpit-files docker-cli docker-compose caddy borgmatic
-    fail2ban-server fail2ban-firewalld qrencode nss-tools jq)
+    fail2ban-server fail2ban-firewalld qrencode nss-tools jq policycoreutils)
 for p in restic samba podman tailscale netavark wireguard-tools miniupnpc; do
     rpm -q "${p}" >/dev/null || { echo "${p} is not in the image: Novrin Server expects it from the desktop" >&2; exit 1; }
 done
@@ -35,6 +35,14 @@ rm -rf /tmp/rpms-* /tmp/nevra-* /run/dnf
 # while Aurora's image has 6.2.0), and nothing already installed may change.
 put "${SERVER}/docker/novrin-docker.tmpfiles.conf" /usr/lib/tmpfiles.d/novrin-docker.conf
 put "${SERVER}/config/sysctl/60-novrin-server.conf" /usr/lib/sysctl.d/60-novrin-server.conf
+
+# R44-50: SELinux lets Caddy (httpd_t) reach tailscaled's socket for the *.ts.net certificates, and
+# nothing more (selinux/novrin-tailscale.cil: /run/tailscale gets a type of its own).
+semodule -i "${SERVER}/selinux/novrin-tailscale.cil"
+put "${SERVER}/selinux/novrin-tailscale.cil" /usr/share/novrin-server/selinux/novrin-tailscale.cil  # to load again by hand (README)
+semodule -l | grep -qx novrin-tailscale || { echo "the novrin-tailscale SELinux module is not installed" >&2; exit 1; }
+matchpathcon /run/tailscale/tailscaled.sock | grep -q ':novrin_tailscale_run_t:' \
+    || { echo "/run/tailscale is not labelled novrin_tailscale_run_t" >&2; exit 1; }
 
 # --- install: runtime files (every file of each folder, so new files are picked up) ------------
 server_install_tree() {  # HOW FROM TO [FIND-ARGS...]: each file find selects in FROM, same relative path in TO

@@ -58,6 +58,8 @@ const cases = [
     ["ssh on", B.sshOn(), [[N, "ssh", "on"], R, null]],
     ["ssh off", B.sshOff(), [[N, "ssh", "off"], R, null]],
     ["ssh status", B.sshStatus(), [[N, "ssh", "status"], T, null]],
+    ["remote on", B.remoteOn(), [[N, "remote", "on"], R, null]],
+    ["remote off", B.remoteOff(), [[N, "remote", "off"], R, null]],
     ["exit-node on", B.exitNodeOn(), [[N, "exit-node", "on"], R, null]],
     ["exit-node off", B.exitNodeOff(), [[N, "exit-node", "off"], R, null]],
     ["exit-node status", B.exitNodeStatus(), [[N, "exit-node", "status"], T, null]],
@@ -149,7 +151,7 @@ check("only the secret-taking commands have stdin", cases.filter(([, c]) => c.in
     ["backupSetupRest", "duckdns", "sambaAdd"]);
 
 // --- destructive actions ------------------------------------------------------------------------
-const WANT_DESTRUCTIVE = ["disable", "restore", "vpnRemoveDevice", "sambaRemove", "unban", "sshOff", "publicNameClear", "duckdnsOff", "exitNodeOff", "autoupdateNow",
+const WANT_DESTRUCTIVE = ["disable", "restore", "vpnRemoveDevice", "sambaRemove", "unban", "sshOff", "publicNameClear", "duckdnsOff", "exitNodeOff", "remoteOff", "autoupdateNow",
     "publicName", "expose", "duckdns", "backupSetupUsb", "backupSetupRest", "backupSetupSftp"];
 check("DESTRUCTIVE holds every destructive action", WANT_DESTRUCTIVE.filter((a) => !C.DESTRUCTIVE.has(a)), []);
 check("DESTRUCTIVE holds nothing else", [...C.DESTRUCTIVE].filter((a) => !WANT_DESTRUCTIVE.includes(a)), []);
@@ -221,6 +223,12 @@ check("local window: no VPN download (it would vanish with the window), the save
      /<p class="sub" id="vpn-conf-saved" hidden><\/p>/.test(html)], [true, true, true, true]);
 check("index.html: the administrative-access bar, hidden until needed",
     [/<section class="card admin-bar" id="admin-bar" hidden/.test(html), /id="admin-on"/.test(html)], [true, true]);
+check("the Public name panel has the Remote access card; its buttons go through act()",
+    [/r == null \? "Unknown \(needs administrative access\)" : r\.on \? `On: \$\{r\.url\}` : "Off"/.test(js),
+     /\} finally \{\s*loadNames\(\);/.test(js.slice(js.indexOf("function wireRemote"))),
+     html.includes('id="remote-state"'), html.includes('id="remote-on"'), html.includes('id="remote-off"'), /\bwireRemote\(\);/.test(js),
+        /act\(build\(\)\)/.test(js.slice(js.indexOf("function wireRemote"))), /\["#remote-on", B\.remoteOn\], \["#remote-off", B\.remoteOff\]/.test(js)],
+    [true, true, true, true, true, true, true, true]);
 check("act() confirms DESTRUCTIVE actions", /async function act\(cmd\) \{\s*if \(C\.DESTRUCTIVE\.has\(cmd\.action\)\)/.test(js), true);
 check("the VPN QR is an image from a Blob URL", /new Blob\(\[dev\.qr_svg\]/.test(js) && /URL\.createObjectURL/.test(js), true);
 check("the VPN panel lists vpn list's devices, each with a Remove that goes through act()",

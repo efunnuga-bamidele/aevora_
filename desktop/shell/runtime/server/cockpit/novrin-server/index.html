@@ -147,6 +147,17 @@
                 <button type="button" class="btn danger" id="duckdns-off">Turn off</button>
             </div>
         </form>
+        <div class="card" id="remote">
+            <h2>Remote access (Tailscale)</h2>
+            <p class="sub">First run <code>sudo tailscale up</code> and turn on HTTPS certificates in the Tailscale admin console (DNS page). Turning it on checks that the certificate arrived.</p>
+            <p id="remote-state"></p>
+            <pre class="out" hidden></pre>
+            <p class="err" role="alert" hidden></p>
+            <div class="actions">
+                <button type="button" class="btn" id="remote-on">Turn on</button>
+                <button type="button" class="btn danger" id="remote-off">Turn off</button>
+            </div>
+        </div>
     </section>
 
     <section class="panel" id="p-expose" data-panel="expose" hidden>

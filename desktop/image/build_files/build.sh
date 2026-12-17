@@ -1764,6 +1764,8 @@ if [[ "${NOVRIN_EDITION:-personal}" != server ]]; then  # R43-1: Server's CA tru
         || { echo "Normal edition: Server's Cockpit page is installed" >&2; exit 1; }  # R44-23
     [[ ! -e /usr/share/applications/org.novrin.server-control.desktop ]] \
         || { echo "Normal edition: Server's Novrin Server Control launcher is installed" >&2; exit 1; }  # R44-31
+    ! semodule -l | grep -qx novrin-tailscale \
+        || { echo "Normal edition: Server's novrin-tailscale SELinux module is installed" >&2; exit 1; }  # R44-50
 fi
 for f in /usr/lib/os-release /etc/os-release; do
     assert_line "${f}" 'NAME="Novrin"'

@@ -22,7 +22,12 @@ echo "${me} $*" >> "${CALLS}"
 # A message that curl reads from stdin (--data-binary @-) is recorded as well.
 if [[ "${me}" == curl && " $* " == *" @- "* ]]; then { printf 'stdin of curl: '; cat; echo; } >> "${CALLS}"; fi
 case "${me} $1" in
-    "curl "*) echo "${STUB_CURL:-OK}" ;;
+    "curl "*)
+        if [[ " $* " == *" --resolve "* ]]; then  # remote on's certificate check: the first STUB_CERT_FAILS fail
+            n=$(( $(cat "${CALLS}.cert" 2>/dev/null || echo 0) + 1 )); echo "${n}" > "${CALLS}.cert"
+            [[ ${n} -gt ${STUB_CERT_FAILS:-0} ]] || { echo "curl: (35) TLS connect error: tlsv1 alert internal error" >&2; exit 35; }
+        fi
+        echo "${STUB_CURL:-OK}" ;;
     "upnpc -s") [[ -z "${STUB_WAN:-}" ]] || echo "ExternalIPAddress = ${STUB_WAN}" ;;
     "upnpc -l") echo "${STUB_UPNP_LIST:-}" ;;
     "tailscale netcheck") [[ -z "${STUB_GLOBALV4:-}" ]] || printf '{\n\t"GlobalV4": "%s:41641"\n}\n' "${STUB_GLOBALV4}" ;;
@@ -346,6 +351,25 @@ result "headscale key alice: a reusable pre-auth key for user ID 1" $?
 ns headscale key bob; rc=$?
 [[ ${rc} -ne 0 ]] && grep -qF "no Headscale user 'bob'" "${ERR}" && ! called 'preauthkeys'
 result "headscale key for an unknown user says there is no such user" $?
+
+# --- remote on: the success line only once https://<name>/ answers with a trusted certificate (R44-51) ---
+V="${WORK}/remote"; mkroot "${V}"; export NOVRIN_SERVER_ROOT="${V}"
+ln -s stub "${STUBS}/sleep"
+rm -f "${CALLS}.cert"
+STUB_TSNAME=srv.tail1234.ts.net STUB_CERT_FAILS=1000 NOVRIN_SERVER_CERT_WAIT=0 ns remote on; rc=$?
+[[ ${rc} -ne 0 ]] && ! grep -q 'Remote access is on' "${OUT}" "${ERR}" \
+    && called '^curl -sS -o /dev/null --connect-timeout 5 --max-time 10 --resolve srv\.tail1234\.ts\.net:443:127\.0\.0\.1 https://srv\.tail1234\.ts\.net/$' \
+    && grep -qF 'Last error: curl: (35) TLS connect error: tlsv1 alert internal error' "${ERR}" \
+    && ! called '^curl .* (-k|--insecure)( |$)' && grep -q 'no certificate' "${ERR}" && grep -q 'HTTPS certificates' "${ERR}" \
+    && grep -q 'admin console' "${ERR}" && grep -q 'journalctl -u caddy' "${ERR}" && grep -q 'ausearch -m avc -ts recent' "${ERR}" \
+    && grep -q 'keep trying' "${ERR}" && grep -qx 'NOVRIN_SERVER_TS_NAME=srv.tail1234.ts.net' "${V}/var/lib/novrin-server/caddy.env"
+result "remote on: no certificate (curl fails): exits non-zero, no success line, says where to look and curl's last error; each try is time-limited; Caddy keeps the name" $?
+rm -f "${CALLS}.cert"
+STUB_TSNAME=srv.tail1234.ts.net STUB_CERT_FAILS=2 ns remote on; rc=$?
+[[ ${rc} -eq 0 && "$(grep -c -- '--resolve srv.tail1234.ts.net:443:127.0.0.1' "${CALLS}")" -eq 3 ]] \
+    && grep -qx 'Remote access is on: https://srv.tail1234.ts.net/ (and :<port> for each app) from your Tailscale devices.' "${OUT}"
+result "remote on: the certificate arrives on the third try: success line printed" $?
+rm -f "${STUBS}/sleep" "${CALLS}.cert"
 
 echo "novrin-server remote: ${pass} passed, ${fail} failed"
 exit $(( fail > 0 ))

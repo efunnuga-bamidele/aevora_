@@ -49,6 +49,7 @@ case "${me} $1" in
     "wg pubkey") read -r k; echo "pub-${k}" ;;
     "wg genpsk") echo "psk-${RANDOM}${RANDOM}" ;;
     "wg-quick strip") echo stripped ;;
+    "wg syncconf") cat "$3" > /dev/null ;;  # read it all, as wg does: an unread <(wg-quick strip) dies of SIGPIPE on fast runners
     "runuser -u") shift 3; exec "$@" ;;
     "ip -4") echo "2: wlp1s0    inet 192.168.50.20/24 brd 192.168.50.255 scope global dynamic wlp1s0" ;;
 esac
@@ -149,7 +150,9 @@ grep -q '^jq ' "${WORK}/calls.json" && ! grep -qF 'secret-qr' "${WORK}/calls.jso
 result "vpn add-device --json: the SVG is in no argv, not on stderr and in no file" $?
 ns vpn add-device laptop && [[ "$(cat "${OUT}")" == "conf=${COPIES}/laptop.conf" && ! -s "${ERR}" ]] && ! called '^qrencode' \
     && ! called '^jq'
-result "vpn add-device laptop (no --json): stdout is only conf=<user copy>, no QR off a terminal, no jq" $?
+r=$?
+[[ ${r} -eq 0 ]] || { echo "     stdout: $(head -c 400 "${OUT}")"; echo "     stderr: $(head -c 400 "${ERR}")"; grep -E '^(qrencode|jq)' "${CALLS}" | sed 's/^/     called: /'; }
+result "vpn add-device laptop (no --json): stdout is only conf=<user copy>, no QR off a terminal, no jq" ${r}
 ! ns vpn add-device tablet --yaml && ! grep -qxF tablet "${W}/devices.list"
 result "vpn add-device tablet --yaml: usage, nothing added" $?
 

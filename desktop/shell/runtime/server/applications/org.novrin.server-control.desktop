@@ -2,8 +2,9 @@
 Type=Application
 Name=Novrin Server Control
 Comment=Manage this server's apps and settings
-# R44-41: opens the page in its own window through cockpit-desktop, with no login page.
+# R44-41: opens the page in its own window through cockpit-desktop, with no login page; R45-12: in
+# Cockpit's shell, with the same menu as in the browser.
 Exec=/usr/libexec/novrin-server/novrin-server-control
 Icon=org.novrin.server-control
 Categories=System;
-StartupWMClass=chrome-127.0.0.90__cockpit_@localhost_novrin-server_index.html-Default
+StartupWMClass=chrome-127.0.0.90__novrin-server-Default

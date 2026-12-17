@@ -195,6 +195,7 @@ check("manifest.json is JSON, version 0", manifest && manifest.version, 0);
 check("manifest.json: a main-menu entry labelled Novrin Server at index.html (URL /novrin-server)", entry && [entry.label, entry.path], ["Novrin Server", "index.html"]);
 check("manifest.json lets the VPN QR load from a Blob URL", /img-src[^;]*\bblob:/.test((manifest && manifest["content-security-policy"]) || ""), true);
 const html = read("index.html");
+const js = read("novrin-server.js"), cj = read("commands.js"), css = read("novrin-server.css");
 check("index.html loads Cockpit, commands.js and the page script, in order",
     [...html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/g)].map((m) => m[1]), ["../base1/cockpit.js", "commands.js", "novrin-server.js"]);
 check("index.html: no inline <script> code", [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)].filter((m) => !/\bsrc=/.test(m[1]) || m[2].trim() !== "").length, 0);
@@ -202,8 +203,63 @@ check("index.html: no inline handlers or style attributes", /\son[a-z]+=|\sstyle
 check("index.html: no external URLs", (html.match(/(?:src|href)="(?:https?:)?\/\/[^"]*"|https?:\/\/[A-Za-z0-9]/g) || []), []);
 check("index.html: a panel for every section", ["apps", "overview", "backups", "vpn", "names", "expose", "security", "samba", "headscale", "garage", "exitnode", "reach", "updates", "trust"]
     .filter((p) => !html.includes(`id="p-${p}"`) || !html.includes(`data-panel="${p}">`)), []);
+// R45-10: a side menu in place of the tab pills; a drawer behind a menu button under 900px (R45-12).
+const panels = [...html.matchAll(/<section class="panel" id="p-([a-z]+)" data-panel="([a-z]+)"/g)].map((m) => [m[1], m[2]]);
+const navHtml = (html.match(/<nav class="sidebar" id="sidebar"[^>]*>([\s\S]*?)<\/nav>/) || ["", ""])[1];
+const navItems = [...navHtml.matchAll(/<button type="button" class="nav-item" data-panel="([a-z]+)"[^>]*>([\s\S]*?)<\/button>/g)].map((m) => [m[1], m[2]]);
+check("sidebar: there are panels and a sidebar (nav#sidebar)", [panels.length > 10, panels.every(([a, b]) => a === b), navItems.length > 10], [true, true, true]);
+check("sidebar: every panel has exactly one item", panels.filter(([p]) => navItems.filter(([n]) => n === p).length !== 1).map(([p]) => p), []);
+check("sidebar: every item points at an existing panel", navItems.filter(([n]) => !panels.some(([p]) => p === n)).map(([n]) => n), []);
+check("sidebar: every button in it is an item", (navHtml.match(/<button\b/g) || []).length, navItems.length);
+const groups = [...navHtml.matchAll(/<div class="nav-group" role="group" aria-labelledby="(nav-[a-z]+)">\s*<h2 class="nav-head" id="([^"]+)">([^<]+)<\/h2>([\s\S]*?)<\/div>/g)];
+check("sidebar: items sit in labelled groups (Apps, Network, Security, Storage, System)",
+    [groups.map((g) => g[3]), groups.every((g) => g[1] === g[2]), groups.reduce((n, g) => n + (g[4].match(/class="nav-item"/g) || []).length, 0)],
+    [["Apps", "Network", "Security", "Storage", "System"], true, navItems.length]);
+check("sidebar: the Apps item starts current", /class="nav-item" data-panel="apps" aria-current="page"/.test(navHtml), true);
+check("sidebar: each item has an inline SVG line icon in currentColor and a label",
+    navItems.filter(([, b]) => !/^<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor"[^>]*aria-hidden="true"[^>]*>[\s\S]+<\/svg><span>[^<]+<\/span>$/.test(b)).map(([n]) => n), []);
+check("sidebar: the icons reference nothing outside (no href, use, image, url(), xmlns)",
+    /\b(href|xlink:href|src)=|<use\b|<image\b|url\(|xmlns/.test(navHtml + (html.match(/<button[^>]*id="menu-btn"[\s\S]*?<\/button>/) || [""])[0]), false);
+check("sidebar: the old tab bar is gone", [/class="tabs"|id="tabs"/.test(html), /#tabs\b/.test(js), /\.tabs\b/.test(css)], [false, false, false]);
+check("sidebar: show() marks the current item, the items open their panels, and loaders has one per panel",
+    [/\$\$\("#sidebar \[data-panel\]"\)\) \{\s*if \(b\.dataset\.panel === name\) b\.setAttribute\("aria-current", "page"\)/.test(js),
+     /show\(b\.dataset\.panel\);/.test(js), [...((js.match(/const loaders = \{([\s\S]*?)\n    \};/) || ["", ""])[1]).matchAll(/\b([a-z]+):/g)].map((m) => m[1]).sort()],
+    [true, true, panels.map(([p]) => p).sort()]);
+const menuBtn = (html.match(/<button[^>]*id="menu-btn"[^>]*>/) || [""])[0];
+check("sidebar: the menu button is in the header, with aria-expanded and aria-controls the sidebar",
+    [/<header class="top">\s*<button type="button" class="menu-btn" id="menu-btn"/.test(html), /aria-expanded="false"/.test(menuBtn), /aria-controls="sidebar"/.test(menuBtn), /aria-label="[^"]+"/.test(menuBtn)],
+    [true, true, true, true]);
+const block = (src, at) => { const i = src.indexOf(at); if (i < 0) return ""; let d = 0, j = src.indexOf("{", i); for (let k = j; k < src.length; k++) { if (src[k] === "{") d++; else if (src[k] === "}" && --d === 0) return src.slice(j, k + 1); } return ""; };
+const phone = block(css, "@media (max-width: 899px)");
+check("CSS: under 900px the sidebar is a hidden drawer and the menu button shows; above it the button is hidden",
+    [/\.menu-btn \{ display: inline-flex; \}/.test(phone), /\.sidebar \{[^}]*position: fixed;[^}]*transform: translateX\(-105%\);[^}]*visibility: hidden;/.test(phone),
+     /\.sidebar\.open \{[^}]*transform: none; visibility: visible;/.test(phone), /\.scrim \{ display: block;/.test(phone),
+     /^\.menu-btn \{\s*display: none;/m.test(css), /^\.scrim \{ display: none; \}/m.test(css)],
+    [true, true, true, true, true, true]);
+check("JS: the drawer toggles aria-expanded and closes on Esc, the backdrop and choosing an item",
+    [/menuBtn\.setAttribute\("aria-expanded", String\(open\)\)/.test(js), /ev\.key === "Escape" && sidebar\.classList\.contains\("open"\)\) drawer\(false/.test(js),
+     /scrim\.addEventListener\("click", \(\) => drawer\(false/.test(js), /show\(b\.dataset\.panel\);\s*if \(sidebar\.classList\.contains\("open"\)\) drawer\(false/.test(js)],
+    [true, true, true, true]);
+// R45-12: the page sits in Cockpit's shell beside Cockpit's own menu, about 1000px wide in a 1280px window.
+check("CSS: the side menu is compact (at most 190px, 13px type, icons kept) and a drawer below 900px, not 768px",
+    [(+((css.match(/\.layout \{[^}]*grid-template-columns: (\d+)px minmax/) || [])[1] || 999)) <= 190,
+     /\.nav-item \{[^}]*font-size: 13px;/.test(css), /\.nav-item \.ico \{ width: 18px; height: 18px; \}/.test(css),
+     phone !== "", !css.includes("767px") && !css.includes("768px")],
+    [true, true, true, true, true]);
+// Review of R45-10: focus must not leave the open drawer, and a drawer left open by widening must not strand focus.
+const drawerFn = block(js, "function drawer(open, refocus)");
+check("JS: the drawer's width in JS is the CSS's (matchMedia on the same query)",
+    (js.match(/const DRAWER = window\.matchMedia\("(\(max-width: \d+px\))"\);/) || [])[1], "(max-width: 899px)");
+check("JS: while the drawer is open the content and the header (but its menu button) are inert",
+    [/const behind = \[\$\("\.content"\), \.\.\.\[\.\.\.\$\("header\.top"\)\.children\]\.filter\(\(n\) => n !== menuBtn\)\];/.test(js),
+     /for \(const n of behind\) n\.inert = open;/.test(drawerFn)],
+    [true, true]);
+check("JS: widening past the drawer width closes it, and focus returns to the menu button only while it shows",
+    [/DRAWER\.addEventListener\("change", \(\) => \{ if \(!DRAWER\.matches && sidebar\.classList\.contains\("open"\)\) drawer\(false\); \}\);/.test(js),
+     /else if \(refocus && menuBtn\.getClientRects\(\)\.length\) menuBtn\.focus\(\);/.test(drawerFn), /else if \(refocus\) menuBtn\.focus\(\)/.test(drawerFn)],
+    [true, true, false]);
+check("CSS: the sidebar items show keyboard focus", /\.nav-item:focus-visible/.test(css), true);
 check("index.html: one confirm dialog", (html.match(/<dialog\b/g) || []).length, 1);
-const js = read("novrin-server.js"), cj = read("commands.js");
 check("no innerHTML/outerHTML/insertAdjacentHTML/document.write in the JS",
     [js, cj].map((t) => /\.(innerHTML|outerHTML)\s*=|insertAdjacentHTML|document\.write/.test(t)), [false, false]);
 check("no innerHTML = assignment with a variable", [js, cj].some((t) => /innerHTML\s*\+?=\s*[A-Za-z_$`]/.test(t)), false);
@@ -235,7 +291,6 @@ check("the VPN panel lists vpn list's devices, each with a Remove that goes thro
     [html.includes('id="vpn-devices"'), /C\.parse\.vpnDevices\(await act\(B\.vpnList\(\)\)\)/.test(js),
         /\$\("#vpn-devices"\)/.test(js), /act\(B\.vpnRemoveDevice\(d\.name\)\)/.test(js)], [true, true, true, true]);
 check("commands.js uses no DOM or cockpit", /\b(document|window|cockpit)\./.test(cj.replace(/^\s*\/\/.*$/gm, "")), false);
-const css = read("novrin-server.css");
 check("CSS: one column under 640px", /@media \(max-width: 640px\)[\s\S]*grid-template-columns: 1fr/.test(css), true);
 check("CSS: a reduced-motion rule", /@media \(prefers-reduced-motion: reduce\)\s*\{[\s\S]*(animation|transition): none/.test(css), true);
 check("CSS: the navy glass tokens", ["165deg", "#4a6cf0", "#3554d1", "#eef2ff", "rgba(226, 232, 255, 0.76)", "rgba(255, 255, 255, 0.085)",

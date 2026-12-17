@@ -78,7 +78,7 @@ for theme in Novrin NovrinDark hicolor; do
     put "${SERVER}/icons/org.novrin.server-control.svg" "/usr/share/icons/${theme}/scalable/apps/org.novrin.server-control.svg"
     gtk-update-icon-cache -f "/usr/share/icons/${theme}" 2>/dev/null || true
 done
-assert_line /usr/share/applications/org.novrin.server-control.desktop 'Exec=novrin-web-app server-control'
+assert_line /usr/share/applications/org.novrin.server-control.desktop 'Exec=/usr/libexec/novrin-server/novrin-server-control'
 assert_line /usr/share/applications/org.novrin.server-control.desktop 'Icon=org.novrin.server-control'
 put "${SERVER}/systemd/caddy-novrin-server.conf" /usr/lib/systemd/system/caddy.service.d/50-novrin-server.conf
 server_install_tree put "${SERVER}/systemd" /usr/lib/systemd/system -maxdepth 1 \( -name '*.service' -o -name '*.timer' -o -name '*.target' -o -name '*.path' \)
@@ -131,13 +131,18 @@ put "${SERVER}/config/forgejorunner/novrin-runner.sysusers" /usr/lib/sysusers.d/
 # their own [Install] section; they are never systemctl-enabled.
 # podman-auto-update.timer: containers follow their tag nightly at 04:00 (its drop-in above).
 # novrin-ca-trust (R43-1): Caddy's public root into the system trust store, at boot and when it changes.
-systemctl enable cockpit.socket podman.socket caddy.service podman-auto-update.timer novrin-ca-trust.path novrin-ca-trust.service
-for unit in cockpit.socket podman.socket caddy.service tailscaled.service podman-auto-update.timer novrin-ca-trust.path novrin-ca-trust.service; do
+# novrin-cockpit-cert (R44-40): Cockpit on 9090 carries a certificate signed by that root, renewed when due.
+systemctl enable cockpit.socket podman.socket caddy.service podman-auto-update.timer novrin-cockpit-cert.timer novrin-ca-trust.path novrin-ca-trust.service
+for unit in cockpit.socket podman.socket caddy.service tailscaled.service podman-auto-update.timer novrin-cockpit-cert.timer novrin-ca-trust.path novrin-ca-trust.service; do
     systemctl is-enabled "${unit}" >/dev/null || { echo "${unit} not enabled" >&2; exit 1; }
 done
 # novrin-ca-trust-user (R43-2): each person's NSS database (Chrome, Brave) trusts that anchor too, at
 # login and when it changes. User units, in their own folder so the system-unit install above skips them.
 put_exec "${SERVER}/libexec/novrin-ca-trust-user" /usr/libexec/novrin-server/novrin-ca-trust-user
+# R44-41: Novrin Server Control's launcher and window (cockpit-desktop, Chrome --app).
+put_exec "${SERVER}/libexec/novrin-server-control" /usr/libexec/novrin-server/novrin-server-control
+put_exec "${SERVER}/libexec/novrin-server-control-window" /usr/libexec/novrin-server/novrin-server-control-window
+test -x /usr/libexec/cockpit-desktop || { echo "cockpit-desktop is missing (cockpit-ws): Novrin Server Control needs it" >&2; exit 1; }
 for unit in novrin-ca-trust-user.service novrin-ca-trust-user.path; do
     put "${SERVER}/systemd/user/${unit}" "/usr/lib/systemd/user/${unit}"
 done

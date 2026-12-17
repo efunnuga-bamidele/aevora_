@@ -1,0 +1,15 @@
+# Novrin Server (R44-40): Cockpit's certificate on 9090, signed by Caddy's local root, for the LAN,
+# Tailscale and VPN names (novrin-server cockpit-cert). Renewed only when due; Cockpit restarts then.
+[Unit]
+Description=Novrin Server: Cockpit's certificate from this server's own CA
+After=caddy.service
+# A failure that does not go away (a bad name, an unreadable root key) stops after 5 tries, not every 30 s forever.
+StartLimitIntervalSec=10min
+StartLimitBurst=5
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/novrin-server cockpit-cert
+# The boot run can race Caddy's first start, before it has made its root: try again a little later.
+Restart=on-failure
+RestartSec=30

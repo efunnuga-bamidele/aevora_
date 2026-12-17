@@ -1,0 +1,15 @@
+#!/usr/bin/bash
+# Novrin Server Control's window (R44-41), started by cockpit-desktop as its BROWSER with the page's
+# address (http://127.0.0.90/cockpit/@localhost/novrin-server/index.html). It runs inside
+# cockpit-desktop's namespace: no network but that loopback address, uid 0 mapped to the person, HOME a
+# temporary folder cockpit-desktop removes afterwards.
+# - --app: an app window, with no tabs or address bar. Its Wayland app id is
+#   chrome-127.0.0.90__cockpit_@localhost_novrin-server_index.html-Default, the launcher's
+#   StartupWMClass, so the dock groups it as its own app.
+# - --no-sandbox: Chrome refuses to run as (mapped) root without it; cockpit-desktop passes it too.
+#   --test-type hides the infobar about that flag. The window reaches nothing but the local page.
+# - --user-data-dir under that HOME: a throwaway profile, apart from the person's own Chrome.
+set -euo pipefail
+[[ $# -eq 1 && "$1" == http://127.0.0.90/* ]] || { echo "usage: novrin-server-control-window http://127.0.0.90/..." >&2; exit 2; }
+exec google-chrome-stable --no-sandbox --test-type --no-first-run --no-default-browser-check \
+    --user-data-dir="${HOME}/chrome" --app="$1"

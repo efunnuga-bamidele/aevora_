@@ -1751,6 +1751,9 @@ if [[ "${NOVRIN_EDITION:-personal}" != server ]]; then  # R43-1: Server's CA tru
     for unit in novrin-ca-trust.path novrin-ca-trust.service; do
         [[ ! -e "/usr/lib/systemd/system/${unit}" ]] || { echo "Normal edition: Server's ${unit} is installed" >&2; exit 1; }
     done
+    for unit in novrin-cockpit-cert.service novrin-cockpit-cert.timer; do  # R44-40
+        [[ ! -e "/usr/lib/systemd/system/${unit}" ]] || { echo "Normal edition: Server's ${unit} is installed" >&2; exit 1; }
+    done
     for unit in novrin-ca-trust-user.path novrin-ca-trust-user.service; do  # R43-2: nor its user units and helper
         [[ ! -e "/usr/lib/systemd/user/${unit}" && ! -e "/etc/systemd/user/default.target.wants/${unit}" ]] \
             || { echo "Normal edition: Server's ${unit} is installed" >&2; exit 1; }

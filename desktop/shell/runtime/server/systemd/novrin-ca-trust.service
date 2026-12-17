@@ -7,6 +7,8 @@ Description=Novrin Server: trust Caddy's local root certificate
 [Service]
 Type=oneshot
 ExecStart=/usr/bin/novrin-server ca-trust
+# R44-40: a new root also means a new certificate for Cockpit on 9090.
+ExecStartPost=/usr/bin/systemctl --no-block start novrin-cockpit-cert.service
 # The boot run can race Caddy's first start and read a half-written root.crt; the path unit's start
 # then merges into that failing job. Try again a few seconds later.
 Restart=on-failure

@@ -18,6 +18,8 @@ novrin-server: turn the self-hosted apps of Novrin Server on and off.
                                           backups, updates, HTTPS root) as JSON; needs no root, no secrets
   novrin-server ca                        Caddy's local root certificate and how to trust it
   novrin-server ca-trust                  (novrin-ca-trust.service) put Caddy's root in the system trust store
+  novrin-server cockpit-cert              (novrin-cockpit-cert.service) Cockpit's certificate on 9090, signed by
+                                          Caddy's root, for the LAN, Tailscale and VPN names; renewed when due
   novrin-server remote on|off|status      HTTPS through Tailscale (real *.ts.net certificates)
   novrin-server funnel on <id> [--yes] | off | status
                                           publish ONE app on the public internet (Tailscale Funnel)

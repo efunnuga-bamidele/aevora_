@@ -75,6 +75,14 @@ const cases = [
     ["ca", B.ca(), [[N, "ca"], T, null]],
 ];
 for (const [name, got, want] of cases) check(`builds ${name}`, shape(got), want);
+cases.push(["open link (local window)", B.openLink("https://novrin.local:8415/"), [["xdg-open", "https://novrin.local:8415/"], null, null]]);
+check("open link: xdg-open as the person, no superuser, no stdin", shape(B.openLink("https://novrin.local:8415/")),
+    [["xdg-open", "https://novrin.local:8415/"], null, null]);
+check("open link: only http(s), never javascript:, data:, file: or an option",
+    ["javascript:alert(1)", "data:text/html,x", "file:///etc/passwd", "--help", "", null, "https://a b/"].map((u) => throws(() => B.openLink(u))),
+    [true, true, true, true, true, true, true]);
+check("the local window is cockpit-desktop's 127.0.0.90 only",
+    ["127.0.0.90", "127.0.0.9", "novrin.local", "localhost", "127.0.0.900"].map(C.isLocalWindow), [true, false, false, false, false]);
 const built = new Set(cases.map(([, c]) => c.action));
 check("every builder is covered above", Object.keys(B).filter((k) => !built.has(k)), []);
 check("every command names its action", cases.every(([, c]) => typeof c.action === "string" && c.action in B), true);
@@ -201,6 +209,18 @@ check("the page spawns in one place, and runs commands only through act()",
     [(js.match(/cockpit\.spawn\(/g) || []).length, (js.match(/\brun\(/g) || []).length], [1, 2]);
 check("the VPN download and shown text use conf_text, not the path", [/new Blob\(\[dev\.conf_text\]/.test(js), /textContent = dev\.conf_text/.test(js), /new Blob\(\[dev\.conf\]/.test(js)], [true, true, false]);
 check("turnOn always confirms", /async function turnOn[\s\S]*?const ok = await ask\(\{ title: `Turn on \$\{a\.name\}\?`[\s\S]*?if \(!ok\) return;[\s\S]*?B\.enable\(a\.id\)/.test(js), true);
+check("local window: links leave through act(B.openLink(...)), only when LOCAL",
+    [/const LOCAL = C\.isLocalWindow\(window\.location\.hostname\);/.test(js),
+     /function wireLocal\(\) \{\s*if \(!LOCAL\) return;/.test(js), /act\(B\.openLink\(href\)\)/.test(js), /\n    wireLocal\(\);/.test(js)],
+    [true, true, true, true]);
+check("local window: administrative access through the superuser bridge pkexec, then a reload",
+    [/proxy\("cockpit\.Superuser", "\/superuser"\)/.test(js), /su\.Start\("pkexec"\)/.test(js), /su\.Current !== "none"/.test(js)],
+    [true, true, true]);
+check("local window: no VPN download (it would vanish with the window), the saved file is named instead",
+    [/link\.hidden = LOCAL;/.test(js), /saved\.hidden = !LOCAL;/.test(js), /Saved on this computer: \$\{dev\.conf\}/.test(js),
+     /<p class="sub" id="vpn-conf-saved" hidden><\/p>/.test(html)], [true, true, true, true]);
+check("index.html: the administrative-access bar, hidden until needed",
+    [/<section class="card admin-bar" id="admin-bar" hidden/.test(html), /id="admin-on"/.test(html)], [true, true]);
 check("act() confirms DESTRUCTIVE actions", /async function act\(cmd\) \{\s*if \(C\.DESTRUCTIVE\.has\(cmd\.action\)\)/.test(js), true);
 check("the VPN QR is an image from a Blob URL", /new Blob\(\[dev\.qr_svg\]/.test(js) && /URL\.createObjectURL/.test(js), true);
 check("the VPN panel lists vpn list's devices, each with a Remove that goes through act()",

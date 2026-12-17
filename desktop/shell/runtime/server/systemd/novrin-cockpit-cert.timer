@@ -1,0 +1,14 @@
+# Novrin Server (R44-40): check Cockpit's certificate a few minutes after boot and every day. A new
+# root (novrin-ca-trust.path) or a changed name is picked up at the next run.
+[Unit]
+Description=Novrin Server: renew Cockpit's certificate when due
+
+[Timer]
+OnBootSec=2min
+OnCalendar=*-*-* 03:30
+RandomizedDelaySec=30min
+Persistent=true
+Unit=novrin-cockpit-cert.service
+
+[Install]
+WantedBy=timers.target

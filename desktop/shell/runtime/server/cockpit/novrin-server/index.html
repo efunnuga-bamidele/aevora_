@@ -16,6 +16,15 @@
     </div>
 </header>
 
+<section class="card admin-bar" id="admin-bar" hidden aria-live="polite">
+    <div class="card-head">
+        <h2>Administrative access is off</h2>
+        <button type="button" class="btn" id="admin-on">Turn on administrative access</button>
+    </div>
+    <p class="sub">The window asks for your password when it opens. If you skipped that, you can still look around; turning apps on or off and changing settings needs it.</p>
+    <p class="err" hidden></p>
+</section>
+
 <nav class="tabs" id="tabs" aria-label="Sections">
     <button type="button" data-panel="apps" aria-current="page">Apps</button>
     <button type="button" data-panel="overview">Overview</button>
@@ -103,6 +112,7 @@
             <div class="qr" id="vpn-qr" hidden>
                 <img id="vpn-qr-img" alt="QR code for the WireGuard app">
                 <a class="btn ghost" id="vpn-conf-link" download>Download the .conf file</a>
+                <p class="sub" id="vpn-conf-saved" hidden></p>
                 <pre class="out" id="vpn-conf"></pre>
             </div>
         </form>

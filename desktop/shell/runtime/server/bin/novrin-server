@@ -13,6 +13,8 @@
 #                                           backups, updates, HTTPS root) as JSON; needs no root, no secrets
 #   novrin-server ca                        Caddy's local root certificate and how to trust it
 #   novrin-server ca-trust                  (novrin-ca-trust.service) put Caddy's root in the system trust store
+#   novrin-server cockpit-cert              (novrin-cockpit-cert.service) Cockpit's certificate on 9090, signed by
+#                                           Caddy's root, for the LAN, Tailscale and VPN names; renewed when due
 #   novrin-server remote on|off|status      HTTPS through Tailscale (real *.ts.net certificates)
 #   novrin-server funnel on <id> [--yes] | off | status
 #                                           publish ONE app on the public internet (Tailscale Funnel)
@@ -601,6 +603,62 @@ cmd_ca_trust() {
     echo "Caddy's local root certificate is trusted on this machine (${CA_ANCHOR#"${ROOT}"})."
 }
 
+# cockpit-cert (R44-40, novrin-cockpit-cert.service/.timer): https://<host>:9090 (Cockpit, Novrin Server
+# Control) carries a certificate signed by Caddy's local root, the one "Trust this server" installs, in
+# place of Cockpit's own self-signed one. Its names: the LAN name, the Tailscale name when set,
+# localhost, 127.0.0.1, ::1 and the VPN's 10.66.0.1. A new one (30 days, new key) is made when there is
+# none, the root changed, the names changed, or it ends within 10 days; Cockpit restarts only then.
+COCKPIT_CERT_DAYS=30
+COCKPIT_CERT_RENEW_S=864000
+cockpit_cert_names() {
+    local ts
+    printf 'DNS:%s\n' "$(server_name)"
+    ts="$(env_get caddy NOVRIN_SERVER_TS_NAME)"
+    [[ -n "${ts}" ]] && printf 'DNS:%s\n' "${ts}"
+    printf '%s\n' DNS:localhost 'IP:127.0.0.1' 'IP:::1' 'IP:10.66.0.1'
+}
+cmd_cockpit_cert() {
+    [[ $# -eq 0 ]] || usage
+    local auth="${ROOT}${CADDY_CA%/root.crt}" dir="${ROOT}/etc/cockpit/ws-certs.d" names san cn work
+    local cert="${dir}/50-novrin-server.cert" key="${dir}/50-novrin-server.key" seen="${STATE}/cockpit-cert.names"
+    need_root  # Caddy's folder is root's: a normal user would see no root and do nothing silently
+    [[ -f "${auth}/root.crt" && -f "${auth}/root.key" ]] || { echo "Caddy has not made its root yet; nothing to do."; return 0; }
+    names="$(cockpit_cert_names)"
+    while IFS= read -r n; do  # one name per line: a name with a space in it is refused, not split
+        [[ "${n}" =~ ^(DNS:[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?|IP:[0-9A-Fa-f.:]+)$ ]] \
+            || die "cockpit-cert: \"${n}\" is not a usable name; nothing changed"
+    done <<< "${names}"
+    if [[ -f "${cert}" && -f "${key}" && "$(cat "${seen}" 2>/dev/null)" == "${names}" ]] \
+        && openssl verify -CAfile "${auth}/root.crt" "${cert}" > /dev/null 2>&1 \
+        && openssl x509 -in "${cert}" -noout -checkend "${COCKPIT_CERT_RENEW_S}" > /dev/null 2>&1; then
+        return 0
+    fi
+    san="$(paste -sd, <<< "${names}")"
+    # The subject is a fixed short name (a CN holds 64 characters at most); the SAN carries the names.
+    cn="Novrin Server Cockpit"
+    work="$(mktemp -d)"
+    # shellcheck disable=SC2064 # expand the folder now: the trap may run after this function's locals are gone
+    trap "rm -rf '${work}'" EXIT  # the new key never outlives this run, even when a write below dies
+    # The new key and certificate are made in a private folder, then moved in: key first, so Cockpit
+    # never pairs a new certificate with the old key.
+    if ! (umask 077
+          openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "${work}/k" 2>/dev/null \
+          && openssl req -new -x509 -key "${work}/k" -CA "${auth}/root.crt" -CAkey "${auth}/root.key" \
+                -subj "/CN=${cn}" -days "${COCKPIT_CERT_DAYS}" -addext "subjectAltName=${san}" \
+                -addext 'basicConstraints=critical,CA:FALSE' -addext 'keyUsage=critical,digitalSignature' \
+                -addext 'extendedKeyUsage=serverAuth' -out "${work}/c" 2>/dev/null \
+          && openssl verify -CAfile "${auth}/root.crt" "${work}/c" > /dev/null 2>&1); then
+        rm -rf "${work}"; die "cockpit-cert: could not make a certificate signed by Caddy's root; nothing changed"
+    fi
+    mkdir -p "${dir}" "${STATE}"
+    safe_write "${key}" 0600 < "${work}/k"
+    safe_write "${cert}" 0644 < "${work}/c"
+    rm -rf "${work}"; trap - EXIT
+    printf '%s\n' "${names}" | safe_write "${seen}" 0644
+    systemctl try-restart cockpit.service 2>/dev/null || true
+    echo "Cockpit's certificate (${COCKPIT_CERT_DAYS} days) is signed by Caddy's root for: ${san//DNS:/}"
+}
+
 # --- remote access: Tailscale, Funnel, DNS --------------------------------------------------------
 cmd_remote() {
     local f="${ROOT}/etc/default/tailscaled" name
@@ -616,12 +674,14 @@ cmd_remote() {
             [[ -n "${name}" ]] || die "Tailscale is not logged in: run \"sudo tailscale up\" first (and turn on HTTPS certificates in the Tailscale admin console)"
             env_put caddy NOVRIN_SERVER_TS_NAME "${name}"
             systemctl restart caddy.service
+            systemctl --no-block start novrin-cockpit-cert.service 2>/dev/null || true  # R44-40: Cockpit's name list
             systemctl try-restart novrin-homepage.service || true
             echo "Remote access is on: https://${name}/ (and :<port> for each app) from your Tailscale devices." ;;
         off)
             need_root
             env_del caddy NOVRIN_SERVER_TS_NAME
             systemctl restart caddy.service
+            systemctl --no-block start novrin-cockpit-cert.service 2>/dev/null || true  # R44-40: Cockpit's name list
             echo "Caddy no longer answers on the Tailscale name. (Tailscale itself stays on.)" ;;
         status)
             name="$(env_get caddy NOVRIN_SERVER_TS_NAME)"
@@ -794,6 +854,7 @@ case "${1:-}" in
     secret) shift; cmd_secret "$@" ;;
     ca) cmd_ca ;;
     ca-trust) shift; cmd_ca_trust "$@" ;;
+    cockpit-cert) shift; cmd_cockpit_cert "$@" ;;
     remote) shift; cmd_remote "$@" ;;
     funnel) shift; cmd_funnel "$@" ;;
     dns53) shift; cmd_dns53 "$@" ;;

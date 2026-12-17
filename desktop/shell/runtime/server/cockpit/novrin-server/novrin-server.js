@@ -30,9 +30,12 @@
         return String(v);
     };
 
+    const LOCAL = C.isLocalWindow(window.location.hostname);
     function message(e) {
         if (e && e.problem === "access-denied")
-            return "This needs administrative access: turn it on at the top of Cockpit, then try again.";
+            return LOCAL
+                ? "This needs administrative access: press \u201cTurn on administrative access\u201d at the top and enter your password."
+                : "This needs administrative access: turn it on at the top of Cockpit, then try again.";
         if (e && e.problem === "not-found") return "novrin-server is not installed on this machine.";
         return ((e && (e.message || e.problem)) || String(e)).trim();
     }
@@ -296,6 +299,12 @@
                 const link = $("#vpn-conf-link");
                 link.href = conf;
                 link.download = `${dev.name}.conf`;
+                // R44-41: the local window's downloads land in cockpit-desktop's temporary HOME and vanish
+                // with it; the CLI has already saved the person's own copy, so name that file instead.
+                link.hidden = LOCAL;
+                const saved = $("#vpn-conf-saved");
+                saved.textContent = `Saved on this computer: ${dev.conf}`;
+                saved.hidden = !LOCAL;
                 $("#vpn-conf").textContent = dev.conf_text;
                 $("#vpn-qr").hidden = false;
                 add.elements.name.value = "";
@@ -537,6 +546,31 @@
         if (b.dataset.refresh !== "reach") b.addEventListener("click", () => loaders[b.dataset.refresh]());
         else b.addEventListener("click", loadReach);
     }
+    // R44-41: the local window (cockpit-desktop). Links leave through xdg-open, as the window has no
+    // network; administrative access is asked for through the system's password prompt (pkexec).
+    function wireLocal() {
+        if (!LOCAL) return;
+        document.addEventListener("click", (ev) => {
+            const a = ev.target instanceof Element ? ev.target.closest("a[href]") : null;
+            const href = a ? a.getAttribute("href") : "";
+            if (!/^https?:/i.test(href)) return;
+            ev.preventDefault();
+            Promise.resolve(act(B.openLink(href))).catch(() => {});
+        });
+        const bar = $("#admin-bar");
+        const su = cockpit.dbus(null, { bus: "internal" }).proxy("cockpit.Superuser", "/superuser");
+        const sync = () => { bar.hidden = !su.valid || su.Current !== "none"; };
+        su.wait(sync);
+        su.addEventListener("changed", sync);
+        $("#admin-on").addEventListener("click", (ev) => busy(ev.currentTarget, bar, async () => {
+            if (!(su.Bridges || []).includes("pkexec"))
+                throw new Error("This window cannot ask for administrative access here; run sudo novrin-server in a terminal instead.");
+            await su.Start("pkexec");
+            window.location.reload();
+        }));
+    }
+
+    wireLocal();
     wireBackups();
     wireVpn();
     wireNames();

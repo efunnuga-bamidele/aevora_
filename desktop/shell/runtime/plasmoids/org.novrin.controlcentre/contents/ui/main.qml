@@ -27,6 +27,8 @@ PlasmoidItem {
     property string motion: "fluid"
     // Novrin Lucent's Glass, Solid (0) to Clear (100): novrin-quick status glass=.
     property int glass: 60
+    // Novrin Lucent's icon mode, auto light dark tinted clear: novrin-quick status icons=.
+    property string icons: "auto"
     // Novrin Updates (novrin-update status): auto is "on", "off" or "" (no updater).
     property string updAuto: ""
     property string updState: "idle"
@@ -74,6 +76,15 @@ PlasmoidItem {
         { id: "snappy", name: i18n("Snappy") },
         { id: "minimal", name: i18n("Minimal") }
     ]
+    // The four Golden Gate icon modes, pills under the Glass slider (novrin-quick icons <id>);
+    // auto is the Lucent look's own, so it lights the pill of that look's light or dark.
+    readonly property var iconModes: [
+        { id: "light", name: i18n("Light") },
+        { id: "dark", name: i18n("Dark") },
+        { id: "tinted", name: i18n("Tinted") },
+        { id: "clear", name: i18n("Clear") }
+    ]
+    readonly property string iconsShown: icons !== "auto" ? icons : (theme === "lucent-dark" ? "dark" : "light")
     readonly property bool darkSurface: Kirigami.Theme.backgroundColor.hslLightness < 0.5
     readonly property var tileColours: darkSurface
         ? { blue: "#0A84FF", green: "#30D158", orange: "#FF9F0A", redOrange: "#FF453A" }
@@ -185,6 +196,7 @@ PlasmoidItem {
             else if (key === "animations") animations = value;
             else if (key === "motion") motion = value;
             else if (key === "glass" && value !== "") glass = parseInt(value);
+            else if (key === "icons" && value !== "") icons = value;
         }
     }
 
@@ -585,6 +597,57 @@ PlasmoidItem {
                         color: Qt.alpha(Kirigami.Theme.textColor, 0.7)
                         font.pointSize: Kirigami.Theme.smallFont.pointSize
                         wrapMode: Text.Wrap
+                    }
+                    // Icons: one pill per Golden Gate icon mode, drawn as the Motion pills are.
+                    Text {
+                        Layout.topMargin: Kirigami.Units.smallSpacing
+                        text: i18n("Icons")
+                        color: Kirigami.Theme.textColor
+                        font.weight: Font.DemiBold
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: Kirigami.Units.smallSpacing
+                        Repeater {
+                            model: root.iconModes
+                            delegate: Rectangle {
+                                id: iconPill
+                                required property var modelData
+                                readonly property bool current: root.iconsShown === modelData.id
+                                Layout.fillWidth: true
+                                implicitHeight: Kirigami.Units.gridUnit * 1.6
+                                radius: height / 2
+                                color: current ? Kirigami.Theme.highlightColor : Qt.alpha(Kirigami.Theme.textColor, 0.08)
+                                border.width: iconsFocus.activeFocus ? 2 : 1
+                                border.color: current || iconsFocus.activeFocus ? Kirigami.Theme.highlightColor
+                                                                                : Qt.alpha(Kirigami.Theme.textColor, 0.25)
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: iconPill.modelData.name
+                                    color: iconPill.current ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.textColor
+                                    font.pointSize: Kirigami.Theme.smallFont.pointSize
+                                    font.weight: iconPill.current ? Font.DemiBold : Font.Normal
+                                }
+                                FocusScope {
+                                    id: iconsFocus
+                                    anchors.fill: parent
+                                    activeFocusOnTab: true
+                                    Accessible.role: Accessible.RadioButton
+                                    Accessible.name: i18n("Icons: %1", iconPill.modelData.name)
+                                    Accessible.checked: iconPill.current
+                                    Keys.onPressed: event => {
+                                        if (event.key === Qt.Key_Space || event.key === Qt.Key_Return) {
+                                            root.run("novrin-quick icons " + iconPill.modelData.id); event.accepted = true;
+                                        }
+                                    }
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.run("novrin-quick icons " + iconPill.modelData.id)
+                                }
+                            }
+                        }
                     }
                 }
             }

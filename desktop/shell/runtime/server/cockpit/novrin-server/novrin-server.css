@@ -97,8 +97,9 @@ code, pre { font-family: ui-monospace, "Cascadia Mono", "Noto Sans Mono", monosp
     border-radius: calc(var(--nv-r-card) - 6px);
     --fade-l: 0px;
     --fade-r: 0px;
-    -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 var(--fade-l), #000 calc(100% - var(--fade-r)), transparent 100%);
-    mask-image: linear-gradient(90deg, transparent 0, #000 var(--fade-l), #000 calc(100% - var(--fade-r)), transparent 100%);
+    /* A mask uses only alpha: #fff is fully shown. */
+    -webkit-mask-image: linear-gradient(90deg, transparent 0, #fff var(--fade-l), #fff calc(100% - var(--fade-r)), transparent 100%);
+    mask-image: linear-gradient(90deg, transparent 0, #fff var(--fade-l), #fff calc(100% - var(--fade-r)), transparent 100%);
 }
 .nav-scroll::-webkit-scrollbar { display: none; }
 .nav-scroll.more-left { --fade-l: 28px; }

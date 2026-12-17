@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# Novrin Server's SELinux module (R44-50): Caddy (httpd_t) may reach tailscaled's socket for the
+# *.ts.net certificates, and nothing more. Static: the CIL holds exactly its type, file context and
+# three allow rules (nothing on var_run_t, no permissive domain); server.sh installs and checks it,
+# and the Normal edition checks it is absent. With podman and the Aurora image (NOVRIN_SELINUX_IMAGE,
+# default 164ec3f7eabe) it also loads the module in a container; CI has neither and skips that.
+# Usage: bash tools/tests/test-server-selinux.sh
+set -uo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$(cd "${HERE}/../.." && pwd)"
+CIL="${ROOT}/desktop/shell/runtime/server/selinux/novrin-tailscale.cil"
+SH="${ROOT}/desktop/image/build_files/server.sh"
+BUILD="${ROOT}/desktop/image/build_files/build.sh"
+pass=0; fail=0
+result() { if [[ "$2" -eq 0 ]]; then pass=$((pass + 1)); echo "ok   $1"; else fail=$((fail + 1)); echo "FAIL $1"; fi; }
+
+# The CIL's statements, comments dropped, one per line with single spaces.
+rules() { sed 's/;.*//; s/[[:space:]]\+/ /g; s/^ //; s/ $//' "${CIL}" | grep -v '^$'; }
+want="$(cat <<'EOF'
+(type novrin_tailscale_run_t)
+(roletype object_r novrin_tailscale_run_t)
+(typeattributeset file_type (novrin_tailscale_run_t))
+(typeattributeset non_security_file_type (novrin_tailscale_run_t))
+(typeattributeset non_auth_file_type (novrin_tailscale_run_t))
+(typeattributeset pidfile (novrin_tailscale_run_t))
+(filecon "/run/tailscale(/.*)?" any (system_u object_r novrin_tailscale_run_t ((s0) (s0))))
+(allow httpd_t novrin_tailscale_run_t (dir (search)))
+(allow httpd_t novrin_tailscale_run_t (sock_file (getattr write)))
+(allow httpd_t unconfined_service_t (unix_stream_socket (connectto)))
+EOF
+)"
+[[ -f "${CIL}" ]] && diff <(printf '%s\n' "${want}") <(rules)
+result "novrin-tailscale.cil: its own run type, /run/tailscale's file context and the three Caddy rules, nothing else" $?
+
+! rules | grep -qE 'var_run_t|permissive|setenforce'
+result "novrin-tailscale.cil: no var_run_t rule, no permissive domain" $?
+
+[[ "$(rules | grep -cE '^\((allow|allowx|auditallow|dontaudit|typetransition|typemember|typechange) ')" -eq 3 ]] \
+    && ! rules | grep -E '^\(allow ' | grep -vq '^(allow httpd_t '
+result "novrin-tailscale.cil: only three allow rules, all for httpd_t, and no transitions" $?
+
+line_of() { grep -nF -- "$1" "${SH}" | head -n 1 | cut -d: -f1; }
+i="$(line_of "semodule -i \"\${SERVER}/selinux/novrin-tailscale.cil\"")"
+l="$(line_of 'semodule -l | grep -qx novrin-tailscale ||')"
+m="$(line_of 'matchpathcon /run/tailscale/tailscaled.sock | grep -q '"':novrin_tailscale_run_t:'")"
+[[ -n "${i}" && -n "${l}" && -n "${m}" && "${i}" -lt "${l}" && "${l}" -lt "${m}" ]]
+result "server.sh installs the module with semodule -i, then checks semodule -l and matchpathcon" $?
+
+sed -n '/^SERVER_RPMS=(/,/)/p' "${SH}" | grep -qw policycoreutils
+result "server.sh: policycoreutils (semodule, matchpathcon) is in SERVER_RPMS" $?
+
+grep -qF '! semodule -l | grep -qx novrin-tailscale ' "${BUILD}" \
+    && grep -qF "Normal edition: Server's novrin-tailscale SELinux module is installed" "${BUILD}"
+result "build.sh: the Normal edition checks the module is absent" $?
+
+# --- optional: load it into a Fedora policy in a container ---------------------------------------------
+IMAGE="${NOVRIN_SELINUX_IMAGE:-164ec3f7eabe}"
+if command -v podman >/dev/null 2>&1 && podman image exists "${IMAGE}" 2>/dev/null; then
+    out="$(podman run --rm -v "$(dirname "${CIL}"):/m:ro" --security-opt label=disable "${IMAGE}" sh -c \
+        'semodule -i /m/novrin-tailscale.cil 2>/dev/null && semodule -l | grep -x novrin-tailscale && matchpathcon /run/tailscale/tailscaled.sock &&
+         sesearch -A -s httpd_t -t novrin_tailscale_run_t -c sock_file && sesearch -A -s httpd_t -t unconfined_service_t -c unix_stream_socket &&
+         echo "var_run_t: $(sesearch -A -s httpd_t -t var_run_t -c sock_file -p write | wc -l)"' 2>&1)"
+    grep -qx novrin-tailscale <<< "${out}" && grep -q 'system_u:object_r:novrin_tailscale_run_t:s0' <<< "${out}" \
+        && grep -qF 'allow httpd_t novrin_tailscale_run_t:sock_file { getattr write };' <<< "${out}" \
+        && grep -qF 'allow httpd_t unconfined_service_t:unix_stream_socket connectto;' <<< "${out}" && grep -qx 'var_run_t: 0' <<< "${out}"
+    result "in ${IMAGE}: the module loads, labels the socket and allows Caddy's write and connectto, still not var_run_t" $?
+else
+    echo "skip the container check (no podman or no image ${IMAGE})"
+fi
+
+echo "novrin-server SELinux: ${pass} passed, ${fail} failed"
+exit $(( fail > 0 ))

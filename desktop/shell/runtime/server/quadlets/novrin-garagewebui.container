@@ -1,0 +1,23 @@
+# Novrin Server: Garage Web UI. Off by default unless it has [Install]; see docs/backends.md (runtime/server).
+# Host network, like Garage: Garage's admin API (13017) and S3 API (13018) listen on 127.0.0.1 only, so
+# this container must share the host's loopback to reach them. It listens on 127.0.0.1:13033 only
+# (HOST and PORT below); Caddy serves it on 8423 behind the web password. The admin token and the
+# endpoints come from secrets/garagewebui.env (0600), written by "novrin-server prepare garagewebui".
+[Unit]
+Description=Novrin Server: Garage Web UI
+Wants=network-online.target
+After=network-online.target
+OnFailure=novrin-server-alert@%n.service
+
+[Container]
+ContainerName=novrin-garagewebui
+Image=docker.io/khairul169/garage-webui:1.1.0@sha256:17c793551873155065bf9a022dabcde874de808a1f26e648d4b82e168806439c
+Network=host
+Environment=HOST=127.0.0.1
+Environment=PORT=13033
+EnvironmentFile=/var/lib/novrin-server/secrets/garagewebui.env
+
+[Service]
+ExecStartPre=/usr/bin/novrin-server prepare garagewebui
+Restart=on-failure
+TimeoutStartSec=900

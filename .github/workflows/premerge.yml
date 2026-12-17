@@ -228,6 +228,8 @@ jobs:
         run: bash tools/tests/test-server-cockpit-tls.sh
       - name: Novrin Server database browsers (Mongo Express and RedisInsight, behind the web password, with their database's password)
         run: bash tools/tests/test-server-db-guis.sh
+      - name: Novrin Server Garage Web UI and MQTTX Web (behind the web password, Mosquitto WebSocket on loopback only)
+        run: bash tools/tests/test-server-garage-mqtt-guis.sh
       - name: Novrin Server SELinux (Caddy may reach tailscaled's socket for ts.net certificates, nothing broader)
         run: bash tools/tests/test-server-selinux.sh
       - name: Novrin Server Control launcher (cockpit-desktop and a Chrome app window, no login page)
@@ -312,7 +314,7 @@ jobs:
           tools/tests/test-novrin-server-admin.sh
           desktop/shell/runtime/server/prepare.d/*.sh desktop/shell/runtime/server/hooks.d/*.sh
           desktop/shell/runtime/server/config/mosquitto/entry.sh tools/tests/test-novrin-server-remote.sh tools/tests/test-echo-edition.sh tools/tests/test-server-apps.sh
-          tools/build-server-manual.sh tools/tests/test-server-manual.sh tools/tests/test-server-ca-trust.sh tools/tests/test-server-cockpit-tls.sh tools/tests/test-server-db-guis.sh tools/tests/test-server-selinux.sh tools/tests/test-server-control-launcher.sh tools/tests/test-novrin-server-json.sh
+          tools/build-server-manual.sh tools/tests/test-server-manual.sh tools/tests/test-server-ca-trust.sh tools/tests/test-server-cockpit-tls.sh tools/tests/test-server-db-guis.sh tools/tests/test-server-garage-mqtt-guis.sh tools/tests/test-server-selinux.sh tools/tests/test-server-control-launcher.sh tools/tests/test-novrin-server-json.sh
           desktop/shell/runtime/server/libexec/novrin-ca-trust-user desktop/shell/runtime/server/libexec/novrin-server-control desktop/shell/runtime/server/libexec/novrin-server-control-window
 
   server-manual:

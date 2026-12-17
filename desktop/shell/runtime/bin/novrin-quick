@@ -377,9 +377,11 @@ lucent_kvantum() {  # lucent_kvantum GLASS: per-user copies of the Lucent Kvantu
         # Kvantum takes a theme in ~/.config/Kvantum before /usr/share's. The SVG is linked, so
         # an image update still reaches it; only [%General]'s two opacity keys differ.
         ln -sfn "${KVANTUM_SYSTEM}/${theme}/${theme}.svg" "${dir}/${theme}.svg"
-        awk -v w="$(( ($1 * 22 + 50) / 100 ))" -v m="$(( ($1 * 35 + 50) / 100 ))" '
-            /^\[/ { g = ($0 == "[%General]"); print; if (g) { print "reduce_window_opacity=" w; print "reduce_menu_opacity=" m }; next }
-            g && /^reduce_(window|menu)_opacity[ \t]*=/ { next }
+        # Kvantum lowers window opacity only for translucent windows, so Glass above Solid turns
+        # them on (with blur behind); at Solid (0) windows stay opaque.
+        awk -v w="$(( ($1 * 22 + 50) / 100 ))" -v m="$(( ($1 * 35 + 50) / 100 ))" -v t="$( (( $1 > 0 )) && echo true || echo false)" '
+            /^\[/ { g = ($0 == "[%General]"); print; if (g) { print "reduce_window_opacity=" w; print "reduce_menu_opacity=" m; print "translucent_windows=" t; print "blurring=true" }; next }
+            g && /^(reduce_(window|menu)_opacity|translucent_windows|blurring)[ \t]*=/ { next }
             { print }' "${src}" > "${dir}/${theme}.kvconfig.new" && mv "${dir}/${theme}.kvconfig.new" "${dir}/${theme}.kvconfig"
     done
 }

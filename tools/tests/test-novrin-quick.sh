@@ -398,6 +398,8 @@ kv_has() {  # kv_has THEME WINDOW MENU: the per-user Kvantum theme has these opa
     local f="${KVU}/$1/$1.kvconfig"
     [[ "$(section "${f}" %General | grep -c '^reduce_window_opacity=')" == 1 && "$(section "${f}" %General | grep -c '^reduce_menu_opacity=')" == 1 ]] \
         && section "${f}" %General | grep -qx "reduce_window_opacity=$2" && section "${f}" %General | grep -qx "reduce_menu_opacity=$3" \
+        && section "${f}" %General | grep -qx "translucent_windows=$([[ $2 -gt 0 ]] && echo true || echo false)" \
+        && [[ "$(section "${f}" %General | grep -c '^translucent_windows=')" == 1 ]] && section "${f}" %General | grep -qx 'blurring=true' \
         && grep -qx 'window.color=#FFFFFF' "${f}" && [[ "$(readlink "${KVU}/$1/$1.svg")" == "${WORK}/kvsys/$1/$1.svg" ]]
 }
 rm -f "${NRC}" "${SNAP}"; : > "${LOG}"; printf 'org.novrin.glass-navy.desktop' > "${WORK}/lnf"

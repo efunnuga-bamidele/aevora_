@@ -1,6 +1,22 @@
 # Aevora: project state (handover)
 
-Last updated: 13 Dec 2026. Read this first in any new session.
+Last updated: 17 Dec 2026. Read this first in any new session.
+
+## Release forty-six: Novrin Lucent (Golden Gate style, part A of two)
+
+- **What changed:** a new optional desktop style, Novrin Lucent, light and dark (`org.novrin.lucent*`), inspired by the ideas of macOS 27 "Golden Gate" and drawn in Novrin's own glass language:
+  - one 16 px window corner;
+  - title bars in the window colour, so they and the toolbar read as one strip;
+  - Novrin's own gem window buttons on the right;
+  - stronger blur;
+  - dimmed background windows;
+  - a Glass slider, Solid to Clear.
+
+  It is picked in the Control Centre (the "Lucent" dots) and works in both editions. Mockups and decisions are in the shared notes, `golden-gate/`.
+- **Switching back:** picking Lucent snapshots the person's KWin values in `~/.local/state/novrin/lucent-restore.ini`. Any other look writes them back exactly.
+- **Limits (KDE):** the title row and the toolbar stay two rows in most apps. Sidebars cannot run under the title row. Background windows are dimmed, not desaturated.
+- **Part B (next):** a "Novrin Golden Gate" icon theme generated from WhiteSur (Dele's choice, 17 Dec; GPL-3.0) with a glass polish, in light, dark, tinted and clear modes.
+- **After merge:** pick Lucent in the Control Centre on the laptop and check the slider and dimming live.
 
 ## Release twenty-four: Novrin
 

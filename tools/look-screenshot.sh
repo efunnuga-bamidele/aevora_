@@ -66,6 +66,21 @@ cp "${RUNTIME}/color-schemes/"*.colors "${SHARE}/color-schemes/"
 cp "${RUNTIME}/layouts/signature.js" "${RUNTIME}/layouts/classic.js" "${RUNTIME}/layouts/developer.js" \
     "${SHARE}/novrin/layouts/"
 cp -r "${RUNTIME}/icons/." "${SHARE}/icons/"
+# Lucent's Golden Gate icons are generated at image build time (build.sh): the same here, from the
+# host's WhiteSur, with Novrin's status icons linked in as the image links them.
+if [[ ${LOOK} == lucent || ${LOOK} == lucent-dark ]]; then
+    WS=/usr/share/icons/WhiteSur
+    [[ -d ${WS} ]] || WS=/run/host/usr/share/icons/WhiteSur
+    [[ -d ${WS}/apps/scalable ]] || die "Lucent's icons need WhiteSur in /usr/share/icons"
+    APPS=/usr/share/applications
+    [[ -d /run/host${APPS} ]] && APPS=/run/host${APPS}
+    printf 'GPL-3.0: see WhiteSur-icon-theme\n' > "${ROOT}/COPYING"
+    python3 -I "${RUNTIME}/tools/make-goldengate-icons.py" --src "${WS}" --out "${SHARE}/icons" \
+        --applications "${APPS}" --license "${ROOT}/COPYING" --source-note look-screenshot --sizes 48,64,128 \
+        --status-from "${SHARE}/icons/Novrin/scalable/status" "${SHARE}/icons/NovrinDark/scalable/status" \
+        --extra org.kde.dolphin system-file-manager org.kde.konsole utilities-terminal systemsettings \
+                preferences-system plasmadiscover org.kde.discover brave-browser org.kde.elisa >/dev/null
+fi
 mkdir -p "${SHARE}/aurorae/themes"   # the window frames, as build.sh puts them in /usr/share/aurorae/themes
 cp -r "${RUNTIME}/aurorae/." "${SHARE}/aurorae/themes/"
 # Task Manager's Startup apps page and its face (build.sh: /usr/share/ksysguard/sensorfaces and

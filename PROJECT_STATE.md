@@ -2,6 +2,17 @@
 
 Last updated: 17 Dec 2026. Read this first in any new session.
 
+## Release forty-seven: Novrin Golden Gate icons (Novrin Lucent, part B of two)
+
+- **What changed:** Novrin Lucent now uses "Novrin Golden Gate", four icon themes generated at image build time from WhiteSur (GPL-3.0, vinceliuice; Dele's choice, 17 Dec).
+  - `make-goldengate-icons.py` wraps each app's WhiteSur SVG in a glass rim and gloss and renders PNGs with rsvg-convert. KDE's QtSvg cannot draw SVG filters, so the polish is baked in.
+  - Modes: light, dark (a hue-keeping invert for a short allow-list of pale icons), tinted and clear.
+  - Novrin's own apps keep Novrin's drawings. Novrin's tray and status icons are linked in.
+  - Each theme carries COPYING and a NOTICE.
+- **Choosing:** `novrin-quick icons auto|light|dark|tinted|clear`, and an Icons row under the Glass slider in the Control Centre while Lucent is on. Auto follows the look (Light for Lucent, Dark for Lucent Dark).
+- **Cost:** about 160 icons × 4 sizes × 4 themes, about 13 MB.
+- **After merge:** pick Lucent and try the four Icons pills live.
+
 ## Release forty-six: Novrin Lucent (Golden Gate style, part A of two)
 
 - **What changed:** a new optional desktop style, Novrin Lucent, light and dark (`org.novrin.lucent*`), inspired by the ideas of macOS 27 "Golden Gate" and drawn in Novrin's own glass language:

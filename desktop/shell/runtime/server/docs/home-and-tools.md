@@ -19,6 +19,21 @@ figures are rough, for a 16 GB laptop; no app has a memory ceiling.
 - Security: MQTT on 1883 is not encrypted; keep it on a trusted home network and use the Tailscale
   name for anything remote. Zigbee2MQTT and Home Assistant use the same login.
 
+## MQTTX Web (`mqttweb`): MQTT client in the browser
+
+- Address: `https://<server>:8424`. `novrin-server enable mqttweb` turns Mosquitto on first.
+- First login: the browser asks for user `admin` and the web password (`WEB_PASSWORD` from
+  `sudo novrin-server secret caddy`); MQTTX Web has no login of its own.
+- Connect to the broker: make a new connection with host `wss://<server>:8424/mqtt` (protocol `wss`,
+  host `<server>`, port 8424, path `/mqtt`) and a Mosquitto user and password, such as `novrin` and
+  `MQTT_PASSWORD` from `sudo novrin-server secret mosquitto`. Then subscribe to topics, publish and
+  watch messages.
+- RAM: about 60 MB.
+- Data: connections and message history are kept in the browser, not on the server.
+- Security: Mosquitto's WebSocket listener is on the server's 127.0.0.1:9001 only, with the same
+  login as 1883; it is never reachable from the LAN directly. Caddy passes `/mqtt` on 8424 to it,
+  over HTTPS and behind the web password, on the LAN and Tailscale.
+
 ## Zigbee2MQTT (`zigbee2mqtt`): Zigbee devices without vendor hubs
 
 - Address: `https://<server>:8407`. Turns on Mosquitto too.

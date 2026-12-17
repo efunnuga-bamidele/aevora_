@@ -29,6 +29,24 @@ wants a bucket.
   listens on 127.0.0.1 only (S3 13018, admin 13017, RPC 13016); Caddy serves the S3 API over HTTPS
   on 8418. Every S3 request is signed with an access key; there is no anonymous access.
 
+## Garage Web UI (`garagewebui`): Garage in a browser
+
+A web page for Garage: see the cluster's health, create and delete buckets, make access keys and
+give them rights, and browse, upload and delete objects.
+
+- **Turn on:** `novrin-server enable garagewebui` (it turns Garage on first).
+- **Address:** `https://<server>:8423`.
+- **Login:** the browser asks for user `admin` and the web password (`WEB_PASSWORD` from
+  `sudo novrin-server secret caddy`). The app's own login is not used.
+- **RAM:** ~30 MB.
+- **Data:** none of its own; everything it shows and changes is Garage's.
+- **Security:** it talks to Garage's admin API with Garage's admin token, so whoever has the web
+  password can do anything to the storage: every bucket, key and object. The token and the
+  endpoints are written on every start into `/var/lib/novrin-server/secrets/garagewebui.env`
+  (0600) from Garage's own secrets and config, and the container reads them from that file. Like
+  Garage it runs on the host network (Garage's APIs listen on 127.0.0.1 only) and listens on
+  127.0.0.1:13033 only; Caddy serves it over HTTPS on 8423, on the LAN and Tailscale.
+
 ## PocketBase
 
 A whole back end in one binary: SQLite database, auth, file storage, realtime and an admin UI.

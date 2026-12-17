@@ -329,7 +329,21 @@
         const panel = $("#p-names");
         await busy(null, $("#public-name"), async () => { $("#public-name-show").textContent = (await act(B.publicNameShow())).trim(); });
         await busy(null, $("#duckdns"), async () => { $("#duckdns-status").textContent = (await act(B.duckdnsStatus())).trim(); });
+        await busy(null, $("#remote"), async () => {
+            const r = (await overview()).remote;
+            $("#remote-state").textContent = r && r.on ? `On: ${r.url}` : "Off";
+        });
         return panel;
+    }
+    function wireRemote() {
+        const card = $("#remote");
+        for (const [id, build] of [["#remote-on", B.remoteOn], ["#remote-off", B.remoteOff]])
+            $(id).addEventListener("click", (e) => busy(e.currentTarget, card, async () => {
+                const out = await act(build());
+                if (out == null) return;
+                showOut(card, out);
+                await loadNames();
+            }));
     }
     function wireNames() {
         const pn = $("#public-name");
@@ -574,6 +588,7 @@
     wireBackups();
     wireVpn();
     wireNames();
+    wireRemote();
     wireExpose();
     wireSecurity();
     wireSamba();

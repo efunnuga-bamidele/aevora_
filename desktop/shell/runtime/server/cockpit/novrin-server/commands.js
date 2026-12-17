@@ -149,6 +149,8 @@
         duckdnsStatus: () => root("duckdnsStatus", "", ["duckdns", "status"]),
         expose: (id, state) => root("expose", appId(id), ["expose", id, onOff(state)]),
         exposeList: () => root("exposeList", "", ["expose", "list"]),
+        remoteOn: () => root("remoteOn", "", ["remote", "on"]),
+        remoteOff: () => root("remoteOff", "", ["remote", "off"]),
         sshOn: () => root("sshOn", "this server", ["ssh", "on"]),
         sshOff: () => root("sshOff", "this server", ["ssh", "off"]),
         sshStatus: () => user("sshStatus", "", ["ssh", "status"]),
@@ -173,7 +175,7 @@
 
     // Actions that change or remove something the person may want back: one confirm dialog first.
     const DESTRUCTIVE = new Set(["disable", "restore", "vpnRemoveDevice", "sambaRemove", "unban", "sshOff",
-        "publicNameClear", "duckdnsOff", "exitNodeOff", "autoupdateNow",
+        "publicNameClear", "duckdnsOff", "exitNodeOff", "remoteOff", "autoupdateNow",
         "publicName", "expose", "duckdns", "backupSetupUsb", "backupSetupRest", "backupSetupSftp"]);
     // What the confirm dialog calls each of them.
     const LABELS = {
@@ -186,6 +188,7 @@
         publicNameClear: "Clear public name",
         duckdnsOff: "Turn off DuckDNS",
         exitNodeOff: "Turn off exit node",
+        remoteOff: "Turn off remote access",
         autoupdateNow: "Update all apps now",
         publicName: "Change public name (replaces the current one)",
         expose: "Put app on the internet",

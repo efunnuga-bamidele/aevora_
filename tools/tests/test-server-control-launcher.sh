@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Novrin Server (R44-41): "Novrin Server Control" on the server opens the Novrin Server page in an app
-# window with no login page: cockpit-desktop (a private cockpit-ws and bridge as the person) with
+# window with no login page, in Cockpit's shell (R45-12: the same menu as in the browser): cockpit-desktop (a private cockpit-ws and bridge as the person) with
 # Chrome --app as its browser; without them it falls back to novrin-web-app (https://<host>.local:9090).
 # The launcher and window scripts run against stubs; the entry and the server.sh wiring are static.
 # Usage: bash tools/tests/test-server-control-launcher.sh
@@ -16,14 +16,15 @@ WORK="$(mktemp -d)"; trap 'rm -rf "${WORK}"' EXIT
 pass=0; fail=0
 result() { if [[ "$2" -eq 0 ]]; then pass=$((pass + 1)); echo "ok   $1"; else fail=$((fail + 1)); echo "FAIL $1"; fi; }
 has() { grep -qxF -- "$2" "$1" 2>/dev/null; }
-URL=http://127.0.0.90/cockpit/@localhost/novrin-server/index.html
-APPID=chrome-127.0.0.90__cockpit_@localhost_novrin-server_index.html-Default
+# R45-12: Cockpit's shell on the page (its own menu beside it), not the bare page.
+URL=http://127.0.0.90/novrin-server
+APPID=chrome-127.0.0.90__novrin-server-Default
 
 # Stubs: each records its argv (one per line) and, for cockpit-desktop, its BROWSER.
 stub() {  # stub PATH NAME
     mkdir -p "$(dirname "$1")"
     # shellcheck disable=SC2016 # the stub's own $@ and ${BROWSER}, expanded when it runs
-    printf '#!/bin/sh\n{ echo "== %s"; echo "BROWSER=${BROWSER:-}"; for a in "$@"; do echo "$a"; done; } >> "%s/calls"\n' "$2" "${WORK}" > "$1"
+    printf '#!/bin/sh\n{ echo "== %s"; echo "BROWSER=${BROWSER:-}"; for a in "$@"; do echo "$a"; done; } >> "%s/calls"\necho "XDG_SESSION_ID=${XDG_SESSION_ID-unset}" > "%s/env-%s"\n' "$2" "${WORK}" "${WORK}" "$2" > "$1"
     chmod +x "$1"
 }
 ROOT="${WORK}/root"; BIN="${WORK}/bin"
@@ -35,8 +36,14 @@ stub "${BIN}/novrin-web-app" novrin-web-app
 launch() { rm -f "${WORK}/calls"; NOVRIN_SERVER_ROOT="${ROOT}" PATH="${BIN}" "${BASH}" "${LAUNCH}" > /dev/null 2>&1; }
 
 r=0; launch || r=1
-[[ "$(cat "${WORK}/calls" 2>/dev/null)" == "$(printf '== cockpit-desktop\nBROWSER=%s\n/cockpit/@localhost/novrin-server/index.html' "${ROOT}/usr/libexec/novrin-server/novrin-server-control-window")" ]] || r=1
-result "the launcher opens the page through cockpit-desktop, with the app window as its browser" "${r}"
+[[ "$(cat "${WORK}/calls" 2>/dev/null)" == "$(printf '== cockpit-desktop\nBROWSER=%s\n/novrin-server' "${ROOT}/usr/libexec/novrin-server/novrin-server-control-window")" ]] || r=1
+result "the launcher opens Cockpit's shell at /novrin-server through cockpit-desktop, with the app window as its browser" "${r}"
+
+# R45-11: Plasma's polkit agent holds the session; Cockpit's bridge must not try to register its own.
+r=0; rm -f "${WORK}/env-cockpit-desktop"
+XDG_SESSION_ID=3 launch || r=1
+[[ "$(cat "${WORK}/env-cockpit-desktop" 2>/dev/null)" == "XDG_SESSION_ID=unset" ]] || r=1
+result "cockpit-desktop starts without XDG_SESSION_ID, so the bridge leaves the session's polkit agent to Plasma" "${r}"
 
 r=0; rm "${ROOT}/usr/libexec/cockpit-desktop"; launch || r=1
 [[ "$(head -1 "${WORK}/calls" 2>/dev/null)" == "== novrin-web-app" ]] && has "${WORK}/calls" server-control || r=1

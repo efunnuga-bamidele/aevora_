@@ -80,6 +80,14 @@ server_install_tree put "${SERVER}/cockpit/novrin-server" /usr/share/cockpit/nov
 for f in manifest.json index.html; do
     [[ -f "/usr/share/cockpit/novrin-server/${f}" ]] || { echo "the Cockpit page's ${f} is not installed" >&2; exit 1; }
 done
+# R45-13: Cockpit's branding for this OS (os-release ID=aurora): "Novrin Server" and the Novrin mark on the
+# login page, in place of fedora's "${NAME} ${VARIANT}" ("Novrin Development build").
+server_install_tree put "${SERVER}/cockpit/branding/aurora" /usr/share/cockpit/branding/aurora -maxdepth 1
+for f in branding.css logo.png brand-large.png apple-touch-icon.png favicon.ico; do
+    [[ -f "/usr/share/cockpit/branding/aurora/${f}" ]] || { echo "Cockpit's Novrin branding ${f} is not installed" >&2; exit 1; }
+done
+grep -qF 'Novrin <b>Server</b>' /usr/share/cockpit/branding/aurora/branding.css \
+    || { echo "Cockpit's Novrin branding does not say Novrin Server" >&2; exit 1; }
 # R44-31: its launcher (novrin-web-app server-control) and icon, in the Novrin icon sets and hicolor.
 put "${SERVER}/applications/org.novrin.server-control.desktop" /usr/share/applications/org.novrin.server-control.desktop
 for theme in Novrin NovrinDark hicolor; do

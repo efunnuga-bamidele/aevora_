@@ -562,7 +562,8 @@
         navScroll.classList.toggle("more-right", navScroll.scrollLeft < max - 1);
     }
     navScroll.addEventListener("scroll", fades, { passive: true });
-    window.addEventListener("resize", fades);
+    const fit = new ResizeObserver(fades);  // the bar or its items change size: a window resize, fonts arriving
+    for (const e of [navScroll, ...$$("#nav-scroll .nav-items")]) fit.observe(e);
     function show(name) {
         if (!(name in loaders)) name = "apps";
         for (const b of navItems) {

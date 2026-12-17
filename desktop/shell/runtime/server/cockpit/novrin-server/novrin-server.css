@@ -115,7 +115,7 @@ code, pre { font-family: ui-monospace, "Cascadia Mono", "Noto Sans Mono", monosp
     gap: 6px;
     flex: 0 0 auto;
     min-height: 34px;
-    padding: 0 8px;
+    padding: 0 7px;
     border-radius: var(--nv-r-button);
     border: 1px solid transparent;
     background: transparent;

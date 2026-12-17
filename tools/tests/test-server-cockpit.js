@@ -238,8 +238,8 @@ check("CSS: the bar is horizontal: rows of items that scroll sideways (overflow-
     [true, true, true, true, true, true, false, false]);
 check("CSS: the edges fade (a mask) only where more items are hidden, and the JS sets which",
     [/\.nav-scroll \{[^}]*mask-image: linear-gradient\(90deg, transparent 0, #000 var\(--fade-l\)/.test(css), /\.nav-scroll\.more-left \{ --fade-l: \d+px; \}/.test(css),
-     /\.nav-scroll\.more-right \{ --fade-r: \d+px; \}/.test(css), /classList\.toggle\("more-left"/.test(js), /classList\.toggle\("more-right"/.test(js)],
-    [true, true, true, true, true]);
+     /\.nav-scroll\.more-right \{ --fade-r: \d+px; \}/.test(css), /classList\.toggle\("more-left"/.test(js), /classList\.toggle\("more-right"/.test(js), /new ResizeObserver\(fades\)/.test(js)],
+    [true, true, true, true, true, true]);
 check("CSS: compact items (13px type, 18px icons), 44px targets on any touch screen",
     [/\.nav-item \{[^}]*font-size: 13px;/.test(css), /\.nav-item \.ico \{ width: 18px; height: 18px; \}/.test(css),
      /@media \(any-pointer: coarse\) \{ \.nav-item \{ min-height: var\(--nv-touch\); \} \}/.test(css)], [true, true, true]);
@@ -288,7 +288,7 @@ check("nextIndex: other keys, no item focused or no items is -1 (Tab, Up and Dow
         createElement: () => anything(), addEventListener() {},
     });
     const win = { location: { hostname: "novrin.local" }, NovrinCommands: C, document: doc, cockpit: anything(), console,
-        matchMedia: () => ({ matches: false, addEventListener() {} }), addEventListener() {} };
+        matchMedia: () => ({ matches: false, addEventListener() {} }), addEventListener() {}, ResizeObserver: class { observe() {} } };
     win.window = win;
     let ran = true;
     try { vm.runInNewContext(js, win, { filename: "novrin-server.js" }); } catch (e) { ran = String(e); }

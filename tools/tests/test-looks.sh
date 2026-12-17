@@ -114,6 +114,9 @@ make_root() {
     icon Novrin-cursors breeze_cursors; mk "${S}/icons/Novrin-cursors/cursors/left_ptr"
     icon WhiteSur hicolor,breeze; icon WhiteSur-dark WhiteSur,hicolor; icon Fluent hicolor; icon Colloid Fedora-legacy,hicolor
     icon Papirus breeze,hicolor
+    # Novrin Golden Gate (Lucent's icons), generated before pruning (make-goldengate-icons.py)
+    icon NovrinGoldenGate WhiteSur; icon NovrinGoldenGate-Dark WhiteSur-dark
+    icon NovrinGoldenGate-Tinted WhiteSur-dark; icon NovrinGoldenGate-Clear WhiteSur-dark
     mk "${S}/icons/.Fluent-base/22/panel/battery-060.svg"; ln -s ../.Fluent-base/22 "${S}/icons/Fluent/22"  # Fluent's shared base
     for a in NovrinDawn NovrinDusk NovrinGlass NovrinLucent NovrinLucentDark WhiteSur WhiteSur-dark Fluent-round Fluent-round-dark Plastik-svg; do mk "${S}/aurorae/themes/${a}/decoration.svg"; done
     for k in Novrin NovrinDark NovrinMacDawn KvArc KvGnome; do mk "${S}/Kvantum/${k}/${k}.kvconfig"; done
@@ -153,7 +156,7 @@ kept plasma/look-and-feel/org.novrin.mac.desktop/metadata.json plasma/look-and-f
      plasma/look-and-feel/org.novrin.dawn.desktop/metadata.json plasma/look-and-feel/org.kde.breeze.desktop/metadata.json \
      plasma/desktoptheme/novrin plasma/desktoptheme/default color-schemes/NovrinDawn.colors color-schemes/NovrinDusk.colors \
      icons/hicolor icons/breeze icons/breeze-dark icons/breeze_cursors/cursors icons/Adwaita icons/default \
-     icons/Novrin icons/NovrinDark icons/NovrinCoast icons/NovrinSage icons/NovrinEmber icons/WhiteSur icons/WhiteSur-dark icons/Fluent icons/Colloid icons/Papirus \
+     icons/Novrin icons/NovrinDark icons/NovrinCoast icons/NovrinSage icons/NovrinEmber icons/NovrinGoldenGate icons/NovrinGoldenGate-Dark icons/NovrinGoldenGate-Tinted icons/NovrinGoldenGate-Clear icons/WhiteSur icons/WhiteSur-dark icons/Fluent icons/Colloid icons/Papirus \
      aurorae/themes/NovrinDawn aurorae/themes/WhiteSur-dark aurorae/themes/Fluent-round Kvantum/Novrin Kvantum/NovrinDark \
      wallpapers/Novrin/contents/images/3840x2160.png backgrounds/novrin-extra
 result "Novrin's looks, the curated looks and Plasma's fallbacks stay (org.novrin.*, Breeze Global Theme, default style, Breeze icons)" $?

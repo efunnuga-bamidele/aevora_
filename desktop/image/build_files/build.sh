@@ -1607,7 +1607,8 @@ fetch_pinned() {  # fetch_pinned REPO TAG COMMIT: shallow clone of a tag, checke
         || { echo "${repo}: ${tag} is not the reviewed commit ${commit}" >&2; exit 1; }
 }
 mkdir -p "${LOOKS_SRC}"
-fetch_pinned vinceliuice/WhiteSur-icon-theme 2026-09-10 73d8040da51a9ed74e47c7366e7e9ff437601a5c
+WHITESUR_ICONS_TAG=2026-09-10 WHITESUR_ICONS_COMMIT=73d8040da51a9ed74e47c7366e7e9ff437601a5c  # also Golden Gate's NOTICE
+fetch_pinned vinceliuice/WhiteSur-icon-theme "${WHITESUR_ICONS_TAG}" "${WHITESUR_ICONS_COMMIT}"
 fetch_pinned vinceliuice/Fluent-icon-theme 2026-07-27 c70c2441bcf2ab8bbc267e55635c76d69f659a8b
 fetch_pinned vinceliuice/Colloid-icon-theme 2026-08-10 e3a8f89fac888af715233f8f8ef0a5b1e350f0dd
 fetch_pinned vinceliuice/WhiteSur-kde 2024-11-18 efba411e11f8f4d3219bffb393d25afae62eacf2
@@ -1639,6 +1640,7 @@ for variant in Fluent-round Fluent-round-dark; do
     rm -rf "${AURORAE_DIR:?}/${variant}"
     cp -R "${LOOKS_SRC}/Fluent-kde/aurorae/${variant}" "${AURORAE_DIR}/${variant}"
 done
+install -D -m 0644 "${LOOKS_SRC}/WhiteSur-icon-theme/COPYING" /tmp/novrin-whitesur-COPYING  # for Golden Gate, below
 rm -rf "${LOOKS_SRC}"
 # Window manager, decoration and named workspaces (Work, Personal, Studio); launch feedback (klaunchrc);
 # Dolphin's defaults (R8-5: compact Places, icon-only toolbar, no selection badges).
@@ -2084,6 +2086,32 @@ done
 # Kvantum and other packages installed above bring colour schemes too: remove all but Novrin's.
 find /usr/share/color-schemes -maxdepth 1 -type f -name '*.colors' ! -name 'Novrin*.colors' -delete
 [[ -z "$(find /usr/share/color-schemes -maxdepth 1 -name '*.colors' ! -name 'Novrin*.colors')" ]] || { echo "stock colour schemes still installed" >&2; exit 1; }
+# Release B: Novrin Golden Gate, Novrin Lucent's icons: WhiteSur's app icons (GPL-3.0) with a glass
+# polish baked into PNGs (QtSvg cannot draw SVG filters), for every app installed above plus the
+# dock's. Four themes: light, dark (a few pale icons inverted, hue kept), tinted and clear; each
+# carries WhiteSur's COPYING and a NOTICE. Runs before prune-looks.py, which keeps Novrin* themes
+# and checks the Lucent looks name an installed icon theme. Image cost: sizes x icons x 4 PNGs;
+# measured on a Novrin host: 8 sizes (16 to 256) x about 60 icons x 4 themes, about 7 MB.
+require_file "${RUNTIME}/tools/make-goldengate-icons.py"
+python3 -I "${RUNTIME}/tools/make-goldengate-icons.py" --src /usr/share/icons/WhiteSur --out /usr/share/icons \
+    --applications /usr/share/applications --license /tmp/novrin-whitesur-COPYING \
+    --status-from /usr/share/icons/Novrin/scalable/status /usr/share/icons/NovrinDark/scalable/status \
+    --source-note "vinceliuice/WhiteSur-icon-theme ${WHITESUR_ICONS_TAG} (${WHITESUR_ICONS_COMMIT})" \
+    --extra org.kde.dolphin system-file-manager org.kde.konsole utilities-terminal systemsettings preferences-system \
+            plasmadiscover org.kde.discover brave-browser libreoffice-writer libreoffice-calc org.kde.kate org.kde.elisa \
+    --dark-invert brave-browser com.brave.Browser
+rm -f /tmp/novrin-whitesur-COPYING
+for gg in NovrinGoldenGate:WhiteSur NovrinGoldenGate-Dark:WhiteSur-dark NovrinGoldenGate-Tinted:WhiteSur-dark NovrinGoldenGate-Clear:WhiteSur-dark; do
+    theme="/usr/share/icons/${gg%%:*}"
+    gtk-update-icon-cache -f "${theme}" 2>/dev/null || true
+    assert_line "${theme}/index.theme" "Inherits=${gg#*:}"
+    { test -s "${theme}/COPYING" && grep -q 'vinceliuice' "${theme}/NOTICE"; } || { echo "Golden Gate ${theme}: COPYING or NOTICE missing" >&2; exit 1; }
+    test -s "${theme}/status/battery-050.svg" || { echo "Golden Gate ${theme}: Novrin's status icons not linked" >&2; exit 1; }
+    for icon in org.kde.dolphin org.kde.konsole systemsettings; do
+        test -s "${theme}/apps/64/${icon}.png" || { echo "Golden Gate ${theme}: ${icon} not rendered" >&2; exit 1; }
+    done
+    [[ -z "$(find "${theme}/apps" -iname 'org.novrin.*' -o -iname 'novrin*')" ]] || { echo "Golden Gate ${theme}: draws a Novrin app" >&2; exit 1; }
+done
 # R5-looks (Dele, 6 Dec: "remove all the old themes from fedora era"): every theme list offers
 # Novrin's looks only. Allow-lists, logged removals and reference checks in prune-looks.py;
 # Plasma's own fallbacks (Breeze Global Theme, "default" Plasma style, Breeze icons, Breeze

@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # novrin-quick: the commands behind the Novrin Control Centre.
-#   novrin-quick status              print key=value lines (wifi, ssid, bt, theme, glass, volume, brightness,
-#                                    phone: "" none, yes KDE Connect, connected a paired phone in reach)
+#   novrin-quick status              print key=value lines (wifi, ssid, bt, theme, glass, icons, volume,
+#                                    brightness, phone: "" none, yes KDE Connect, connected a paired phone in reach)
 #   novrin-quick wifi on|off
 #   novrin-quick bluetooth on|off
 #   novrin-quick theme <look>        dawn dusk coast sage ember graphite, glass-navy|violet|emerald|ember,
 #                                    or lucent|lucent-dark (Novrin Lucent; leaving it restores KWin exactly)
 #   novrin-quick glass [0-100]       Novrin Lucent's see-through amount (no value: print it; default 60)
+#   novrin-quick icons [mode]        Novrin Lucent's icons: auto light dark tinted clear (no value: print it)
 #   novrin-quick sync-style          match the application style (Kvantum) to the active theme
 #   novrin-quick volume <0-100>
 #   novrin-quick brightness <0-100>
@@ -438,6 +439,7 @@ lucent_switch() {  # lucent_switch FROM TO before|after: either side of plasma-a
     fi
     if is_lucent "${to}"; then
         lucent_apply
+        lucent_icons "${to}"
     elif [[ -e "${LUCENT_SNAPSHOT}" ]] || is_lucent "${from}"; then
         lucent_restore
     fi
@@ -450,6 +452,51 @@ set_glass() {
     kwriteconfig6 --file kwinrc --group Effect-blur --key BlurStrength "$(blur_of "$1")"
     lucent_kvantum "$1"
     kwin_reconfigure
+}
+
+# Icon modes (Release B): the four Golden Gate icon themes, or auto, the Lucent look's own (light
+# for lucent, dark for lucent-dark). Kept in novrinrc [Lucent] Icons; every look package names its
+# own icon theme, so leaving Lucent needs nothing here.
+ICON_MODES="auto light dark tinted clear"
+# Applies an icon theme to running apps at once (NOVRIN_CHANGEICONS: tests).
+CHANGEICONS="${NOVRIN_CHANGEICONS:-/usr/libexec/plasma-changeicons}"
+
+is_icon_mode() { [[ "$1" =~ ^[a-z]+$ && " ${ICON_MODES} " == *" $1 "* ]]; }
+
+current_icons() {  # the icon mode in novrinrc [Lucent] (default auto)
+    local v
+    v="$(ini_get "${NOVRINRC}" Lucent Icons)"
+    if is_icon_mode "${v}"; then echo "${v}"; else echo auto; fi
+}
+
+icon_theme_of() {  # icon_theme_of MODE LOOK: the icon theme for that mode under that Lucent look
+    case "$1" in
+        light) echo NovrinGoldenGate ;;
+        dark) echo NovrinGoldenGate-Dark ;;
+        tinted) echo NovrinGoldenGate-Tinted ;;
+        clear) echo NovrinGoldenGate-Clear ;;
+        *) if [[ "$2" == lucent-dark ]]; then echo NovrinGoldenGate-Dark; else echo NovrinGoldenGate; fi ;;
+    esac
+}
+
+apply_icons() {  # apply_icons THEME: plasma-changeicons, or where it is missing or fails, kdeglobals
+    if [[ -x "${CHANGEICONS}" ]] && "${CHANGEICONS}" "$1" >/dev/null 2>&1; then return 0; fi
+    kwriteconfig6 --file kdeglobals --group Icons --key Theme --notify "$1"
+}
+
+lucent_icons() {  # lucent_icons LOOK: after the look is applied; auto is the look package's own
+    local mode
+    mode="$(current_icons)"
+    [[ "${mode}" == auto ]] || apply_icons "$(icon_theme_of "${mode}" "$1")"
+}
+
+set_icons() {
+    local look
+    kwriteconfig6 --file "${NOVRINRC}" --group Lucent --key Icons "$1"
+    # Outside Lucent the mode is only kept, for the next switch to a Lucent look.
+    look="$(current_theme)"
+    is_lucent "${look}" || return 0
+    apply_icons "$(icon_theme_of "$1" "${look}")"
 }
 
 has_bluetooth() {
@@ -478,6 +525,7 @@ status() {
     exec {anim}<&-
     printf 'motion=%s\n' "$(current_motion)"
     printf 'glass=%s\n' "$(current_glass)"
+    printf 'icons=%s\n' "$(current_icons)"
     # The Phone tile shows only where KDE Connect is installed, and turns green while a paired
     # phone is in reach (kdeconnect-cli prints one id per such device).
     if command -v kdeconnect-app >/dev/null; then
@@ -535,6 +583,13 @@ case "${1:-}" in
             exit 2
         fi
         set_glass "$(( 10#$2 ))" ;;
+    icons)
+        if [[ -z "${2:-}" ]]; then current_icons; exit 0; fi
+        if ! is_icon_mode "$2"; then
+            echo "icons: expected one of: ${ICON_MODES}" >&2
+            exit 2
+        fi
+        set_icons "$2" ;;
     volume)
         percent "${2:-}"
         ${T} wpctl set-volume @DEFAULT_AUDIO_SINK@ "$2%" ;;
@@ -567,6 +622,6 @@ case "${1:-}" in
         ${T} gdbus call --session --dest org.kde.KWin --object-path /VirtualDesktopManager \
             --method org.freedesktop.DBus.Properties.Set org.kde.KWin.VirtualDesktopManager current "<'$2'>" >/dev/null ;;
     *)
-        sed -n '2,18s/^# \{0,1\}//p' "$0" >&2
+        sed -n '2,19s/^# \{0,1\}//p' "$0" >&2
         exit 2 ;;
 esac

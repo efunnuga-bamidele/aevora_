@@ -31,6 +31,15 @@ BODY
 fake kwriteconfig6 <<'BODY'
 # Kvantum's theme is written through, as the real tool does, for the next read to see it.
 [[ "$*" == *kvantum.kvconfig*"--key theme "* ]] && printf '%s' "${@: -1}" > "${FAKEROOT}/kvtheme"
+# So is novrinrc's [Lucent] Icons (the icon mode), for "icons" with no value to read back.
+if [[ "$1 $3 $4 $5 $6" == "--file --group Lucent --key Icons" && "$2" == */novrinrc ]]; then
+    mkdir -p "${2%/*}"; touch "$2"
+    awk -v v="${@: -1}" '
+        /^\[/ { if (g && !done) { print "Icons=" v; done = 1 }; g = ($0 == "[Lucent]") }
+        g && /^Icons=/ { next }
+        { print }
+        END { if (!done) { if (!g) print "[Lucent]"; print "Icons=" v } }' "$2" > "$2.new" && mv "$2.new" "$2"
+fi
 exit 0
 BODY
 # plasma-plasmashell.service is in the state ${FAKEROOT}/shell names (absent: inactive, not run by
@@ -490,6 +499,60 @@ for pair in lucent:NovrinLucent:Breeze lucent-dark:NovrinLucentDark:Breeze-Dark;
     { grep -q -- "--group General --key theme ${kv}$" "${LOG}" && grep -q -- "--key gtk-theme-name ${gtk}$" "${LOG}"; }
     result "sync-style: ${look} uses Kvantum ${kv} and GTK ${gtk}" $?
 done
+# Release B: the icon modes, novrinrc [Lucent] Icons; applied at once only while a Lucent look is
+# active (light dark tinted clear: the four Golden Gate themes; auto: the look's own).
+fake plasma-changeicons <<< 'exit 0'
+fake plasma-changeicons-fails <<< 'exit 1'
+export NOVRIN_CHANGEICONS="${WORK}/bin/plasma-changeicons"
+rm -f "${NRC}"; printf 'org.novrin.glass-navy.desktop' > "${WORK}/lnf"
+[[ "$(bash "${SCRIPT}" icons)" == auto ]]; result "icons with no value prints the default, auto" $?
+for m in light dark tinted clear auto clear; do
+    : > "${LOG}"; bash "${SCRIPT}" icons "${m}"; rc=$?
+    { [[ ${rc} -eq 0 ]] && grep -qx "kwriteconfig6 --file ${NRC} --group Lucent --key Icons ${m}" "${LOG}" \
+        && [[ "$(bash "${SCRIPT}" icons)" == "${m}" ]]; }
+    result "icons ${m} is stored in novrinrc and read back" $?
+done
+! grep -q -e plasma-changeicons -e '--group Icons' "${LOG}"; result "icons while not on Lucent only stores the mode" $?
+for bad in bogus Light 'light dark' 50; do
+    : > "${LOG}"; err="$(bash "${SCRIPT}" icons "${bad}" 2>&1 >/dev/null)"; rc=$?
+    { [[ ${rc} -eq 2 ]] && grep -q '^icons: expected one of: auto light dark tinted clear$' <<< "${err}" \
+        && ! grep -q -e kwriteconfig6 -e plasma-changeicons "${LOG}" && [[ "$(bash "${SCRIPT}" icons)" == clear ]]; }
+    result "icons '${bad}' is refused on stderr and nothing is stored" $?
+done
+grep -qx 'icons=clear' <<< "$(bash "${SCRIPT}" status)"; result "status reports icons= for the Control Centre's Icons pills" $?
+printf 'org.novrin.lucent.desktop' > "${WORK}/lnf"
+for spec in light:NovrinGoldenGate dark:NovrinGoldenGate-Dark tinted:NovrinGoldenGate-Tinted clear:NovrinGoldenGate-Clear auto:NovrinGoldenGate; do
+    IFS=: read -r m th <<< "${spec}"
+    : > "${LOG}"; bash "${SCRIPT}" icons "${m}"; rc=$?
+    { [[ ${rc} -eq 0 ]] && [[ "$(grep -c '^plasma-changeicons ' "${LOG}")" == 1 ]] && grep -qx "plasma-changeicons ${th}" "${LOG}" \
+        && ! grep -q -- '--group Icons' "${LOG}"; }
+    result "icons ${m} on Lucent applies ${th} with plasma-changeicons" $?
+done
+printf 'org.novrin.lucent-dark.desktop' > "${WORK}/lnf"
+: > "${LOG}"; bash "${SCRIPT}" icons auto
+grep -qx 'plasma-changeicons NovrinGoldenGate-Dark' "${LOG}"; result "icons auto on Lucent Dark applies NovrinGoldenGate-Dark" $?
+: > "${LOG}"; NOVRIN_CHANGEICONS="${WORK}/no-such-changeicons" bash "${SCRIPT}" icons tinted
+grep -qx 'kwriteconfig6 --file kdeglobals --group Icons --key Theme --notify NovrinGoldenGate-Tinted' "${LOG}"
+result "icons tinted on Lucent without plasma-changeicons writes kdeglobals [Icons] Theme" $?
+: > "${LOG}"; NOVRIN_CHANGEICONS="${WORK}/bin/plasma-changeicons-fails" bash "${SCRIPT}" icons clear
+{ grep -qx 'plasma-changeicons-fails NovrinGoldenGate-Clear' "${LOG}" \
+    && grep -qx 'kwriteconfig6 --file kdeglobals --group Icons --key Theme --notify NovrinGoldenGate-Clear' "${LOG}"; }
+result "icons clear on Lucent falls back to kdeglobals when plasma-changeicons fails" $?
+# Picking a Lucent look applies the stored mode after the look and Lucent's KWin and Glass steps.
+: > "${LOG}"; bash "${SCRIPT}" theme glass-navy 2>/dev/null
+! grep -q -e plasma-changeicons -e '--group Icons' "${LOG}"; result "leaving Lucent leaves the icons to the new look's package" $?
+: > "${LOG}"; bash "${SCRIPT}" theme lucent-dark 2>/dev/null; rc=$?
+{ [[ ${rc} -eq 0 ]] && [[ "$(grep -c '^plasma-changeicons ' "${LOG}")" == 1 ]] \
+    && awk '/^plasma-apply-lookandfeel -a org.novrin.lucent-dark.desktop$/ { a = NR } /--key BlurStrength / { b = NR }
+            /^plasma-changeicons NovrinGoldenGate-Clear$/ { c = NR } END { exit !(a && b && c > a && c > b) }' "${LOG}"; }
+result "theme lucent-dark with icons clear applies NovrinGoldenGate-Clear after the look and its blur" $?
+bash "${SCRIPT}" theme glass-navy 2>/dev/null; bash "${SCRIPT}" icons auto
+: > "${LOG}"; bash "${SCRIPT}" theme lucent-dark 2>/dev/null; rc=$?
+{ [[ ${rc} -eq 0 ]] && grep -q '^plasma-apply-lookandfeel -a org.novrin.lucent-dark.desktop$' "${LOG}" \
+    && ! grep -q -e plasma-changeicons -e '--group Icons' "${LOG}"; }
+result "theme lucent-dark with icons auto keeps the look's own icons (NovrinGoldenGate-Dark), no override" $?
+bash "${SCRIPT}" theme glass-navy 2>/dev/null
+unset NOVRIN_CHANGEICONS
 rm -f "${NRC}" "${SNAP}" "${KWRC}" "${WORK}/kvtheme" "${WORK}/run/novrin-style-sync.dirty" "${WORK}/run/novrin-shell-restart"; rm -rf "${KVU}"
 unset XDG_STATE_HOME NOVRIN_KVANTUM_DIR
 

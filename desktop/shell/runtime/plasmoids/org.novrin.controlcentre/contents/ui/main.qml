@@ -6,6 +6,7 @@
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls as QQC2
+import QtQuick.Window
 import org.kde.plasma.plasmoid
 import org.kde.plasma.core as PlasmaCore
 import org.kde.plasma.plasma5support as P5Support
@@ -250,525 +251,540 @@ PlasmoidItem {
         }
     }
 
+    // R49-1: the panel is never taller than the screen. It leaves room for the top bar and the dock
+    // (which floats and reserves no space, so it is not taken off desktopAvailableHeight) and
+    // scrolls past that, so the last rows are not cut off behind the dock.
     fullRepresentation: Item {
+        readonly property real fullHeight: grid.implicitHeight + Kirigami.Units.largeSpacing * 2
+        readonly property real screenRoom: Math.max(Kirigami.Units.gridUnit * 12,
+            Screen.desktopAvailableHeight - Kirigami.Units.gridUnit * 10)
         Layout.preferredWidth: Kirigami.Units.gridUnit * 21
-        Layout.preferredHeight: grid.implicitHeight + Kirigami.Units.largeSpacing * 2
+        Layout.preferredHeight: Math.min(fullHeight, screenRoom)
         Layout.minimumWidth: Layout.preferredWidth
         Layout.minimumHeight: Layout.preferredHeight
+        Layout.maximumHeight: Layout.preferredHeight
 
-        GridLayout {
-            id: grid
+        QQC2.ScrollView {
+            id: scroller
             anchors.fill: parent
             anchors.margins: Kirigami.Units.smallSpacing
-            columns: 2
-            columnSpacing: Kirigami.Units.largeSpacing
-            rowSpacing: Kirigami.Units.largeSpacing
+            contentWidth: availableWidth
+            contentHeight: grid.implicitHeight
+            QQC2.ScrollBar.horizontal.policy: QQC2.ScrollBar.AlwaysOff
 
-            Tile {
-                Layout.columnSpan: 2
-                Layout.fillWidth: true
-                iconName: "network-wireless-symbolic"
-                title: i18n("Wi-Fi")
-                onColor: root.tileColours.blue
-                visible: root.wifi !== ""
-                on: root.wifi === "enabled"
-                detail: !on ? i18n("Off") : (root.ssid !== "" ? root.ssid : i18n("Not connected"))
-                onToggled: root.run("novrin-quick wifi " + (on ? "off" : "on"))
-            }
-            Tile {
-                Layout.fillWidth: true
-                iconName: "network-bluetooth-symbolic"
-                title: i18n("Bluetooth")
-                onColor: root.tileColours.blue
-                visible: root.bluetooth !== ""
-                on: root.bluetooth === "yes"
-                detail: on ? i18n("On") : i18n("Off")
-                onToggled: root.run("novrin-quick bluetooth " + (on ? "off" : "on"))
-            }
-            Tile {
-                Layout.fillWidth: true
-                Layout.columnSpan: root.bluetooth === "" ? 2 : 1
-                readonly property bool dark: root.theme === "dusk" || root.theme === "ember" || root.theme === "graphite" || root.theme === "macdusk"
-                    || root.theme.startsWith("glass-") || root.theme === "lucent-dark"
-                iconName: dark ? "weather-clear-night-symbolic" : "weather-clear-symbolic"
-                title: dark ? i18n("Dark") : i18n("Light")
-                onColor: root.tileColours.orange
-                detail: root.themeLabel(root.theme)
-                on: dark
-                onToggled: root.run("novrin-quick theme " + (dark ? "dawn" : "dusk"))
-            }
-            // Themes: one dot per Novrin theme (its surface with its accent inside).
-            Rectangle {
-                Layout.columnSpan: 2
-                Layout.fillWidth: true
-                implicitHeight: themesColumn.implicitHeight + Kirigami.Units.largeSpacing * 2
-                radius: Kirigami.Units.gridUnit * 1.1
-                color: Qt.alpha(Kirigami.Theme.textColor, 0.08)
-                border.width: 1
-                border.color: Qt.alpha("#ffffff", 0.22)
-                ColumnLayout {
-                    id: themesColumn
-                    anchors.fill: parent
-                    anchors.margins: Kirigami.Units.largeSpacing
-                    anchors.leftMargin: Kirigami.Units.largeSpacing * 2
-                    anchors.rightMargin: Kirigami.Units.largeSpacing * 2
-                    spacing: Kirigami.Units.smallSpacing
-                    Text {
-                        text: i18n("Theme")
-                        color: Kirigami.Theme.textColor
-                        font.weight: Font.DemiBold
-                    }
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 0
-                        Repeater {
-                            model: root.themes
-                            delegate: Item {
-                                required property var modelData
-                                Layout.fillWidth: true
-                                implicitHeight: Kirigami.Units.gridUnit * 3.2
-                                Rectangle {
-                                    id: dot
-                                    readonly property bool current: root.theme === modelData.id
-                                    anchors.horizontalCenter: parent.horizontalCenter
-                                    width: Kirigami.Units.gridUnit * 2; height: width; radius: width / 2
-                                    color: modelData.surface
-                                    border.width: current ? 3 : (dotFocus.activeFocus ? 2 : 1)
-                                    border.color: current || dotFocus.activeFocus ? Kirigami.Theme.highlightColor
-                                                                                  : Qt.alpha(Kirigami.Theme.textColor, 0.25)
-                                    Rectangle {
-                                        anchors.centerIn: parent
-                                        width: parent.width * 0.45; height: width; radius: width / 2
-                                        color: modelData.accent
-                                    }
-                                }
-                                Text {
-                                    anchors.top: dot.bottom
-                                    anchors.topMargin: 2
-                                    anchors.horizontalCenter: parent.horizontalCenter
-                                    text: modelData.name
-                                    color: Kirigami.Theme.textColor
-                                    font.pointSize: Kirigami.Theme.smallFont.pointSize
-                                }
-                                FocusScope {
-                                    id: dotFocus
-                                    anchors.fill: parent
-                                    activeFocusOnTab: true
-                                    Accessible.role: Accessible.RadioButton
-                                    Accessible.name: modelData.name
-                                    Accessible.checked: root.theme === modelData.id
-                                    Keys.onPressed: event => {
-                                        if (event.key === Qt.Key_Space || event.key === Qt.Key_Return) {
-                                            root.run("novrin-quick theme " + modelData.id); event.accepted = true;
-                                        }
-                                    }
-                                }
-                                MouseArea {
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: root.run("novrin-quick theme " + modelData.id)
-                                }
-                            }
-                        }
-                    }
-                    // Glass: one dot per Novrin Glass look, its accent gradient at 135deg (a vertical
-                    // gradient turned -45deg: top left to bottom right), same ring and command as above.
-                    Text {
-                        text: i18n("Glass")
-                        color: Kirigami.Theme.textColor
-                        font.weight: Font.DemiBold
-                    }
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 0
-                        Repeater {
-                            model: root.glassLooks
-                            delegate: Item {
-                                required property var modelData
-                                Layout.fillWidth: true
-                                implicitHeight: Kirigami.Units.gridUnit * 3.2
-                                Rectangle {
-                                    id: glassDot
-                                    readonly property bool current: root.theme === modelData.id
-                                    anchors.horizontalCenter: parent.horizontalCenter
-                                    width: Kirigami.Units.gridUnit * 2; height: width; radius: width / 2
-                                    rotation: -45
-                                    gradient: Gradient {
-                                        GradientStop { position: 0.0; color: modelData.accent[0] }
-                                        GradientStop { position: 0.5; color: modelData.accent[1] }
-                                        GradientStop { position: 1.0; color: modelData.accent[2] }
-                                    }
-                                    border.width: current ? 3 : (glassFocus.activeFocus ? 2 : 1)
-                                    border.color: current || glassFocus.activeFocus ? Kirigami.Theme.highlightColor
-                                                                                    : Qt.alpha(Kirigami.Theme.textColor, 0.25)
-                                }
-                                Text {
-                                    anchors.top: glassDot.bottom
-                                    anchors.topMargin: 2
-                                    anchors.horizontalCenter: parent.horizontalCenter
-                                    text: modelData.name
-                                    color: Kirigami.Theme.textColor
-                                    font.pointSize: Kirigami.Theme.smallFont.pointSize
-                                }
-                                FocusScope {
-                                    id: glassFocus
-                                    anchors.fill: parent
-                                    activeFocusOnTab: true
-                                    Accessible.role: Accessible.RadioButton
-                                    Accessible.name: modelData.label
-                                    Accessible.checked: root.theme === modelData.id
-                                    Keys.onPressed: event => {
-                                        if (event.key === Qt.Key_Space || event.key === Qt.Key_Return) {
-                                            root.run("novrin-quick theme " + modelData.id); event.accepted = true;
-                                        }
-                                    }
-                                }
-                                MouseArea {
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: root.run("novrin-quick theme " + modelData.id)
-                                }
-                            }
-                        }
-                    }
-                    // Lucent: the two Novrin Lucent looks, drawn as the Glass dots are.
-                    Text {
-                        text: i18n("Lucent")
-                        color: Kirigami.Theme.textColor
-                        font.weight: Font.DemiBold
-                    }
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 0
-                        Repeater {
-                            model: root.lucentLooks
-                            delegate: Item {
-                                id: lucentItem
-                                required property var modelData
-                                Layout.fillWidth: true
-                                implicitHeight: Kirigami.Units.gridUnit * 3.2
-                                Rectangle {
-                                    id: lucentDot
-                                    readonly property bool current: root.theme === lucentItem.modelData.id
-                                    anchors.horizontalCenter: parent.horizontalCenter
-                                    width: Kirigami.Units.gridUnit * 2; height: width; radius: width / 2
-                                    rotation: -45
-                                    gradient: Gradient {
-                                        GradientStop { position: 0.0; color: lucentItem.modelData.accent[0] }
-                                        GradientStop { position: 0.5; color: lucentItem.modelData.accent[1] }
-                                        GradientStop { position: 1.0; color: lucentItem.modelData.accent[2] }
-                                    }
-                                    border.width: current ? 3 : (lucentFocus.activeFocus ? 2 : 1)
-                                    border.color: current || lucentFocus.activeFocus ? Kirigami.Theme.highlightColor
-                                                                                     : Qt.alpha(Kirigami.Theme.textColor, 0.25)
-                                }
-                                Text {
-                                    anchors.top: lucentDot.bottom
-                                    anchors.topMargin: 2
-                                    anchors.horizontalCenter: parent.horizontalCenter
-                                    text: lucentItem.modelData.name
-                                    color: Kirigami.Theme.textColor
-                                    font.pointSize: Kirigami.Theme.smallFont.pointSize
-                                }
-                                FocusScope {
-                                    id: lucentFocus
-                                    anchors.fill: parent
-                                    activeFocusOnTab: true
-                                    Accessible.role: Accessible.RadioButton
-                                    Accessible.name: lucentItem.modelData.label
-                                    Accessible.checked: root.theme === lucentItem.modelData.id
-                                    Keys.onPressed: event => {
-                                        if (event.key === Qt.Key_Space || event.key === Qt.Key_Return) {
-                                            root.run("novrin-quick theme " + lucentItem.modelData.id); event.accepted = true;
-                                        }
-                                    }
-                                }
-                                MouseArea {
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: root.run("novrin-quick theme " + lucentItem.modelData.id)
-                                }
-                            }
-                        }
-                    }
-                    // Motion: one pill per motion style; the picked one is filled with the accent.
-                    Text {
-                        text: i18n("Motion")
-                        color: Kirigami.Theme.textColor
-                        font.weight: Font.DemiBold
-                    }
-                    RowLayout {
-                        Layout.fillWidth: true
-                        Layout.bottomMargin: Kirigami.Units.smallSpacing
-                        spacing: Kirigami.Units.smallSpacing
-                        Repeater {
-                            model: root.motionStyles
-                            delegate: Rectangle {
-                                id: pill
-                                required property var modelData
-                                readonly property bool current: root.motion === modelData.id
-                                Layout.fillWidth: true
-                                implicitHeight: Kirigami.Units.gridUnit * 1.6
-                                radius: height / 2
-                                color: current ? Kirigami.Theme.highlightColor : Qt.alpha(Kirigami.Theme.textColor, 0.08)
-                                border.width: motionFocus.activeFocus ? 2 : 1
-                                border.color: current || motionFocus.activeFocus ? Kirigami.Theme.highlightColor
-                                                                                 : Qt.alpha(Kirigami.Theme.textColor, 0.25)
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: pill.modelData.name
-                                    color: pill.current ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.textColor
-                                    font.pointSize: Kirigami.Theme.smallFont.pointSize
-                                    font.weight: pill.current ? Font.DemiBold : Font.Normal
-                                }
-                                FocusScope {
-                                    id: motionFocus
-                                    anchors.fill: parent
-                                    activeFocusOnTab: true
-                                    Accessible.role: Accessible.RadioButton
-                                    Accessible.name: i18n("Motion: %1", pill.modelData.name)
-                                    Accessible.checked: pill.current
-                                    Keys.onPressed: event => {
-                                        if (event.key === Qt.Key_Space || event.key === Qt.Key_Return) {
-                                            root.run("novrin-quick motion " + pill.modelData.id); event.accepted = true;
-                                        }
-                                    }
-                                }
-                                MouseArea {
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: root.run("novrin-quick motion " + pill.modelData.id)
-                                }
-                            }
-                        }
-                    }
+            GridLayout {
+                id: grid
+                width: scroller.availableWidth
+                columns: 2
+                columnSpacing: Kirigami.Units.largeSpacing
+                rowSpacing: Kirigami.Units.largeSpacing
+
+                Tile {
+                    Layout.columnSpan: 2
+                    Layout.fillWidth: true
+                    iconName: "network-wireless-symbolic"
+                    title: i18n("Wi-Fi")
+                    onColor: root.tileColours.blue
+                    visible: root.wifi !== ""
+                    on: root.wifi === "enabled"
+                    detail: !on ? i18n("Off") : (root.ssid !== "" ? root.ssid : i18n("Not connected"))
+                    onToggled: root.run("novrin-quick wifi " + (on ? "off" : "on"))
                 }
-            }
-            // Glass (Novrin Lucent only): how see-through menus and windows are, Solid to Clear.
-            // novrin-quick glass runs when the slider is let go (or moved with the keys), not on
-            // every step of a drag.
-            Rectangle {
-                Layout.columnSpan: 2
-                Layout.fillWidth: true
-                visible: root.theme.startsWith("lucent")
-                implicitHeight: glassColumn.implicitHeight + Kirigami.Units.largeSpacing * 2
-                radius: Kirigami.Units.gridUnit * 1.1
-                color: Qt.alpha(Kirigami.Theme.textColor, 0.08)
-                border.width: 1
-                border.color: Qt.alpha("#ffffff", 0.22)
-                ColumnLayout {
-                    id: glassColumn
-                    anchors.fill: parent
-                    anchors.margins: Kirigami.Units.largeSpacing
-                    anchors.leftMargin: Kirigami.Units.largeSpacing * 2
-                    anchors.rightMargin: Kirigami.Units.largeSpacing * 2
-                    spacing: Kirigami.Units.smallSpacing
-                    Text {
-                        text: i18n("Glass")
-                        color: Kirigami.Theme.textColor
-                        font.weight: Font.DemiBold
-                    }
-                    RowLayout {
-                        Layout.fillWidth: true
+                Tile {
+                    Layout.fillWidth: true
+                    iconName: "network-bluetooth-symbolic"
+                    title: i18n("Bluetooth")
+                    onColor: root.tileColours.blue
+                    visible: root.bluetooth !== ""
+                    on: root.bluetooth === "yes"
+                    detail: on ? i18n("On") : i18n("Off")
+                    onToggled: root.run("novrin-quick bluetooth " + (on ? "off" : "on"))
+                }
+                Tile {
+                    Layout.fillWidth: true
+                    Layout.columnSpan: root.bluetooth === "" ? 2 : 1
+                    readonly property bool dark: root.theme === "dusk" || root.theme === "ember" || root.theme === "graphite" || root.theme === "macdusk"
+                        || root.theme.startsWith("glass-") || root.theme === "lucent-dark"
+                    iconName: dark ? "weather-clear-night-symbolic" : "weather-clear-symbolic"
+                    title: dark ? i18n("Dark") : i18n("Light")
+                    onColor: root.tileColours.orange
+                    detail: root.themeLabel(root.theme)
+                    on: dark
+                    onToggled: root.run("novrin-quick theme " + (dark ? "dawn" : "dusk"))
+                }
+                // Themes: one dot per Novrin theme (its surface with its accent inside).
+                Rectangle {
+                    Layout.columnSpan: 2
+                    Layout.fillWidth: true
+                    implicitHeight: themesColumn.implicitHeight + Kirigami.Units.largeSpacing * 2
+                    radius: Kirigami.Units.gridUnit * 1.1
+                    color: Qt.alpha(Kirigami.Theme.textColor, 0.08)
+                    border.width: 1
+                    border.color: Qt.alpha("#ffffff", 0.22)
+                    ColumnLayout {
+                        id: themesColumn
+                        anchors.fill: parent
+                        anchors.margins: Kirigami.Units.largeSpacing
+                        anchors.leftMargin: Kirigami.Units.largeSpacing * 2
+                        anchors.rightMargin: Kirigami.Units.largeSpacing * 2
+                        spacing: Kirigami.Units.smallSpacing
                         Text {
-                            text: i18n("Solid")
+                            text: i18n("Theme")
                             color: Kirigami.Theme.textColor
-                            font.pointSize: Kirigami.Theme.smallFont.pointSize
+                            font.weight: Font.DemiBold
                         }
-                        QQC2.Slider {
-                            id: glassSlider
+                        RowLayout {
                             Layout.fillWidth: true
-                            from: 0; to: 100; stepSize: 10
-                            snapMode: QQC2.Slider.SnapAlways
-                            value: root.glass
-                            Accessible.name: i18n("Glass")
-                            onPressedChanged: if (!pressed) root.run("novrin-quick glass " + Math.round(value))
-                            onMoved: if (!pressed) root.run("novrin-quick glass " + Math.round(value))
-                        }
-                        Text {
-                            text: i18n("Clear")
-                            color: Kirigami.Theme.textColor
-                            font.pointSize: Kirigami.Theme.smallFont.pointSize
-                        }
-                    }
-                    Text {
-                        Layout.fillWidth: true
-                        text: i18n("New windows use the new glass.")
-                        color: Qt.alpha(Kirigami.Theme.textColor, 0.7)
-                        font.pointSize: Kirigami.Theme.smallFont.pointSize
-                        wrapMode: Text.Wrap
-                    }
-                    // Icons: one pill per Golden Gate icon mode, drawn as the Motion pills are.
-                    Text {
-                        Layout.topMargin: Kirigami.Units.smallSpacing
-                        text: i18n("Icons")
-                        color: Kirigami.Theme.textColor
-                        font.weight: Font.DemiBold
-                    }
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: Kirigami.Units.smallSpacing
-                        Repeater {
-                            model: root.iconModes
-                            delegate: Rectangle {
-                                id: iconPill
-                                required property var modelData
-                                readonly property bool current: root.iconsShown === modelData.id
-                                Layout.fillWidth: true
-                                implicitHeight: Kirigami.Units.gridUnit * 1.6
-                                radius: height / 2
-                                color: current ? Kirigami.Theme.highlightColor : Qt.alpha(Kirigami.Theme.textColor, 0.08)
-                                border.width: iconsFocus.activeFocus ? 2 : 1
-                                border.color: current || iconsFocus.activeFocus ? Kirigami.Theme.highlightColor
-                                                                                : Qt.alpha(Kirigami.Theme.textColor, 0.25)
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: iconPill.modelData.name
-                                    color: iconPill.current ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.textColor
-                                    font.pointSize: Kirigami.Theme.smallFont.pointSize
-                                    font.weight: iconPill.current ? Font.DemiBold : Font.Normal
-                                }
-                                FocusScope {
-                                    id: iconsFocus
-                                    anchors.fill: parent
-                                    activeFocusOnTab: true
-                                    Accessible.role: Accessible.RadioButton
-                                    Accessible.name: i18n("Icons: %1", iconPill.modelData.name)
-                                    Accessible.checked: iconPill.current
-                                    Keys.onPressed: event => {
-                                        if (event.key === Qt.Key_Space || event.key === Qt.Key_Return) {
-                                            root.run("novrin-quick icons " + iconPill.modelData.id); event.accepted = true;
+                            spacing: 0
+                            Repeater {
+                                model: root.themes
+                                delegate: Item {
+                                    required property var modelData
+                                    Layout.fillWidth: true
+                                    implicitHeight: Kirigami.Units.gridUnit * 3.2
+                                    Rectangle {
+                                        id: dot
+                                        readonly property bool current: root.theme === modelData.id
+                                        anchors.horizontalCenter: parent.horizontalCenter
+                                        width: Kirigami.Units.gridUnit * 2; height: width; radius: width / 2
+                                        color: modelData.surface
+                                        border.width: current ? 3 : (dotFocus.activeFocus ? 2 : 1)
+                                        border.color: current || dotFocus.activeFocus ? Kirigami.Theme.highlightColor
+                                                                                      : Qt.alpha(Kirigami.Theme.textColor, 0.25)
+                                        Rectangle {
+                                            anchors.centerIn: parent
+                                            width: parent.width * 0.45; height: width; radius: width / 2
+                                            color: modelData.accent
                                         }
                                     }
+                                    Text {
+                                        anchors.top: dot.bottom
+                                        anchors.topMargin: 2
+                                        anchors.horizontalCenter: parent.horizontalCenter
+                                        text: modelData.name
+                                        color: Kirigami.Theme.textColor
+                                        font.pointSize: Kirigami.Theme.smallFont.pointSize
+                                    }
+                                    FocusScope {
+                                        id: dotFocus
+                                        anchors.fill: parent
+                                        activeFocusOnTab: true
+                                        Accessible.role: Accessible.RadioButton
+                                        Accessible.name: modelData.name
+                                        Accessible.checked: root.theme === modelData.id
+                                        Keys.onPressed: event => {
+                                            if (event.key === Qt.Key_Space || event.key === Qt.Key_Return) {
+                                                root.run("novrin-quick theme " + modelData.id); event.accepted = true;
+                                            }
+                                        }
+                                    }
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: root.run("novrin-quick theme " + modelData.id)
+                                    }
                                 }
-                                MouseArea {
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: root.run("novrin-quick icons " + iconPill.modelData.id)
+                            }
+                        }
+                        // Glass: one dot per Novrin Glass look, its accent gradient at 135deg (a vertical
+                        // gradient turned -45deg: top left to bottom right), same ring and command as above.
+                        Text {
+                            text: i18n("Glass")
+                            color: Kirigami.Theme.textColor
+                            font.weight: Font.DemiBold
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 0
+                            Repeater {
+                                model: root.glassLooks
+                                delegate: Item {
+                                    required property var modelData
+                                    Layout.fillWidth: true
+                                    implicitHeight: Kirigami.Units.gridUnit * 3.2
+                                    Rectangle {
+                                        id: glassDot
+                                        readonly property bool current: root.theme === modelData.id
+                                        anchors.horizontalCenter: parent.horizontalCenter
+                                        width: Kirigami.Units.gridUnit * 2; height: width; radius: width / 2
+                                        rotation: -45
+                                        gradient: Gradient {
+                                            GradientStop { position: 0.0; color: modelData.accent[0] }
+                                            GradientStop { position: 0.5; color: modelData.accent[1] }
+                                            GradientStop { position: 1.0; color: modelData.accent[2] }
+                                        }
+                                        border.width: current ? 3 : (glassFocus.activeFocus ? 2 : 1)
+                                        border.color: current || glassFocus.activeFocus ? Kirigami.Theme.highlightColor
+                                                                                        : Qt.alpha(Kirigami.Theme.textColor, 0.25)
+                                    }
+                                    Text {
+                                        anchors.top: glassDot.bottom
+                                        anchors.topMargin: 2
+                                        anchors.horizontalCenter: parent.horizontalCenter
+                                        text: modelData.name
+                                        color: Kirigami.Theme.textColor
+                                        font.pointSize: Kirigami.Theme.smallFont.pointSize
+                                    }
+                                    FocusScope {
+                                        id: glassFocus
+                                        anchors.fill: parent
+                                        activeFocusOnTab: true
+                                        Accessible.role: Accessible.RadioButton
+                                        Accessible.name: modelData.label
+                                        Accessible.checked: root.theme === modelData.id
+                                        Keys.onPressed: event => {
+                                            if (event.key === Qt.Key_Space || event.key === Qt.Key_Return) {
+                                                root.run("novrin-quick theme " + modelData.id); event.accepted = true;
+                                            }
+                                        }
+                                    }
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: root.run("novrin-quick theme " + modelData.id)
+                                    }
+                                }
+                            }
+                        }
+                        // Lucent: the two Novrin Lucent looks, drawn as the Glass dots are.
+                        Text {
+                            text: i18n("Lucent")
+                            color: Kirigami.Theme.textColor
+                            font.weight: Font.DemiBold
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 0
+                            Repeater {
+                                model: root.lucentLooks
+                                delegate: Item {
+                                    id: lucentItem
+                                    required property var modelData
+                                    Layout.fillWidth: true
+                                    implicitHeight: Kirigami.Units.gridUnit * 3.2
+                                    Rectangle {
+                                        id: lucentDot
+                                        readonly property bool current: root.theme === lucentItem.modelData.id
+                                        anchors.horizontalCenter: parent.horizontalCenter
+                                        width: Kirigami.Units.gridUnit * 2; height: width; radius: width / 2
+                                        rotation: -45
+                                        gradient: Gradient {
+                                            GradientStop { position: 0.0; color: lucentItem.modelData.accent[0] }
+                                            GradientStop { position: 0.5; color: lucentItem.modelData.accent[1] }
+                                            GradientStop { position: 1.0; color: lucentItem.modelData.accent[2] }
+                                        }
+                                        border.width: current ? 3 : (lucentFocus.activeFocus ? 2 : 1)
+                                        border.color: current || lucentFocus.activeFocus ? Kirigami.Theme.highlightColor
+                                                                                         : Qt.alpha(Kirigami.Theme.textColor, 0.25)
+                                    }
+                                    Text {
+                                        anchors.top: lucentDot.bottom
+                                        anchors.topMargin: 2
+                                        anchors.horizontalCenter: parent.horizontalCenter
+                                        text: lucentItem.modelData.name
+                                        color: Kirigami.Theme.textColor
+                                        font.pointSize: Kirigami.Theme.smallFont.pointSize
+                                    }
+                                    FocusScope {
+                                        id: lucentFocus
+                                        anchors.fill: parent
+                                        activeFocusOnTab: true
+                                        Accessible.role: Accessible.RadioButton
+                                        Accessible.name: lucentItem.modelData.label
+                                        Accessible.checked: root.theme === lucentItem.modelData.id
+                                        Keys.onPressed: event => {
+                                            if (event.key === Qt.Key_Space || event.key === Qt.Key_Return) {
+                                                root.run("novrin-quick theme " + lucentItem.modelData.id); event.accepted = true;
+                                            }
+                                        }
+                                    }
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: root.run("novrin-quick theme " + lucentItem.modelData.id)
+                                    }
+                                }
+                            }
+                        }
+                        // Motion: one pill per motion style; the picked one is filled with the accent.
+                        Text {
+                            text: i18n("Motion")
+                            color: Kirigami.Theme.textColor
+                            font.weight: Font.DemiBold
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Layout.bottomMargin: Kirigami.Units.smallSpacing
+                            spacing: Kirigami.Units.smallSpacing
+                            Repeater {
+                                model: root.motionStyles
+                                delegate: Rectangle {
+                                    id: pill
+                                    required property var modelData
+                                    readonly property bool current: root.motion === modelData.id
+                                    Layout.fillWidth: true
+                                    implicitHeight: Kirigami.Units.gridUnit * 1.6
+                                    radius: height / 2
+                                    color: current ? Kirigami.Theme.highlightColor : Qt.alpha(Kirigami.Theme.textColor, 0.08)
+                                    border.width: motionFocus.activeFocus ? 2 : 1
+                                    border.color: current || motionFocus.activeFocus ? Kirigami.Theme.highlightColor
+                                                                                     : Qt.alpha(Kirigami.Theme.textColor, 0.25)
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: pill.modelData.name
+                                        color: pill.current ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.textColor
+                                        font.pointSize: Kirigami.Theme.smallFont.pointSize
+                                        font.weight: pill.current ? Font.DemiBold : Font.Normal
+                                    }
+                                    FocusScope {
+                                        id: motionFocus
+                                        anchors.fill: parent
+                                        activeFocusOnTab: true
+                                        Accessible.role: Accessible.RadioButton
+                                        Accessible.name: i18n("Motion: %1", pill.modelData.name)
+                                        Accessible.checked: pill.current
+                                        Keys.onPressed: event => {
+                                            if (event.key === Qt.Key_Space || event.key === Qt.Key_Return) {
+                                                root.run("novrin-quick motion " + pill.modelData.id); event.accepted = true;
+                                            }
+                                        }
+                                    }
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: root.run("novrin-quick motion " + pill.modelData.id)
+                                    }
                                 }
                             }
                         }
                     }
                 }
-            }
-            SliderCard {
-                Layout.columnSpan: 2
-                Layout.fillWidth: true
-                visible: root.volume >= 0
-                title: i18n("Sound")
-                lowIcon: "audio-volume-low-symbolic"
-                highIcon: "audio-volume-high-symbolic"
-                value: Math.max(0, root.volume) / 100
-                onMoved: v => root.run("novrin-quick volume " + Math.round(v * 100))
-            }
-            SliderCard {
-                Layout.columnSpan: 2
-                Layout.fillWidth: true
-                visible: root.brightness >= 0
-                title: i18n("Display")
-                lowIcon: "brightness-low-symbolic"
-                highIcon: "brightness-high-symbolic"
-                value: Math.max(0, root.brightness) / 100
-                onMoved: v => root.run("novrin-quick brightness " + Math.round(v * 100))
-            }
-            // Phone: opens Novrin Link (KDE Connect) to pair a phone, send files or find it.
-            Tile {
-                Layout.columnSpan: 2
-                Layout.fillWidth: true
-                visible: root.phone !== ""
-                iconName: "smartphone-symbolic"
-                title: i18n("Phone")
-                // Green while a paired phone is reachable (novrin-quick: phone=connected).
-                on: root.phone === "connected"
-                onColor: root.tileColours.green
-                detail: on ? i18n("Connected") : i18n("Novrin Link")
-                onToggled: { root.expanded = false; root.run("novrin-quick phone"); }
-            }
-            // Updates: automatic on or off, and download now or restart when one is ready.
-            Tile {
-                Layout.fillWidth: true
-                visible: root.updAuto !== ""
-                iconName: "system-software-update-symbolic"
-                title: i18n("Auto updates")
-                onColor: root.tileColours.green
-                detail: on ? i18n("On") : i18n("Off")
-                on: root.updAuto === "on"
-                onToggled: root.run("novrin-update auto " + (on ? "off" : "on"))
-            }
-            Tile {
-                Layout.fillWidth: true
-                visible: root.updAuto !== ""
-                readonly property bool checking: root.updState === "checking" || root.updRequested
-                iconName: root.updStaged ? "system-reboot-symbolic" : "view-refresh-symbolic"
-                title: root.updStaged ? i18n("Restart to update")
-                     : checking ? i18n("Checking…") : i18n("Check now")
-                detail: root.updStaged ? (root.updVersion !== "" ? root.updVersion : i18n("Ready"))
-                      : checking ? i18n("Downloading if new") : i18n("For updates")
-                on: root.updStaged
-                busy: checking && !root.updStaged
-                onToggled: {
-                    if (root.updStaged) root.run("systemctl reboot");
-                    else if (!checking) { root.updRequested = true; root.run("novrin-update check"); }
+                // Glass (Novrin Lucent only): how see-through menus and windows are, Solid to Clear.
+                // novrin-quick glass runs when the slider is let go (or moved with the keys), not on
+                // every step of a drag.
+                Rectangle {
+                    Layout.columnSpan: 2
+                    Layout.fillWidth: true
+                    visible: root.theme.startsWith("lucent")
+                    implicitHeight: glassColumn.implicitHeight + Kirigami.Units.largeSpacing * 2
+                    radius: Kirigami.Units.gridUnit * 1.1
+                    color: Qt.alpha(Kirigami.Theme.textColor, 0.08)
+                    border.width: 1
+                    border.color: Qt.alpha("#ffffff", 0.22)
+                    ColumnLayout {
+                        id: glassColumn
+                        anchors.fill: parent
+                        anchors.margins: Kirigami.Units.largeSpacing
+                        anchors.leftMargin: Kirigami.Units.largeSpacing * 2
+                        anchors.rightMargin: Kirigami.Units.largeSpacing * 2
+                        spacing: Kirigami.Units.smallSpacing
+                        Text {
+                            text: i18n("Glass")
+                            color: Kirigami.Theme.textColor
+                            font.weight: Font.DemiBold
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Text {
+                                text: i18n("Solid")
+                                color: Kirigami.Theme.textColor
+                                font.pointSize: Kirigami.Theme.smallFont.pointSize
+                            }
+                            QQC2.Slider {
+                                id: glassSlider
+                                Layout.fillWidth: true
+                                from: 0; to: 100; stepSize: 10
+                                snapMode: QQC2.Slider.SnapAlways
+                                value: root.glass
+                                Accessible.name: i18n("Glass")
+                                onPressedChanged: if (!pressed) root.run("novrin-quick glass " + Math.round(value))
+                                onMoved: if (!pressed) root.run("novrin-quick glass " + Math.round(value))
+                            }
+                            Text {
+                                text: i18n("Clear")
+                                color: Kirigami.Theme.textColor
+                                font.pointSize: Kirigami.Theme.smallFont.pointSize
+                            }
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            text: i18n("New windows use the new glass.")
+                            color: Qt.alpha(Kirigami.Theme.textColor, 0.7)
+                            font.pointSize: Kirigami.Theme.smallFont.pointSize
+                            wrapMode: Text.Wrap
+                        }
+                        // Icons: one pill per Golden Gate icon mode, drawn as the Motion pills are.
+                        Text {
+                            Layout.topMargin: Kirigami.Units.smallSpacing
+                            text: i18n("Icons")
+                            color: Kirigami.Theme.textColor
+                            font.weight: Font.DemiBold
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: Kirigami.Units.smallSpacing
+                            Repeater {
+                                model: root.iconModes
+                                delegate: Rectangle {
+                                    id: iconPill
+                                    required property var modelData
+                                    readonly property bool current: root.iconsShown === modelData.id
+                                    Layout.fillWidth: true
+                                    implicitHeight: Kirigami.Units.gridUnit * 1.6
+                                    radius: height / 2
+                                    color: current ? Kirigami.Theme.highlightColor : Qt.alpha(Kirigami.Theme.textColor, 0.08)
+                                    border.width: iconsFocus.activeFocus ? 2 : 1
+                                    border.color: current || iconsFocus.activeFocus ? Kirigami.Theme.highlightColor
+                                                                                    : Qt.alpha(Kirigami.Theme.textColor, 0.25)
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: iconPill.modelData.name
+                                        color: iconPill.current ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.textColor
+                                        font.pointSize: Kirigami.Theme.smallFont.pointSize
+                                        font.weight: iconPill.current ? Font.DemiBold : Font.Normal
+                                    }
+                                    FocusScope {
+                                        id: iconsFocus
+                                        anchors.fill: parent
+                                        activeFocusOnTab: true
+                                        Accessible.role: Accessible.RadioButton
+                                        Accessible.name: i18n("Icons: %1", iconPill.modelData.name)
+                                        Accessible.checked: iconPill.current
+                                        Keys.onPressed: event => {
+                                            if (event.key === Qt.Key_Space || event.key === Qt.Key_Return) {
+                                                root.run("novrin-quick icons " + iconPill.modelData.id); event.accepted = true;
+                                            }
+                                        }
+                                    }
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: root.run("novrin-quick icons " + iconPill.modelData.id)
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
-            }
-            // Power: battery care (stop charging at 80 %) and the current power profile. Laptops
-            // only; on a battery without a charge threshold the tile still shows the profile and
-            // charge, but is disabled (no tap, no keys) and says the limit is not supported.
-            Tile {
-                Layout.columnSpan: 2
-                Layout.fillWidth: true
-                visible: root.powerBattery !== ""
-                enabled: root.chargeLimit !== ""
-                opacity: enabled ? 1 : 0.7
-                iconName: "battery-good-symbolic"
-                title: i18n("Limit charge to 80%")
-                onColor: root.tileColours.green
-                detail: [root.profileLabel(root.powerProfile), root.powerBattery + "%",
-                         root.chargeLimit === "" ? i18n("Not supported on this laptop") : ""]
-                        .filter(s => s !== "").join(" · ")
-                on: root.chargeLimit !== "" && parseInt(root.chargeLimit) <= 80
-                onToggled: if (root.chargeLimit !== "") root.run("novrin-power charge-limit " + (on ? "100" : "80"))
-            }
-            // Novrin Agent: lets Claude see and control the screen, for this session only. While on,
-            // a red tray entry shows it; clicking that entry or this tile switches it off.
-            Tile {
-                Layout.columnSpan: 2
-                Layout.fillWidth: true
-                visible: root.agent !== ""
-                iconName: "media-record-symbolic"
-                title: i18n("Novrin Agent")
-                onColor: root.tileColours.redOrange
-                detail: root.agentError !== "" ? root.agentError
-                      : on ? i18n("On: Claude can see and use the screen") : i18n("Off")
-                on: root.agent === "on"
-                onToggled: { root.agentError = ""; root.run("novrin-agent " + (on ? "off" : "on")); }
-            }
-            // Shown only at animation speed Instant (R7-5): Novrin's motion (dock zoom and bounce,
-            // window effects) is off then. Tapping sets the speed back to normal; nothing changes
-            // it otherwise.
-            Tile {
-                Layout.columnSpan: 2
-                Layout.fillWidth: true
-                visible: root.animations === "off"
-                iconName: "preferences-desktop-effects-symbolic"
-                title: i18n("Animations: Instant")
-                detail: i18n("Dock zoom and bounce are off. Tap to turn animations on")
-                onToggled: root.run("novrin-quick animations on")
-            }
-            // R22: which tray icons sit on the bar and which behind the arrow (novrin-tray edit).
-            Tile {
-                Layout.fillWidth: true
-                implicitHeight: Kirigami.Units.gridUnit * 2.4
-                iconName: "view-more-horizontal-symbolic"
-                title: i18n("Edit tray icons…")
-                onToggled: { root.expanded = false; root.run("novrin-tray edit"); }
-            }
-            Tile {
-                Layout.fillWidth: true
-                implicitHeight: Kirigami.Units.gridUnit * 2.4
-                iconName: "configure-symbolic"
-                title: i18n("All settings")
-                onToggled: { root.expanded = false; root.run("systemsettings"); }
+                SliderCard {
+                    Layout.columnSpan: 2
+                    Layout.fillWidth: true
+                    visible: root.volume >= 0
+                    title: i18n("Sound")
+                    lowIcon: "audio-volume-low-symbolic"
+                    highIcon: "audio-volume-high-symbolic"
+                    value: Math.max(0, root.volume) / 100
+                    onMoved: v => root.run("novrin-quick volume " + Math.round(v * 100))
+                }
+                SliderCard {
+                    Layout.columnSpan: 2
+                    Layout.fillWidth: true
+                    visible: root.brightness >= 0
+                    title: i18n("Display")
+                    lowIcon: "brightness-low-symbolic"
+                    highIcon: "brightness-high-symbolic"
+                    value: Math.max(0, root.brightness) / 100
+                    onMoved: v => root.run("novrin-quick brightness " + Math.round(v * 100))
+                }
+                // Phone: opens Novrin Link (KDE Connect) to pair a phone, send files or find it.
+                Tile {
+                    Layout.columnSpan: 2
+                    Layout.fillWidth: true
+                    visible: root.phone !== ""
+                    iconName: "smartphone-symbolic"
+                    title: i18n("Phone")
+                    // Green while a paired phone is reachable (novrin-quick: phone=connected).
+                    on: root.phone === "connected"
+                    onColor: root.tileColours.green
+                    detail: on ? i18n("Connected") : i18n("Novrin Link")
+                    onToggled: { root.expanded = false; root.run("novrin-quick phone"); }
+                }
+                // Updates: automatic on or off, and download now or restart when one is ready.
+                Tile {
+                    Layout.fillWidth: true
+                    visible: root.updAuto !== ""
+                    iconName: "system-software-update-symbolic"
+                    title: i18n("Auto updates")
+                    onColor: root.tileColours.green
+                    detail: on ? i18n("On") : i18n("Off")
+                    on: root.updAuto === "on"
+                    onToggled: root.run("novrin-update auto " + (on ? "off" : "on"))
+                }
+                Tile {
+                    Layout.fillWidth: true
+                    visible: root.updAuto !== ""
+                    readonly property bool checking: root.updState === "checking" || root.updRequested
+                    iconName: root.updStaged ? "system-reboot-symbolic" : "view-refresh-symbolic"
+                    title: root.updStaged ? i18n("Restart to update")
+                         : checking ? i18n("Checking…") : i18n("Check now")
+                    detail: root.updStaged ? (root.updVersion !== "" ? root.updVersion : i18n("Ready"))
+                          : checking ? i18n("Downloading if new") : i18n("For updates")
+                    on: root.updStaged
+                    busy: checking && !root.updStaged
+                    onToggled: {
+                        if (root.updStaged) root.run("systemctl reboot");
+                        else if (!checking) { root.updRequested = true; root.run("novrin-update check"); }
+                    }
+                }
+                // Power: battery care (stop charging at 80 %) and the current power profile. Laptops
+                // only; on a battery without a charge threshold the tile still shows the profile and
+                // charge, but is disabled (no tap, no keys) and says the limit is not supported.
+                Tile {
+                    Layout.columnSpan: 2
+                    Layout.fillWidth: true
+                    visible: root.powerBattery !== ""
+                    enabled: root.chargeLimit !== ""
+                    opacity: enabled ? 1 : 0.7
+                    iconName: "battery-good-symbolic"
+                    title: i18n("Limit charge to 80%")
+                    onColor: root.tileColours.green
+                    detail: [root.profileLabel(root.powerProfile), root.powerBattery + "%",
+                             root.chargeLimit === "" ? i18n("Not supported on this laptop") : ""]
+                            .filter(s => s !== "").join(" · ")
+                    on: root.chargeLimit !== "" && parseInt(root.chargeLimit) <= 80
+                    onToggled: if (root.chargeLimit !== "") root.run("novrin-power charge-limit " + (on ? "100" : "80"))
+                }
+                // Novrin Agent: lets Claude see and control the screen, for this session only. While on,
+                // a red tray entry shows it; clicking that entry or this tile switches it off.
+                Tile {
+                    Layout.columnSpan: 2
+                    Layout.fillWidth: true
+                    visible: root.agent !== ""
+                    iconName: "media-record-symbolic"
+                    title: i18n("Novrin Agent")
+                    onColor: root.tileColours.redOrange
+                    detail: root.agentError !== "" ? root.agentError
+                          : on ? i18n("On: Claude can see and use the screen") : i18n("Off")
+                    on: root.agent === "on"
+                    onToggled: { root.agentError = ""; root.run("novrin-agent " + (on ? "off" : "on")); }
+                }
+                // Shown only at animation speed Instant (R7-5): Novrin's motion (dock zoom and bounce,
+                // window effects) is off then. Tapping sets the speed back to normal; nothing changes
+                // it otherwise.
+                Tile {
+                    Layout.columnSpan: 2
+                    Layout.fillWidth: true
+                    visible: root.animations === "off"
+                    iconName: "preferences-desktop-effects-symbolic"
+                    title: i18n("Animations: Instant")
+                    detail: i18n("Dock zoom and bounce are off. Tap to turn animations on")
+                    onToggled: root.run("novrin-quick animations on")
+                }
+                // R22: which tray icons sit on the bar and which behind the arrow (novrin-tray edit).
+                Tile {
+                    Layout.fillWidth: true
+                    implicitHeight: Kirigami.Units.gridUnit * 2.4
+                    iconName: "view-more-horizontal-symbolic"
+                    title: i18n("Edit tray icons…")
+                    onToggled: { root.expanded = false; root.run("novrin-tray edit"); }
+                }
+                Tile {
+                    Layout.fillWidth: true
+                    implicitHeight: Kirigami.Units.gridUnit * 2.4
+                    iconName: "configure-symbolic"
+                    title: i18n("All settings")
+                    onToggled: { root.expanded = false; root.run("systemsettings"); }
+                }
             }
         }
     }

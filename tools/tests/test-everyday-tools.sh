@@ -174,5 +174,17 @@ grep -qF 'root.run("novrin-quick phone")' "${QML}" && grep -qF 'title: i18n("Pho
     && grep -qF 'visible: root.phone !== ""' "${QML}" && grep -qF 'else if (key === "phone") phone = value;' "${QML}"
 result "Control Centre has a Phone tile, shown when KDE Connect is installed" $?
 
+# R49-1: the panel stops above the dock and scrolls (it ran off the bottom of a 1920x1200 screen,
+# hiding the last rows behind the dock). The height is capped to the screen, the content scrolls,
+# and nothing pins the panel to the full content height any more.
+grep -qF 'Layout.preferredHeight: Math.min(fullHeight, screenRoom)' "${QML}" \
+    && grep -qF 'Screen.desktopAvailableHeight - Kirigami.Units.gridUnit * 10)' "${QML}" \
+    && grep -qF 'Layout.maximumHeight: Layout.preferredHeight' "${QML}" \
+    && grep -qxF 'import QtQuick.Window' "${QML}" \
+    && grep -qF 'QQC2.ScrollView {' "${QML}" \
+    && grep -qF 'width: scroller.availableWidth' "${QML}" && grep -qF 'anchors.margins: Kirigami.Units.smallSpacing' "${QML}" \
+    && ! grep -qF 'Layout.preferredHeight: grid.implicitHeight' "${QML}"
+result "Control Centre stops above the dock and scrolls when taller than the screen" $?
+
 echo "everyday tools: ${pass} passed, ${fail} failed"
 [[ "${fail}" -eq 0 ]]

@@ -552,6 +552,42 @@ bash "${SCRIPT}" theme glass-navy 2>/dev/null; bash "${SCRIPT}" icons auto
     && ! grep -q -e plasma-changeicons -e '--group Icons' "${LOG}"; }
 result "theme lucent-dark with icons auto keeps the look's own icons (NovrinGoldenGate-Dark), no override" $?
 bash "${SCRIPT}" theme glass-navy 2>/dev/null
+# R48-1: a Lucent look picked in System Settings > Global Theme never runs "theme": the
+# style-sync run that follows every look change (sync-style) snapshots, applies and restores.
+lucent_kwrc() {  # kwinrc as Lucent leaves it, Glass 60
+    printf '[Effect-blur]\nBlurStrength=10\n\n[Round-Corners]\nSize=16\nInactiveCornerRadius=16\n\n[org.kde.kdecoration2]\nButtonsOnLeft=\nButtonsOnRight=IAX\n\n[Plugins]\ndiminactiveEnabled=true\n\n[Effect-diminactive]\nStrength=18\nDimPanels=false\nDimDesktop=false\nDimKeepAbove=false\nDimByGroup=true\n' > "${KWRC}"
+}
+sync_quiet() { rm -f "${WORK}/run/novrin-shell-restart" "${WORK}/run/novrin-style-bounce"; printf '%s' "$1" > "${WORK}/kvtheme"; bash "${SCRIPT}" sync-style 2>/dev/null; }
+rm -f "${NRC}" "${SNAP}"; rm -rf "${KVU}/NovrinLucent" "${KVU}/NovrinLucentDark"
+printf '[Effect-blur]\nBlurStrength=8\n\n[Round-Corners]\nSize=14\n' > "${KWRC}"
+printf 'org.novrin.lucent-dark.desktop' > "${WORK}/lnf"; : > "${LOG}"
+sync_quiet NovrinLucentDark
+{ [[ "$(section "${SNAP}" Values | LC_ALL=C sort | tr '\n' ' ')" == "Effect-blur/BlurStrength=8 Round-Corners/Size=14 " ]] \
+    && grep -qx 'kwriteconfig6 --file kwinrc --group Plugins --key diminactiveEnabled true' "${LOG}" \
+    && grep -qx 'kwriteconfig6 --file kwinrc --group org.kde.kdecoration2 --key ButtonsOnRight IAX' "${LOG}" \
+    && grep -qx 'kwriteconfig6 --file kwinrc --group Effect-blur --key BlurStrength 10' "${LOG}" \
+    && grep -qx 'qdbus-qt6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect diminactive' "${LOG}" \
+    && kv_has NovrinLucentDark 13 21; }
+result "sync-style after Lucent Dark from System Settings: snapshots, then dimming, blur, buttons and Glass are applied" $?
+lucent_kwrc; : > "${LOG}"
+sync_quiet NovrinLucentDark
+! grep -q -e '--file kwinrc' -e plasma-changeicons -e loadEffect "${LOG}"
+result "sync-style with Lucent already in place writes nothing (plasma-changeicons would start it again)" $?
+printf '[Lucent]\nIcons=tinted\n' > "${NRC}"; printf '[Icons]\nTheme=NovrinGoldenGate-Dark\n' > "${WORK}/home/.config/kdeglobals"; : > "${LOG}"
+sync_quiet NovrinLucentDark
+grep -qx 'plasma-changeicons NovrinGoldenGate-Tinted' "${LOG}"
+result "sync-style on Lucent applies the stored icon mode the look package does not carry" $?
+printf '[Icons]\nTheme=NovrinGoldenGate-Tinted\n' > "${WORK}/home/.config/kdeglobals"; : > "${LOG}"
+sync_quiet NovrinLucentDark
+! grep -q plasma-changeicons "${LOG}"; result "sync-style leaves an icon mode already in place alone" $?
+rm -f "${WORK}/home/.config/kdeglobals" "${NRC}"
+printf 'org.novrin.dawn.desktop' > "${WORK}/lnf"; : > "${LOG}"
+sync_quiet NovrinDawn
+{ [[ ! -e "${SNAP}" ]] && grep -qx 'kwriteconfig6 --file kwinrc --group Round-Corners --key Size 14' "${LOG}" \
+    && grep -qx 'kwriteconfig6 --file kwinrc --group Plugins --key diminactiveEnabled --delete' "${LOG}" \
+    && [[ ! -e "${KVU}/NovrinLucentDark/NovrinLucentDark.kvconfig" ]]; }
+result "sync-style after leaving Lucent in System Settings restores the snapshot and drops it" $?
+
 unset NOVRIN_CHANGEICONS
 rm -f "${NRC}" "${SNAP}" "${KWRC}" "${WORK}/kvtheme" "${WORK}/run/novrin-style-sync.dirty" "${WORK}/run/novrin-shell-restart"; rm -rf "${KVU}"
 unset XDG_STATE_HOME NOVRIN_KVANTUM_DIR

@@ -99,6 +99,7 @@ sync_style() {  # match the style to the look; a burst of look changes is handle
             wait_quiet "${kdeglobals}"   # changes marked meanwhile are read below with this one
             rm -f "${STYLE_DIRTY}"
             apply_style "${kdeglobals}" "${lock}"
+            lucent_sync
             [[ -e "${pending}" ]] && restart_due=1   # a run that could not restart the shell asked for it
             (( restart_due )) || continue
             # At most one shell restart per 30 s: a later one waits out the gap, then the look is
@@ -441,6 +442,41 @@ lucent_switch() {  # lucent_switch FROM TO before|after: either side of plasma-a
         lucent_apply
         lucent_icons "${to}"
     elif [[ -e "${LUCENT_SNAPSHOT}" ]] || is_lucent "${from}"; then
+        lucent_restore
+    fi
+}
+
+lucent_in_place() {  # every Lucent KWin key holds Lucent's value, and the see-through Kvantum copies exist
+    local entry group key value glass theme
+    glass="$(current_glass)"
+    for entry in ${LUCENT_KWIN}; do
+        group="${entry%%/*}" key="${entry#*/}"; value="${key#*=}"; key="${key%%=*}"
+        [[ "${group}/${key}" == Effect-blur/BlurStrength ]] && value="$(blur_of "${glass}")"
+        [[ "$(ini_get "${USER_KWINRC}" "${group}" "${key}")" == "${value}" ]] || return 1
+        ini_get "${USER_KWINRC}" "${group}" "${key}" >/dev/null || return 1
+    done
+    for theme in ${LUCENT_KVANTUM}; do
+        [[ ! -r "${KVANTUM_SYSTEM}/${theme}/${theme}.kvconfig" \
+            || -s "${XDG_CONFIG_HOME:-${HOME}/.config}/Kvantum/${theme}/${theme}.kvconfig" ]] || return 1
+    done
+}
+
+lucent_sync() {  # run by sync-style after every look change, however it was made (R48-1)
+    # A Lucent look picked in System Settings > Global Theme never reaches "theme" above: the look
+    # package carries no KWin keys, so corners, blur, dimming, buttons and Glass were never set.
+    # Here, after the look is in place, the same snapshot, apply and restore happen. The look
+    # package writes none of Lucent's KWin keys, so a snapshot taken now still holds the person's
+    # own values. Nothing is written when all is in place already: plasma-changeicons writes
+    # kdeglobals, which starts this service again.
+    local look want
+    look="$(current_theme)"
+    if is_lucent "${look}"; then
+        [[ -e "${LUCENT_SNAPSHOT}" ]] || lucent_snapshot
+        lucent_in_place || lucent_apply
+        [[ "$(current_icons)" == auto ]] && return 0
+        want="$(icon_theme_of "$(current_icons)" "${look}")"
+        [[ "$(ini_get "${XDG_CONFIG_HOME:-${HOME}/.config}/kdeglobals" Icons Theme)" == "${want}" ]] || apply_icons "${want}"
+    elif [[ -e "${LUCENT_SNAPSHOT}" ]]; then
         lucent_restore
     fi
 }

@@ -2,6 +2,12 @@
 
 Last updated: 17 Dec 2026. Read this first in any new session.
 
+## Release forty-eight: Lucent works when picked in System Settings
+
+- **What changed:** a Lucent look picked in System Settings > Global Theme now gets its full set of settings: dimmed background windows, 16 px corners, buttons on the right, blur and the Glass see-through, and the stored icon mode. The style-sync run that follows every look change takes the same snapshot `novrin-quick theme` does, and leaving Lucent there restores it.
+- **Found live:** on Release 47, Dele picked Lucent Dark in System Settings. The look applied, but kwinrc had no dimming and no snapshot existed.
+- **Still to check live:** the Glass slider. `novrinrc` did not exist afterwards, so `novrin-quick glass` never ran. The slider's wiring and the command are correct in isolation.
+
 ## Release forty-seven: Novrin Golden Gate icons (Novrin Lucent, part B of two)
 
 - **What changed:** Novrin Lucent now uses "Novrin Golden Gate", four icon themes generated at image build time from WhiteSur (GPL-3.0, vinceliuice; Dele's choice, 17 Dec).
